@@ -1,0 +1,16 @@
+# 保持两个程序同目录，便携模式共用 portable.flag。
+find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets)
+
+add_library(atribox-desktop STATIC artwork.cpp library_window.cpp)
+target_include_directories(atribox-desktop PUBLIC .)
+target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets)
+qt_add_executable(AtriBox WIN32 main.cpp)
+target_link_libraries(AtriBox PRIVATE atribox-desktop)
+set_target_properties(AtriBox PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+install(TARGETS AtriBox RUNTIME DESTINATION .)
+# 离线界面只需要 Windows 平台与 JPEG 插件。按当前配置从同一 SDK 取运行库。
+install(FILES $<TARGET_FILE:Qt6::Core> $<TARGET_FILE:Qt6::Gui> $<TARGET_FILE:Qt6::Widgets> DESTINATION .)
+install(FILES $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin> DESTINATION platforms)
+install(FILES $<TARGET_FILE:Qt6::QJpegPlugin> DESTINATION imageformats)
+install(FILES qt.conf DESTINATION .)

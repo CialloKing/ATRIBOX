@@ -20,6 +20,14 @@
       }
     },
     {
+      "name": "windows-desktop",
+      "inherits": "windows-release",
+      "cacheVariables": {
+        "ATRIBOX_DESKTOP": "ON",
+        "CMAKE_PREFIX_PATH": "$env{QTDIR}"
+      }
+    },
+    {
       "name": "linux-release",
       "inherits": "base",
       "cacheVariables": {
@@ -28,6 +36,10 @@
     }
   ],
   "buildPresets": [
+    {
+      "name": "windows-desktop",
+      "configurePreset": "windows-desktop"
+    },
     {
       "name": "windows-release",
       "configurePreset": "windows-release"
@@ -38,6 +50,11 @@
     }
   ],
   "testPresets": [
+    {
+      "name": "windows-desktop",
+      "inherits": "windows-release",
+      "configurePreset": "windows-desktop"
+    },
     {
       "name": "windows-release",
       "configurePreset": "windows-release",
