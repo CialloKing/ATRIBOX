@@ -18,6 +18,24 @@ ctest --preset windows-release
 
 Linux 将预设名换成 `linux-release`。构建路径为 `build/<预设名>`。P0 不需要 Qt。
 
+## 试用本地游戏库
+
+以下 PowerShell 命令在临时目录中创建一个独立的示例库。仅登记标题即可使用，传入 `--executable` 可以同时登记已有的程序。
+
+```powershell
+$cli = '.\build\windows-release\atribox-cli.exe'
+$demo = Join-Path $env:TEMP ('atribox-demo-' + [guid]::NewGuid())
+& $cli agent capabilities --json
+$game = (& $cli --data-dir $demo game add --title '夏日' --edition '原版' --json | ConvertFrom-Json).data
+& $cli --data-dir $demo game update --id $game.id --if-revision $game.revision --status playing
+& $cli --data-dir $demo game search --query '夏'
+& $cli --data-dir $demo game remove --id $game.id --dry-run --json
+```
+
+预览不会删除记录。要移出库，使用 `--yes` 确认，可用 `--if-revision` 指定已审阅的修订。磁盘文件会保留。更多参数与退出码见 [CLI 协议](docs/design/13-cli.md)。
+
+Windows 默认数据库为 `%LOCALAPPDATA%\AtriBox\data\atri.db`。在程序旁放置 `portable.flag` 可改用同级 `userdata`。显式传入 `--data-dir` 的优先级最高。活动数据库请存放在本机磁盘。
+
 ## 设计文档
 
 - [01 产品边界与术语](docs/design/01-product.md)
