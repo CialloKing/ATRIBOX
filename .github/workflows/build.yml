@@ -1,0 +1,63 @@
+name: Core and CLI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            preset: windows-release
+          - os: ubuntu-24.04
+            preset: linux-release
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read pinned vcpkg revision
+        id: version
+        shell: pwsh
+        run: |
+          $revision = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          if ($revision -notmatch '^[a-f0-9]{40}$') { throw "Invalid baseline" }
+          "revision=$revision" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        with:
+          repository: microsoft/vcpkg
+          ref: ${{ steps.version.outputs.revision }}
+          path: build/tools/vcpkg
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: build/vcpkg-cache
+          key: vcpkg-${{ matrix.os }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json') }}
+      - name: Build and verify
+        shell: pwsh
+        env:
+          PRESET: ${{ matrix.preset }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($IsWindows) {
+            $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+            Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          }
+          $env:VCPKG_ROOT = (Resolve-Path build/tools/vcpkg).Path
+          $env:VCPKG_DEFAULT_BINARY_CACHE = (New-Item -ItemType Directory -Force build/vcpkg-cache).FullName
+          if ($IsWindows) {
+            & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
+          } else {
+            & "$env:VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          }
+          cmake --preset $env:PRESET
+          cmake --build --preset $env:PRESET
+          ctest --preset $env:PRESET
+          cmake --install "build/$env:PRESET" --prefix build/stage
+          & "./build/stage/atribox-cli" agent capabilities --json
