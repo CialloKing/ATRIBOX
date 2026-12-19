@@ -28,7 +28,11 @@ Games ReadGames(Database& db, const std::string& id, const std::string& query, c
           LEFT JOIN editions e ON e.game_id = g.id
           LEFT JOIN installations i ON i.edition_id = e.id
          WHERE g.deleted_at IS NULL AND (?1='' OR g.id=?1)
-           AND (?2='' OR instr(lower(g.title),lower(?2)) > 0)
+           AND (?2='' OR instr(lower(g.title),lower(?2)) > 0 OR g.id=?2
+                OR EXISTS (SELECT 1 FROM external_ids WHERE game_id=g.id AND external_id=?2)
+                OR EXISTS (SELECT 1 FROM metadata_fields WHERE game_id=g.id AND
+                    field IN ('name_cn','original','english','aliases','developer','tags','characters','cast')
+                    AND instr(lower(value),lower(?2)) > 0))
            AND (?3='' OR g.status=?3)
          ORDER BY g.title COLLATE NOCASE,g.id,e.id,i.id
     )sql");
@@ -254,6 +258,9 @@ Result<Game> Library::Remove(const std::string& id, std::optional<std::int64_t> 
                                      "(SELECT id FROM editions WHERE game_id=?)");
             detach.Bind(1, game.id);
             detach.Step();
+            auto release = db.Prepare("DELETE FROM external_ids WHERE game_id=?");
+            release.Bind(1, game.id);
+            release.Step();
             auto mark =
                 db.Prepare("UPDATE games SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),"
                            "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),revision=revision+1 WHERE id=?");

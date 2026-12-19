@@ -20,6 +20,7 @@ endif()
 
 add_library(atribox-core STATIC
     src/application/library.cpp
+    src/application/metadata.cpp
     src/application/profile.cpp
     src/application/store.cpp
     src/database/database.cpp

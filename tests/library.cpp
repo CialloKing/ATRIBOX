@@ -86,6 +86,28 @@ void CheckLibrary(const fs::path& root)
     Require(payload == "game-data", "program modified");
     Require(std::get<Error>(library.Install(second.id, "原版", program, 1)).exit_code == 7, "stale install");
     Require(Value(library.Install(second.id, "原版", program, 2)).editions.size() == 2, "new edition");
+    Subject subject("bangumi", "42");
+    subject.fields["description"] = "原简介";
+    subject.fields["aliases"] = "STARS";
+    const auto more = Value(library.Add(first.title));
+    Require(std::get<Error>(library.ApplySubject(second.id, subject, 3, false)).exit_code == 6,
+            "unconfirmed link");
+    Value(library.ApplySubject(second.id, subject, 3, true));
+    Require(std::get<Error>(library.ApplySubject(more.id, subject, 1, true)).code == "BINDING_CONFLICT" &&
+                Value(library.List("stars")).size() == 1,
+            "ambiguous link");
+    Value(library.EditField(second.id, "description", "自己的简介", 4));
+    subject.fields["description"] = "新简介";
+    subject.fields["aliases"] = "";
+    const auto refreshed = Value(library.ApplySubject(second.id, subject, 5, true));
+    Require(refreshed.fields.at("description").value == "自己的简介" &&
+                refreshed.fields.at("aliases").value == "STARS" &&
+                Value(library.ApplySubject(second.id, subject, 6, true)).revision == 6,
+            "refresh lost data");
+    Require(
+        Value(library.EditField(second.id, "description", std::nullopt, 6)).fields.at("description").value ==
+            "新简介",
+        "unlock");
 #ifdef _WIN32
     LaunchRequest preview;
     preview.preview = true;

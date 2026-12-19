@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/result.hpp"
+#include "application/metadata.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -59,6 +59,11 @@ class Library
     Result<Game> Update(const std::string& id, const GameChanges& changes) const;
     Result<Game> Remove(const std::string& id, std::optional<std::int64_t> expected_revision, bool preview,
                         bool confirmed) const;
+    Result<Metadata> GetMetadata(const std::string& id) const;
+    Result<Metadata> ApplySubject(const std::string& id, const Subject& subject,
+                                  std::int64_t expected_revision, bool confirmed) const;
+    Result<Metadata> EditField(const std::string& id, const std::string& field,
+                               const std::optional<std::string>& value, std::int64_t expected_revision) const;
 
   private:
     std::filesystem::path file_;
