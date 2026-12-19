@@ -33,6 +33,9 @@ void CheckLibrary(const fs::path& root)
     const auto program = root / u8"星空 游戏.exe";
     std::ofstream(program) << "game-data";
     Library library(file);
+    Require(Value(library.List()).empty(), "empty profile");
+    Require(std::get<Error>(library.Remove("missing", 1, true, false)).exit_code == 3 && !fs::exists(file),
+            "preview created database");
     const auto first = Value(library.Add("星空_100%", "汉化版", program));
     Require(first.editions.at(0).installations.size() == 1, "missing installation");
     Require(std::get<Error>(library.Add("duplicate", "同一程序", program)).exit_code == 7, "duplicate path");

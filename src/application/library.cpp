@@ -2,8 +2,6 @@
 
 #include "database/database.hpp"
 
-#include <algorithm>
-#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -19,11 +17,21 @@ namespace
 namespace fs = std::filesystem;
 
 template <typename Operation>
-auto Invoke(const fs::path& file, Operation operation) -> Result<std::invoke_result_t<Operation, Database&>>
+auto Invoke(const fs::path& file, Access access, Operation operation)
+    -> Result<std::invoke_result_t<Operation, Database&>>
 {
     try
     {
-        Database db(file);
+        // 预览和查询空档案不应创建任何文件。只有首次登记才拥有建库权限。
+        if (access != Access::Create && !fs::exists(file))
+        {
+            if constexpr (std::is_same_v<std::invoke_result_t<Operation, Database&>, Games>)
+            {
+                return Games();
+            }
+            return Error(3, "GAME_NOT_FOUND", "找不到该作品");
+        }
+        Database db(file, access);
         return operation(db);
     }
     catch (const Error& error)
@@ -160,7 +168,7 @@ Library::Library(fs::path file) : file_(std::move(file))
 
 Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable) const
 {
-    return Invoke(file_,
+    return Invoke(file_, Access::Create,
                   [&](Database& db)
                   {
                       const auto name = RequireText(title);
@@ -200,7 +208,7 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
 
 Result<Games> Library::List(const std::string& query, const std::string& status) const
 {
-    return Invoke(file_,
+    return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
                       if (!status.empty())
@@ -213,7 +221,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status)
 
 Result<Game> Library::Show(const std::string& id) const
 {
-    return Invoke(file_,
+    return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
                       return Find(db, id);
@@ -222,7 +230,7 @@ Result<Game> Library::Show(const std::string& id) const
 
 Result<Game> Library::Update(const std::string& id, const GameChanges& changes) const
 {
-    return Invoke(file_,
+    return Invoke(file_, Access::Write,
                   [&](Database& db)
                   {
                       if (!changes.title && !changes.status)
@@ -254,7 +262,7 @@ Result<Game> Library::Remove(const std::string& id, std::optional<std::int64_t> 
                              bool preview, bool confirmed) const
 {
     return Invoke(
-        file_,
+        file_, preview ? Access::Read : Access::Write,
         [&](Database& db)
         {
             if (preview)

@@ -14,6 +14,13 @@ inline constexpr int schema_version = 1;
 std::string NewId();
 std::string Utf8(const std::filesystem::path& path);
 
+enum class Access
+{
+    Read,
+    Write,
+    Create
+};
+
 class Statement
 {
   public:
@@ -32,7 +39,7 @@ class Database
     friend class Transaction;
 
   public:
-    explicit Database(const std::filesystem::path& file);
+    Database(const std::filesystem::path& file, Access access);
     Statement Prepare(const char* sql);
     void Execute(const char* sql);
 

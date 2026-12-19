@@ -124,15 +124,19 @@ std::int64_t Statement::Number(int column) const
     return sqlite3_column_int64(stmt_.get(), column);
 }
 
-Database::Database(const std::filesystem::path& file) : db_(nullptr, sqlite3_close_v2)
+Database::Database(const std::filesystem::path& file, Access access) : db_(nullptr, sqlite3_close_v2)
 {
-    if (!file.parent_path().empty())
+    int flags = access == Access::Read ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE;
+    if (access == Access::Create)
     {
-        std::filesystem::create_directories(file.parent_path());
+        flags |= SQLITE_OPEN_CREATE;
+        if (!file.parent_path().empty())
+        {
+            std::filesystem::create_directories(file.parent_path());
+        }
     }
     sqlite3* raw = nullptr;
-    const int rc =
-        sqlite3_open_v2(Utf8(file).c_str(), &raw, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr);
+    const int rc = sqlite3_open_v2(Utf8(file).c_str(), &raw, flags, nullptr);
     db_.reset(raw);
     Check(rc);
     Check(sqlite3_busy_timeout(raw, 2500));
@@ -140,6 +144,10 @@ Database::Database(const std::filesystem::path& file) : db_(nullptr, sqlite3_clo
 
     // 在改动日志模式之前确认文件属于当前应用，避免接管同名的其他数据库。
     CheckIdentity();
+    if (access == Access::Read)
+    {
+        return;
+    }
     Execute("PRAGMA journal_mode=WAL;");
     if (Scalar("PRAGMA user_version") == 0)
     {
