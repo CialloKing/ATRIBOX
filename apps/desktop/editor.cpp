@@ -1,3 +1,4 @@
+#include "game_list.hpp"
 #include "library_window.hpp"
 
 #include <QComboBox>

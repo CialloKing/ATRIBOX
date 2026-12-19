@@ -171,6 +171,20 @@ bool SaveCover(const QString& directory, const QString& id, const QString& sourc
     return true;
 }
 
+void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image)
+{
+    painter.save();
+    QPainterPath crop;
+    crop.addRoundedRect(rect, 9, 9);
+    painter.setClipPath(crop);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    const auto scaled = rect.size().scaled(image.size(), Qt::KeepAspectRatio);
+    QRect source(QPoint(), scaled);
+    source.moveCenter(image.rect().center());
+    painter.drawPixmap(rect, image, source);
+    painter.restore();
+}
+
 QIcon BrandIcon()
 {
     QPixmap mark(128, 128);

@@ -1,7 +1,7 @@
 # 保持两个程序同目录，便携模式共用 portable.flag。
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets)
 
-add_library(atribox-desktop STATIC artwork.cpp library_window.cpp editor.cpp)
+add_library(atribox-desktop STATIC artwork.cpp editor.cpp game_list.cpp library_window.cpp)
 target_include_directories(atribox-desktop PUBLIC .)
 target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets)
 qt_add_executable(AtriBox WIN32 main.cpp)

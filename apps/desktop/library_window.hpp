@@ -7,7 +7,7 @@
 class QComboBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
+class GameList;
 class QPushButton;
 
 class LibraryWindow : public QWidget
@@ -35,17 +35,15 @@ class LibraryWindow : public QWidget
     void EditGame(Action action);
     void RemoveGame();
     void ClearFilters();
-    static void AddStatuses(QComboBox& box);
     void Report(const atri::Error& error);
     const atri::Game* Current() const;
 
     atri::Library library_;
     QString directory_;
-    atri::Games games_;
     QLineEdit* search_;
     QComboBox* filter_;
     QLabel* count_;
-    QListWidget* items_;
+    GameList* items_;
     QWidget* empty_;
     QLabel* emptyMessage_;
     QPushButton* emptyAction_;

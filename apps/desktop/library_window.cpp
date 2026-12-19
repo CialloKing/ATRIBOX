@@ -2,6 +2,7 @@
 
 #include "application/launch.hpp"
 #include "artwork.hpp"
+#include "game_list.hpp"
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -10,15 +11,12 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QShortcut>
-#include <QStyledItemDelegate>
 #include <QTextDocument>
 #include <QVBoxLayout>
 
@@ -60,35 +58,6 @@ const auto libraryStyle = R"qss(
     QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
 )qss";
 
-struct Status
-{
-    const char* code;
-    const char* name;
-    const char* color;
-};
-
-constexpr Status statuses[] =
-{
-    Status("unplayed", "未游玩", "#7387a4"),
-    Status("wishlist", "想玩", "#9960c4"),
-    Status("playing", "游玩中", "#2774d2"),
-    Status("completed", "已通关", "#138368"),
-    Status("paused", "搁置", "#b67615"),
-    Status("dropped", "放弃", "#b8586d")
-};
-
-const Status& StatusFor(const QString& code)
-{
-    for (const auto& entry : statuses)
-    {
-        if (code == entry.code)
-        {
-            return entry;
-        }
-    }
-    return statuses[0];
-}
-
 QString Text(const std::string& value)
 {
     return QString::fromStdString(value);
@@ -110,122 +79,6 @@ QPushButton* Button(const QString& text, const QString& name = "")
     return button;
 }
 
-void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image)
-{
-    painter.save();
-    QPainterPath crop;
-    crop.addRoundedRect(rect, 9, 9);
-    painter.setClipPath(crop);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    const auto scaled = rect.size().scaled(image.size(), Qt::KeepAspectRatio);
-    QRect source(QPoint(), scaled);
-    source.moveCenter(image.rect().center());
-    painter.drawPixmap(rect, image, source);
-    painter.restore();
-}
-
-class GameList : public QListWidget
-{
-  public:
-    GameList()
-    {
-        setSelectionMode(SingleSelection);
-        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        setVerticalScrollMode(ScrollPerPixel);
-        setUniformItemSizes(true);
-        setMouseTracking(true);
-        SetGrid(true);
-    }
-
-    void SetGrid(bool enabled)
-    {
-        setViewMode(enabled ? IconMode : ListMode);
-        setMovement(Static);
-        setResizeMode(Adjust);
-        setWrapping(enabled);
-        setFlow(enabled ? LeftToRight : TopToBottom);
-        ResizeCells();
-        scrollToItem(currentItem());
-    }
-
-  private:
-    void resizeEvent(QResizeEvent* event) override
-    {
-        QListWidget::resizeEvent(event);
-        ResizeCells();
-    }
-
-    void ResizeCells()
-    {
-        const int width = viewport()->width();
-        if (viewMode() == IconMode)
-        {
-            const int cell = width / std::max(1, width / 166);
-            setGridSize(QSize(cell, (cell - 24) * 4 / 3 + 72));
-        }
-        else
-        {
-            setGridSize(QSize(width, 80));
-        }
-    }
-};
-
-class GameDelegate : public QStyledItemDelegate
-{
-  public:
-    GameDelegate(GameList* list, const QString& directory)
-        : QStyledItemDelegate(list), list_(list), directory_(directory)
-    {
-    }
-
-    QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override
-    {
-        return list_->gridSize();
-    }
-
-    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
-    {
-        const bool grid = list_->viewMode() == QListView::IconMode;
-        const auto rect = option.rect.adjusted(3, 3, -3, -3);
-        const auto& status = StatusFor(index.data(Qt::UserRole + 1).toString());
-        const bool selected = option.state.testFlag(QStyle::State_Selected);
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(selected ? QPen(QColor("#368ceb"), 2) : QPen(Qt::NoPen));
-        if (!grid || selected || option.state.testFlag(QStyle::State_MouseOver))
-        {
-            painter->setBrush(selected ? QColor("#e6f2ff") : QColor(Qt::white));
-            painter->drawRoundedRect(rect, 12, 12);
-        }
-
-        const auto inner = rect.adjusted(9, 9, -9, -9);
-        const auto art = grid ? inner.adjusted(0, 0, 0, -48) : QRect(inner.topLeft(), QSize(42, 56));
-        PaintCover(*painter, art, Cover(directory_, index.data(Qt::UserRole).toString()));
-        const int x = grid ? inner.left() : art.right() + 16;
-        const int y = grid ? art.bottom() + 6 : inner.top() + 4;
-        const int width = inner.right() - x + 1;
-        QFont font = option.font;
-        font.setBold(true);
-        painter->setFont(font);
-        painter->setPen(QColor("#1d3452"));
-        painter->drawText(QRect(x, y, width, 22), Qt::AlignVCenter,
-                          painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
-        font.setBold(false);
-        font.setPixelSize(12);
-        painter->setFont(font);
-        painter->setPen(QColor(status.color));
-        painter->drawText(QRect(x, y + 24, 65, 18), Qt::AlignVCenter, QString("●  ") + status.name);
-        painter->setPen(QColor("#607894"));
-        painter->drawText(QRect(x + 66, y + 24, width - 66, 18), Qt::AlignVCenter,
-                          painter->fontMetrics().elidedText(index.data(Qt::UserRole + 2).toString(),
-                                                            Qt::ElideRight, width - 66));
-        painter->restore();
-    }
-
-  private:
-    GameList* list_;
-    QString directory_;
-};
 } // namespace
 
 LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
@@ -299,14 +152,6 @@ QWidget* LibraryWindow::Header()
     return header;
 }
 
-void LibraryWindow::AddStatuses(QComboBox& box)
-{
-    for (const auto& status : statuses)
-    {
-        box.addItem(status.name, status.code);
-    }
-}
-
 QWidget* LibraryWindow::Browser()
 {
     auto* browser = new QWidget;
@@ -338,10 +183,8 @@ QWidget* LibraryWindow::Browser()
     grid->setChecked(true);
     layout->addLayout(row);
 
-    auto* games = new GameList;
+    auto* games = new GameList(directory_);
     items_ = games;
-    games->setAccessibleName("作品");
-    games->setItemDelegate(new GameDelegate(games, directory_));
     layout->addWidget(games, 1);
     empty_ = new QWidget;
     auto* welcome = new QVBoxLayout(empty_);
@@ -491,8 +334,7 @@ QWidget* LibraryWindow::Details()
 
 const Game* LibraryWindow::Current() const
 {
-    const int row = items_->currentRow();
-    return row >= 0 && row < static_cast<int>(games_.size()) ? &games_[row] : nullptr;
+    return items_->Current();
 }
 
 void LibraryWindow::ClearFilters()
@@ -511,8 +353,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
     if (const auto* error = std::get_if<Error>(&result))
     {
         // 刷新失败后不能继续操作上一次读到的安装实例。
-        games_.clear();
-        items_->clear();
+        items_->SetGames(Games(), "");
         details_->hide();
         items_->hide();
         count_->clear();
@@ -522,31 +363,10 @@ void LibraryWindow::Refresh(const std::string& selectId)
         Report(*error);
         return;
     }
-    int selected = 0;
-    {
-        // 视图和数据按行对应，重建时不让中间选择触发详情更新。
-        const QSignalBlocker block(items_);
-        items_->clear();
-        games_ = std::get<Games>(std::move(result));
-        for (const auto& game : games_)
-        {
-            if (game.id == id)
-            {
-                selected = items_->count();
-            }
-            auto* item = new QListWidgetItem(Text(game.title), items_);
-            item->setToolTip(Qt::convertFromPlainText(Text(game.title)));
-            item->setData(Qt::UserRole, Text(game.id));
-            item->setData(Qt::UserRole + 1, Text(game.status));
-            item->setData(Qt::UserRole + 2, game.editions.size() == 1
-                                                ? Text(game.editions.front().name)
-                                                : QString("%1 个版本").arg(game.editions.size()));
-        }
-        items_->setCurrentRow(selected);
-    }
+    items_->SetGames(std::get<Games>(std::move(result)), id);
     count_->setText(QString("%1 部作品").arg(items_->count()));
-    items_->setVisible(!games_.empty());
-    empty_->setVisible(games_.empty());
+    items_->setVisible(items_->count() > 0);
+    empty_->setVisible(items_->count() == 0);
     const bool filtered = !search_->text().isEmpty() || filter_->currentIndex() != 0;
     emptyMessage_->setText(filtered ? "没有符合条件的作品" : "从喜欢的作品开始，稍后也可以关联游戏程序");
     emptyAction_->setText(filtered ? "清除筛选" : "添加第一部作品");
