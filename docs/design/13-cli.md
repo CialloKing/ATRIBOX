@@ -1,0 +1,39 @@
+# 13 命令行协议
+
+命令名为 atribox-cli，按领域和动作分层。标准输出只放结果，诊断与进度走标准错误。机器输出 UTF-8，无颜色。JSON 模式每次一个结果，JSONL 每行一个对象。没有交互终端时不得悬停等待输入。
+
+## P0 命令
+
+| 命令 | 参数与行为 |
+|---|---|
+| version | 返回应用版本和结构版本，不创建数据库 |
+| agent capabilities | 枚举已交付的业务操作，不声称后续模块可用 |
+| game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
+| game list | 列出有效作品，允许 --status 筛选 |
+| game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找 |
+| game show | 以 --id 精确读取 |
+| game update | --id 和至少一项 --title、--status，支持 --if-revision |
+| game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
+
+通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。后续按同一操作定义逐步加入其余命令与全局参数。
+
+## 输出约定
+
+成功包含 schema_version、ok、data；列表 meta 返回 count 和 next_cursor。错误包含 error.code、message、retryable 及可选 details。字段使用 snake_case，枚举用英文，时间为 UTC ISO 8601，时长为秒，容量为字节。错误码与语言无关。
+
+| 退出码 | 语义 | 退出码 | 语义 |
+|---|---|---|---|
+| 0 | 成功 | 8 | 网络错误 |
+| 1 | 一般错误 | 9 | 存储错误 |
+| 2 | 参数错误 | 10 | 游戏运行中 |
+| 3 | 未找到 | 11 | 数据校验失败 |
+| 4 | 匹配歧义 | 12 | 部分成功 |
+| 5 | 权限不足 | 13 | 资源忙 |
+| 6 | 需要确认 | 14 | 取消 |
+| 7 | 版本或数据冲突 | 15 | 超时 |
+
+## 完整命令族
+
+game、library、metadata、save、sync、remote、session、stats、route、tag、collection、screenshot、note、rule、task、config、agent、mcp、doctor、schema、events 和 version。子命令公开 --help，schema list/show 和 agent capabilities 提供机器自发现。
+
+完整版本支持 --jsonl、--quiet、--verbose、--non-interactive、--fields、--filter、--sort、--limit、--cursor、--profile、--timeout、--request-id、--async 及批处理 --stdin。请求 ID 用于追踪，幂等键用于防重。--yes 不提升身份。批处理逐项返回结果，部分失败仅重试失败项。
