@@ -464,6 +464,7 @@ QWidget* LibraryWindow::Details()
                 EditGame(Action::Install);
             });
     programs_ = new QComboBox;
+    programs_->setObjectName("installations");
     programs_->setAccessibleName("安装实例");
     programs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     layout->addWidget(programs_);
@@ -583,6 +584,7 @@ void LibraryWindow::ShowDetails()
     {
         const QSignalBlocker block(programs_);
         programs_->clear();
+        programs_->setPlaceholderText(QString());
         for (const auto& edition : game->editions)
         {
             for (const auto& installation : edition.installations)
