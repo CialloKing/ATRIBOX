@@ -19,6 +19,7 @@ else()
 endif()
 
 add_library(atribox-core STATIC
+    src/application/discovery.cpp
     src/application/library.cpp
     src/application/metadata.cpp
     src/application/profile.cpp

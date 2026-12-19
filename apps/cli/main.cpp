@@ -1,3 +1,4 @@
+#include "application/discovery.hpp"
 #include "application/launch.hpp"
 #include "application/library.hpp"
 #include "application/profile.hpp"
@@ -160,6 +161,14 @@ int Run(CLI::App& app, int argc, char** argv)
 #endif
 
     Command command;
+    ScanOptions options;
+    std::string root;
+    auto* catalog = app.add_subcommand("library", "发现本机安装")->require_subcommand(1, 1);
+    auto* scan = catalog->add_subcommand("scan", "只读扫描指定位置，返回待确认的程序");
+    scan->add_option("--root", root)->required();
+    scan->add_option("--depth", options.depth, "递归层数，默认 3");
+    scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
+    scan->add_flag("--steam", options.steam, "只读 Steam 库清单");
     RegisterMetadata(app, command);
     app.parse(argc, argv);
     if (*version || *capabilities)
@@ -193,6 +202,30 @@ int Run(CLI::App& app, int argc, char** argv)
     }
     const auto directory = Unwrap(DataDirectory(requested));
     Library library(directory / "atri.db");
+    if (*scan)
+    {
+        options.root = FromUtf8(root);
+        const auto found = Unwrap(Discover(library, options));
+        Json result;
+        result["steam_libraries"] = found.steam_libraries;
+        result["skipped"] = found.skipped;
+        result["candidates"] = Json::array();
+        for (const auto& candidate : found.candidates)
+        {
+            Json item;
+            item["title"] = candidate.title;
+            item["edition"] = candidate.edition;
+            item["executable"] = candidate.executable;
+            item["steam_app_id"] = candidate.steam_app_id;
+            item["installation_id"] = candidate.installation_id;
+            item["engine"] = candidate.engine;
+            item["reason"] = candidate.reason;
+            item["score"] = candidate.score;
+            item["matching_games"] = candidate.matching_games;
+            result["candidates"].push_back(std::move(item));
+        }
+        return Success(std::move(result), json);
+    }
     if (command)
     {
         return Success(command(library), json);
