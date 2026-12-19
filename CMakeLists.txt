@@ -15,3 +15,7 @@ if(MSVC)
 else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
+
+add_library(atribox-core STATIC src/database/database.cpp)
+target_include_directories(atribox-core PUBLIC src)
+target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3)
