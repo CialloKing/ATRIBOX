@@ -9,7 +9,7 @@
 
 namespace atri
 {
-inline constexpr int schema_version = 1;
+inline constexpr int schema_version = 2;
 
 std::string NewId();
 
@@ -25,6 +25,7 @@ class Statement
   public:
     Statement(sqlite3* db, const char* sql);
     void Bind(int index, const std::string& value);
+    void Bind(int index, std::int64_t value);
     bool Step();
     std::string Text(int column) const;
     std::int64_t Number(int column) const;
@@ -41,11 +42,15 @@ class Database
     Database(const std::filesystem::path& file, Access access);
     Statement Prepare(const char* sql);
     void Execute(const char* sql);
+    std::int64_t Version();
+    void Verify();
+    void Backup(const std::filesystem::path& destination);
 
   private:
     std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> db_;
     std::int64_t Scalar(const char* sql);
     void CheckIdentity();
+    void Upgrade(const std::filesystem::path& file);
 };
 
 class Transaction
