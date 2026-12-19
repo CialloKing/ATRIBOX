@@ -1,14 +1,27 @@
 #include "artwork.hpp"
 
 #include <QDir>
+#include <QImageReader>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
 #include <QRandomGenerator>
+#include <QSaveFile>
 #include <QUuid>
 
 namespace
 {
+QString CoverPath(const QString& directory, const QString& id)
+{
+    // 数据库中读到的 ID 不能直接用作相对路径。
+    const auto uuid = QUuid::fromString(id);
+    if (uuid.isNull())
+    {
+        return QString();
+    }
+    return QDir(directory).filePath("covers/" + uuid.toString(QUuid::WithoutBraces) + ".png");
+}
+
 // 仅在可见时绘制，颜色和地形由作品身份决定，重命名或切换排序不会改变封面。
 QPixmap Landscape(const QString& id)
 {
@@ -103,18 +116,59 @@ QPixmap Landscape(const QString& id)
 
 QPixmap Cover(const QString& directory, const QString& id)
 {
-    const auto path =
-        QDir(directory).filePath("covers/" + QUuid::fromString(id).toString(QUuid::WithoutBraces) + ".png");
+    const auto path = CoverPath(directory, id);
+    if (path.isEmpty())
+    {
+        return Landscape(id);
+    }
     QPixmap image;
     if (!QPixmapCache::find(path, &image))
     {
-        if (!image.load(path, "PNG"))
+        image = QPixmap::fromImage(QImageReader(path, "png").read());
+        if (image.isNull())
         {
             image = Landscape(id);
         }
         QPixmapCache::insert(path, image);
     }
     return image;
+}
+
+bool SaveCover(const QString& directory, const QString& id, const QString& source)
+{
+    const auto path = CoverPath(directory, id);
+    QImageReader reader(source);
+    reader.setAutoTransform(true);
+    const auto format = reader.format();
+    if (path.isEmpty() || (format != "png" && format != "jpeg") || !reader.size().isValid())
+    {
+        return false;
+    }
+    const QSize limit(600, 800);
+    if (reader.size().width() > limit.width() || reader.size().height() > limit.height())
+    {
+        reader.setScaledSize(reader.size().scaled(limit, Qt::KeepAspectRatio));
+    }
+    const auto image = reader.read();
+    const QDir profile(directory);
+    if (image.isNull() || !profile.mkpath("covers"))
+    {
+        return false;
+    }
+    const QFileInfo target(path);
+    const QFileInfo folder(target.absolutePath());
+    if (folder.isSymLink() || folder.isJunction() || target.isSymLink() || target == QFileInfo(source))
+    {
+        return false;
+    }
+    // 只替换档案内的展示副本，写入中断或解码失败保留旧封面。
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit())
+    {
+        return false;
+    }
+    QPixmapCache::remove(path);
+    return true;
 }
 
 QIcon BrandIcon()

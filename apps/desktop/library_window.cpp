@@ -6,6 +6,7 @@
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDateTime>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
@@ -377,6 +378,9 @@ QWidget* LibraryWindow::Browser()
             });
     connect(games, &QListWidget::currentRowChanged, this, &LibraryWindow::ShowDetails);
     connect(games, &QListWidget::itemActivated, this, &LibraryWindow::StartGame);
+    auto* preview = new QShortcut(QKeySequence(Qt::Key_Space), games);
+    preview->setContext(Qt::WidgetShortcut);
+    connect(preview, &QShortcut::activated, this, &LibraryWindow::PreviewCover);
     return browser;
 }
 
@@ -399,9 +403,14 @@ QWidget* LibraryWindow::Details()
     auto* more = Button("•••", "link");
     more->setAccessibleName("更多作品操作");
     actions->addWidget(edit);
+    auto* cover = Button("换封面", "link");
+    actions->addWidget(cover);
+    connect(cover, &QPushButton::clicked, this, &LibraryWindow::ChooseCover);
     actions->addWidget(more);
     layout->addLayout(actions);
     auto* menu = new QMenu(panel);
+    menu->addAction("预览封面", this, &LibraryWindow::PreviewCover);
+    menu->addAction("更换封面…", this, &LibraryWindow::ChooseCover);
     menu->addAction("编辑作品", this,
                     [this]()
                     {
@@ -606,6 +615,52 @@ void LibraryWindow::ShowProgram()
     path_->setVisible(!path.isEmpty());
     programs_->setEnabled(programs_->count() > 1);
     launch_->setEnabled(!path.isEmpty());
+}
+
+void LibraryWindow::ChooseCover()
+{
+    const auto* game = Current();
+    if (!game)
+    {
+        return;
+    }
+    const auto source =
+        QFileDialog::getOpenFileName(this, "更换封面", QString(), "图片 (*.png *.jpg *.jpeg)");
+    if (source.isEmpty())
+    {
+        return;
+    }
+    const auto current = library_.Show(game->id, game->revision);
+    if (const auto* error = std::get_if<Error>(&current))
+    {
+        Report(*error);
+        Refresh();
+        return;
+    }
+    if (!SaveCover(directory_, Text(game->id), source))
+    {
+        QMessageBox::warning(this, "无法更换封面", "请检查图片格式、大小和档案目录的写入权限。");
+        return;
+    }
+    items_->viewport()->update();
+    ShowDetails();
+}
+
+void LibraryWindow::PreviewCover()
+{
+    const auto* game = Current();
+    if (!game)
+    {
+        return;
+    }
+    QDialog preview(this);
+    preview.setWindowTitle(Text(game->title));
+    auto* layout = new QVBoxLayout(&preview);
+    auto* image = new QLabel;
+    const auto cover = Cover(directory_, Text(game->id));
+    image->setPixmap(cover.scaled(size() * 0.8, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    layout->addWidget(image);
+    preview.exec();
 }
 
 void LibraryWindow::Report(const Error& error)

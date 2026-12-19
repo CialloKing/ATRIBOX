@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QMessageBox>
+#include <QPixmapCache>
 #include <QStyleHints>
 
 int main(int argc, char** argv)
@@ -14,6 +15,7 @@ int main(int argc, char** argv)
     app.styleHints()->setColorScheme(Qt::ColorScheme::Light);
     app.setWindowIcon(BrandIcon());
     app.setStyle("Fusion");
+    QPixmapCache::setCacheLimit(48 * 1024);
 
     QCommandLineParser parser;
     parser.addHelpOption();

@@ -29,6 +29,8 @@ class LibraryWindow : public QWidget
     void Refresh(const std::string& selectId = "");
     void ShowDetails();
     void ShowProgram();
+    void ChooseCover();
+    void PreviewCover();
     void StartGame();
     void EditGame(Action action);
     void RemoveGame();
