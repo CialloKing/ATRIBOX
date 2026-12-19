@@ -16,6 +16,13 @@
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
 | game launch | 仅 Windows。--id 与 --dry-run 预览，多实例时指定 --installation。确认时以 --yes 替换 --dry-run，并传入 --installation 和 --if-revision |
+| metadata search | --source 和 --query，联网查候选，不写入本地档案 |
+| metadata show | --id，离线查看 external_ids、当前字段 fields 和来源明细 alternatives |
+| metadata bind | --id、--source、--external-id，--dry-run 查看当前资料和候选，--yes 与 --if-revision 确认关联 |
+| metadata refresh | --id、--source，用已关联的外部 ID 刷新，预览与确认同 bind |
+| metadata set | --id、--field、--if-revision，--value 手工锁定或 --unlock 恢复来源优先级 |
+
+来源可选 bangumi、vndb 和 steam。VNDB ID 保留 v 前缀，另外两站只用正整数。搜索词仅发给选定来源。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。后续按同一操作定义逐步加入其余命令与全局参数。
 

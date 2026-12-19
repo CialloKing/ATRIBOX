@@ -22,6 +22,7 @@ add_library(atribox-core STATIC
     src/application/library.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
+    src/application/sources.cpp
     src/application/store.cpp
     src/database/database.cpp
     src/platform/http.cpp
@@ -33,7 +34,7 @@ if(WIN32)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp)
 endif()
 
-add_executable(atribox-cli apps/cli/main.cpp)
+add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)

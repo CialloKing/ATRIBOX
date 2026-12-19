@@ -3,8 +3,7 @@
 #include "application/profile.hpp"
 #include "core/path.hpp"
 
-#include <CLI/CLI.hpp>
-#include <nlohmann/json.hpp>
+#include "commands.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -13,7 +12,7 @@
 namespace
 {
 using namespace atri;
-using Json = nlohmann::json;
+using namespace atri::cli;
 namespace fs = std::filesystem;
 
 Json Describe(const Game& game)
@@ -45,15 +44,6 @@ Json Describe(const Game& game)
     return result;
 }
 
-template <typename T> T Unwrap(Result<T> result)
-{
-    if (const auto* error = std::get_if<Error>(&result))
-    {
-        throw *error;
-    }
-    return std::get<T>(std::move(result));
-}
-
 int Failure(const Error& error, bool json)
 {
     if (!json)
@@ -75,7 +65,7 @@ int Success(Json data, bool json)
 {
     if (!json)
     {
-        if (data.is_array())
+        if (data.is_array() && (data.empty() || data.front().contains("status")))
         {
             for (const auto& item : data)
             {
@@ -129,7 +119,7 @@ int Run(CLI::App& app, int argc, char** argv)
     install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
     auto* list = game->add_subcommand("list", "列出作品");
     list->add_option("--status", status);
-    auto* search = game->add_subcommand("search", "按标题搜索");
+    auto* search = game->add_subcommand("search", "搜索标题、别名、来源 ID 及相关资料");
     search->add_option("--query", query)->required();
     search->add_option("--status", status);
     auto* show = game->add_subcommand("show", "读取作品详情");
@@ -156,6 +146,8 @@ int Run(CLI::App& app, int argc, char** argv)
         ->excludes(dryRun);
 #endif
 
+    Command command;
+    RegisterMetadata(app, command);
     app.parse(argc, argv);
     if (*version || *capabilities)
     {
@@ -166,9 +158,16 @@ int Run(CLI::App& app, int argc, char** argv)
         {
             result["operations"] = Json::array();
             // 从已注册的命令发现能力，避免宣布尚未交付的模块。
-            for (const auto* sub : game->get_subcommands(nullptr))
+            for (const auto* group : app.get_subcommands(nullptr))
             {
-                result["operations"].push_back("game." + sub->get_name());
+                if (group == agent)
+                {
+                    continue;
+                }
+                for (const auto* sub : group->get_subcommands(nullptr))
+                {
+                    result["operations"].push_back(group->get_name() + "." + sub->get_name());
+                }
             }
         }
         return Success(std::move(result), json);
@@ -181,6 +180,10 @@ int Run(CLI::App& app, int argc, char** argv)
     }
     const auto directory = Unwrap(DataDirectory(requested));
     Library library(directory / "atri.db");
+    if (command)
+    {
+        return Success(command(library), json);
+    }
     if (*add)
     {
         return Success(Describe(Unwrap(library.Add(title, edition, FromUtf8(executable)))), json);

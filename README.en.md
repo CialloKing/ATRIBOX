@@ -11,3 +11,5 @@ Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x6
 On Windows, the optional `windows-desktop` preset needs Qt 6.12.0 MSVC x64. See the [desktop build steps](README.md#windows-桌面). Run `AtriBox.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
 
 See the [license](LICENSE) for distribution terms.
+
+Development builds require the current database schema. Use a new directory with `--data-dir` if you see `UNSUPPORTED_SCHEMA`. The original database is left untouched.
