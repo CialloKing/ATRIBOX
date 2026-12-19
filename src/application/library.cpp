@@ -2,6 +2,7 @@
 
 #include "database/database.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 #include <type_traits>
@@ -185,6 +186,26 @@ Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expec
     return std::move(matches.front());
 }
 
+fs::path ProgramPath(const fs::path& executable)
+{
+    if (!fs::is_regular_file(executable))
+    {
+        throw Error(3, "EXECUTABLE_NOT_FOUND", "找不到本机游戏程序");
+    }
+    return fs::canonical(executable);
+}
+
+std::string AddEdition(Database& db, const std::string& gameId, const std::string& name)
+{
+    const auto id = NewId();
+    auto version = db.Prepare("INSERT INTO editions(id,game_id,name) VALUES(?,?,?)");
+    version.Bind(1, id);
+    version.Bind(2, gameId);
+    version.Bind(3, name);
+    version.Step();
+    return id;
+}
+
 void RegisterProgram(Database& db, const std::string& editionId, const fs::path& program)
 {
     const auto key = PathKey(program);
@@ -215,15 +236,7 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
                   {
                       const auto name = RequireText(title);
                       const auto editionName = RequireText(edition);
-                      fs::path program;
-                      if (!executable.empty())
-                      {
-                          if (!fs::is_regular_file(executable))
-                          {
-                              throw Error(3, "EXECUTABLE_NOT_FOUND", "找不到本机游戏程序");
-                          }
-                          program = fs::canonical(executable);
-                      }
+                      const auto program = executable.empty() ? fs::path() : ProgramPath(executable);
 
                       Transaction transaction(db);
                       const auto id = NewId();
@@ -232,17 +245,37 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
                       game.Bind(2, name);
                       game.Step();
 
-                      const auto editionId = NewId();
-                      auto version = db.Prepare("INSERT INTO editions(id,game_id,name) VALUES(?,?,?)");
-                      version.Bind(1, editionId);
-                      version.Bind(2, id);
-                      version.Bind(3, editionName);
-                      version.Step();
+                      const auto editionId = AddEdition(db, id, editionName);
                       if (!program.empty())
                       {
                           RegisterProgram(db, editionId, program);
                       }
                       auto result = Find(db, id);
+                      transaction.Commit();
+                      return result;
+                  });
+}
+
+Result<Game> Library::Install(const std::string& id, const std::string& edition, const fs::path& executable,
+                              std::optional<std::int64_t> expected_revision) const
+{
+    return Invoke(file_, Access::Write,
+                  [&](Database& db)
+                  {
+                      const auto program = ProgramPath(executable);
+                      const auto name = RequireText(edition);
+                      Transaction transaction(db);
+                      const auto game = Find(db, id, expected_revision);
+                      // 版本名只在本作品内唯一。登记失败时连同新版本一起回滚。
+                      const auto found = std::ranges::find(game.editions, name, &Edition::name);
+                      const auto editionId =
+                          found == game.editions.end() ? AddEdition(db, game.id, name) : found->id;
+                      RegisterProgram(db, editionId, program);
+                      auto update = db.Prepare("UPDATE games SET revision=revision+1,"
+                                               "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?");
+                      update.Bind(1, game.id);
+                      update.Step();
+                      auto result = Find(db, game.id);
                       transaction.Commit();
                       return result;
                   });

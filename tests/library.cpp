@@ -44,6 +44,16 @@ void CheckLibrary(const fs::path& root)
     Require(Value(library.List("空_100%")).size() == 2 && Value(library.List("空%")).empty(),
             "literal search");
 
+    const auto other = root / "other.exe";
+    std::ofstream(other) << "other";
+    Require(std::get<Error>(library.Install(second.id, "新版", program, 1)).code == "INSTALLATION_EXISTS",
+            "installation reassigned");
+    const auto installed = Value(library.Install(second.id, second.editions.front().name, other, 1));
+    Require(installed.revision == 2 && installed.editions.size() == 1 &&
+                installed.editions.front().id == second.editions.front().id &&
+                installed.editions.front().installations.size() == 1,
+            "existing edition not reused");
+
     GameChanges edit;
     edit.expected_revision = first.revision;
     edit.status = "playing";
@@ -58,7 +68,8 @@ void CheckLibrary(const fs::path& root)
     std::string payload;
     std::ifstream(program) >> payload;
     Require(payload == "game-data", "program modified");
-    Value(library.Add("重新登记", "原版", program));
+    Require(std::get<Error>(library.Install(second.id, "原版", program, 1)).exit_code == 7, "stale install");
+    Require(Value(library.Install(second.id, "原版", program, 2)).editions.size() == 2, "new edition");
 }
 } // namespace
 

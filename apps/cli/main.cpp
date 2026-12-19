@@ -125,6 +125,11 @@ int Run(CLI::App& app, int argc, char** argv)
     add->add_option("--title", title)->required();
     add->add_option("--edition", edition);
     add->add_option("--executable", executable);
+    auto* install = game->add_subcommand("install", "为已有作品登记本机程序，不复制文件");
+    install->add_option("--id", id)->required();
+    install->add_option("--edition", edition, "已有或新版本名")->required();
+    install->add_option("--executable", executable)->required();
+    install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
     auto* list = game->add_subcommand("list", "列出作品");
     list->add_option("--status", status);
     auto* search = game->add_subcommand("search", "按标题搜索");
@@ -171,6 +176,12 @@ int Run(CLI::App& app, int argc, char** argv)
     if (*add)
     {
         return Success(Describe(Unwrap(library.Add(title, edition, FromUtf8(executable)))), json);
+    }
+    if (*install)
+    {
+        return Success(
+            Describe(Unwrap(library.Install(id, edition, FromUtf8(executable), changes.expected_revision))),
+            json);
     }
     if (*list || *search)
     {
