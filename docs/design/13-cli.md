@@ -11,7 +11,7 @@
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |
 | game list | 列出有效作品，允许 --status 筛选 |
-| game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找 |
+| game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找，可叠加 --status 筛选 |
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |

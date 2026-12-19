@@ -1,10 +1,10 @@
 # AtriBox
 
-本地优先的 Galgame 管理器。把作品、发行版本和设备安装位置分开管理，让同一作品可以有多种启动方案和独立的存档历史。
+本地优先的 Galgame 管理器。同一作品可以有多个发行版本和安装实例，启动时可选择对应的本机程序。
 
-**开发阶段 · P0**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
+**开发阶段 · P1**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
-P0 聚焦离线游戏库和命令行。桌面、游戏启动、计时、存档和多端同步、MCP 仍在规划中。用户的 Git 数据仓库与本源码仓库完全分开。
+Windows 桌面和 CLI 共用离线游戏库。可登记多版本与安装实例，按标题或状态查找作品，预览并确认启动本机程序。桌面提供封面墙、列表和详情。计时、存档、多端同步和 MCP 尚未交付。用户的 Git 数据仓库与本源码仓库完全分开。
 
 ## 构建
 
@@ -16,7 +16,25 @@ cmake --build --preset windows-release
 ctest --preset windows-release
 ```
 
-Linux 将预设名换成 `linux-release`。构建路径为 `build/<预设名>`。P0 不需要 Qt。
+Linux 将预设名换成 `linux-release`。构建路径为 `build/<预设名>`。这两个预设都不需要 Qt。
+
+## Windows 桌面
+
+使用 Qt 6.12.0 MSVC x64。已有 SDK 时将 `QTDIR` 指向包含 `bin` 和 `lib` 的目录，跳过下面的前两行。准备脚本只下载并校验 Qt Base，放在本项目的构建目录。
+
+```powershell
+cmake -P cmake/prepare-qt.cmake
+$env:QTDIR = (Resolve-Path build/qt-6.12.0).Path
+cmake --preset windows-desktop
+cmake --build --preset windows-desktop
+ctest --preset windows-desktop
+cmake --install build/windows-desktop --prefix build/stage-desktop
+& .\build\stage-desktop\AtriBox.exe
+```
+
+从安装目录运行，旁边的 `atribox-cli.exe` 使用相同的档案选择规则。点击“添加作品”可先只填标题，之后在详情中用“关联程序”选择版本或输入新版本名。多个安装实例需要先选择一个。封面支持本地 PNG、JPEG，原文件保持不变。右键菜单可预览封面、编辑作品或移出库。
+
+按 Ctrl+F 搜索，Ctrl+N 添加，Ctrl 加滚轮调整封面尺寸。选中作品后按空格预览封面，双击或按 Enter 查看启动确认。CLI 修改后按 F5 刷新。
 
 ## 试用本地游戏库
 
@@ -35,6 +53,20 @@ $game = (& $cli --data-dir $demo game add --title '夏日' --edition '原版' --
 预览不会删除记录。要移出库，使用 `--yes` 确认，可用 `--if-revision` 指定已审阅的修订。磁盘文件会保留。更多参数与退出码见 [CLI 协议](docs/design/13-cli.md)。
 
 Windows 默认数据库为 `%LOCALAPPDATA%\AtriBox\data\atri.db`。在程序旁放置 `portable.flag` 可改用同级 `userdata`。显式传入 `--data-dir` 的优先级最高。活动数据库请存放在本机磁盘。
+
+在 Windows 上，可以用 `& .\build\stage-desktop\AtriBox.exe --data-dir $demo` 查看上面的示例库。要登记并预览自己信任的本机程序，请把下例中的路径换成实际路径。
+
+```powershell
+& $cli --data-dir $demo game install --id $game.id --edition '原版' --executable 'D:\Games\夏日\game.exe'
+$plan = (& $cli --data-dir $demo game launch --id $game.id --dry-run --json | ConvertFrom-Json).data
+$plan
+```
+
+核对 `executable` 与 `working_directory` 后，明确要启动时再执行下面的命令。返回 PID 表示系统已创建进程。启动不会修改游玩状态。
+
+```powershell
+& $cli --data-dir $demo game launch --id $game.id --installation $plan.installation_id --if-revision $plan.revision --yes
+```
 
 ## 设计文档
 
