@@ -54,6 +54,8 @@ $game = (& $cli --data-dir $demo game add --title '夏日' --edition '原版' --
 
 Windows 默认数据库为 `%LOCALAPPDATA%\AtriBox\data\atri.db`。在程序旁放置 `portable.flag` 可改用同级 `userdata`。显式传入 `--data-dir` 的优先级最高。活动数据库请存放在本机磁盘。
 
+开发版只支持当前数据库结构。若出现 `UNSUPPORTED_SCHEMA`，请用 `--data-dir` 指定新目录。程序会保留旧库，不执行迁移。
+
 在 Windows 上，可以用 `& .\build\stage-desktop\AtriBox.exe --data-dir $demo` 查看上面的示例库。要登记并预览自己信任的本机程序，请把下例中的路径换成实际路径。
 
 ```powershell

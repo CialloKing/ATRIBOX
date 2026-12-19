@@ -4,7 +4,6 @@
 #include "core/result.hpp"
 
 #include <array>
-#include <chrono>
 
 namespace atri
 {
@@ -44,11 +43,7 @@ CREATE TABLE installations (
 
 CREATE INDEX visible_games ON games(title COLLATE NOCASE, id) WHERE deleted_at IS NULL;
 CREATE INDEX edition_paths ON installations(edition_id);
-PRAGMA application_id=1096045129;
-PRAGMA user_version=1;
-)sql";
 
-constexpr auto metadataSchema = R"sql(
 CREATE TABLE external_ids (
     game_id TEXT NOT NULL REFERENCES games(id),
     source TEXT NOT NULL,
@@ -68,6 +63,7 @@ CREATE TABLE steam_apps (
     installation_id TEXT PRIMARY KEY REFERENCES installations(id) ON DELETE CASCADE,
     app_id INTEGER NOT NULL CHECK(app_id BETWEEN 1 AND 4294967295)
 ) STRICT;
+PRAGMA application_id=1096045129;
 )sql";
 
 void Check(int rc)
@@ -170,122 +166,29 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
     Execute("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;");
 
     // 在改动日志模式之前确认文件属于当前应用，避免接管同名的其他数据库。
-    CheckIdentity();
+    const bool initialized = CheckIdentity();
     if (access == Access::Read)
     {
         return;
     }
     Execute("PRAGMA journal_mode=WAL;");
-    if (Version() < schema_version)
+    if (!initialized)
     {
-        Upgrade(file);
-    }
-}
-
-std::int64_t Database::Version()
-{
-    return Scalar("PRAGMA user_version");
-}
-
-void Database::Verify()
-{
-    CheckIdentity();
-    auto integrity = Prepare("PRAGMA integrity_check");
-    auto foreignKeys = Prepare("PRAGMA foreign_key_check");
-    if (!integrity.Step() || integrity.Text(0) != "ok" || foreignKeys.Step())
-    {
-        throw Error(11, "INVALID_DATABASE", "数据库完整性或外键检查未通过");
-    }
-    // SQLite 的完整性检查不保证表和列符合应用协议。
-    Prepare("SELECT g.id,g.title,g.status,g.revision,g.created_at,g.updated_at,g.deleted_at,"
-            "e.id,e.name,i.id,i.executable,i.path_key FROM games g JOIN editions e ON e.game_id=g.id "
-            "JOIN installations i ON i.edition_id=e.id JOIN devices d ON d.id=i.device_id LIMIT 0");
-    if (Version() >= 2)
-    {
-        Prepare("SELECT game_id,source,external_id FROM external_ids LIMIT 0");
-        Prepare("SELECT game_id,field,value,source,locked FROM metadata_fields LIMIT 0");
-        Prepare("SELECT installation_id,app_id FROM steam_apps LIMIT 0");
-    }
-}
-
-void Database::Backup(const std::filesystem::path& destination)
-{
-    if (std::filesystem::exists(destination))
-    {
-        throw Error(7, "BACKUP_EXISTS", "备份已经存在");
-    }
-    sqlite3* raw = nullptr;
-    const int rc =
-        sqlite3_open_v2(Utf8(destination).c_str(), &raw,
-                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW, nullptr);
-    std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> target(raw, sqlite3_close_v2);
-    Check(rc);
-    std::unique_ptr<sqlite3_backup, decltype(&sqlite3_backup_finish)> copy(
-        sqlite3_backup_init(raw, "main", db_.get(), "main"), sqlite3_backup_finish);
-    if (!copy)
-    {
-        Check(sqlite3_errcode(raw));
-        throw Error(9, "BACKUP_FAILED", "无法创建一致的数据库备份");
-    }
-    const auto result = sqlite3_backup_step(copy.get(), -1);
-    Check(sqlite3_backup_finish(copy.release()));
-    if (result != SQLITE_DONE)
-    {
-        Check(result);
-        throw Error(9, "BACKUP_FAILED", "数据库备份未完成");
-    }
-    // 副本需要能作为单文件移动，验证时也不应遗留暂存名的 WAL/SHM。
-    Check(sqlite3_exec(raw, "PRAGMA journal_mode=DELETE", nullptr, nullptr, nullptr));
-    target.reset();
-    Database(destination, Access::Read).Verify();
-}
-
-void Database::Upgrade(const std::filesystem::path& file)
-{
-    namespace fs = std::filesystem;
-    Transaction transaction(*this);
-    // 获取写锁后复查，避免并发启动产生重复升级或在备份后漏掉一次编辑。
-    CheckIdentity();
-    const auto initial = Version();
-    if (initial == schema_version)
-    {
-        transaction.Commit();
-        return;
-    }
-    if (initial == 0)
-    {
-        Execute(schema);
-        auto device = Prepare("INSERT INTO devices(id) VALUES(?)");
-        device.Bind(1, NewId());
-        device.Step();
-    }
-    else
-    {
-        const auto root = fs::absolute(file).parent_path();
-        const auto folder = root / "backups";
-        fs::create_directories(folder);
-        if (fs::canonical(folder) != fs::canonical(root) / "backups")
+        Transaction transaction(*this);
+        // 并发首次建库时，等到写锁后可能已有完整结构。
+        if (!CheckIdentity())
         {
-            throw Error(9, "BACKUP_FAILED", "备份目录已重定向，取消升级");
+            Execute(schema);
+            Execute(("PRAGMA user_version=" + std::to_string(schema_version)).c_str());
+            auto device = Prepare("INSERT INTO devices(id) VALUES(?)");
+            device.Bind(1, NewId());
+            device.Step();
         }
-        const auto now = std::chrono::floor<std::chrono::milliseconds>(std::chrono::system_clock::now());
-        const auto name = "upgrade-v" + std::to_string(initial) + "-" +
-                          std::to_string(now.time_since_epoch().count()) + "-" + NewId();
-        const auto staging = folder / (name + ".partial");
-        // 不能从持有写事务的连接执行在线备份，另开只读连接读取已提交的 WAL。
-        Database(file, Access::Read).Backup(staging);
-        fs::rename(staging, folder / (name + ".db"));
+        transaction.Commit();
     }
-    if (Version() == 1)
-    {
-        Execute(metadataSchema);
-        Execute("PRAGMA user_version=2");
-    }
-    Verify();
-    transaction.Commit();
 }
 
-void Database::CheckIdentity()
+bool Database::CheckIdentity()
 {
     auto info = Prepare("SELECT application_id,user_version,EXISTS(SELECT 1 FROM sqlite_schema) "
                         "FROM pragma_application_id, pragma_user_version");
@@ -295,26 +198,17 @@ void Database::CheckIdentity()
     }
     if (info.Number(0) == 0 && info.Number(1) == 0 && info.Number(2) == 0)
     {
-        return;
+        return false;
     }
     if (info.Number(0) != 0x41545249)
     {
         throw Error(11, "FOREIGN_DATABASE", "此数据库不属于 AtriBox");
     }
-    if (info.Number(1) < 1 || info.Number(1) > schema_version)
+    if (info.Number(1) != schema_version)
     {
-        throw Error(11, "UNSUPPORTED_SCHEMA", "当前程序不支持此数据库版本");
+        throw Error(11, "UNSUPPORTED_SCHEMA", "数据库版本不匹配，请用 --data-dir 指定新的开发档案");
     }
-}
-
-std::int64_t Database::Scalar(const char* sql)
-{
-    auto query = Prepare(sql);
-    if (!query.Step())
-    {
-        throw Error(11, "INVALID_DATABASE", "缺少数据库结构信息");
-    }
-    return query.Number(0);
+    return true;
 }
 
 Statement Database::Prepare(const char* sql)
@@ -327,9 +221,14 @@ void Database::Execute(const char* sql)
     Check(sqlite3_exec(db_.get(), sql, nullptr, nullptr, nullptr));
 }
 
-Transaction::Transaction(Database& database) : database_(database)
+std::int64_t Database::Changes() const
 {
-    database_.Execute("BEGIN IMMEDIATE");
+    return sqlite3_total_changes64(db_.get());
+}
+
+Transaction::Transaction(Database& database, Access mode) : database_(database)
+{
+    database_.Execute(mode == Access::Read ? "BEGIN" : "BEGIN IMMEDIATE");
 }
 
 Transaction::~Transaction()

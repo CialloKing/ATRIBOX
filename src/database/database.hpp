@@ -42,21 +42,17 @@ class Database
     Database(const std::filesystem::path& file, Access access);
     Statement Prepare(const char* sql);
     void Execute(const char* sql);
-    std::int64_t Version();
-    void Verify();
-    void Backup(const std::filesystem::path& destination);
+    std::int64_t Changes() const;
 
   private:
     std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> db_;
-    std::int64_t Scalar(const char* sql);
-    void CheckIdentity();
-    void Upgrade(const std::filesystem::path& file);
+    bool CheckIdentity();
 };
 
 class Transaction
 {
   public:
-    explicit Transaction(Database& database);
+    explicit Transaction(Database& database, Access mode = Access::Write);
     ~Transaction();
     Transaction(const Transaction&) = delete;
     Transaction& operator=(const Transaction&) = delete;
