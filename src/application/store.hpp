@@ -1,0 +1,46 @@
+#pragma once
+
+#include "application/library.hpp"
+#include "database/database.hpp"
+
+#include <type_traits>
+
+namespace atri::storage
+{
+void CheckLocalDatabase(const std::filesystem::path& file);
+Database OpenLibrary(const std::filesystem::path& file, Access access);
+
+template <typename Operation>
+auto Invoke(const std::filesystem::path& file, Access access, Operation operation)
+    -> Result<std::invoke_result_t<Operation, Database&>>
+{
+    try
+    {
+        CheckLocalDatabase(file);
+        // 预览和查询空档案不应创建任何文件。只有首次登记才拥有建库权限。
+        if (access != Access::Create && !std::filesystem::exists(file))
+        {
+            if constexpr (std::is_same_v<std::invoke_result_t<Operation, Database&>, Games>)
+            {
+                return Games();
+            }
+            return Error(3, "GAME_NOT_FOUND", "找不到该作品");
+        }
+        auto db = OpenLibrary(file, access);
+        return operation(db);
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+    catch (const std::filesystem::filesystem_error&)
+    {
+        return Error(9, "FILE_ACCESS_FAILED", "无法访问文件或目录");
+    }
+}
+
+std::string RequireText(const std::string& value);
+std::string PathKey(const std::filesystem::path& path);
+Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected = std::nullopt);
+void Touch(Database& db, const std::string& id);
+} // namespace atri::storage
