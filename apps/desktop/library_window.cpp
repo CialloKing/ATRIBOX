@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
@@ -35,12 +36,16 @@ const auto libraryStyle = R"qss(
     #caption { color: #607894; font-size: 13px; }
     #small { color: #607894; font: 12px "Consolas"; }
     #empty { color: #5a7697; font-size: 16px; }
+    #link { color: #1e6cc4; border: none; padding: 0 4px; min-height: 26px; }
+    #link:hover { background: #ebf4ff; }
+    QMenu { background: white; border: 1px solid #dce5f0; padding: 4px; }
+    QMenu::item { padding: 7px 18px; }
+    QMenu::item:selected { background: #e6f2ff; }
     QLineEdit, QPushButton, QComboBox {
         border: 1px solid #dce5f0; background: white; border-radius: 7px;
         padding: 0 12px; min-height: 34px;
     }
     QLineEdit { selection-background-color: #368ceb; }
-    QComboBox::drop-down { width: 24px; border: none; }
     QPushButton:hover, QComboBox:hover, QLineEdit:focus { border-color: #368ceb; }
     QPushButton:focus, QComboBox:focus { border-color: #619fe2; }
     QPushButton:checked, QPushButton:pressed { background: #e1f0ff; color: #1666bf; border-color: #88bdf7; }
@@ -266,6 +271,14 @@ QWidget* LibraryWindow::Header()
     reload->setShortcut(QKeySequence::Refresh);
     reload->setToolTip("重新读取游戏库 (F5)");
     row->addWidget(reload);
+    auto* add = Button("＋ 添加作品", "primary");
+    add->setShortcut(QKeySequence::New);
+    row->addWidget(add);
+    connect(add, &QPushButton::clicked, this,
+            [this]()
+            {
+                EditGame(Action::Add);
+            });
     connect(reload, &QPushButton::clicked, this,
             [this]()
             {
@@ -285,6 +298,14 @@ QWidget* LibraryWindow::Header()
     return header;
 }
 
+void LibraryWindow::AddStatuses(QComboBox& box)
+{
+    for (const auto& status : statuses)
+    {
+        box.addItem(status.name, status.code);
+    }
+}
+
 QWidget* LibraryWindow::Browser()
 {
     auto* browser = new QWidget;
@@ -300,10 +321,7 @@ QWidget* LibraryWindow::Browser()
     filter_ = new QComboBox;
     filter_->setAccessibleName("游玩状态筛选");
     filter_->addItem("全部状态");
-    for (const auto& status : statuses)
-    {
-        filter_->addItem(status.name, status.code);
-    }
+    AddStatuses(*filter_);
     row->addWidget(filter_);
     row->addSpacing(6);
     auto* grid = Button("封面");
@@ -324,8 +342,32 @@ QWidget* LibraryWindow::Browser()
     games->setAccessibleName("作品");
     games->setItemDelegate(new GameDelegate(games, directory_));
     layout->addWidget(games, 1);
-    empty_ = Label("", "empty");
-    empty_->setAlignment(Qt::AlignCenter);
+    empty_ = new QWidget;
+    auto* welcome = new QVBoxLayout(empty_);
+    welcome->setSpacing(18);
+    welcome->addStretch(2);
+    auto* book = new QLabel;
+    book->setPixmap(BrandIcon().pixmap(QSize(72, 72), devicePixelRatioF()));
+    welcome->addWidget(book, 0, Qt::AlignCenter);
+    emptyMessage_ = Label("", "empty");
+    emptyMessage_->setAlignment(Qt::AlignCenter);
+    welcome->addWidget(emptyMessage_);
+    emptyAction_ = Button("", "primary");
+    welcome->addWidget(emptyAction_, 0, Qt::AlignCenter);
+    welcome->addStretch(3);
+    connect(emptyAction_, &QPushButton::clicked, this,
+            [this]()
+            {
+                if (search_->text().isEmpty() && filter_->currentIndex() == 0)
+                {
+                    EditGame(Action::Add);
+                }
+                else
+                {
+                    ClearFilters();
+                    Refresh();
+                }
+            });
     layout->addWidget(empty_, 1);
     connect(grid, &QPushButton::toggled, games, &GameList::SetGrid);
     connect(filter_, &QComboBox::currentIndexChanged, this,
@@ -350,7 +392,48 @@ QWidget* LibraryWindow::Details()
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(23, 22, 23, 22);
     layout->setSpacing(10);
-    layout->addWidget(Label("作品详情"));
+    auto* actions = new QHBoxLayout;
+    actions->addWidget(Label("作品详情"));
+    actions->addStretch();
+    auto* edit = Button("编辑", "link");
+    auto* more = Button("•••", "link");
+    more->setAccessibleName("更多作品操作");
+    actions->addWidget(edit);
+    actions->addWidget(more);
+    layout->addLayout(actions);
+    auto* menu = new QMenu(panel);
+    menu->addAction("编辑作品", this,
+                    [this]()
+                    {
+                        EditGame(Action::Edit);
+                    });
+    menu->addAction("关联程序", this,
+                    [this]()
+                    {
+                        EditGame(Action::Install);
+                    });
+    menu->addSeparator();
+    menu->addAction("移出游戏库…", this, &LibraryWindow::RemoveGame);
+    connect(edit, &QPushButton::clicked, this,
+            [this]()
+            {
+                EditGame(Action::Edit);
+            });
+    connect(more, &QPushButton::clicked, menu,
+            [menu, more]()
+            {
+                menu->popup(more->mapToGlobal(more->rect().bottomLeft()));
+            });
+    items_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(items_, &QListWidget::customContextMenuRequested, menu,
+            [this, menu](const QPoint& pos)
+            {
+                if (auto* item = items_->itemAt(pos))
+                {
+                    items_->setCurrentItem(item);
+                    menu->popup(items_->viewport()->mapToGlobal(pos));
+                }
+            });
     art_ = new QLabel;
     art_->setFixedSize(260, 156);
     layout->addWidget(art_, 0, Qt::AlignHCenter);
@@ -360,7 +443,17 @@ QWidget* LibraryWindow::Details()
     status_ = Label("");
     layout->addWidget(status_);
     layout->addSpacing(11);
-    layout->addWidget(Label("启动方案"));
+    auto* plans = new QHBoxLayout;
+    plans->addWidget(Label("启动方案"));
+    plans->addStretch();
+    auto* install = Button("＋ 关联程序", "link");
+    plans->addWidget(install);
+    layout->addLayout(plans);
+    connect(install, &QPushButton::clicked, this,
+            [this]()
+            {
+                EditGame(Action::Install);
+            });
     programs_ = new QComboBox;
     programs_->setAccessibleName("安装实例");
     programs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
@@ -392,6 +485,14 @@ const Game* LibraryWindow::Current() const
     return row >= 0 && row < static_cast<int>(games_.size()) ? &games_[row] : nullptr;
 }
 
+void LibraryWindow::ClearFilters()
+{
+    const QSignalBlocker blockSearch(search_);
+    const QSignalBlocker blockFilter(filter_);
+    search_->clear();
+    filter_->setCurrentIndex(0);
+}
+
 void LibraryWindow::Refresh(const std::string& selectId)
 {
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
@@ -399,6 +500,15 @@ void LibraryWindow::Refresh(const std::string& selectId)
         library_.List(search_->text().toStdString(), filter_->currentData().toString().toStdString());
     if (const auto* error = std::get_if<Error>(&result))
     {
+        // 刷新失败后不能继续操作上一次读到的安装实例。
+        games_.clear();
+        items_->clear();
+        details_->hide();
+        items_->hide();
+        count_->clear();
+        empty_->show();
+        emptyMessage_->setText("无法读取游戏库，请检查档案后刷新");
+        emptyAction_->hide();
         Report(*error);
         return;
     }
@@ -427,8 +537,10 @@ void LibraryWindow::Refresh(const std::string& selectId)
     count_->setText(QString("%1 部作品").arg(items_->count()));
     items_->setVisible(!games_.empty());
     empty_->setVisible(games_.empty());
-    empty_->setText(search_->text().isEmpty() && filter_->currentIndex() == 0 ? "游戏库还是空的"
-                                                                              : "没有符合条件的作品");
+    const bool filtered = !search_->text().isEmpty() || filter_->currentIndex() != 0;
+    emptyMessage_->setText(filtered ? "没有符合条件的作品" : "从喜欢的作品开始，稍后也可以关联游戏程序");
+    emptyAction_->setText(filtered ? "清除筛选" : "添加第一部作品");
+    emptyAction_->show();
     ShowDetails();
 }
 
@@ -521,12 +633,12 @@ void LibraryWindow::StartGame()
     }
     const auto plan = std::get<LaunchInfo>(result);
     QMessageBox prompt(QMessageBox::Question, "确认启动", "启动「" + Text(game->title) + "」？",
-                       QMessageBox::Cancel, this);
+                       QMessageBox::NoButton, this);
     prompt.setTextFormat(Qt::PlainText);
     prompt.setInformativeText(Text(plan.edition) + "\n" + Text(plan.installation.executable) +
                               "\n\n工作目录\n" + Text(plan.working_directory));
     auto* start = prompt.addButton("启动", QMessageBox::AcceptRole);
-    prompt.setDefaultButton(QMessageBox::Cancel);
+    prompt.setDefaultButton(prompt.addButton("取消", QMessageBox::RejectRole));
     prompt.exec();
     if (prompt.clickedButton() == start)
     {

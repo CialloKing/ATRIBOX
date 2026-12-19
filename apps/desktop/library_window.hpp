@@ -16,6 +16,13 @@ class LibraryWindow : public QWidget
     explicit LibraryWindow(const std::filesystem::path& directory);
 
   private:
+    enum class Action
+    {
+        Add,
+        Edit,
+        Install
+    };
+
     QWidget* Header();
     QWidget* Browser();
     QWidget* Details();
@@ -23,6 +30,10 @@ class LibraryWindow : public QWidget
     void ShowDetails();
     void ShowProgram();
     void StartGame();
+    void EditGame(Action action);
+    void RemoveGame();
+    void ClearFilters();
+    static void AddStatuses(QComboBox& box);
     void Report(const atri::Error& error);
     const atri::Game* Current() const;
 
@@ -33,7 +44,9 @@ class LibraryWindow : public QWidget
     QComboBox* filter_;
     QLabel* count_;
     QListWidget* items_;
-    QLabel* empty_;
+    QWidget* empty_;
+    QLabel* emptyMessage_;
+    QPushButton* emptyAction_;
     QWidget* details_;
     QLabel* art_;
     QLabel* title_;
