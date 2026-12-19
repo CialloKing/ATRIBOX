@@ -1,0 +1,284 @@
+#include "application/library.hpp"
+
+#include "database/database.hpp"
+
+#include <algorithm>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
+
+namespace atri
+{
+namespace
+{
+namespace fs = std::filesystem;
+
+template <typename Operation>
+auto Invoke(const fs::path& file, Operation operation) -> Result<std::invoke_result_t<Operation, Database&>>
+{
+    try
+    {
+        Database db(file);
+        return operation(db);
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+    catch (const fs::filesystem_error&)
+    {
+        return Error(9, "FILE_ACCESS_FAILED", "无法访问文件或目录");
+    }
+}
+
+std::string RequireText(const std::string& value)
+{
+    const auto start = value.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos || value.find('\0') != std::string::npos)
+    {
+        throw Error(2, "INVALID_TEXT", "字段不能为空或包含空字符");
+    }
+    return value.substr(start, value.find_last_not_of(" \t\r\n") - start + 1);
+}
+
+void ValidateStatus(const std::string& status)
+{
+    if (status != "unplayed" && status != "wishlist" && status != "playing" && status != "completed" &&
+        status != "paused" && status != "dropped")
+    {
+        throw Error(2, "INVALID_STATUS", "未知的游玩状态");
+    }
+}
+
+std::string PathKey(const fs::path& path)
+{
+#ifdef _WIN32
+    // 把同一程序在 Windows 下的不同大小写写法视为一个安装实例。
+    auto value = path.native();
+    if (!LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE, path.c_str(), static_cast<int>(value.size()),
+                       value.data(), static_cast<int>(value.size()), nullptr, nullptr, 0))
+    {
+        throw Error(9, "INVALID_PATH", "无法规范化程序路径");
+    }
+    return Utf8(value);
+#else
+    return Utf8(path);
+#endif
+}
+
+Games ReadGames(Database& db, const std::string& id, const std::string& query, const std::string& status)
+{
+    // 一次查询同时读取安装关系，避免在遍历时看到其他进程提交的中间版本。
+    auto rows = db.Prepare(R"sql(
+        SELECT g.id,g.title,g.status,g.revision,g.created_at,g.updated_at,
+               e.id,e.name,i.id,i.device_id,i.executable
+          FROM games g
+          LEFT JOIN editions e ON e.game_id = g.id
+          LEFT JOIN installations i ON i.edition_id = e.id
+         WHERE g.deleted_at IS NULL AND (?1='' OR g.id=?1)
+           AND (?2='' OR instr(lower(g.title),lower(?2)) > 0)
+           AND (?3='' OR g.status=?3)
+         ORDER BY g.title COLLATE NOCASE,g.id,e.id,i.id
+    )sql");
+    rows.Bind(1, id);
+    rows.Bind(2, query);
+    rows.Bind(3, status);
+    Games games;
+    while (rows.Step())
+    {
+        if (games.empty() || games.back().id != rows.Text(0))
+        {
+            auto& game = games.emplace_back();
+            game.id = rows.Text(0);
+            game.title = rows.Text(1);
+            game.status = rows.Text(2);
+            game.revision = rows.Number(3);
+            game.created_at = rows.Text(4);
+            game.updated_at = rows.Text(5);
+        }
+        auto& editions = games.back().editions;
+        const auto editionId = rows.Text(6);
+        if (editionId.empty())
+        {
+            continue;
+        }
+        if (editions.empty() || editions.back().id != editionId)
+        {
+            auto& edition = editions.emplace_back();
+            edition.id = editionId;
+            edition.name = rows.Text(7);
+        }
+        if (!rows.Text(8).empty())
+        {
+            editions.back().installations.emplace_back(rows.Text(8), rows.Text(9), rows.Text(10));
+        }
+    }
+    return games;
+}
+
+Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected = std::nullopt)
+{
+    auto matches = ReadGames(db, RequireText(id), "", "");
+    if (matches.empty())
+    {
+        throw Error(3, "GAME_NOT_FOUND", "找不到该作品");
+    }
+    if (expected && matches.front().revision != *expected)
+    {
+        throw Error(7, "REVISION_CONFLICT", "作品已变更，请重新读取并确认");
+    }
+    return std::move(matches.front());
+}
+
+void RegisterProgram(Database& db, const std::string& editionId, const fs::path& program)
+{
+    const auto key = PathKey(program);
+    auto conflict = db.Prepare("SELECT 1 FROM installations WHERE path_key=?");
+    conflict.Bind(1, key);
+    if (conflict.Step())
+    {
+        throw Error(7, "INSTALLATION_EXISTS", "该程序已经登记");
+    }
+    auto insert = db.Prepare("INSERT INTO installations(id,edition_id,device_id,executable,path_key) "
+                             "VALUES(?,?,(SELECT id FROM devices LIMIT 1),?,?)");
+    insert.Bind(1, NewId());
+    insert.Bind(2, editionId);
+    insert.Bind(3, Utf8(program));
+    insert.Bind(4, key);
+    insert.Step();
+}
+} // namespace
+
+Library::Library(fs::path file) : file_(std::move(file))
+{
+}
+
+Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable) const
+{
+    return Invoke(file_,
+                  [&](Database& db)
+                  {
+                      const auto name = RequireText(title);
+                      const auto editionName = RequireText(edition);
+                      fs::path program;
+                      if (!executable.empty())
+                      {
+                          if (!fs::is_regular_file(executable))
+                          {
+                              throw Error(3, "EXECUTABLE_NOT_FOUND", "找不到本机游戏程序");
+                          }
+                          program = fs::canonical(executable);
+                      }
+
+                      Transaction transaction(db);
+                      const auto id = NewId();
+                      auto game = db.Prepare("INSERT INTO games(id,title) VALUES(?,?)");
+                      game.Bind(1, id);
+                      game.Bind(2, name);
+                      game.Step();
+
+                      const auto editionId = NewId();
+                      auto version = db.Prepare("INSERT INTO editions(id,game_id,name) VALUES(?,?,?)");
+                      version.Bind(1, editionId);
+                      version.Bind(2, id);
+                      version.Bind(3, editionName);
+                      version.Step();
+                      if (!program.empty())
+                      {
+                          RegisterProgram(db, editionId, program);
+                      }
+                      auto result = Find(db, id);
+                      transaction.Commit();
+                      return result;
+                  });
+}
+
+Result<Games> Library::List(const std::string& query, const std::string& status) const
+{
+    return Invoke(file_,
+                  [&](Database& db)
+                  {
+                      if (!status.empty())
+                      {
+                          ValidateStatus(status);
+                      }
+                      return ReadGames(db, "", query, status);
+                  });
+}
+
+Result<Game> Library::Show(const std::string& id) const
+{
+    return Invoke(file_,
+                  [&](Database& db)
+                  {
+                      return Find(db, id);
+                  });
+}
+
+Result<Game> Library::Update(const std::string& id, const GameChanges& changes) const
+{
+    return Invoke(file_,
+                  [&](Database& db)
+                  {
+                      if (!changes.title && !changes.status)
+                      {
+                          throw Error(2, "EMPTY_UPDATE", "至少指定一个要修改的字段");
+                      }
+                      Transaction transaction(db);
+                      auto game = Find(db, id, changes.expected_revision);
+                      const auto name = RequireText(changes.title.value_or(game.title));
+                      const auto status = changes.status.value_or(game.status);
+                      ValidateStatus(status);
+                      if (game.title != name || game.status != status)
+                      {
+                          auto update =
+                              db.Prepare("UPDATE games SET title=?,status=?,revision=revision+1,"
+                                         "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?");
+                          update.Bind(1, name);
+                          update.Bind(2, status);
+                          update.Bind(3, game.id);
+                          update.Step();
+                          game = Find(db, game.id);
+                      }
+                      transaction.Commit();
+                      return game;
+                  });
+}
+
+Result<Game> Library::Remove(const std::string& id, std::optional<std::int64_t> expected_revision,
+                             bool preview, bool confirmed) const
+{
+    return Invoke(
+        file_,
+        [&](Database& db)
+        {
+            if (preview)
+            {
+                return Find(db, id, expected_revision);
+            }
+            if (!confirmed)
+            {
+                throw Error(6, "CONFIRMATION_REQUIRED", "移出游戏库需要明确确认，磁盘上的文件将保留");
+            }
+            Transaction transaction(db);
+            auto game = Find(db, id, expected_revision);
+            // 只解除本机路径的占用，保留版本身份供以后合并游玩记录。
+            auto detach = db.Prepare("DELETE FROM installations WHERE edition_id IN "
+                                     "(SELECT id FROM editions WHERE game_id=?)");
+            detach.Bind(1, game.id);
+            detach.Step();
+            auto mark =
+                db.Prepare("UPDATE games SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),"
+                           "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),revision=revision+1 WHERE id=?");
+            mark.Bind(1, game.id);
+            mark.Step();
+            transaction.Commit();
+            return game;
+        });
+}
+} // namespace atri

@@ -1,0 +1,62 @@
+#pragma once
+
+#include "core/result.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace atri
+{
+struct Installation
+{
+    std::string id;
+    std::string device_id;
+    std::string executable;
+};
+
+struct Edition
+{
+    std::string id;
+    std::string name;
+    std::vector<Installation> installations;
+};
+
+struct Game
+{
+    std::string id;
+    std::string title;
+    std::string status;
+    std::int64_t revision = 0;
+    std::string created_at;
+    std::string updated_at;
+    std::vector<Edition> editions;
+};
+
+struct GameChanges
+{
+    std::optional<std::string> title;
+    std::optional<std::string> status;
+    std::optional<std::int64_t> expected_revision;
+};
+
+using Games = std::vector<Game>;
+
+class Library
+{
+  public:
+    explicit Library(std::filesystem::path file);
+    Result<Game> Add(std::string title, std::string edition = "默认版",
+                     const std::filesystem::path& executable = "") const;
+    Result<Games> List(const std::string& query = "", const std::string& status = "") const;
+    Result<Game> Show(const std::string& id) const;
+    Result<Game> Update(const std::string& id, const GameChanges& changes) const;
+    Result<Game> Remove(const std::string& id, std::optional<std::int64_t> expected_revision, bool preview,
+                        bool confirmed) const;
+
+  private:
+    std::filesystem::path file_;
+};
+} // namespace atri
