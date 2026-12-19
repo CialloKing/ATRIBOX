@@ -2,6 +2,8 @@
 
 #include "database/database.hpp"
 
+#include <chrono>
+#include <thread>
 #include <type_traits>
 #include <utility>
 
@@ -35,6 +37,29 @@ void CheckLocalDatabase(const fs::path& file)
 #endif
 }
 
+Database OpenLibrary(const fs::path& file, Access access)
+{
+    using namespace std::chrono_literals;
+    // 并发首次切换 WAL 时，SQLite 可能不调用 busy handler 就返回 BUSY。
+    // 只在执行用户操作前重开连接，防止重放已经提交的写入。
+    const auto start = std::chrono::steady_clock::now();
+    for (auto delay = 10ms;; delay *= 2)
+    {
+        try
+        {
+            return Database(file, access);
+        }
+        catch (const Error& error)
+        {
+            if (!error.retryable || delay > 160ms || std::chrono::steady_clock::now() - start > 500ms)
+            {
+                throw;
+            }
+            std::this_thread::sleep_for(delay);
+        }
+    }
+}
+
 template <typename Operation>
 auto Invoke(const fs::path& file, Access access, Operation operation)
     -> Result<std::invoke_result_t<Operation, Database&>>
@@ -51,7 +76,7 @@ auto Invoke(const fs::path& file, Access access, Operation operation)
             }
             return Error(3, "GAME_NOT_FOUND", "找不到该作品");
         }
-        Database db(file, access);
+        auto db = OpenLibrary(file, access);
         return operation(db);
     }
     catch (const Error& error)
