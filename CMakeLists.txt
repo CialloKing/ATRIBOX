@@ -9,6 +9,7 @@ option(ATRIBOX_DESKTOP "Build the Windows desktop library" OFF)
 
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
+find_package(CURL CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
 if(MSVC)
@@ -21,9 +22,11 @@ add_library(atribox-core STATIC
     src/application/library.cpp
     src/application/profile.cpp
     src/database/database.cpp
+    src/platform/http.cpp
 )
 target_include_directories(atribox-core PUBLIC src)
-target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3)
+target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
+target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl nlohmann_json::nlohmann_json)
 if(WIN32)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp)
 endif()
@@ -33,7 +36,7 @@ target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_jso
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)
 install(FILES LICENSE docs/design/13-cli.md DESTINATION .)
-foreach(dependency IN ITEMS cli11 nlohmann-json sqlite3)
+foreach(dependency IN ITEMS cli11 curl nlohmann-json sqlite3 zlib)
     install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright"
             DESTINATION "licenses/${dependency}")
 endforeach()
