@@ -151,8 +151,7 @@ int Run(CLI::App& app, int argc, char** argv)
 
     app.require_subcommand(1, 1)->fallthrough();
     app.add_flag("--json", json, "输出 UTF-8 JSON");
-    app.add_option("--data-dir", dataDir, "本地数据目录")
-        ->check(CLI::NonexistentPath | CLI::ExistingDirectory);
+    const auto* dataOption = app.add_option("--data-dir", dataDir, "本地数据目录");
     auto* version = app.add_subcommand("version", "查看版本");
     auto* agent = app.add_subcommand("agent", "自动化能力")->require_subcommand(1, 1);
     auto* capabilities = agent->add_subcommand("capabilities", "列出当前已实现的操作");
@@ -197,6 +196,11 @@ int Run(CLI::App& app, int argc, char** argv)
         return Success(std::move(result), json);
     }
 
+    // 显式传入空参数时，不能回退到用户的默认档案。
+    if (dataOption->count() && dataDir.empty())
+    {
+        throw Error(2, "INVALID_DATA_DIR", "数据目录不能为空");
+    }
     const auto directory = dataDir.empty() ? DefaultDirectory() : FromUtf8(dataDir);
     Library library(directory / "atri.db");
     if (*add)

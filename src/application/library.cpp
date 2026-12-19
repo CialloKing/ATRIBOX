@@ -16,12 +16,32 @@ namespace
 {
 namespace fs = std::filesystem;
 
+void CheckLocalDatabase(const fs::path& file)
+{
+    if (file.empty() || file.filename().empty())
+    {
+        throw Error(2, "INVALID_DATABASE_PATH", "必须指定本地数据库文件");
+    }
+#ifdef _WIN32
+    // WAL 的共享状态要求所有打开数据库的进程位于同一主机。
+    const auto isRemote = [](const fs::path& path)
+    {
+        return path.native().starts_with(L"\\\\") || GetDriveTypeW(path.root_path().c_str()) == DRIVE_REMOTE;
+    };
+    if (isRemote(fs::absolute(file)) || isRemote(fs::weakly_canonical(file)))
+    {
+        throw Error(2, "REMOTE_DATABASE", "活动数据库需要本地目录，网络共享请作为同步目标");
+    }
+#endif
+}
+
 template <typename Operation>
 auto Invoke(const fs::path& file, Access access, Operation operation)
     -> Result<std::invoke_result_t<Operation, Database&>>
 {
     try
     {
+        CheckLocalDatabase(file);
         // 预览和查询空档案不应创建任何文件。只有首次登记才拥有建库权限。
         if (access != Access::Create && !fs::exists(file))
         {
@@ -54,13 +74,10 @@ std::string RequireText(const std::string& value)
     return value.substr(start, value.find_last_not_of(" \t\r\n") - start + 1);
 }
 
-void ValidateStatus(const std::string& status)
+bool ValidStatus(const std::string& status)
 {
-    if (status != "unplayed" && status != "wishlist" && status != "playing" && status != "completed" &&
-        status != "paused" && status != "dropped")
-    {
-        throw Error(2, "INVALID_STATUS", "未知的游玩状态");
-    }
+    return status == "unplayed" || status == "wishlist" || status == "playing" || status == "completed" ||
+           status == "paused" || status == "dropped";
 }
 
 std::string PathKey(const fs::path& path)
@@ -208,13 +225,13 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
 
 Result<Games> Library::List(const std::string& query, const std::string& status) const
 {
+    if (!status.empty() && !ValidStatus(status))
+    {
+        return Error(2, "INVALID_STATUS", "未知的游玩状态");
+    }
     return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
-                      if (!status.empty())
-                      {
-                          ValidateStatus(status);
-                      }
                       return ReadGames(db, "", query, status);
                   });
 }
@@ -241,7 +258,10 @@ Result<Game> Library::Update(const std::string& id, const GameChanges& changes) 
                       auto game = Find(db, id, changes.expected_revision);
                       const auto name = RequireText(changes.title.value_or(game.title));
                       const auto status = changes.status.value_or(game.status);
-                      ValidateStatus(status);
+                      if (!ValidStatus(status))
+                      {
+                          throw Error(2, "INVALID_STATUS", "未知的游玩状态");
+                      }
                       if (game.title != name || game.status != status)
                       {
                           auto update =
