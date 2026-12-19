@@ -33,6 +33,7 @@ class LibraryWindow : public QWidget
     void EditMetadata();
     void PreviewCover();
     void StartGame();
+    void RelocateProgram();
     void EditGame(Action action);
     void RemoveGame();
     void ClearFilters();

@@ -12,6 +12,45 @@
 
 using namespace atri;
 
+void LibraryWindow::RelocateProgram()
+{
+    const auto installation = programs_->currentData().toString().toStdString();
+    if (!Current() || installation.empty())
+    {
+        Report(Error(3, "INSTALLATION_NOT_FOUND", "请先选择要重新定位的安装实例"));
+        return;
+    }
+    const auto game = *Current();
+    const auto file = QFileDialog::getOpenFileName(this, "选择移动后的程序", QString(), "应用程序 (*.exe)");
+    if (file.isEmpty())
+    {
+        return;
+    }
+    const auto proposed =
+        library_.Relocate(game.id, installation, file.toStdWString(), game.revision, true, false);
+    if (const auto* error = std::get_if<Error>(&proposed))
+    {
+        Report(*error);
+        return;
+    }
+    QMessageBox prompt(QMessageBox::Question, "重新定位", "更新安装路径并保留原有记录？",
+                       QMessageBox::Yes | QMessageBox::Cancel, this);
+    prompt.setDefaultButton(QMessageBox::Cancel);
+    prompt.setTextFormat(Qt::PlainText);
+    prompt.setInformativeText(programs_->currentData(Qt::ToolTipRole).toString() + "\n→ " +
+                              QFileInfo(file).canonicalFilePath());
+    if (prompt.exec() == QMessageBox::Yes)
+    {
+        const auto result =
+            library_.Relocate(game.id, installation, file.toStdWString(), game.revision, false, true);
+        if (const auto* error = std::get_if<Error>(&result))
+        {
+            Report(*error);
+        }
+        Refresh(game.id);
+    }
+}
+
 void LibraryWindow::EditGame(Action action)
 {
     const auto* game = action == Action::Add ? nullptr : Current();

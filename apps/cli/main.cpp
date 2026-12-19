@@ -37,6 +37,10 @@ Json Describe(const Game& game)
             installed["id"] = installation.id;
             installed["device_id"] = installation.device_id;
             installed["executable"] = installation.executable;
+            if (!installation.steam_app_id.empty())
+            {
+                installed["steam_app_id"] = installation.steam_app_id;
+            }
             version["installations"].push_back(std::move(installed));
         }
         result["editions"].push_back(std::move(version));
@@ -97,7 +101,7 @@ int Run(CLI::App& app, int argc, char** argv)
     bool json = false;
     bool preview = false;
     bool confirmed = false;
-    std::string dataDir, id, title, query, status, executable;
+    std::string dataDir, id, title, query, status, executable, steamAppId, installationId;
     std::string edition = "默认版";
     GameChanges changes;
 
@@ -112,10 +116,19 @@ int Run(CLI::App& app, int argc, char** argv)
     add->add_option("--title", title)->required();
     add->add_option("--edition", edition);
     add->add_option("--executable", executable);
+    add->add_option("--steam-app-id", steamAppId);
     auto* install = game->add_subcommand("install", "为已有作品登记本机程序，不复制文件");
     install->add_option("--id", id)->required();
     install->add_option("--edition", edition, "已有或新版本名")->required();
     install->add_option("--executable", executable)->required();
+    install->add_option("--steam-app-id", steamAppId);
+    auto* relocate = game->add_subcommand("relocate", "更新已移动的程序路径，保留安装实例和版本");
+    relocate->add_option("--id", id)->required();
+    relocate->add_option("--installation", installationId)->required();
+    relocate->add_option("--executable", executable)->required();
+    relocate->add_option("--if-revision", changes.expected_revision)->required()->check(CLI::PositiveNumber);
+    auto* checkPath = relocate->add_flag("--dry-run", preview);
+    relocate->add_flag("--yes", confirmed)->excludes(checkPath);
     install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
     auto* list = game->add_subcommand("list", "列出作品");
     list->add_option("--status", status);
@@ -186,13 +199,20 @@ int Run(CLI::App& app, int argc, char** argv)
     }
     if (*add)
     {
-        return Success(Describe(Unwrap(library.Add(title, edition, FromUtf8(executable)))), json);
+        return Success(Describe(Unwrap(library.Add(title, edition, FromUtf8(executable), steamAppId))), json);
     }
     if (*install)
     {
-        return Success(
-            Describe(Unwrap(library.Install(id, edition, FromUtf8(executable), changes.expected_revision))),
-            json);
+        return Success(Describe(Unwrap(library.Install(id, edition, FromUtf8(executable),
+                                                       changes.expected_revision, steamAppId))),
+                       json);
+    }
+    if (*relocate)
+    {
+        auto result = Describe(Unwrap(library.Relocate(id, installationId, FromUtf8(executable),
+                                                       *changes.expected_revision, preview, confirmed)));
+        result["dry_run"] = preview;
+        return Success(std::move(result), json);
     }
     if (*list || *search)
     {
@@ -230,6 +250,10 @@ int Run(CLI::App& app, int argc, char** argv)
         data["installation_id"] = info.installation.id;
         data["executable"] = info.installation.executable;
         data["working_directory"] = info.working_directory;
+        if (!info.installation.steam_app_id.empty())
+        {
+            data["steam_app_id"] = info.installation.steam_app_id;
+        }
         data["dry_run"] = request.preview;
         data["pid"] = info.pid ? Json(*info.pid) : Json(nullptr);
         return Success(std::move(data), json);

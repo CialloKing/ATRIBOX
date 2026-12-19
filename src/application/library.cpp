@@ -23,10 +23,11 @@ Games ReadGames(Database& db, const std::string& id, const std::string& query, c
     // 一次查询同时读取安装关系，避免在遍历时看到其他进程提交的中间版本。
     auto rows = db.Prepare(R"sql(
         SELECT g.id,g.title,g.status,g.revision,g.created_at,g.updated_at,
-               e.id,e.name,i.id,i.device_id,i.executable
+               e.id,e.name,i.id,i.device_id,i.executable,s.app_id
           FROM games g
           LEFT JOIN editions e ON e.game_id = g.id
           LEFT JOIN installations i ON i.edition_id = e.id
+          LEFT JOIN steam_apps s ON s.installation_id = i.id
          WHERE g.deleted_at IS NULL AND (?1='' OR g.id=?1)
            AND (?2='' OR instr(lower(g.title),lower(?2)) > 0 OR g.id=?2
                 OR EXISTS (SELECT 1 FROM external_ids WHERE game_id=g.id AND external_id=?2)
@@ -66,7 +67,8 @@ Games ReadGames(Database& db, const std::string& id, const std::string& query, c
         }
         if (!rows.Text(8).empty())
         {
-            editions.back().installations.emplace_back(rows.Text(8), rows.Text(9), rows.Text(10));
+            editions.back().installations.emplace_back(rows.Text(8), rows.Text(9), rows.Text(10),
+                                                       rows.Text(11));
         }
     }
     return games;
@@ -106,22 +108,47 @@ std::string AddEdition(Database& db, const std::string& gameId, const std::strin
     return id;
 }
 
-void RegisterProgram(Database& db, const std::string& editionId, const fs::path& program)
+std::string AvailablePath(Database& db, const fs::path& program, const std::string& exclude = "")
 {
     const auto key = PathKey(program);
-    auto conflict = db.Prepare("SELECT 1 FROM installations WHERE path_key=?");
+    auto conflict = db.Prepare("SELECT 1 FROM installations WHERE path_key=? AND id<>?");
     conflict.Bind(1, key);
+    conflict.Bind(2, exclude);
     if (conflict.Step())
     {
         throw Error(7, "INSTALLATION_EXISTS", "该程序已经登记");
     }
+    return key;
+}
+
+void RegisterProgram(Database& db, const std::string& editionId, const fs::path& program,
+                     const std::string& steamAppId)
+{
+    if (!steamAppId.empty() && (program.empty() || !ValidExternalId("steam", steamAppId)))
+    {
+        throw Error(2, "INVALID_STEAM_APP", "Steam 安装需要程序路径和有效的 AppID");
+    }
+    if (program.empty())
+    {
+        return;
+    }
+    const auto key = AvailablePath(db, program);
+    const auto installationId = NewId();
     auto insert = db.Prepare("INSERT INTO installations(id,edition_id,device_id,executable,path_key) "
                              "VALUES(?,?,(SELECT id FROM devices LIMIT 1),?,?)");
-    insert.Bind(1, NewId());
+    insert.Bind(1, installationId);
     insert.Bind(2, editionId);
     insert.Bind(3, Utf8(program));
     insert.Bind(4, key);
     insert.Step();
+    if (!steamAppId.empty())
+    {
+        // 启动权限来自本机安装登记，不能由联网更新的作品资料改变。
+        auto steam = db.Prepare("INSERT INTO steam_apps(installation_id,app_id) VALUES(?,?)");
+        steam.Bind(1, installationId);
+        steam.Bind(2, steamAppId);
+        steam.Step();
+    }
 }
 } // namespace storage
 
@@ -132,7 +159,8 @@ Library::Library(fs::path file) : file_(std::move(file))
 {
 }
 
-Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable) const
+Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable,
+                          const std::string& steamAppId) const
 {
     return Invoke(file_, Access::Create,
                   [&](Database& db)
@@ -149,10 +177,7 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
                       game.Step();
 
                       const auto editionId = AddEdition(db, id, editionName);
-                      if (!program.empty())
-                      {
-                          RegisterProgram(db, editionId, program);
-                      }
+                      RegisterProgram(db, editionId, program, steamAppId);
                       auto result = Find(db, id);
                       transaction.Commit();
                       return result;
@@ -160,7 +185,8 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
 }
 
 Result<Game> Library::Install(const std::string& id, const std::string& edition, const fs::path& executable,
-                              std::optional<std::int64_t> expected_revision) const
+                              std::optional<std::int64_t> expected_revision,
+                              const std::string& steamAppId) const
 {
     return Invoke(file_, Access::Write,
                   [&](Database& db)
@@ -173,11 +199,55 @@ Result<Game> Library::Install(const std::string& id, const std::string& edition,
                       const auto found = std::ranges::find(game.editions, name, &Edition::name);
                       const auto editionId =
                           found == game.editions.end() ? AddEdition(db, game.id, name) : found->id;
-                      RegisterProgram(db, editionId, program);
+                      RegisterProgram(db, editionId, program, steamAppId);
                       Touch(db, game.id);
                       auto result = Find(db, game.id);
                       transaction.Commit();
                       return result;
+                  });
+}
+
+Result<Game> Library::Relocate(const std::string& id, const std::string& installationId,
+                               const fs::path& executable, std::int64_t expected_revision, bool preview,
+                               bool confirmed) const
+{
+    if (!preview && !confirmed)
+    {
+        return Error(6, "CONFIRMATION_REQUIRED", "请核对新路径后确认重新关联");
+    }
+    const auto access = preview ? Access::Read : Access::Write;
+    return Invoke(file_, access,
+                  [&](Database& db)
+                  {
+                      const auto path = ProgramPath(executable);
+                      Transaction transaction(db, access);
+                      auto game = Find(db, id, expected_revision);
+                      for (auto& version : game.editions)
+                      {
+                          const auto it =
+                              std::ranges::find(version.installations, installationId, &Installation::id);
+                          if (it == version.installations.end())
+                          {
+                              continue;
+                          }
+                          const auto key = AvailablePath(db, path, installationId);
+                          const bool changed = it->executable != Utf8(path);
+                          it->executable = Utf8(path);
+                          if (changed && !preview)
+                          {
+                              auto move =
+                                  db.Prepare("UPDATE installations SET executable=?,path_key=? WHERE id=?");
+                              move.Bind(1, it->executable);
+                              move.Bind(2, key);
+                              move.Bind(3, installationId);
+                              move.Step();
+                              Touch(db, game.id);
+                              game = Find(db, game.id);
+                          }
+                          transaction.Commit();
+                          return game;
+                      }
+                      throw Error(3, "INSTALLATION_NOT_FOUND", "作品没有该安装实例");
                   });
 }
 

@@ -10,6 +10,7 @@
 | agent capabilities | 枚举已交付的业务操作，不声称后续模块可用 |
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |
+| game relocate | --id、--installation、--executable、--if-revision，以 --dry-run 预览或 --yes 确认。只改路径并保留原实例 ID |
 | game list | 列出有效作品，允许 --status 筛选 |
 | game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找，可叠加 --status 筛选 |
 | game show | 以 --id 精确读取 |
@@ -25,6 +26,8 @@
 来源可选 bangumi、vndb 和 steam。VNDB ID 保留 v 前缀，另外两站只用正整数。搜索词仅发给选定来源。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。后续按同一操作定义逐步加入其余命令与全局参数。
+
+game add 和 game install 登记本机程序时可指定 --steam-app-id。确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。仅绑定 Steam 商店资料不会改变启动方式。
 
 启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。只支持本机用户直接操作，尚未交付 Agent 授权、MCP 或审批服务。
 

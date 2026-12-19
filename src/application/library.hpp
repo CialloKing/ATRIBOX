@@ -15,6 +15,7 @@ struct Installation
     std::string id;
     std::string device_id;
     std::string executable;
+    std::string steam_app_id;
 };
 
 struct Edition
@@ -49,10 +50,14 @@ class Library
   public:
     explicit Library(std::filesystem::path file);
     Result<Game> Add(std::string title, std::string edition = "默认版",
-                     const std::filesystem::path& executable = "") const;
+                     const std::filesystem::path& executable = "", const std::string& steamAppId = "") const;
     Result<Game> Install(const std::string& id, const std::string& edition,
                          const std::filesystem::path& executable,
-                         std::optional<std::int64_t> expected_revision) const;
+                         std::optional<std::int64_t> expected_revision,
+                         const std::string& steamAppId = "") const;
+    Result<Game> Relocate(const std::string& id, const std::string& installationId,
+                          const std::filesystem::path& executable, std::int64_t expected_revision,
+                          bool preview, bool confirmed) const;
     Result<Games> List(const std::string& query = "", const std::string& status = "") const;
     Result<Game> Show(const std::string& id,
                       std::optional<std::int64_t> expected_revision = std::nullopt) const;

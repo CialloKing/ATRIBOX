@@ -253,6 +253,7 @@ QWidget* LibraryWindow::Details()
     layout->addLayout(actions);
     auto* menu = new QMenu(panel);
     menu->addAction("作品资料与来源…", this, &LibraryWindow::EditMetadata);
+    menu->addAction("重新定位所选程序…", this, &LibraryWindow::RelocateProgram);
     menu->addAction("预览封面", this, &LibraryWindow::PreviewCover);
     menu->addAction("更换封面…", this, &LibraryWindow::ChooseCover);
     menu->addAction("编辑作品", this,
@@ -417,7 +418,10 @@ void LibraryWindow::ShowDetails()
             for (const auto& installation : edition.installations)
             {
                 const auto path = Text(installation.executable);
-                programs_->addItem(Text(edition.name) + "  ·  " + QFileInfo(path).fileName(),
+                const auto mode = installation.steam_app_id.empty()
+                                      ? QString()
+                                      : "Steam " + Text(installation.steam_app_id) + "  ·  ";
+                programs_->addItem(mode + Text(edition.name) + "  ·  " + QFileInfo(path).fileName(),
                                    Text(installation.id));
                 programs_->setItemData(programs_->count() - 1, path, Qt::ToolTipRole);
             }
@@ -519,8 +523,10 @@ void LibraryWindow::StartGame()
     QMessageBox prompt(QMessageBox::Question, "确认启动", "启动「" + Text(game->title) + "」？",
                        QMessageBox::NoButton, this);
     prompt.setTextFormat(Qt::PlainText);
-    prompt.setInformativeText(Text(plan.edition) + "\n" + Text(plan.installation.executable) +
-                              "\n\n工作目录\n" + Text(plan.working_directory));
+    const auto mode = plan.installation.steam_app_id.empty()
+                          ? "工作目录\n" + Text(plan.working_directory)
+                          : "通过 Steam 启动 · AppID " + Text(plan.installation.steam_app_id);
+    prompt.setInformativeText(Text(plan.edition) + "\n" + Text(plan.installation.executable) + "\n\n" + mode);
     auto* start = prompt.addButton("启动", QMessageBox::AcceptRole);
     prompt.setDefaultButton(prompt.addButton("取消", QMessageBox::RejectRole));
     prompt.exec();

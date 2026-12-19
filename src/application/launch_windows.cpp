@@ -5,6 +5,8 @@
 #include <memory>
 #include <windows.h>
 
+#include <shellapi.h>
+
 namespace atri
 {
 namespace
@@ -51,6 +53,11 @@ Result<LaunchInfo> Prepare(const Game& game, const std::string& installationId)
     {
         return Error(7, "EXECUTABLE_CHANGED", "程序路径已重定向，请重新检查安装实例");
     }
+    if (!plan->installation.steam_app_id.empty() &&
+        !ValidExternalId("steam", plan->installation.steam_app_id))
+    {
+        return Error(11, "INVALID_STEAM_APP", "无效的 Steam AppID");
+    }
     plan->working_directory = Utf8(path.parent_path());
     return std::move(*plan);
 }
@@ -78,6 +85,22 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         }
 
         auto& plan = std::get<LaunchInfo>(result);
+        if (!plan.installation.steam_app_id.empty())
+        {
+            // 只发出已登记 AppID 的启动请求。客户端的 PID 不能作为游戏 PID。
+            const auto uri = L"steam://run/" + FromUtf8(plan.installation.steam_app_id).wstring();
+            auto open = SHELLEXECUTEINFOW();
+            open.cbSize = sizeof(open);
+            open.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+            open.lpVerb = L"open";
+            open.lpFile = uri.c_str();
+            open.nShow = SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&open))
+            {
+                return Error(1, "STEAM_LAUNCH_FAILED", "无法请求 Steam 启动，请检查本机客户端");
+            }
+            return result;
+        }
         const auto path = FromUtf8(plan.installation.executable);
         auto command = L"\"" + path.native() + L"\"";
         auto startup = STARTUPINFOW();
