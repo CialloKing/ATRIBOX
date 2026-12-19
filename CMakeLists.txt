@@ -23,6 +23,9 @@ add_library(atribox-core STATIC
 )
 target_include_directories(atribox-core PUBLIC src)
 target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3)
+if(WIN32)
+    target_sources(atribox-core PRIVATE src/application/launch_windows.cpp)
+endif()
 
 add_executable(atribox-cli apps/cli/main.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)

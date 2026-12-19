@@ -1,4 +1,5 @@
 #include "application/library.hpp"
+#include "application/launch.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -59,6 +60,21 @@ void CheckLibrary(const fs::path& root)
     edit.status = "playing";
     const auto changed = Value(library.Update(first.id, edit));
     Require(changed.revision == 2 && Value(library.Show(second.id)).status == "unplayed", "title isolation");
+#ifdef _WIN32
+    LaunchRequest launch;
+    launch.preview = true;
+    const auto plan = Value(Launch(library, first.id, launch));
+    Require(!plan.pid && plan.revision == 2, "unexpected launch");
+    launch.installation_id = plan.installation.id;
+    launch.preview = false;
+    launch.expected_revision = 2;
+    Require(std::get<Error>(Launch(library, first.id, launch)).exit_code == 6, "unconfirmed launch");
+    launch.confirmed = true;
+    Require(std::get<Error>(Launch(library, second.id, launch)).code == "INSTALLATION_NOT_FOUND",
+            "foreign installation");
+    launch.expected_revision = 1;
+    Require(std::get<Error>(Launch(library, first.id, launch)).exit_code == 7, "stale launch");
+#endif
     Require(std::get<Error>(library.Update(first.id, edit)).exit_code == 7, "stale revision");
     Value(library.Remove(first.id, 2, true, false));
     Require(std::get<Error>(library.Remove(first.id, 2, false, false)).exit_code == 6, "missing approval");
@@ -70,6 +86,11 @@ void CheckLibrary(const fs::path& root)
     Require(payload == "game-data", "program modified");
     Require(std::get<Error>(library.Install(second.id, "原版", program, 1)).exit_code == 7, "stale install");
     Require(Value(library.Install(second.id, "原版", program, 2)).editions.size() == 2, "new edition");
+#ifdef _WIN32
+    LaunchRequest preview;
+    preview.preview = true;
+    Require(std::get<Error>(Launch(library, second.id, preview)).exit_code == 4, "ambiguous launch");
+#endif
 }
 } // namespace
 

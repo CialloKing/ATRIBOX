@@ -15,8 +15,11 @@
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
+| game launch | 仅 Windows。--id 与 --dry-run 预览，多实例时指定 --installation。确认时以 --yes 替换 --dry-run，并传入 --installation 和 --if-revision |
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。后续按同一操作定义逐步加入其余命令与全局参数。
+
+启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。只支持本机用户直接操作，尚未交付 Agent 授权、MCP 或审批服务。
 
 ## 输出约定
 

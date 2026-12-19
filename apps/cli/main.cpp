@@ -1,5 +1,7 @@
+#include "application/launch.hpp"
 #include "application/library.hpp"
 #include "application/profile.hpp"
+#include "core/path.hpp"
 
 #include <CLI/CLI.hpp>
 #include <nlohmann/json.hpp>
@@ -13,11 +15,6 @@ namespace
 using namespace atri;
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
-
-fs::path FromUtf8(const std::string& text)
-{
-    return std::u8string(text.begin(), text.end());
-}
 
 Json Describe(const Game& game)
 {
@@ -147,6 +144,17 @@ int Run(CLI::App& app, int argc, char** argv)
     remove->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
     remove->add_flag("--dry-run", preview, "只预览");
     remove->add_flag("--yes", confirmed, "确认移出游戏库");
+#ifdef _WIN32
+    LaunchRequest request;
+    auto* launch = game->add_subcommand("launch", "预览或确认启动本机已登记的程序");
+    launch->add_option("--id", id)->required();
+    launch->add_option("--installation", request.installation_id, "安装实例 ID");
+    launch->add_option("--if-revision", request.expected_revision, "预览中的作品修订")
+        ->check(CLI::PositiveNumber);
+    auto* dryRun = launch->add_flag("--dry-run", request.preview, "只检查并展示启动方案");
+    launch->add_flag("--yes", request.confirmed, "确认启动，需要 --installation 和 --if-revision")
+        ->excludes(dryRun);
+#endif
 
     app.parse(argc, argv);
     if (*version || *capabilities)
@@ -208,6 +216,22 @@ int Run(CLI::App& app, int argc, char** argv)
         data["files_deleted"] = 0;
         return Success(std::move(data), json);
     }
+#ifdef _WIN32
+    if (*launch)
+    {
+        const auto info = Unwrap(Launch(library, id, request));
+        Json data;
+        data["id"] = info.game_id;
+        data["revision"] = info.revision;
+        data["edition"] = info.edition;
+        data["installation_id"] = info.installation.id;
+        data["executable"] = info.installation.executable;
+        data["working_directory"] = info.working_directory;
+        data["dry_run"] = request.preview;
+        data["pid"] = info.pid ? Json(*info.pid) : Json(nullptr);
+        return Success(std::move(data), json);
+    }
+#endif
     throw Error(2, "INVALID_ARGUMENT", "缺少命令");
 }
 } // namespace

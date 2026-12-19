@@ -1,5 +1,6 @@
 #include "application/library.hpp"
 
+#include "core/path.hpp"
 #include "database/database.hpp"
 
 #include <algorithm>
@@ -294,12 +295,12 @@ Result<Games> Library::List(const std::string& query, const std::string& status)
                   });
 }
 
-Result<Game> Library::Show(const std::string& id) const
+Result<Game> Library::Show(const std::string& id, std::optional<std::int64_t> expected_revision) const
 {
     return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
-                      return Find(db, id);
+                      return Find(db, id, expected_revision);
                   });
 }
 

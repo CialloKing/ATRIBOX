@@ -12,7 +12,6 @@ namespace atri
 inline constexpr int schema_version = 1;
 
 std::string NewId();
-std::string Utf8(const std::filesystem::path& path);
 
 enum class Access
 {

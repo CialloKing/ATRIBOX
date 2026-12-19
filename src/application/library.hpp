@@ -54,7 +54,8 @@ class Library
                          const std::filesystem::path& executable,
                          std::optional<std::int64_t> expected_revision) const;
     Result<Games> List(const std::string& query = "", const std::string& status = "") const;
-    Result<Game> Show(const std::string& id) const;
+    Result<Game> Show(const std::string& id,
+                      std::optional<std::int64_t> expected_revision = std::nullopt) const;
     Result<Game> Update(const std::string& id, const GameChanges& changes) const;
     Result<Game> Remove(const std::string& id, std::optional<std::int64_t> expected_revision, bool preview,
                         bool confirmed) const;

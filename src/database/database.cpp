@@ -1,5 +1,6 @@
 #include "database/database.hpp"
 
+#include "core/path.hpp"
 #include "core/result.hpp"
 
 #include <array>
@@ -63,12 +64,6 @@ void Check(int rc)
     throw Error(9, "DATABASE_ERROR", sqlite3_errstr(rc));
 }
 } // namespace
-
-std::string Utf8(const std::filesystem::path& path)
-{
-    const auto bytes = path.u8string();
-    return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-}
 
 std::string NewId()
 {
