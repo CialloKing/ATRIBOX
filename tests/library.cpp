@@ -1,0 +1,83 @@
+#include "application/library.hpp"
+
+#include <chrono>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+
+namespace fs = std::filesystem;
+using namespace atri;
+
+namespace
+{
+void Require(bool condition, const std::string& reason)
+{
+    if (!condition)
+    {
+        throw std::runtime_error(reason);
+    }
+}
+
+template <class T> T Value(Result<T> result)
+{
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        throw std::runtime_error(error->code + " " + error->message);
+    }
+    return std::get<T>(std::move(result));
+}
+
+void CheckLibrary(const fs::path& root)
+{
+    const auto file = root / "atri.db";
+    const auto program = root / u8"星空 游戏.exe";
+    std::ofstream(program) << "game-data";
+    Library library(file);
+    const auto first = Value(library.Add("星空_100%", "汉化版", program));
+    Require(first.editions.at(0).installations.size() == 1, "missing installation");
+    Require(std::get<Error>(library.Add("duplicate", "同一程序", program)).exit_code == 7, "duplicate path");
+    const auto second = Value(library.Add(first.title));
+    Require(first.id != second.id && Value(Library(file).List()).size() == 2, "rollback or persistence");
+    Require(Value(library.List("空_100%")).size() == 2 && Value(library.List("空%")).empty(),
+            "literal search");
+
+    GameChanges edit;
+    edit.expected_revision = first.revision;
+    edit.status = "playing";
+    const auto changed = Value(library.Update(first.id, edit));
+    Require(changed.revision == 2 && Value(library.Show(second.id)).status == "unplayed", "title isolation");
+    Require(std::get<Error>(library.Update(first.id, edit)).exit_code == 7, "stale revision");
+    Value(library.Remove(first.id, 2, true, false));
+    Require(std::get<Error>(library.Remove(first.id, 2, false, false)).exit_code == 6, "missing approval");
+    Require(Value(library.List("", "playing")).size() == 1, "preview mutated data");
+    Value(library.Remove(first.id, 2, false, true));
+    Require(std::get<Error>(library.Show(first.id)).exit_code == 3, "removed title visible");
+    std::string payload;
+    std::ifstream(program) >> payload;
+    Require(payload == "game-data", "program modified");
+    Value(library.Add("重新登记", "原版", program));
+}
+} // namespace
+
+int main()
+{
+    const auto name =
+        "atribox-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto root = fs::temp_directory_path() / name;
+    if (!fs::create_directory(root))
+    {
+        return 1;
+    }
+    try
+    {
+        CheckLibrary(root);
+        fs::remove_all(root);
+        return 0;
+    }
+    catch (const std::exception& ex)
+    {
+        std::cerr << ex.what() << '\n';
+        fs::remove_all(root);
+        return 1;
+    }
+}

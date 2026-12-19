@@ -22,3 +22,9 @@ add_library(atribox-core STATIC
 )
 target_include_directories(atribox-core PUBLIC src)
 target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3)
+
+if(BUILD_TESTING)
+    add_executable(atribox-library-test tests/library.cpp)
+    target_link_libraries(atribox-library-test PRIVATE atribox-core)
+    add_test(NAME library.lifecycle COMMAND atribox-library-test)
+endif()
