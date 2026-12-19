@@ -27,9 +27,16 @@ add_executable(atribox-cli apps/cli/main.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)
+install(FILES LICENSE docs/design/13-cli.md DESTINATION .)
+foreach(dependency IN ITEMS cli11 nlohmann-json sqlite3)
+    install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright"
+            DESTINATION "licenses/${dependency}")
+endforeach()
 
 if(BUILD_TESTING)
     add_executable(atribox-library-test tests/library.cpp)
     target_link_libraries(atribox-library-test PRIVATE atribox-core)
     add_test(NAME library.lifecycle COMMAND atribox-library-test)
+    add_test(NAME cli.contract COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
 endif()
