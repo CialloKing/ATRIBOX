@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.25)
+project(AtriBox VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+include(CTest)
+
+find_package(unofficial-sqlite3 CONFIG REQUIRED)
+find_package(CLI11 CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+
+if(MSVC)
+    add_compile_options(/utf-8 /W4 /permissive- /Zc:__cplusplus)
+else()
+    add_compile_options(-Wall -Wextra -Wpedantic)
+endif()

@@ -1,0 +1,13 @@
+/build/
+/out/
+/.vs/
+/CMakeUserPresets.json
+/vcpkg_installed/
+/userdata/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.user
+*.pdb
+/.cache/
