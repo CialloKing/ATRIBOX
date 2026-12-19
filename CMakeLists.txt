@@ -23,6 +23,11 @@ add_library(atribox-core STATIC
 target_include_directories(atribox-core PUBLIC src)
 target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3)
 
+add_executable(atribox-cli apps/cli/main.cpp)
+target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
+target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
+install(TARGETS atribox-cli RUNTIME DESTINATION .)
+
 if(BUILD_TESTING)
     add_executable(atribox-library-test tests/library.cpp)
     target_link_libraries(atribox-library-test PRIVATE atribox-core)

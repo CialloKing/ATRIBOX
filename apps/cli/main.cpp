@@ -1,0 +1,265 @@
+#include "application/library.hpp"
+
+#include <CLI/CLI.hpp>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <string_view>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+namespace
+{
+using namespace atri;
+using Json = nlohmann::json;
+namespace fs = std::filesystem;
+
+fs::path FromUtf8(const std::string& text)
+{
+    return std::u8string(text.begin(), text.end());
+}
+
+fs::path DefaultDirectory()
+{
+#ifdef _WIN32
+    std::wstring buffer(32768, L'\0');
+    auto size = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (size > 0 && size < buffer.size())
+    {
+        const auto folder = fs::path(buffer.substr(0, size)).parent_path();
+        if (fs::is_regular_file(folder / "portable.flag"))
+        {
+            return folder / "userdata";
+        }
+    }
+    size = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (size > 0 && size < buffer.size())
+    {
+        return fs::path(buffer.substr(0, size)) / "AtriBox" / "data";
+    }
+#else
+    if (const auto* data = std::getenv("XDG_DATA_HOME"); data && fs::path(data).is_absolute())
+    {
+        return fs::path(data) / "atribox";
+    }
+    if (const auto* home = std::getenv("HOME"); home && fs::path(home).is_absolute())
+    {
+        return fs::path(home) / ".local" / "share" / "atribox";
+    }
+#endif
+    throw Error(9, "NO_DATA_DIR", "无法确定数据目录，请指定 --data-dir");
+}
+
+Json Describe(const Game& game)
+{
+    Json result;
+    result["id"] = game.id;
+    result["title"] = game.title;
+    result["status"] = game.status;
+    result["revision"] = game.revision;
+    result["created_at"] = game.created_at;
+    result["updated_at"] = game.updated_at;
+    result["editions"] = Json::array();
+    for (const auto& edition : game.editions)
+    {
+        Json version;
+        version["id"] = edition.id;
+        version["name"] = edition.name;
+        version["installations"] = Json::array();
+        for (const auto& installation : edition.installations)
+        {
+            Json installed;
+            installed["id"] = installation.id;
+            installed["device_id"] = installation.device_id;
+            installed["executable"] = installation.executable;
+            version["installations"].push_back(std::move(installed));
+        }
+        result["editions"].push_back(std::move(version));
+    }
+    return result;
+}
+
+template <typename T> T Unwrap(Result<T> result)
+{
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        throw *error;
+    }
+    return std::get<T>(std::move(result));
+}
+
+int Failure(const Error& error, bool json)
+{
+    if (!json)
+    {
+        std::cerr << error.code << "  " << error.message << '\n';
+        return error.exit_code;
+    }
+    Json response;
+    response["schema_version"] = 1;
+    response["ok"] = false;
+    response["error"]["code"] = error.code;
+    response["error"]["message"] = error.message;
+    response["error"]["retryable"] = error.retryable;
+    std::cout << response.dump(-1, ' ', false, Json::error_handler_t::replace) << '\n';
+    return error.exit_code;
+}
+
+int Success(Json data, bool json)
+{
+    if (!json)
+    {
+        if (data.is_array())
+        {
+            for (const auto& item : data)
+            {
+                std::cout << item.at("id").get<std::string>() << '\t' << item.at("status").get<std::string>()
+                          << '\t' << item.at("title").get<std::string>() << '\n';
+            }
+        }
+        else
+        {
+            std::cout << data.dump(2) << '\n';
+        }
+        return 0;
+    }
+    Json response;
+    response["schema_version"] = 1;
+    response["ok"] = true;
+    if (data.is_array())
+    {
+        response["meta"]["count"] = data.size();
+        response["meta"]["next_cursor"] = nullptr;
+    }
+    response["data"] = std::move(data);
+    std::cout << response.dump() << '\n';
+    return 0;
+}
+
+int Run(CLI::App& app, int argc, char** argv)
+{
+    bool json = false;
+    bool preview = false;
+    bool confirmed = false;
+    std::string dataDir, id, title, query, status, executable;
+    std::string edition = "默认版";
+    GameChanges changes;
+
+    app.require_subcommand(1, 1)->fallthrough();
+    app.add_flag("--json", json, "输出 UTF-8 JSON");
+    app.add_option("--data-dir", dataDir, "本地数据目录")
+        ->check(CLI::NonexistentPath | CLI::ExistingDirectory);
+    auto* version = app.add_subcommand("version", "查看版本");
+    auto* agent = app.add_subcommand("agent", "自动化能力")->require_subcommand(1, 1);
+    auto* capabilities = agent->add_subcommand("capabilities", "列出当前已实现的操作");
+    auto* game = app.add_subcommand("game", "离线游戏库")->require_subcommand(1, 1);
+    auto* add = game->add_subcommand("add", "登记作品，可选本机程序");
+    add->add_option("--title", title)->required();
+    add->add_option("--edition", edition);
+    add->add_option("--executable", executable);
+    auto* list = game->add_subcommand("list", "列出作品");
+    list->add_option("--status", status);
+    auto* search = game->add_subcommand("search", "按标题搜索");
+    search->add_option("--query", query)->required();
+    search->add_option("--status", status);
+    auto* show = game->add_subcommand("show", "读取作品详情");
+    show->add_option("--id", id)->required();
+    auto* update = game->add_subcommand("update", "修改标题或游玩状态");
+    update->add_option("--id", id)->required();
+    update->add_option("--title", changes.title);
+    update->add_option("--status", changes.status, "unplayed/wishlist/playing/completed/paused/dropped");
+    update->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
+    auto* remove = game->add_subcommand("remove", "移出游戏库，保留磁盘文件");
+    remove->add_option("--id", id)->required();
+    remove->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
+    remove->add_flag("--dry-run", preview, "只预览");
+    remove->add_flag("--yes", confirmed, "确认移出游戏库");
+
+    app.parse(argc, argv);
+    if (*version || *capabilities)
+    {
+        Json result;
+        result["version"] = ATRIBOX_VERSION;
+        result["cli_schema_version"] = 1;
+        if (*capabilities)
+        {
+            result["operations"] = Json::array();
+            // 从已注册的命令发现能力，避免宣布尚未交付的模块。
+            for (const auto* sub : game->get_subcommands(nullptr))
+            {
+                result["operations"].push_back("game." + sub->get_name());
+            }
+        }
+        return Success(std::move(result), json);
+    }
+
+    const auto directory = dataDir.empty() ? DefaultDirectory() : FromUtf8(dataDir);
+    Library library(directory / "atri.db");
+    if (*add)
+    {
+        return Success(Describe(Unwrap(library.Add(title, edition, FromUtf8(executable)))), json);
+    }
+    if (*list || *search)
+    {
+        auto rows = Json::array();
+        for (const auto& entry : Unwrap(library.List(query, status)))
+        {
+            rows.push_back(Describe(entry));
+        }
+        return Success(std::move(rows), json);
+    }
+    if (*show)
+    {
+        return Success(Describe(Unwrap(library.Show(id))), json);
+    }
+    if (*update)
+    {
+        return Success(Describe(Unwrap(library.Update(id, changes))), json);
+    }
+    if (*remove)
+    {
+        auto data = Describe(Unwrap(library.Remove(id, changes.expected_revision, preview, confirmed)));
+        data["dry_run"] = preview;
+        data["removed"] = !preview;
+        data["files_deleted"] = 0;
+        return Success(std::move(data), json);
+    }
+    throw Error(2, "INVALID_ARGUMENT", "缺少命令");
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    CLI::App app("AtriBox 离线游戏库", "atribox-cli");
+    argv = app.ensure_utf8(argv);
+    // 参数解析未完成时也要给调用者返回可解析的错误。
+    const bool json = std::find(argv + 1, argv + argc, std::string_view("--json")) != argv + argc;
+    try
+    {
+        return Run(app, argc, argv);
+    }
+    catch (const CLI::ParseError& e)
+    {
+        if (e.get_exit_code() == 0)
+        {
+            return app.exit(e);
+        }
+        return Failure(atri::Error(2, "INVALID_ARGUMENT", e.what()), json);
+    }
+    catch (const atri::Error& e)
+    {
+        return Failure(e, json);
+    }
+    catch (const std::filesystem::filesystem_error&)
+    {
+        return Failure(atri::Error(9, "FILE_ACCESS_FAILED", "无法访问数据目录"), json);
+    }
+    catch (const std::exception& e)
+    {
+        return Failure(atri::Error(1, "INTERNAL_ERROR", e.what()), json);
+    }
+}
