@@ -40,4 +40,5 @@ const std::vector<std::string>& MetadataFields();
 bool ValidExternalId(const std::string& source, const std::string& id);
 Result<Subjects> SearchSubjects(const std::string& source, const std::string& query);
 Result<Subject> FetchSubject(const std::string& source, const std::string& externalId);
+Result<std::string> FetchCover(const std::string& url);
 } // namespace atri

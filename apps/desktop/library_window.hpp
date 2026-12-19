@@ -30,6 +30,7 @@ class LibraryWindow : public QWidget
     void ShowDetails();
     void ShowProgram();
     void ChooseCover();
+    void EditMetadata();
     void PreviewCover();
     void StartGame();
     void EditGame(Action action);

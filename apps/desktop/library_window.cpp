@@ -115,10 +115,10 @@ QWidget* LibraryWindow::Header()
     row->addWidget(Label("AtriBox", "brand"));
     row->addSpacing(28);
     search_ = new QLineEdit;
-    search_->setPlaceholderText("搜索作品标题    Ctrl+F");
+    search_->setPlaceholderText("搜索标题、别名或标签    Ctrl+F");
     search_->setClearButtonEnabled(true);
     search_->setMaximumWidth(400);
-    search_->setAccessibleName("搜索作品标题");
+    search_->setAccessibleName("搜索作品");
     row->addWidget(search_, 2);
     row->addStretch(1);
     auto* reload = Button("刷新");
@@ -252,6 +252,7 @@ QWidget* LibraryWindow::Details()
     actions->addWidget(more);
     layout->addLayout(actions);
     auto* menu = new QMenu(panel);
+    menu->addAction("作品资料与来源…", this, &LibraryWindow::EditMetadata);
     menu->addAction("预览封面", this, &LibraryWindow::PreviewCover);
     menu->addAction("更换封面…", this, &LibraryWindow::ChooseCover);
     menu->addAction("编辑作品", this,
@@ -293,7 +294,13 @@ QWidget* LibraryWindow::Details()
     title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(title_);
     status_ = Label("");
-    layout->addWidget(status_);
+    auto* summary = new QHBoxLayout;
+    summary->addWidget(status_);
+    summary->addStretch();
+    auto* metadata = Button("资料与来源", "link");
+    summary->addWidget(metadata);
+    layout->addLayout(summary);
+    connect(metadata, &QPushButton::clicked, this, &LibraryWindow::EditMetadata);
     layout->addSpacing(11);
     auto* plans = new QHBoxLayout;
     plans->addWidget(Label("启动方案"));

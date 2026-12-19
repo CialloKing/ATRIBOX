@@ -216,6 +216,18 @@ Result<Subjects> SearchSubjects(const std::string& source, const std::string& qu
     return Lookup(source, query, false);
 }
 
+Result<std::string> FetchCover(const std::string& url)
+{
+    // 数据源和手工字段都不是任意地址的下载许可。
+    if (url.starts_with("https://lain.bgm.tv/pic/cover/") || url.starts_with("https://t.vndb.org/cv/") ||
+        url.starts_with("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/") ||
+        url.starts_with("https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/"))
+    {
+        return PublicRequest(url);
+    }
+    return Error(5, "UNSUPPORTED_IMAGE_SOURCE", "仅支持从已知的资料站点下载封面");
+}
+
 Result<Subject> FetchSubject(const std::string& source, const std::string& externalId)
 {
     // 仅把规范的站点 ID 拼入固定端点，禁止候选项提供请求地址。
