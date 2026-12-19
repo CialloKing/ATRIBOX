@@ -1,16 +1,12 @@
 #include "application/library.hpp"
+#include "application/profile.hpp"
 
 #include <CLI/CLI.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <cstdlib>
 #include <iostream>
 #include <string_view>
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace
 {
@@ -21,37 +17,6 @@ namespace fs = std::filesystem;
 fs::path FromUtf8(const std::string& text)
 {
     return std::u8string(text.begin(), text.end());
-}
-
-fs::path DefaultDirectory()
-{
-#ifdef _WIN32
-    std::wstring buffer(32768, L'\0');
-    auto size = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-    if (size > 0 && size < buffer.size())
-    {
-        const auto folder = fs::path(buffer.substr(0, size)).parent_path();
-        if (fs::is_regular_file(folder / "portable.flag"))
-        {
-            return folder / "userdata";
-        }
-    }
-    size = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer.data(), static_cast<DWORD>(buffer.size()));
-    if (size > 0 && size < buffer.size())
-    {
-        return fs::path(buffer.substr(0, size)) / "AtriBox" / "data";
-    }
-#else
-    if (const auto* data = std::getenv("XDG_DATA_HOME"); data && fs::path(data).is_absolute())
-    {
-        return fs::path(data) / "atribox";
-    }
-    if (const auto* home = std::getenv("HOME"); home && fs::path(home).is_absolute())
-    {
-        return fs::path(home) / ".local" / "share" / "atribox";
-    }
-#endif
-    throw Error(9, "NO_DATA_DIR", "无法确定数据目录，请指定 --data-dir");
 }
 
 Json Describe(const Game& game)
@@ -196,12 +161,12 @@ int Run(CLI::App& app, int argc, char** argv)
         return Success(std::move(result), json);
     }
 
-    // 显式传入空参数时，不能回退到用户的默认档案。
-    if (dataOption->count() && dataDir.empty())
+    std::optional<fs::path> requested;
+    if (dataOption->count())
     {
-        throw Error(2, "INVALID_DATA_DIR", "数据目录不能为空");
+        requested = FromUtf8(dataDir);
     }
-    const auto directory = dataDir.empty() ? DefaultDirectory() : FromUtf8(dataDir);
+    const auto directory = Unwrap(DataDirectory(requested));
     Library library(directory / "atri.db");
     if (*add)
     {

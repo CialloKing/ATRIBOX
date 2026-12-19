@@ -18,6 +18,7 @@ endif()
 
 add_library(atribox-core STATIC
     src/application/library.cpp
+    src/application/profile.cpp
     src/database/database.cpp
 )
 target_include_directories(atribox-core PUBLIC src)
