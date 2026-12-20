@@ -168,6 +168,11 @@ Result<Sync::Json> Sync::Key(const fs::path& output, const fs::path& recovery, c
 
 namespace sync
 {
+bool KeyMaterial(std::string_view bytes)
+{
+    return bytes.starts_with(envelope) || bytes.starts_with(rescue);
+}
+
 Cipher::Cipher(const Json& options) : policy_(options.at("encrypt"))
 {
     Ready();

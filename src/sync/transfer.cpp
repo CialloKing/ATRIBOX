@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cstring>
 #include <fstream>
 #include <zstd.h>
 
@@ -289,29 +288,39 @@ Json TransferStore::Block(const std::string& domain, std::string_view bytes)
 Json TransferStore::Upload(const std::string& domain, const fs::path& source)
 {
     CheckPath(source);
-    const auto before = HashFile(source);
-    std::ifstream input(source, std::ios::binary);
+    const auto before = fs::last_write_time(source);
     Json file;
-    file["digest"] = before.digest;
-    file["size"] = before.size;
     auto& parts = file["parts"] = Json::array();
-    std::string buffer(static_cast<std::size_t>(std::min<std::uint64_t>(before.size, maximum)), '\0');
-    std::uint64_t remaining = before.size;
-    std::size_t buffered = 0;
-    while (remaining)
+    std::string pending;
+    const auto flush = [&]
     {
-        const auto length = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, maximum));
-        if (!input.read(buffer.data() + buffered, static_cast<std::streamsize>(length - buffered)))
-        {
-            throw Error(9, "READ_FAILED", "本机文件读取中断", true);
-        }
-        const auto n = FastCDC(std::string_view(buffer.data(), length));
-        parts.push_back(Block(domain, std::string_view(buffer.data(), n)));
-        remaining -= n;
-        buffered = length - n;
-        std::memmove(buffer.data(), buffer.data() + n, buffered);
+        const auto view = std::string_view(pending).substr(0, maximum);
+        const auto length = FastCDC(view);
+        parts.push_back(Block(domain, view.substr(0, length)));
+        pending.erase(0, length);
+    };
+    // 摘要与分块消费同一字节流，避免大文件重复读取或校验到另一个版本。
+    const auto content =
+        HashFile(source,
+                 [&](std::string_view bytes)
+                 {
+                     if (parts.empty() && pending.empty() && KeyMaterial(bytes))
+                     {
+                         throw Error(11, "PRIVATE_FILE", "待传输文件含有 AtriBox 密钥，请移出同步范围");
+                     }
+                     pending.append(bytes);
+                     if (pending.size() >= maximum)
+                     {
+                         flush();
+                     }
+                 });
+    while (!pending.empty())
+    {
+        flush();
     }
-    if (HashFile(source) != before)
+    file["digest"] = content.digest;
+    file["size"] = content.size;
+    if (fs::last_write_time(source) != before || fs::file_size(source) != content.size)
     {
         throw Error(7, "SOURCE_CHANGED", "传输期间本机文件变化，未发布清单", true);
     }

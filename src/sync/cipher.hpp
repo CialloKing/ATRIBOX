@@ -3,6 +3,7 @@
 
 namespace atri::sync
 {
+bool KeyMaterial(std::string_view bytes);
 class Cipher
 {
   public:

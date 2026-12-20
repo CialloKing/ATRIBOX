@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -15,7 +16,8 @@ struct Content
 };
 
 std::string Digest(std::string_view bytes);
-Content HashFile(const std::filesystem::path& path);
+Content HashFile(const std::filesystem::path& path,
+                 const std::function<void(std::string_view)>& consume = nullptr);
 bool ValidDigest(const std::string& digest);
 bool Redirected(const std::filesystem::path& path);
 void CheckPath(const std::filesystem::path& path);

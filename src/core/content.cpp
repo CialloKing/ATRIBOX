@@ -56,7 +56,7 @@ bool ValidDigest(const std::string& digest)
            digest.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
 
-Content HashFile(const fs::path& path)
+Content HashFile(const fs::path& path, const std::function<void(std::string_view)>& consume)
 {
     std::ifstream input(path, std::ios::binary);
     if (!input)
@@ -72,6 +72,10 @@ Content HashFile(const fs::path& path)
         input.read(block.data(), static_cast<std::streamsize>(block.size()));
         const auto count = static_cast<std::size_t>(input.gcount());
         blake3_hasher_update(&hasher, block.data(), count);
+        if (consume && count)
+        {
+            consume(std::string_view(block.data(), count));
+        }
         size += count;
     }
     if (!input.eof() || input.bad())
