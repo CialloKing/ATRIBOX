@@ -79,7 +79,8 @@ add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sess
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)
-install(FILES LICENSE docs/design/13-cli.md DESTINATION .)
+install(FILES LICENSE docs/design/13-cli.md docs/design/14-mcp.md docs/design/15-agent.md DESTINATION .)
+install(FILES skills/atribox/SKILL.md DESTINATION skills/atribox)
 foreach(dependency IN ITEMS blake3 cli11 curl libsodium libssh2 nlohmann-json openssl pugixml sqlite3 zlib zstd)
     install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright"
             DESTINATION "licenses/${dependency}")
