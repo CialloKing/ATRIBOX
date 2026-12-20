@@ -33,6 +33,7 @@ add_library(atribox-core STATIC
     src/application/store.cpp
     src/core/content.cpp
     src/database/database.cpp
+    src/platform/git.cpp
     src/platform/http.cpp
 )
 target_include_directories(atribox-core PUBLIC src)
