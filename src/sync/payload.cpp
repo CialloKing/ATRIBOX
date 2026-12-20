@@ -150,7 +150,7 @@ std::string StoreTree(const Repository& git, const save::Objects& objects, const
     return git.Tree(files);
 }
 
-Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination)
+Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination, Sizes* sizes)
 {
     const auto files = git.Files(tree);
     Require(files.contains("manifest.json"));
@@ -169,6 +169,10 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
         {
             const auto name = "files/" + path;
             Require(files.contains(name));
+            if (sizes)
+            {
+                sizes->emplace(files.at(name), size);
+            }
             ++count;
             if (destination)
             {
@@ -196,6 +200,10 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
                 Require(part.size() == 2 && part.at("size") == length && ValidDigest(part.at("digest")) &&
                         files.contains(Chunk(digest, i++)));
                 remaining -= length;
+                if (sizes)
+                {
+                    sizes->emplace(files.at(Chunk(digest, i - 1)), length);
+                }
                 ++count;
             }
             if (destination)

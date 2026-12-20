@@ -6,5 +6,7 @@
 namespace atri::sync
 {
 std::string StoreTree(const Repository& git, const save::Objects& objects, const Json& manifest);
-Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination = nullptr);
+using Sizes = std::map<std::string, std::uint64_t>;
+Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination = nullptr,
+              Sizes* sizes = nullptr);
 } // namespace atri::sync

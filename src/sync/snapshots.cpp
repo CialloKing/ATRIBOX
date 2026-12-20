@@ -1,0 +1,345 @@
+#include "sync/snapshots.hpp"
+
+#include <set>
+
+namespace atri::sync
+{
+namespace
+{
+void Anomaly(Archive& archive, const std::string& ref, const std::string& reason)
+{
+    Json item;
+    item["ref"] = ref;
+    item["reason"] = reason;
+    archive.anomalies.push_back(item);
+}
+
+void Add(Archive& archive, const Repository& git, const std::string& id, const std::string& tree)
+{
+    auto manifest = ReadTree(git, tree, nullptr, &archive.sizes[id]);
+    Require(manifest.at("id") == id && manifest.at("edition_id") == archive.retained.at(id).at("edition_id"));
+    archive.snapshots.emplace(id, std::move(manifest));
+    archive.trees.emplace(id, tree);
+}
+
+void Trim(Archive& archive, const std::string& edition, int keep)
+{
+    std::set<std::string> all, parents;
+    for (const auto& [id, item] : archive.snapshots)
+    {
+        if (item.at("edition_id") == edition)
+        {
+            all.insert(id);
+            parents.insert(item.at("parent_id").get<std::string>());
+        }
+    }
+    std::vector<std::string> queue;
+    for (const auto& id : all)
+    {
+        if (!parents.contains(id))
+        {
+            queue.push_back(id);
+        }
+    }
+    // 从各条路线的末端向共同祖先走，设备时钟不参与选取。分叉末端单独保护。
+    const auto tips = queue.size();
+    std::set<std::string> visited;
+    for (std::size_t i = 0; i < queue.size(); ++i)
+    {
+        const auto id = queue[i];
+        if (!visited.insert(id).second)
+        {
+            continue;
+        }
+        const auto parent = archive.snapshots.at(id).at("parent_id").get<std::string>();
+        if (all.contains(parent))
+        {
+            queue.push_back(parent);
+        }
+        auto& entry = archive.retained.at(id);
+        if (i < tips && tips > 1)
+        {
+            entry["conflict"] = true;
+        }
+        if (entry.at("locked") || entry.at("conflict"))
+        {
+            continue;
+        }
+        if (keep > 0)
+        {
+            --keep;
+            continue;
+        }
+        auto& expired = archive.expired[id];
+        expired["edition_id"] = edition;
+        expired["tree"] = archive.trees.at(id);
+        archive.retained.erase(id);
+        archive.trees.erase(id);
+        archive.snapshots.erase(id);
+        archive.sizes.erase(id);
+    }
+    Require(visited.size() == all.size());
+}
+
+Json Mapped(Json row, const Mapping& mapping, bool outbound)
+{
+    row["edition_id"] = outbound ? mapping.remoteEdition : mapping.edition;
+    row["game_id"] = outbound ? mapping.remoteGame : mapping.game;
+    return row;
+}
+
+bool Selected(const Json& row, const Mapping& mapping, const std::string& tag)
+{
+    return row.at("edition_id") == mapping.remoteEdition && (tag.empty() || row.at("id") == tag);
+}
+} // namespace
+
+std::string Tag(const std::string& edition, const std::string& id)
+{
+    Require(Identifier(edition) && Identifier(id));
+    return tagPrefix + edition + "/" + id;
+}
+
+Archive ReadArchive(const Repository& git, const Index& refs, const Main& main)
+{
+    Archive archive;
+    std::set<std::string> known;
+    if (refs.contains(savesRef))
+    {
+        archive.root = git.Root(refs.at(savesRef));
+        auto children = git.Children(archive.root);
+        Require(children.contains("manifest.json"));
+        auto manifest = Json::parse(git.Read(children.at("manifest.json")));
+        Require(manifest.size() == 4 && manifest.at("protocol_version") == 1 &&
+                manifest.at("repository_id") == main.repository && manifest.at("snapshots").is_object() &&
+                manifest.at("expired").is_object());
+        archive.retained = manifest.at("snapshots");
+        archive.expired = manifest.at("expired");
+        Require(children.size() == archive.retained.size() + 1);
+        for (const auto& [id, meta] : archive.retained.items())
+        {
+            const auto edition = meta.at("edition_id").get<std::string>();
+            Require(Identifier(id) && main.editions.contains(edition) && children.contains(id + "/") &&
+                    !archive.expired.contains(id) && meta.size() == 3 && meta.at("locked").is_boolean() &&
+                    meta.at("conflict").is_boolean());
+            const auto tree = children.at(id + "/");
+            Add(archive, git, id, tree);
+            Require(archive.snapshots.at(id).at("game_id") == main.editions.at(edition));
+            const auto tag = Tag(edition, id);
+            known.insert(tag);
+            if (!refs.contains(tag))
+            {
+                Anomaly(archive, tag, "missing");
+            }
+            else if (git.Root(refs.at(tag)) != tree)
+            {
+                Anomaly(archive, tag, "mismatch");
+            }
+        }
+        for (const auto& [id, meta] : archive.expired.items())
+        {
+            const auto tag = Tag(meta.at("edition_id"), id);
+            Require(meta.size() == 2 && meta.at("tree").is_string());
+            known.insert(tag);
+            if (refs.contains(tag))
+            {
+                Anomaly(archive, tag,
+                        meta.at("tree") == git.Root(refs.at(tag)) ? "cleanup_pending" : "mismatch");
+            }
+        }
+    }
+    for (const auto& [name, value] : refs)
+    {
+        if (name.starts_with(tagPrefix) && !known.contains(name))
+        {
+            Anomaly(archive, name, "orphan");
+        }
+    }
+    return archive;
+}
+
+Json Statistics(const Archive& archive)
+{
+    Json result;
+    result["snapshots"] = Json::array();
+    result["anomalies"] = archive.anomalies;
+    result["expired"] = Json::array();
+    for (const auto& [id, meta] : archive.expired.items())
+    {
+        result["expired"].push_back(id);
+    }
+    Sizes objects;
+    std::uint64_t logical = 0, unique = 0;
+    for (const auto& [id, row] : archive.snapshots)
+    {
+        auto item = archive.retained.at(id);
+        item["id"] = id;
+        item["device_id"] = row.at("device_id");
+        item["parent_id"] = row.at("parent_id");
+        item["created_at"] = row.at("created_at");
+        item["size"] = row.at("size");
+        logical += row.at("size").get<std::uint64_t>();
+        result["snapshots"].push_back(item);
+        const auto& sizes = archive.sizes.at(id);
+        objects.insert(sizes.begin(), sizes.end());
+    }
+    for (const auto& [oid, bytes] : objects)
+    {
+        unique += bytes;
+    }
+    result["logical_bytes"] = logical;
+    result["unique_bytes"] = unique;
+    result["content_blobs"] = objects.size();
+    return result;
+}
+
+Records LocalSnapshots(Database& db, const Mapping& mapping)
+{
+    auto rows = db.Prepare("SELECT id,manifest,locked FROM snapshots WHERE edition_id=?");
+    rows.Bind(1, mapping.edition);
+    Records result;
+    while (rows.Step())
+    {
+        auto item = Json::parse(rows.Text(1));
+        if (item.at("kind") == "rollback")
+        {
+            continue;
+        }
+        Require(item.at("id") == rows.Text(0) && item.at("game_id") == mapping.game &&
+                item.at("edition_id") == mapping.edition);
+        item["locked"] = rows.Number(2) != 0;
+        result.emplace(rows.Text(0), Mapped(std::move(item), mapping, true));
+    }
+    return result;
+}
+
+void MergeSnapshots(const Repository& git, const save::Objects& objects, const Mapping& mapping,
+                    const Records& local, Archive& archive, int keep)
+{
+    for (const auto& [id, value] : local)
+    {
+        if (archive.expired.contains(id))
+        {
+            continue;
+        }
+        auto item = value;
+        const auto locked = item.at("locked").get<bool>();
+        item.erase("locked");
+        if (archive.snapshots.contains(id))
+        {
+            if (archive.snapshots.at(id) != item)
+            {
+                throw Error(7, "SNAPSHOT_CONFLICT", "相同快照 ID 的内容不同，拒绝覆盖");
+            }
+            if (locked)
+            {
+                archive.retained.at(id)["locked"] = true;
+            }
+            continue;
+        }
+        auto& entry = archive.retained[id];
+        entry["edition_id"] = mapping.remoteEdition;
+        entry["locked"] = locked;
+        entry["conflict"] = false;
+        const auto tree = StoreTree(git, objects, item);
+        Add(archive, git, id, tree);
+    }
+    Trim(archive, mapping.remoteEdition, keep);
+}
+
+void WriteArchive(const Repository& git, const Index& refs, const Main& main, const Archive& archive,
+                  const Mapping& mapping, Index& changes)
+{
+    for (const auto& issue : archive.anomalies)
+    {
+        if (issue.at("reason") == "mismatch")
+        {
+            throw Error(7, "TAG_CONFLICT", "受管标签与汇总内容不符，已停止发布");
+        }
+    }
+    for (const auto& [id, meta] : archive.retained.items())
+    {
+        if (meta.at("edition_id") != mapping.remoteEdition)
+        {
+            continue;
+        }
+        const auto tag = Tag(mapping.remoteEdition, id);
+        const auto& tree = archive.trees.at(id);
+        if (!refs.contains(tag))
+        {
+            changes[tag] = git.Commit(tree);
+        }
+        else if (git.Root(refs.at(tag)) != tree)
+        {
+            throw Error(7, "TAG_CONFLICT", "既有标签指向不同内容，保留原引用");
+        }
+    }
+    for (const auto& [id, meta] : archive.expired.items())
+    {
+        const auto tag = Tag(meta.at("edition_id"), id);
+        if (meta.at("edition_id") == mapping.remoteEdition && refs.contains(tag))
+        {
+            Require(meta.at("tree") == git.Root(refs.at(tag)));
+            changes[tag] = "";
+        }
+    }
+    Json index;
+    index["protocol_version"] = 1;
+    index["repository_id"] = main.repository;
+    index["snapshots"] = archive.retained;
+    index["expired"] = archive.expired;
+    Index files;
+    files["manifest.json"] = git.Blob(index.dump());
+    const auto tree = git.Tree(files, archive.trees);
+    if (tree != archive.root)
+    {
+        changes[savesRef] = git.Commit(tree);
+    }
+}
+
+void Download(const Repository& git, const save::Objects& objects, const Mapping& mapping,
+              const Archive& archive, const std::string& tag)
+{
+    for (const auto& [id, item] : archive.snapshots)
+    {
+        if (Selected(item, mapping, tag))
+        {
+            Require(ReadTree(git, archive.trees.at(id), &objects) == item);
+        }
+    }
+}
+
+void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag)
+{
+    for (const auto& [id, item] : archive.snapshots)
+    {
+        if (!Selected(item, mapping, tag))
+        {
+            continue;
+        }
+        const auto& meta = archive.retained.at(id);
+        const bool locked = meta.at("locked") || meta.at("conflict");
+        auto manifest = Mapped(item, mapping, false);
+        auto current = db.Prepare("SELECT manifest,locked FROM snapshots WHERE id=?");
+        current.Bind(1, id);
+        if (current.Step())
+        {
+            Require(Json::parse(current.Text(0)) == manifest);
+            if (locked && !current.Number(1))
+            {
+                auto update = db.Prepare("UPDATE snapshots SET locked=1,revision=revision+1 WHERE id=?");
+                update.Bind(1, id);
+                update.Step();
+            }
+            continue;
+        }
+        // 下载进入时间线，不改动本机当前进度，也不授予远端路径写入权限。
+        auto add = db.Prepare("INSERT INTO snapshots(id,edition_id,manifest,locked) VALUES(?,?,?,?)");
+        add.Bind(1, id);
+        add.Bind(2, mapping.edition);
+        add.Bind(3, manifest.dump());
+        add.Bind(4, locked);
+        add.Step();
+    }
+}
+} // namespace atri::sync
