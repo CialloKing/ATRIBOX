@@ -182,6 +182,87 @@ CREATE TABLE transfers (
     PRIMARY KEY(remote_id,installation_id)
 ) STRICT;
 
+CREATE TABLE grants (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    scope TEXT NOT NULL,
+    expires INTEGER NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE approvals (
+    id TEXT PRIMARY KEY,
+    actor TEXT NOT NULL REFERENCES grants(id),
+    operation TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    preview TEXT NOT NULL,
+    expires INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending','approved','denied','used'))
+) STRICT;
+CREATE TABLE receipts (
+    actor TEXT NOT NULL,
+    key_hash TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('running','done','failed')),
+    result TEXT,
+    PRIMARY KEY(actor,key_hash)
+) STRICT;
+CREATE TABLE audit (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    actor TEXT NOT NULL,
+    source TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    fields TEXT NOT NULL,
+    outcome TEXT NOT NULL
+) STRICT;
+CREATE TABLE undo (
+    audit_id TEXT PRIMARY KEY REFERENCES audit(id),
+    game_id TEXT NOT NULL REFERENCES games(id),
+    revision INTEGER NOT NULL,
+    previous TEXT NOT NULL
+) STRICT;
+CREATE TABLE tasks (
+    id TEXT PRIMARY KEY,
+    actor TEXT NOT NULL,
+    source TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('queued','running','paused','succeeded','failed','cancelled')),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    requests TEXT NOT NULL,
+    results TEXT NOT NULL DEFAULT '[]',
+    submission TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TABLE events (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    kind TEXT NOT NULL,
+    object_id TEXT NOT NULL,
+    game_id TEXT NOT NULL DEFAULT '',
+    actor TEXT NOT NULL DEFAULT ''
+) STRICT;
+
+CREATE TRIGGER session_start AFTER INSERT ON sessions WHEN NEW.state='running' BEGIN
+    INSERT INTO events(kind,object_id,game_id)
+        SELECT 'session.started',NEW.id,game_id FROM editions WHERE id=NEW.edition_id;
+END;
+CREATE TRIGGER session_stop AFTER UPDATE OF state ON sessions
+WHEN OLD.state='running' AND NEW.state<>'running' BEGIN
+    INSERT INTO events(kind,object_id,game_id)
+        SELECT 'session.stopped',NEW.id,game_id FROM editions WHERE id=NEW.edition_id;
+END;
+CREATE TRIGGER new_snapshot AFTER INSERT ON snapshots BEGIN
+    INSERT INTO events(kind,object_id,game_id)
+        SELECT 'save.created',NEW.id,game_id FROM editions WHERE id=NEW.edition_id;
+END;
+CREATE TRIGGER discovery AFTER UPDATE OF matches ON watched_roots WHEN NEW.matches<>OLD.matches BEGIN
+    INSERT INTO events(kind,object_id) VALUES('library.discovered',NEW.id);
+END;
+CREATE TRIGGER task_state AFTER UPDATE OF state ON tasks WHEN NEW.state<>OLD.state BEGIN
+    INSERT INTO events(kind,object_id,actor) VALUES('task.'||NEW.state,NEW.id,NEW.actor);
+END;
+
 PRAGMA application_id=1096045129;
 )sql";
 
