@@ -1,0 +1,227 @@
+#include "sync/records.hpp"
+
+#include "core/result.hpp"
+
+#include <algorithm>
+#include <sstream>
+
+namespace atri::sync
+{
+namespace
+{
+bool Timestamp(const std::string& text)
+{
+    constexpr std::string_view shape = "0000-00-00T00:00:00.000Z";
+    if (text.size() != shape.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < shape.size(); ++i)
+    {
+        if (shape[i] == '0' ? text[i] < '0' || text[i] > '9' : text[i] != shape[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string Path(const Json& row)
+{
+    return "sessions/" + row.at("device_id").get<std::string>() + "/" +
+           row.at("started_at").get<std::string>().substr(0, 7) + ".jsonl";
+}
+
+void Validate(const Json& record)
+{
+    Require(record.size() == 7 && Identifier(record.at("id")) && Identifier(record.at("device_id")) &&
+            Identifier(record.at("edition_id")) && Timestamp(record.at("started_at")) &&
+            Timestamp(record.at("checked_at")));
+    const auto& versions = record.at("versions");
+    Require(versions.is_array() && !versions.empty() && record.at("revision") == versions.size());
+    for (const auto& version : versions)
+    {
+        const auto& state = version.at("state");
+        const auto& duration = version.at("elapsed_ms");
+        Require(version.size() == 2 &&
+                (state == "completed" || state == "interrupted" ||
+                 (state == "deleted" && &version == &versions.back())) &&
+                duration.is_number_integer() && duration.get<std::int64_t>() >= 0);
+    }
+}
+
+Json Version(Statement& row, int column)
+{
+    Json value;
+    value["state"] = row.Text(column);
+    value["elapsed_ms"] = row.Number(column + 1);
+    return value;
+}
+} // namespace
+
+Main ReadMain(const Repository& git, const Index& refs)
+{
+    Main main;
+    if (!refs.contains(mainRef))
+    {
+        return main;
+    }
+    main.root = git.Root(refs.at(mainRef), false);
+    auto files = git.Files(main.root);
+    if (!files.contains("atribox.json"))
+    {
+        throw Error(7, "FOREIGN_REPOSITORY", "目标缺少 AtriBox 数据标识，拒绝接管现有仓库");
+    }
+    const auto identity = Json::parse(git.Read(files.at("atribox.json")));
+    Require(identity.size() == 4 && identity.at("format") == "atribox/git" &&
+            identity.at("protocol_version") == 1 && Identifier(identity.at("repository_id")) &&
+            identity.at("editions").is_object());
+    main.repository = identity.at("repository_id");
+    for (const auto& [edition, game] : identity.at("editions").items())
+    {
+        Require(Identifier(edition) && Identifier(game));
+        main.editions.emplace(edition, game);
+    }
+    files.erase("atribox.json");
+    for (const auto& [path, blob] : files)
+    {
+        Require(path.starts_with("sessions/") && path.ends_with(".jsonl"));
+        std::istringstream lines(git.Read(blob));
+        for (std::string line; std::getline(lines, line);)
+        {
+            auto row = Json::parse(line);
+            Validate(row);
+            Require(Path(row) == path && main.editions.contains(row.at("edition_id").get<std::string>()));
+            const auto id = row.at("id").get<std::string>();
+            Require(main.sessions.emplace(id, std::move(row)).second);
+        }
+    }
+    return main;
+}
+
+void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes)
+{
+    Json identity;
+    identity["format"] = "atribox/git";
+    identity["protocol_version"] = 1;
+    identity["repository_id"] = main.repository;
+    identity["editions"] = main.editions;
+    Index files;
+    files["atribox.json"] = git.Blob(identity.dump());
+    Index months;
+    for (const auto& [id, row] : main.sessions)
+    {
+        months[Path(row)] += row.dump() + "\n";
+    }
+    for (const auto& [name, bytes] : months)
+    {
+        files[name] = git.Blob(bytes);
+    }
+    const auto root = git.Tree(files);
+    if (root != main.root)
+    {
+        changes[mainRef] = git.Commit(root, Lookup(refs, mainRef));
+    }
+}
+
+Records LocalSessions(Database& db, const Mapping& mapping)
+{
+    // 运行中会话的最后计时点仍在变化，只发布已封口的记录。
+    auto rows =
+        db.Prepare("SELECT id,device_id,started_at,checked_at,revision,state,elapsed_ms FROM sessions "
+                   "WHERE edition_id=? AND state<>'running'");
+    rows.Bind(1, mapping.edition);
+    Records result;
+    while (rows.Step())
+    {
+        auto& row = result[rows.Text(0)];
+        row["id"] = rows.Text(0);
+        row["device_id"] = rows.Text(1);
+        row["edition_id"] = mapping.remoteEdition;
+        row["started_at"] = rows.Text(2);
+        row["checked_at"] = rows.Text(3);
+        row["revision"] = rows.Number(4);
+        auto history =
+            db.Prepare("SELECT state,elapsed_ms FROM session_edits WHERE session_id=? ORDER BY revision");
+        history.Bind(1, rows.Text(0));
+        auto& versions = row["versions"] = Json::array();
+        while (history.Step())
+        {
+            versions.push_back(Version(history, 0));
+        }
+        versions.push_back(Version(rows, 5));
+        Validate(row);
+    }
+    return result;
+}
+
+void MergeSessions(Records& into, const Records& from)
+{
+    for (const auto& [id, row] : from)
+    {
+        auto [found, inserted] = into.emplace(id, row);
+        if (inserted || found->second == row)
+        {
+            continue;
+        }
+        auto& old = found->second;
+        const auto& a = old.at("versions");
+        const auto& b = row.at("versions");
+        // 仅接受同一记录的严格后继。两端改了同一修订时不按设备时钟决定胜者。
+        if (old.at("edition_id") != row.at("edition_id") || old.at("device_id") != row.at("device_id") ||
+            old.at("started_at") != row.at("started_at") || old.at("checked_at") != row.at("checked_at") ||
+            !std::equal(a.begin(), a.begin() + std::min(a.size(), b.size()), b.begin()))
+        {
+            throw Error(7, "SESSION_CONFLICT", "同一会话存在不兼容的修订，保留双方记录");
+        }
+        if (b.size() > a.size())
+        {
+            old = row;
+        }
+    }
+}
+
+void SaveSessions(Database& db, const Mapping& mapping, const Records& records)
+{
+    auto current = LocalSessions(db, mapping);
+    Records merged = records;
+    MergeSessions(merged, current);
+    for (const auto& [id, row] : merged)
+    {
+        if (row.at("edition_id") != mapping.remoteEdition || (current.contains(id) && current.at(id) == row))
+        {
+            continue;
+        }
+        const auto& versions = row.at("versions");
+        const auto& last = versions.back();
+        auto save = db.Prepare(R"sql(
+            INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms)
+            VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,
+                state=excluded.state, elapsed_ms=excluded.elapsed_ms
+            WHERE sessions.edition_id=excluded.edition_id AND sessions.revision<excluded.revision
+              AND sessions.state NOT IN ('running','deleted')
+        )sql");
+        save.Bind(1, id);
+        save.Bind(2, mapping.edition);
+        save.Bind(3, row.at("device_id").get<std::string>());
+        save.Bind(4, row.at("started_at").get<std::string>());
+        save.Bind(5, row.at("checked_at").get<std::string>());
+        save.Bind(6, row.at("revision").get<std::int64_t>());
+        save.Bind(7, last.at("state").get<std::string>());
+        save.Bind(8, last.at("elapsed_ms").get<std::int64_t>());
+        const auto before = db.Changes();
+        save.Step();
+        Require(db.Changes() == before + 1);
+        for (std::size_t i = 0; i + 1 < versions.size(); ++i)
+        {
+            auto edit = db.Prepare("INSERT INTO session_edits(session_id,revision,state,elapsed_ms) "
+                                   "VALUES(?,?,?,?) ON CONFLICT DO NOTHING");
+            edit.Bind(1, id);
+            edit.Bind(2, static_cast<std::int64_t>(i + 1));
+            edit.Bind(3, versions.at(i).at("state").get<std::string>());
+            edit.Bind(4, versions.at(i).at("elapsed_ms").get<std::int64_t>());
+            edit.Step();
+        }
+    }
+}
+} // namespace atri::sync

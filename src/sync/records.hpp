@@ -1,0 +1,34 @@
+#pragma once
+
+#include "database/database.hpp"
+#include "sync/repository.hpp"
+
+#include <nlohmann/json.hpp>
+
+namespace atri::sync
+{
+using Json = nlohmann::json;
+using Records = std::map<std::string, Json>;
+
+struct Mapping
+{
+    std::string game;
+    std::string edition;
+    std::string remoteGame;
+    std::string remoteEdition;
+};
+
+struct Main
+{
+    std::string repository;
+    Index editions;
+    Records sessions;
+    std::string root;
+};
+
+Main ReadMain(const Repository& git, const Index& refs);
+void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes);
+Records LocalSessions(Database& db, const Mapping& mapping);
+void MergeSessions(Records& into, const Records& from);
+void SaveSessions(Database& db, const Mapping& mapping, const Records& records);
+} // namespace atri::sync
