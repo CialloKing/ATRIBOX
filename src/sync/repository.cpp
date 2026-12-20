@@ -435,9 +435,13 @@ std::string Repository::Publish(const Index& old, const Index& changes) const
     push(create, false);
     push(aggregate, false);
     // 汇总未确认时不得删除标签，且始终只删除旧值已知的受管引用。
-    if (!remove.empty() && !Matches(Refs(), aggregate))
+    if (!remove.empty())
     {
-        Changed();
+        const auto expected = aggregate.empty() ? Lookup(old, savesRef) : aggregate.at(savesRef);
+        if (expected.empty() || Lookup(Refs(), savesRef) != expected)
+        {
+            Changed();
+        }
     }
     push(remove, false);
     return "staged";

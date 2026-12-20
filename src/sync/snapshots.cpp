@@ -25,12 +25,23 @@ void Add(Archive& archive, const Repository& git, const std::string& id, const s
 void Trim(Archive& archive, const std::string& edition, int keep)
 {
     std::set<std::string> all, parents;
+    Index previous;
     for (const auto& [id, item] : archive.snapshots)
     {
         if (item.at("edition_id") == edition)
         {
             all.insert(id);
-            parents.insert(item.at("parent_id").get<std::string>());
+            // 中间快照过期后仍需沿逻辑父链找到较早的锁定快照，不能把它判为独立路线。
+            auto parent = item.at("parent_id").get<std::string>();
+            std::size_t steps = 0;
+            while (archive.expired.contains(parent))
+            {
+                const auto& old = archive.expired.at(parent);
+                Require(++steps <= archive.expired.size() && old.at("edition_id") == edition);
+                parent = old.at("parent_id");
+            }
+            previous[id] = parent;
+            parents.insert(parent);
         }
     }
     std::vector<std::string> queue;
@@ -51,7 +62,7 @@ void Trim(Archive& archive, const std::string& edition, int keep)
         {
             continue;
         }
-        const auto parent = archive.snapshots.at(id).at("parent_id").get<std::string>();
+        const auto& parent = previous.at(id);
         if (all.contains(parent))
         {
             queue.push_back(parent);
@@ -60,6 +71,7 @@ void Trim(Archive& archive, const std::string& edition, int keep)
         if (i < tips && tips > 1)
         {
             entry["conflict"] = true;
+            entry["locked"] = true;
         }
         if (entry.at("locked") || entry.at("conflict"))
         {
@@ -72,6 +84,7 @@ void Trim(Archive& archive, const std::string& edition, int keep)
         }
         auto& expired = archive.expired[id];
         expired["edition_id"] = edition;
+        expired["parent_id"] = archive.snapshots.at(id).at("parent_id");
         expired["tree"] = archive.trees.at(id);
         archive.retained.erase(id);
         archive.trees.erase(id);
@@ -139,7 +152,8 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main)
         for (const auto& [id, meta] : archive.expired.items())
         {
             const auto tag = Tag(meta.at("edition_id"), id);
-            Require(meta.size() == 2 && meta.at("tree").is_string());
+            Require(meta.size() == 3 && meta.at("tree").is_string() &&
+                    (meta.at("parent_id") == "" || Identifier(meta.at("parent_id"))));
             known.insert(tag);
             if (refs.contains(tag))
             {
@@ -220,6 +234,7 @@ void MergeSnapshots(const Repository& git, const save::Objects& objects, const M
     {
         if (archive.expired.contains(id))
         {
+            Require(archive.expired.at(id).at("edition_id") == mapping.remoteEdition);
             continue;
         }
         auto item = value;
@@ -302,9 +317,19 @@ void Download(const Repository& git, const save::Objects& objects, const Mapping
 {
     for (const auto& [id, item] : archive.snapshots)
     {
-        if (Selected(item, mapping, tag))
+        if (!Selected(item, mapping, tag))
         {
-            Require(ReadTree(git, archive.trees.at(id), &objects) == item);
+            continue;
+        }
+        // 本地已持有且内容相符的对象无需再次解包 Git 树。
+        for (const auto& [path, entry] : item.at("entries").items())
+        {
+            if (!std::filesystem::exists(objects.Path(entry.at("digest"))))
+            {
+                Require(ReadTree(git, archive.trees.at(id), &objects) == item);
+                break;
+            }
+            objects.Verify(entry);
         }
     }
 }

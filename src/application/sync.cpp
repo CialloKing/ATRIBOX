@@ -61,7 +61,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     const auto refs = git.Fetch(tag);
     auto main = ReadMain(git, refs);
     const auto pinned = target.at("repository_id").get<std::string>();
-    if (!pinned.empty() && main.repository != pinned)
+    if (!pinned.empty() && (main.repository != pinned || (tag.empty() && !refs.contains(savesRef))))
     {
         throw Error(7, "REPOSITORY_CHANGED", "目标身份变化或数据分支丢失，已停止同步");
     }
