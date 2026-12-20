@@ -21,5 +21,18 @@ template <typename T> T Unwrap(Result<T> result)
     return std::get<T>(std::move(result));
 }
 
+template <class Options> void BindCommand(CLI::App* sub, std::shared_ptr<Options> options, Command& command)
+{
+    sub->callback(
+        [options, sub, &command]
+        {
+            command = [options, sub](const Library& library)
+            {
+                return options->Run(library, sub->get_name());
+            };
+        });
+}
+
 void RegisterMetadata(CLI::App& app, Command& command);
+void RegisterSessions(CLI::App& app, Command& command);
 } // namespace atri::cli

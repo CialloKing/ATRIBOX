@@ -1,4 +1,5 @@
 #include "application/launch.hpp"
+#include "application/worker.hpp"
 
 #include "core/path.hpp"
 
@@ -85,6 +86,14 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         }
 
         auto& plan = std::get<LaunchInfo>(result);
+        // 后台不可用不阻止离线启动，调用者可据返回值提示本次计时不可用。
+        const auto worker = ControlWorker(library.File(), WorkerAction::Ensure);
+        plan.monitoring = std::holds_alternative<WorkerStatus>(worker);
+        const auto checked = library.Show(plan.game_id, plan.revision);
+        if (const auto* error = std::get_if<Error>(&checked))
+        {
+            return *error;
+        }
         if (!plan.installation.steam_app_id.empty())
         {
             // 只发出已登记 AppID 的启动请求。客户端的 PID 不能作为游戏 PID。
@@ -120,6 +129,13 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         std::unique_ptr<void, decltype(&CloseHandle)> thread(process.hThread, CloseHandle);
         std::unique_ptr<void, decltype(&CloseHandle)> child(process.hProcess, CloseHandle);
         plan.pid = process.dwProcessId;
+        if (plan.monitoring)
+        {
+            // 缩短直接启动到首次采样的间隔。启动器的交接仍由后台继续观察。
+            const auto sampled = ControlWorker(library.File(), WorkerAction::Checkpoint);
+            plan.monitoring =
+                std::holds_alternative<WorkerStatus>(sampled) && std::get<WorkerStatus>(sampled).pid != 0;
+        }
         return result;
     }
     catch (const fs::filesystem_error&)

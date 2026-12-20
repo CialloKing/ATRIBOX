@@ -204,6 +204,7 @@ int Run(CLI::App& app, int argc, char** argv)
     scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
     scan->add_flag("--steam", options.steam, "只读 Steam 库清单");
     RegisterMetadata(app, command);
+    RegisterSessions(app, command);
     app.parse(argc, argv);
     if (*version || *capabilities)
     {
@@ -322,6 +323,7 @@ int Run(CLI::App& app, int argc, char** argv)
             data["steam_app_id"] = info.installation.steam_app_id;
         }
         data["dry_run"] = request.preview;
+        data["monitoring"] = info.monitoring;
         data["pid"] = info.pid ? Json(*info.pid) : Json(nullptr);
         return Success(std::move(data), json);
     }

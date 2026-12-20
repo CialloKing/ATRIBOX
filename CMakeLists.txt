@@ -40,7 +40,7 @@ if(WIN32)
     install(TARGETS atriboxd RUNTIME DESTINATION .)
 endif()
 
-add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp)
+add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)

@@ -549,5 +549,10 @@ void LibraryWindow::StartGame()
             Report(*error);
             Refresh();
         }
+        else if (!std::get<LaunchInfo>(result).monitoring)
+        {
+            QMessageBox::warning(this, "计时不可用",
+                                 "已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。");
+        }
     }
 }

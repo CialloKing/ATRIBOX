@@ -129,14 +129,7 @@ void RegisterMetadata(CLI::App& app, Command& command)
             auto* dry = sub->add_flag("--dry-run", args->preview);
             sub->add_flag("--yes", args->confirmed)->excludes(dry);
         }
-        sub->callback(
-            [args, sub, &command]
-            {
-                command = [args, sub](const Library& library)
-                {
-                    return args->Run(library, sub->get_name());
-                };
-            });
+        BindCommand(sub, args, command);
     }
 }
 } // namespace atri::cli

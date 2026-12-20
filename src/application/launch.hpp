@@ -20,6 +20,7 @@ struct LaunchInfo
     Installation installation;
     std::string working_directory;
     std::optional<std::uint32_t> pid;
+    bool monitoring = false;
 };
 
 #ifdef _WIN32
