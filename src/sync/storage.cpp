@@ -1,0 +1,267 @@
+#include "sync/storage.hpp"
+
+#include "application/save_internal.hpp"
+#include "sync/repository.hpp"
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <thread>
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
+namespace atri::sync
+{
+namespace fs = std::filesystem;
+namespace
+{
+[[noreturn]] void Invalid()
+{
+    throw Error(2, "INVALID_REMOTE", "请检查后端、独立目录、无凭据地址、主机指纹及加密配置");
+}
+
+bool Token(const std::string& text)
+{
+    return !text.empty() && text.size() <= 80 &&
+           text.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") ==
+               std::string::npos;
+}
+
+std::string NetworkLocation(std::string url, const RemoteOptions& options)
+{
+    const bool ssh = options.kind == "sftp";
+    if ((!ssh && options.kind != "webdav" && options.kind != "s3") ||
+        !url.starts_with(ssh ? "sftp://" : "https://") || url.size() > 4096 ||
+        url.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/_.-~[]") !=
+            std::string::npos)
+    {
+        Invalid();
+    }
+    const auto start = url.find("//") + 2;
+    const auto slash = url.find('/', start);
+    if (slash == start || url.find("//", start) != std::string::npos || url.ends_with("://") ||
+        (slash != std::string::npos && url.find(':', slash) != std::string::npos))
+    {
+        Invalid();
+    }
+    if (!url.ends_with('/'))
+    {
+        url += '/';
+    }
+    if (url.find("/../") != std::string::npos || url.find("/./") != std::string::npos ||
+        (ssh &&
+         ((options.hostKey.size() != 43 && options.hostKey.size() != 44) ||
+          options.hostKey.find_first_not_of(
+              "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=") != std::string::npos)) ||
+        (!ssh && !options.hostKey.empty()) || !Token(options.region))
+    {
+        Invalid();
+    }
+    return url;
+}
+
+class Folder final : public Storage
+{
+  public:
+    explicit Folder(const Json& target)
+        : root_(FromUtf8(target.at("url"))), rate_(target.at("options").at("limit_kib").get<int>())
+    {
+        CheckPath(root_);
+        if (!fs::is_directory(root_))
+        {
+            throw Error(8, "REMOTE_UNAVAILABLE", "目标目录未挂载或不可用", true);
+        }
+    }
+    Names List() override
+    {
+        CheckPath(root_);
+        Names result;
+        for (const auto& entry : fs::directory_iterator(root_))
+        {
+            const auto name = Utf8(entry.path().filename());
+            if (Redirected(entry.path()) || !entry.is_regular_file() ||
+                fs::hard_link_count(entry.path()) != 1)
+            {
+                throw Error(11, "UNSAFE_PATH", "同步目录包含链接或非普通文件");
+            }
+            if (!name.ends_with(".partial"))
+            {
+                result.insert(name);
+            }
+        }
+        return result;
+    }
+    std::string Read(const std::string& name) override
+    {
+        auto bytes = ReadFileBytes(Below(root_, name));
+        Wait(bytes.size());
+        return bytes;
+    }
+    void Write(const std::string& name, const std::string& bytes) override
+    {
+        const auto dest = Below(root_, name);
+        if (fs::exists(dest))
+        {
+            Require(Read(name) == bytes);
+            return;
+        }
+        Wait(bytes.size());
+        const auto temp = Below(root_, NewId() + ".partial");
+        WriteNew(temp, bytes);
+        try
+        {
+            CheckPath(dest);
+            std::error_code ec;
+            fs::rename(temp, dest, ec);
+            if (ec)
+            {
+                // 两台设备可同时发布相同内容，只接受逐字节相同的已发布件。
+                Require(Read(name) == bytes);
+                fs::remove(temp);
+            }
+        }
+        catch (...)
+        {
+            std::error_code ignored;
+            fs::remove(temp, ignored);
+            throw;
+        }
+    }
+
+  private:
+    void Wait(std::size_t bytes) const
+    {
+        if (rate_ > 0)
+        {
+            std::this_thread::sleep_for(
+                std::chrono::duration<double>(static_cast<double>(bytes) / (1024.0 * rate_)));
+        }
+    }
+    fs::path root_;
+    int rate_;
+};
+} // namespace
+
+std::string Location(const fs::path& database, const std::string& url, const RemoteOptions& o, Json& settings)
+{
+    if (o.kind == "git")
+    {
+        if (!o.keyFile.empty() || o.encrypt != "none" || !o.credential.empty() || !o.hostKey.empty() ||
+            o.limitKiB || o.direction != "both" || o.scope != "both")
+        {
+            Invalid();
+        }
+        return GitLocation(url);
+    }
+    if ((o.direction != "both" && o.direction != "upload" && o.direction != "download" &&
+         o.direction != "disabled") ||
+        (o.scope != "sessions" && o.scope != "saves" && o.scope != "both") ||
+        (!o.credential.empty() && !Token(o.credential)) || o.limitKiB < 0 ||
+        (o.keyFile.empty() != (o.encrypt == "none")) ||
+        (o.encrypt != "none" && o.encrypt != "all" && o.encrypt != "sessions" && o.encrypt != "saves" &&
+         o.encrypt != "game" && o.encrypt != "files"))
+    {
+        Invalid();
+    }
+    settings["region"] = o.region;
+    settings["host_key"] = o.hostKey;
+    settings["credential"] = o.credential;
+    settings["direction"] = o.direction;
+    settings["scope"] = o.scope;
+    settings["limit_kib"] = o.limitKiB;
+    settings["encrypt"] = o.encrypt;
+    if (!o.keyFile.empty())
+    {
+        const auto key = FromUtf8(o.keyFile);
+        CheckPath(key);
+        storage::CheckLocalDatabase(key);
+        if (!fs::is_regular_file(key))
+        {
+            Invalid();
+        }
+        settings["key_file"] = Utf8(key);
+    }
+    if (o.kind == "local" || o.kind == "smb")
+    {
+        auto path = FromUtf8(url);
+        if (path.filename().empty())
+        {
+            path = path.parent_path();
+        }
+        CheckPath(path);
+        path.make_preferred();
+        const auto profile = fs::canonical(database).parent_path();
+        if (path == path.root_path() || save::Contains(path, profile) || save::Contains(profile, path) ||
+            !o.hostKey.empty() || !o.credential.empty() ||
+            (!o.keyFile.empty() && save::Contains(path, FromUtf8(o.keyFile))))
+        {
+            Invalid();
+        }
+        return Utf8(path);
+    }
+    return NetworkLocation(url, o);
+}
+
+std::string ReadFileBytes(const fs::path& path, std::size_t limit)
+{
+    CheckPath(path);
+    const auto size = fs::is_regular_file(path) ? fs::file_size(path) : UINT64_MAX;
+    if (size > limit)
+    {
+        throw Error(11, "INVALID_OBJECT", "对象缺失或超过大小上限");
+    }
+    std::ifstream input(path, std::ios::binary);
+    std::string result(static_cast<std::size_t>(size), '\0');
+    if (result.size() > limit || !input.read(result.data(), static_cast<std::streamsize>(result.size())) ||
+        input.peek() != EOF)
+    {
+        throw Error(9, "READ_FAILED", "读取同步对象失败", true);
+    }
+    return result;
+}
+
+void WriteNew(const fs::path& path, std::string_view bytes)
+{
+    CheckPath(path);
+    // 独占新建，尤其不能截断现有的密钥、硬链接或其他用户文件。
+#ifdef _WIN32
+    const auto file =
+        CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        DWORD written = 0;
+        const bool ok = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
+                        written == bytes.size();
+        if (CloseHandle(file) && ok)
+        {
+            return;
+        }
+    }
+#else
+    const auto file = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (file >= 0)
+    {
+        const auto written = write(file, bytes.data(), bytes.size());
+        if (close(file) == 0 && written == static_cast<ssize_t>(bytes.size()))
+        {
+            return;
+        }
+    }
+#endif
+    throw Error(9, "WRITE_FAILED", "无法新建文件，请检查路径、空间和已有文件");
+}
+
+std::unique_ptr<Storage> OpenStorage(const Json& target)
+{
+    if (target.at("kind") == "local" || target.at("kind") == "smb")
+    {
+        return std::make_unique<Folder>(target);
+    }
+    Invalid();
+}
+} // namespace atri::sync

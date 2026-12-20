@@ -181,6 +181,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 {
                     throw Error(7, "REMOTE_CHANGED", "目标配置已变化，请重试", true);
                 }
+                if (target.at("kind") != "git" || request.pushGame || !request.gameBatch.empty())
+                {
+                    throw Error(2, "UNSUPPORTED_OPERATION", "该目标不支持此操作");
+                }
                 const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
                 Repository git(cache, target.at("url"));
                 if (inspect)

@@ -155,6 +155,7 @@ CREATE TABLE remotes (
     kind TEXT NOT NULL,
     location TEXT NOT NULL UNIQUE,
     repository_id TEXT NOT NULL DEFAULT '',
+    options TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(options)),
     keep INTEGER NOT NULL CHECK(keep BETWEEN 1 AND 10000)
 ) STRICT;
 CREATE TABLE sync_bindings (
@@ -164,6 +165,21 @@ CREATE TABLE sync_bindings (
     remote_edition TEXT NOT NULL,
     PRIMARY KEY(remote_id,edition_id),
     UNIQUE(remote_id,remote_edition)
+) STRICT;
+
+CREATE TABLE deliveries (
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    batch TEXT NOT NULL,
+    PRIMARY KEY(remote_id,batch)
+) STRICT;
+CREATE TABLE transfers (
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
+    remote_edition TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    retry_after INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(remote_id,installation_id)
 ) STRICT;
 
 PRAGMA application_id=1096045129;

@@ -5,6 +5,19 @@
 
 namespace atri
 {
+struct RemoteOptions
+{
+    std::string kind = "git";
+    std::string region = "us-east-1";
+    std::string hostKey;
+    std::string credential;
+    std::string direction = "both";
+    std::string scope = "both";
+    std::string encrypt = "none";
+    std::string keyFile;
+    int limitKiB = 0;
+};
+
 struct SyncRequest
 {
     std::string remote;
@@ -13,6 +26,9 @@ struct SyncRequest
     std::string tag;
     bool preview = false;
     bool confirmed = false;
+    bool pushGame = false;
+    std::string gameBatch;
+    std::filesystem::path output;
 };
 
 class Sync
@@ -20,7 +36,8 @@ class Sync
   public:
     using Json = nlohmann::json;
     explicit Sync(std::filesystem::path database);
-    Result<Json> Add(const std::string& name, const std::string& url, int keep, bool confirmed) const;
+    Result<Json> Add(const std::string& name, const std::string& url, int keep, bool confirmed,
+                     const RemoteOptions& options = RemoteOptions()) const;
     Result<Json> List() const;
     Result<Json> Remove(const std::string& name, bool confirmed) const;
     Result<Json> Inspect(const std::string& name) const;
