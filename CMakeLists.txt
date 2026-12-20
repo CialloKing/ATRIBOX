@@ -80,4 +80,10 @@ if(BUILD_TESTING)
     add_test(NAME library.lifecycle COMMAND atribox-library-test)
     add_test(NAME cli.contract COMMAND ${CMAKE_COMMAND}
         "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
+    find_program(ATRIBOX_GIT git)
+    if(ATRIBOX_GIT)
+        add_test(NAME git.snapshots COMMAND ${CMAKE_COMMAND}
+            "-DCLI=$<TARGET_FILE:atribox-cli>" "-DGIT=${ATRIBOX_GIT}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/git.cmake")
+        set_tests_properties(git.snapshots PROPERTIES TIMEOUT 90)
+    endif()
 endif()
