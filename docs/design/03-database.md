@@ -35,7 +35,7 @@ v2 新增作品的外部 ID、按来源分别存储的字段，以及本机安�
 | 阶段 | 表与键 | 约束 |
 |---|---|---|
 | P2 | external_ids(owner, source, external_id)、metadata_fields(owner, field, value, source, locked) | 作品与发行版分别映射，锁定字段不能刷新覆盖 |
-| P3 | sessions(id, edition_id, device_id, start, end, seconds, revision)、checkpoints(session_id, elapsed) | 每条会话独立，时长非负 |
+| P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, state, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。最新计时点和进程集合随会话一起更新，修订前保存旧值 |
 | P4 | save_rules、snapshots(id, scope, parents, device_id, created_at, locked)、snapshot_entries(snapshot_id, root, relative_path, digest, size) | 兼容版本可显式共用 scope，逻辑父快照与 Git 提交父链分离 |
 | P5–6 | remotes、deliveries(remote_id, object_id, revision, state)、tombstones、chunks、transfers | 目标游标独立，删除与目标淘汰分开 |
 | P7–8 | tasks、approvals、audit、routes、notes、tags、collections、screenshots | 授权有时效，隐私条目在查询前过滤 |

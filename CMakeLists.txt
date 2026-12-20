@@ -23,6 +23,7 @@ add_library(atribox-core STATIC
     src/application/library.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
+    src/application/sessions.cpp
     src/application/sources.cpp
     src/application/store.cpp
     src/database/database.cpp

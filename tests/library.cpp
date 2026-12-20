@@ -1,5 +1,6 @@
 #include "application/library.hpp"
 #include "application/launch.hpp"
+#include "application/sessions.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -114,6 +115,41 @@ void CheckLibrary(const fs::path& root)
     Require(std::get<Error>(Launch(library, second.id, preview)).exit_code == 4, "ambiguous launch");
 #endif
 }
+void CheckSessions(const fs::path& root)
+{
+    const auto file = root / "playtime.db";
+    const auto game = Value(Library(file).Add("时长", "原版", root / "other.exe"));
+    const auto& version = game.editions.front();
+    Playtime monitor(file);
+    const auto targets = Value(monitor.SetPrograms(game.id, version.installations.front().id,
+                                                   std::vector<fs::path>(1, root / u8"星空 游戏.exe"), 1));
+    Require(targets.size() == 1 && targets.front().edition_id == version.id, "tracking override");
+    ProcessGroups active;
+    auto& processes = active[version.id];
+    processes.insert("27:100");
+    Value(monitor.Sample(active, 1000));
+    Require(!Value(monitor.Sample(active, 30999)) && Value(monitor.Sample(active, 31000)), "checkpoint");
+    auto session = Value(monitor.List(game.id)).front();
+    Require(session.seconds == 30 && std::get<Error>(monitor.Edit(session.id, 1, 0)).exit_code == 10,
+            "live edit");
+    processes.insert("28:200");
+    Value(monitor.Sample(active, 32000));
+    processes.erase("27:100");
+    Value(monitor.Sample(active, 36000));
+    Playtime resumed(file);
+    Value(resumed.Sample(active, 41000));
+    processes.clear();
+    processes.insert("28:300");
+    Playtime restarted(file);
+    Value(restarted.Sample(active, 65000));
+    Value(restarted.Sample(ProcessGroups(), 69000));
+    const auto history = Value(restarted.List(game.id));
+    Require(history.size() == 2 && history[0].seconds + history[1].seconds == 44, "overlap or reused PID");
+    const auto edited = Value(restarted.Edit(session.id, 1, 60));
+    Require(edited.state == "interrupted" && edited.revision == 2 &&
+                std::get<Error>(restarted.Edit(session.id, 1, 0)).exit_code == 7,
+            "recovery or stale edit");
+}
 } // namespace
 
 int main()
@@ -128,6 +164,7 @@ int main()
     try
     {
         CheckLibrary(root);
+        CheckSessions(root);
         fs::remove_all(root);
         return 0;
     }

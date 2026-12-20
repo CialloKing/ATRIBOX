@@ -63,6 +63,36 @@ CREATE TABLE steam_apps (
     installation_id TEXT PRIMARY KEY REFERENCES installations(id) ON DELETE CASCADE,
     app_id INTEGER NOT NULL CHECK(app_id BETWEEN 1 AND 4294967295)
 ) STRICT;
+
+CREATE TABLE tracked_programs (
+    installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
+    executable TEXT NOT NULL,
+    path_key TEXT PRIMARY KEY
+) STRICT;
+CREATE INDEX tracked_installations ON tracked_programs(installation_id);
+
+CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    edition_id TEXT NOT NULL REFERENCES editions(id),
+    device_id TEXT NOT NULL REFERENCES devices(id),
+    started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    checked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    elapsed_ms INTEGER NOT NULL DEFAULT 0 CHECK(elapsed_ms >= 0),
+    state TEXT NOT NULL DEFAULT 'running' CHECK(state IN ('running','completed','interrupted','deleted')),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
+    tick_ms INTEGER NOT NULL DEFAULT 0,
+    processes TEXT NOT NULL DEFAULT ''
+) STRICT;
+CREATE UNIQUE INDEX running_sessions ON sessions(edition_id,device_id) WHERE state='running';
+CREATE INDEX edition_sessions ON sessions(edition_id,started_at);
+CREATE TABLE session_edits (
+    session_id TEXT NOT NULL REFERENCES sessions(id),
+    revision INTEGER NOT NULL,
+    elapsed_ms INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    edited_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    PRIMARY KEY(session_id,revision)
+) STRICT;
 PRAGMA application_id=1096045129;
 )sql";
 

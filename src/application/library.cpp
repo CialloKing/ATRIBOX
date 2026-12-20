@@ -111,7 +111,8 @@ std::string AddEdition(Database& db, const std::string& gameId, const std::strin
 std::string AvailablePath(Database& db, const fs::path& program, const std::string& exclude = "")
 {
     const auto key = PathKey(program);
-    auto conflict = db.Prepare("SELECT 1 FROM installations WHERE path_key=? AND id<>?");
+    auto conflict = db.Prepare("SELECT 1 FROM installations WHERE path_key=?1 AND id<>?2 UNION ALL "
+                               "SELECT 1 FROM tracked_programs WHERE path_key=?1 AND installation_id<>?2");
     conflict.Bind(1, key);
     conflict.Bind(2, exclude);
     if (conflict.Step())
