@@ -67,7 +67,7 @@ void Require(bool condition)
 {
     if (!condition)
     {
-        throw Error(11, "INVALID_REPOSITORY", "Git 数据仓库结构或内容不符合协议，已停止同步");
+        throw Error(11, "INVALID_REPOSITORY", "同步目标结构或内容不符合协议，已停止同步");
     }
 }
 

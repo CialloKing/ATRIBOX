@@ -90,6 +90,8 @@ fs::path BasePath(const Scope& scope, const std::string& name)
     InvalidRule();
 }
 
+} // namespace
+
 bool Contains(const fs::path& parent, fs::path child)
 {
     const auto key = storage::PathKey(parent);
@@ -107,6 +109,8 @@ bool Contains(const fs::path& parent, fs::path child)
     }
 }
 
+namespace
+{
 void Resolve(Scope& scope, const fs::path& file)
 {
     auto& rules = scope.definition;

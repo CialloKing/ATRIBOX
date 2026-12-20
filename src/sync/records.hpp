@@ -26,6 +26,7 @@ struct Main
     std::string root;
 };
 
+void ValidateSession(const Json& record);
 Main ReadMain(const Repository& git, const Index& refs);
 void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes);
 Records LocalSessions(Database& db, const Mapping& mapping);

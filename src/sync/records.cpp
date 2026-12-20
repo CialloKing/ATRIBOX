@@ -32,7 +32,9 @@ std::string Path(const Json& row)
            row.at("started_at").get<std::string>().substr(0, 7) + ".jsonl";
 }
 
-void Validate(const Json& record)
+} // namespace
+
+void ValidateSession(const Json& record)
 {
     Require(record.size() == 7 && Identifier(record.at("id")) && Identifier(record.at("device_id")) &&
             Identifier(record.at("edition_id")) && Timestamp(record.at("started_at")) &&
@@ -50,6 +52,8 @@ void Validate(const Json& record)
     }
 }
 
+namespace
+{
 Json Version(Statement& row, int column)
 {
     Json value;
@@ -90,7 +94,7 @@ Main ReadMain(const Repository& git, const Index& refs)
         for (std::string line; std::getline(lines, line);)
         {
             auto row = Json::parse(line);
-            Validate(row);
+            ValidateSession(row);
             Require(Path(row) == path && main.editions.contains(row.at("edition_id").get<std::string>()));
             const auto id = row.at("id").get<std::string>();
             Require(main.sessions.emplace(id, std::move(row)).second);
@@ -150,7 +154,7 @@ Records LocalSessions(Database& db, const Mapping& mapping)
             versions.push_back(Version(history, 0));
         }
         versions.push_back(Version(rows, 5));
-        Validate(row);
+        ValidateSession(row);
     }
     return result;
 }

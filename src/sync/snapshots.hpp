@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sync/payload.hpp"
+#include <functional>
 
 namespace atri::sync
 {
@@ -15,10 +16,11 @@ struct Archive
     std::map<std::string, Sizes> sizes;
 };
 
+void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree);
 Archive ReadArchive(const Repository& git, const Index& refs, const Main& main);
 Json Statistics(const Archive& archive);
 Records LocalSnapshots(Database& db, const Mapping& mapping);
-void MergeSnapshots(const Repository& git, const save::Objects& objects, const Mapping& mapping,
+void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& add, const Mapping& mapping,
                     const Records& local, Archive& archive, int keep);
 void WriteArchive(const Repository& git, const Index& refs, const Main& main, const Archive& archive,
                   const Mapping& mapping, Index& changes);

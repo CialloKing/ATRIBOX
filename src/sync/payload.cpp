@@ -16,7 +16,9 @@ std::string Chunk(const std::string& digest, std::size_t i)
     return "parts/" + digest + "/" + std::to_string(i);
 }
 
-void Validate(const Json& item)
+} // namespace
+
+void ValidateSnapshot(const Json& item)
 {
     Require(item.size() == 13 && item.at("schema_version") == 1 && Identifier(item.at("id")) &&
             Identifier(item.at("edition_id")) && Identifier(item.at("game_id")) &&
@@ -61,6 +63,8 @@ void Validate(const Json& item)
     Require(item.at("size") == total);
 }
 
+namespace
+{
 void RestoreParts(const Repository& git, const save::Objects& objects, const Json& entry, const Json& parts,
                   const Index& files)
 {
@@ -157,7 +161,7 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
     auto manifest = Json::parse(git.Read(files.at("manifest.json")));
     const auto chunks = manifest.at("chunks");
     manifest.erase("chunks");
-    Validate(manifest);
+    ValidateSnapshot(manifest);
     Require(chunks.is_object());
     std::size_t count = 1;
     std::set<std::string> segmented;

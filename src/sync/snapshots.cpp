@@ -14,7 +14,8 @@ void Anomaly(Archive& archive, const std::string& ref, const std::string& reason
     archive.anomalies.push_back(item);
 }
 
-void Add(Archive& archive, const Repository& git, const std::string& id, const std::string& tree)
+} // namespace
+void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree)
 {
     auto manifest = ReadTree(git, tree, nullptr, &archive.sizes[id]);
     Require(manifest.at("id") == id && manifest.at("edition_id") == archive.retained.at(id).at("edition_id"));
@@ -22,6 +23,8 @@ void Add(Archive& archive, const Repository& git, const std::string& id, const s
     archive.trees.emplace(id, tree);
 }
 
+namespace
+{
 void Trim(Archive& archive, const std::string& edition, int keep)
 {
     std::set<std::string> all, parents;
@@ -136,7 +139,7 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main)
                     !archive.expired.contains(id) && meta.size() == 3 && meta.at("locked").is_boolean() &&
                     meta.at("conflict").is_boolean());
             const auto tree = children.at(id + "/");
-            Add(archive, git, id, tree);
+            AddTree(archive, git, id, tree);
             Require(archive.snapshots.at(id).at("game_id") == main.editions.at(edition));
             const auto tag = Tag(edition, id);
             known.insert(tag);
@@ -227,7 +230,7 @@ Records LocalSnapshots(Database& db, const Mapping& mapping)
     return result;
 }
 
-void MergeSnapshots(const Repository& git, const save::Objects& objects, const Mapping& mapping,
+void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& add, const Mapping& mapping,
                     const Records& local, Archive& archive, int keep)
 {
     for (const auto& [id, value] : local)
@@ -256,8 +259,7 @@ void MergeSnapshots(const Repository& git, const save::Objects& objects, const M
         entry["edition_id"] = mapping.remoteEdition;
         entry["locked"] = locked;
         entry["conflict"] = false;
-        const auto tree = StoreTree(git, objects, item);
-        Add(archive, git, id, tree);
+        add(id, item);
     }
     Trim(archive, mapping.remoteEdition, keep);
 }

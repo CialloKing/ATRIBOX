@@ -6,10 +6,8 @@
 
 namespace atri
 {
-namespace
+namespace sync
 {
-using namespace sync;
-namespace fs = std::filesystem;
 
 Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request)
 {
@@ -51,6 +49,11 @@ void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& m
     link.Step();
 }
 
+} // namespace sync
+namespace
+{
+using namespace sync;
+namespace fs = std::filesystem;
 Json Transfer(Database& db, const fs::path& file, const Repository& git, const Json& target,
               const SyncRequest& request)
 {
@@ -117,7 +120,12 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
             local = LocalSnapshots(db, mapping);
             read.Commit();
         }
-        MergeSnapshots(git, objects, mapping, local, archive, target.at("keep"));
+        MergeSnapshots(
+            [&](const std::string& id, const Json& item)
+            {
+                AddTree(archive, git, id, StoreTree(git, objects, item));
+            },
+            mapping, local, archive, target.at("keep"));
         WriteMain(git, refs, main, changes);
         WriteArchive(git, refs, main, archive, mapping, changes);
     }

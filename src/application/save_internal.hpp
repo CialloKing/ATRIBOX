@@ -63,6 +63,7 @@ class Objects
     fs::path folder_;
 };
 
+bool Contains(const fs::path& parent, fs::path child);
 bool Excluded(const Root& root, const std::string& relative);
 Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps = false);
 Json Layout(const Scope& scope);
