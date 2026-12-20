@@ -11,11 +11,13 @@ using namespace storage;
 
 const std::vector<std::string>& MetadataFields()
 {
+    // clang-format off
     static const std::vector<std::string> names =
     {
         "name_cn", "original",   "english", "aliases",    "description", "developer", "released", "edition",
         "cover",   "background", "tags",    "characters", "cast",        "related",   "rating"
     };
+    // clang-format on
     return names;
 }
 

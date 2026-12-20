@@ -143,9 +143,13 @@ std::string EditionName(const std::string& title)
 
 bool Auxiliary(const std::string& name)
 {
-    static constexpr std::string_view prefixes[] = {"unins",  "setup",   "install", "update",     "patch",
-                                                    "config", "setting", "crash",   "unitycrash", "redist",
-                                                    "卸载",   "更新",    "设置",    "补丁"};
+    // clang-format off
+    static constexpr std::string_view prefixes[] =
+    {
+        "unins", "setup", "install", "update", "patch", "config", "setting", "crash",
+        "unitycrash", "redist", "卸载", "更新", "设置", "补丁"
+    };
+    // clang-format on
     for (const auto prefix : prefixes)
     {
         if (name.starts_with(prefix))
