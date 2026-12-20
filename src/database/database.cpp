@@ -120,7 +120,10 @@ INSERT INTO rule_catalog VALUES
 CREATE TABLE save_rules (
     installation_id TEXT PRIMARY KEY REFERENCES installations(id) ON DELETE CASCADE,
     revision INTEGER NOT NULL CHECK(revision>0),
-    definition TEXT NOT NULL CHECK(json_valid(definition))
+    definition TEXT NOT NULL CHECK(json_valid(definition)),
+    activity TEXT NOT NULL DEFAULT 'idle' CHECK(activity IN ('idle','playing','pending')),
+    event INTEGER NOT NULL DEFAULT 0,
+    last_result TEXT NOT NULL DEFAULT ''
 ) STRICT;
 CREATE TABLE snapshots (
     id TEXT PRIMARY KEY,

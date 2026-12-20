@@ -24,7 +24,7 @@ class Saves
     explicit Saves(std::filesystem::path database);
     Result<Json> Rules(const std::string& installation, bool detect = false) const;
     Result<Json> Backup(const std::string& installation, const std::string& name = "",
-                        bool automatic = false) const;
+                        std::int64_t automaticEvent = 0) const;
     Result<Json> List(const std::string& installation) const;
     Result<Json> Compare(const std::string& installation, const std::string& from,
                          const std::string& to) const;

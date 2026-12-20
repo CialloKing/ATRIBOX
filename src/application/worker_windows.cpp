@@ -212,15 +212,26 @@ class Monitor
     }
     void Sample(bool flush = false)
     {
-        auto version = db_.Prepare("PRAGMA data_version");
-        if (version.Step() && version.Number(0) != version_)
+        std::int64_t version = 0;
+        {
+            auto check = db_.Prepare("PRAGMA data_version");
+            check.Step();
+            version = check.Number(0);
+        }
+        if (version != version_)
         {
             targets_ = Value(time_.Programs());
-            version_ = version.Number(0);
         }
-        const auto running = Value(RunningPrograms(targets_));
+        std::set<std::string> installations;
+        const auto running = Value(RunningPrograms(targets_, false, &installations));
         const auto now = AwakeMilliseconds();
         Value(time_.Sample(running, now, flush));
+        if (version != version_ || installations != installations_)
+        {
+            ObserveSaves(db_, installations);
+            installations_ = std::move(installations);
+            version_ = version;
+        }
         active = running.size();
         if (active)
         {
@@ -283,13 +294,18 @@ class Monitor
     }
     bool Live() const
     {
-        return !stopped && (persistent || active || AwakeMilliseconds() < expires_);
+        if (stopped || persistent || active || AwakeMilliseconds() < expires_)
+        {
+            return !stopped;
+        }
+        return db_.Prepare("SELECT 1 FROM save_rules WHERE activity='pending' LIMIT 1").Step();
     }
 
   private:
     Playtime time_;
     Database& db_;
     Targets targets_;
+    std::set<std::string> installations_;
     std::int64_t version_ = -1;
     std::int64_t expires_ = AwakeMilliseconds() + 60000;
     bool persistent;
@@ -358,7 +374,9 @@ Result<bool> RunWorker(const fs::path& file, bool persistent)
         auto pipe = Listen(address);
         std::jthread discovery(WatchFolders, Library(file));
         Monitor monitor(file, db, persistent);
-        auto next = AwakeMilliseconds();
+        monitor.Sample();
+        std::jthread saves(WatchSaves, file);
+        auto next = AwakeMilliseconds() + 400;
         while (monitor.Live())
         {
             if (AwakeMilliseconds() >= next)

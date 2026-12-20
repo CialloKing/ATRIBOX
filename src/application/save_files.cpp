@@ -213,8 +213,20 @@ Json Layout(const Scope& scope)
     return roots;
 }
 
-Json Capture(const Objects& objects, const Scope& scope, bool store)
+Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps)
 {
+    auto read = [&](const fs::path& path)
+    {
+        if (!timestamps)
+        {
+            return objects.Put(path, store);
+        }
+        // 运行期间只轮询大小和修改时间，变更后再按完整内容验证。
+        Json stamp;
+        stamp["time"] = fs::last_write_time(path).time_since_epoch().count();
+        stamp["size"] = fs::file_size(path);
+        return stamp;
+    };
     auto entries = Json::object();
     std::set<std::string> keys;
     for (const auto& root : scope.roots)
@@ -243,7 +255,7 @@ Json Capture(const Objects& objects, const Scope& scope, bool store)
         }
         if (root.kind == "file")
         {
-            entries[prefix + "file"] = objects.Put(root.location, store);
+            entries[prefix + "file"] = read(root.location);
             continue;
         }
         for (fs::recursive_directory_iterator it(root.location); it != fs::recursive_directory_iterator();
@@ -265,7 +277,7 @@ Json Capture(const Objects& objects, const Scope& scope, bool store)
             {
                 throw Error(11, "UNSAFE_PATH", "存档目录含特殊文件或路径冲突");
             }
-            entries[prefix + name] = objects.Put(path, store);
+            entries[prefix + name] = read(path);
         }
     }
     return entries;

@@ -18,7 +18,8 @@ std::int64_t AwakeMilliseconds()
     return static_cast<std::int64_t>(ticks / 10000);
 }
 
-Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict)
+Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict,
+                                      std::set<std::string>* installations)
 {
     ProcessGroups running;
     if (targets.empty())
@@ -28,12 +29,12 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict)
     try
     {
         std::set<std::string> names;
-        std::map<std::string, std::string> editions;
+        std::map<std::string, const TrackTarget*> programs;
         for (const auto& target : targets)
         {
             const auto path = FromUtf8(target.executable);
             names.insert(storage::PathKey(path.filename()));
-            editions[storage::PathKey(path)] = target.edition_id;
+            programs[storage::PathKey(path)] = &target;
         }
         auto snapshot = win::Own(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
         auto entry = PROCESSENTRY32W();
@@ -61,8 +62,8 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict)
                 }
                 continue;
             }
-            const auto match = editions.find(storage::PathKey(image.substr(0, length)));
-            if (match == editions.end() || (!strict && !win::IsCurrentUser(process.get())))
+            const auto match = programs.find(storage::PathKey(image.substr(0, length)));
+            if (match == programs.end() || (!strict && !win::IsCurrentUser(process.get())))
             {
                 continue;
             }
@@ -71,8 +72,12 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict)
             {
                 const auto stamp =
                     (static_cast<std::uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
-                running[match->second].insert(std::to_string(entry.th32ProcessID) + ":" +
-                                              std::to_string(stamp));
+                if (installations)
+                {
+                    installations->insert(match->second->installation_id);
+                }
+                running[match->second->edition_id].insert(std::to_string(entry.th32ProcessID) + ":" +
+                                                          std::to_string(stamp));
             }
             else if (strict)
             {

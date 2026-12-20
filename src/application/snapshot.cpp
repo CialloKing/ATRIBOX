@@ -159,7 +159,7 @@ namespace atri
 using namespace save;
 
 Result<Saves::Json> Saves::Backup(const std::string& installation, const std::string& name,
-                                  bool automatic) const
+                                  std::int64_t automaticEvent) const
 {
     return Apply(file_, Access::Write,
                  [&](Database& db)
@@ -167,18 +167,35 @@ Result<Saves::Json> Saves::Backup(const std::string& installation, const std::st
                      const auto scope = Load(db, file_, installation);
                      ScopeLock lock(file_, scope.edition);
                      Guard(db, scope.edition);
+                     const bool automatic = automaticEvent != 0;
+                     auto checkEvent = [&]()
+                     {
+                         if (automatic)
+                         {
+                             auto match = db.Prepare("SELECT 1 FROM save_rules WHERE installation_id=? "
+                                                     "AND event=? AND activity<>'idle'");
+                             match.Bind(1, installation);
+                             match.Bind(2, automaticEvent);
+                             if (!match.Step())
+                             {
+                                 throw Error(7, "EVENT_CHANGED", "运行状态或规则已变化，放弃过期备份");
+                             }
+                         }
+                     };
+                     checkEvent();
                      const Objects objects(file_);
-                     auto files = Capture(objects, scope, true);
+                     auto files = Capture(objects, scope, false);
                      if (files.empty())
                      {
                          throw Error(3, "EMPTY_SAVE", "未找到存档内容，请核对规则和磁盘状态");
                      }
                      std::this_thread::sleep_for(std::chrono::milliseconds(automatic ? 1000 : 200));
-                     if (Capture(objects, scope, false) != files)
+                     if (Capture(objects, scope, true) != files)
                      {
                          throw Error(7, "SAVE_CHANGED", "存档仍在变化，未发布快照", true);
                      }
                      Transaction tx(db);
+                     checkEvent();
                      storage::Find(db, scope.game, scope.gameRevision);
                      auto result = Record(db, scope, files, automatic ? "automatic" : "manual", name);
                      tx.Commit();

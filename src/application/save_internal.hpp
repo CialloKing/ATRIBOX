@@ -64,7 +64,7 @@ class Objects
 };
 
 bool Excluded(const Root& root, const std::string& relative);
-Json Capture(const Objects& objects, const Scope& scope, bool store);
+Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps = false);
 Json Layout(const Scope& scope);
 Json Snapshot(Database& db, const std::string& id);
 Json Changes(const Json& from, const Json& to);

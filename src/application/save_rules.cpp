@@ -119,7 +119,7 @@ void Resolve(Scope& scope, const fs::path& file)
     for (const auto& [key, value] : rules.items())
     {
         if (key != "schema_version" && key != "roots" && key != "auto_exit" && key != "interval_minutes" &&
-            key != "on_change" && key != "keep")
+            key != "on_change" && key != "keep" && key != "hotkey")
         {
             InvalidRule();
         }
@@ -133,6 +133,7 @@ void Resolve(Scope& scope, const fs::path& file)
     const auto interval = rules.value("interval_minutes", 0);
     rules["auto_exit"] = rules.value("auto_exit", true);
     rules["on_change"] = rules.value("on_change", false);
+    rules["hotkey"] = rules.value("hotkey", false);
     if (keep < 1 || keep > 10000 || interval < 0 || interval > 1440)
     {
         InvalidRule();
@@ -296,6 +297,13 @@ Result<Saves::Json> Saves::Rules(const std::string& installation, bool detect) c
                 save::Resolve(scope, file_);
             }
             auto result = save::Describe(scope);
+            auto status = db.Prepare("SELECT activity,last_result FROM save_rules WHERE installation_id=?");
+            status.Bind(1, installation);
+            if (status.Step())
+            {
+                result["activity"] = status.Text(0);
+                result["last_result"] = status.Text(1);
+            }
             if (detect)
             {
                 auto& candidates = result["candidates"] = Json::array();
@@ -356,7 +364,8 @@ Result<Saves::Json> Saves::Configure(const std::string& installation, const Json
                 auto update =
                     db.Prepare("INSERT INTO save_rules(installation_id,revision,definition) VALUES(?,1,?) "
                                "ON CONFLICT(installation_id) DO UPDATE SET "
-                               "revision=revision+1,definition=excluded.definition");
+                               "revision=revision+1,definition=excluded.definition,"
+                               "activity='idle',event=event+1,last_result=''");
                 update.Bind(1, installation);
                 update.Bind(2, scope.definition.dump());
                 update.Step();
