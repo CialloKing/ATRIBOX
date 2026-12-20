@@ -33,7 +33,7 @@ target_include_directories(atribox-core PUBLIC src)
 target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl nlohmann_json::nlohmann_json)
 if(WIN32)
-    target_sources(atribox-core PRIVATE src/application/launch_windows.cpp)
+    target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/platform/process_windows.cpp)
 endif()
 
 add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp)
