@@ -34,7 +34,7 @@ target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSI
 target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl nlohmann_json::nlohmann_json)
 if(WIN32)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/platform/process_windows.cpp
-                                        src/application/worker_windows.cpp)
+                                        src/application/worker_windows.cpp src/application/watch_windows.cpp)
     add_executable(atriboxd apps/daemon/main.cpp)
     target_link_libraries(atriboxd PRIVATE atribox-core CLI11::CLI11)
     install(TARGETS atriboxd RUNTIME DESTINATION .)

@@ -33,4 +33,17 @@ struct ScanResult
 };
 
 Result<ScanResult> Discover(const Library& library, const ScanOptions& options);
+#ifdef _WIN32
+struct WatchedRoot
+{
+    std::string id;
+    ScanOptions options;
+    std::string state;
+    std::vector<std::string> pending;
+};
+using WatchedRoots = std::vector<WatchedRoot>;
+Result<WatchedRoots> Watches(const Library& library);
+Result<std::string> Watch(const Library& library, const ScanOptions& options);
+Result<bool> Unwatch(const Library& library, const std::string& id);
+#endif
 } // namespace atri

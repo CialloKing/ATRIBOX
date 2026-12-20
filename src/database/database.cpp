@@ -71,6 +71,17 @@ CREATE TABLE tracked_programs (
 ) STRICT;
 CREATE INDEX tracked_installations ON tracked_programs(installation_id);
 
+CREATE TABLE watched_roots (
+    id TEXT PRIMARY KEY,
+    path_key TEXT NOT NULL UNIQUE,
+    root TEXT NOT NULL,
+    depth INTEGER NOT NULL CHECK(depth BETWEEN 0 AND 32),
+    ignored TEXT NOT NULL,
+    steam INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending',
+    matches TEXT NOT NULL DEFAULT '[]'
+) STRICT;
+
 CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
     edition_id TEXT NOT NULL REFERENCES editions(id),

@@ -87,6 +87,16 @@ void LibraryWindow::Scan(const QString& root)
     options->addWidget(&steam);
     layout->addLayout(options);
 
+    auto* monitors = new QHBoxLayout;
+    QComboBox saved;
+    saved.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    saved.setPlaceholderText("选择监听目录查看待确认的程序");
+    QPushButton watch("监听当前目录"), unwatch("取消监听");
+    monitors->addWidget(&saved, 1);
+    monitors->addWidget(&watch);
+    monitors->addWidget(&unwatch);
+    layout->addLayout(monitors);
+
     QTableWidget table(0, 5);
     table.setHorizontalHeaderLabels(QStringList()
                                     << "作品标题" << "版本" << "识别结果" << "程序路径" << "登记结果");
@@ -170,20 +180,103 @@ void LibraryWindow::Scan(const QString& root)
                 control->setEnabled(enabled);
             }
         }
+        unwatch.setEnabled(enabled && saved.currentIndex() >= 0);
         updateAction();
     };
+    const auto readOptions = [&]
+    {
+        ScanOptions request;
+        request.root = path.text().trimmed().toStdWString();
+        request.depth = depth.value();
+        request.steam = steam.isChecked();
+        for (const auto& name : ignore.text().split(';', Qt::SkipEmptyParts))
+        {
+            request.ignore.push_back(name.trimmed().toStdString());
+        }
+
+        return request;
+    };
+    WatchedRoots roots;
+    const auto reload = [&]
+    {
+        saved.clear();
+        auto result = Watches(library_);
+        if (const auto* error = std::get_if<Error>(&result))
+        {
+            Report(*error);
+            return;
+        }
+        roots = std::get<WatchedRoots>(std::move(result));
+        for (const auto& item : roots)
+        {
+            const auto summary = item.state == "ready"     ? QString("%1 项待确认").arg(item.pending.size())
+                                 : item.state == "pending" ? QString("等待扫描")
+                                                           : QString("目录不可用");
+            saved.addItem(summary + "  ·  " + QString::fromStdWString(item.options.root.wstring()),
+                          QString::fromStdString(item.id));
+        }
+        saved.setCurrentIndex(-1);
+        unwatch.setEnabled(false);
+    };
+    connect(&saved, &QComboBox::activated, &dialog,
+            [&](int index)
+            {
+                const auto& item = roots.at(index).options;
+                path.setText(QString::fromStdWString(item.root.wstring()));
+                depth.setValue(item.depth);
+                steam.setChecked(item.steam);
+                QStringList excludes;
+                for (const auto& name : item.ignore)
+                {
+                    excludes << QString::fromStdString(name);
+                }
+                ignore.setText(excludes.join(";"));
+                unwatch.setEnabled(true);
+                scan.click();
+            });
+    connect(&watch, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                setControls(false);
+                RunAsync(
+                    dialog,
+                    [lib = library_, request = readOptions()]
+                    {
+                        return Watch(lib, request);
+                    },
+                    [&](const Result<std::string>& result)
+                    {
+                        setControls(true);
+                        if (const auto* error = std::get_if<Error>(&result))
+                        {
+                            Report(*error);
+                            return;
+                        }
+                        reload();
+                        status.setText("已开始持续监听，发现的新程序需手动确认。");
+                    });
+            });
+    connect(&unwatch, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                if (saved.currentIndex() >= 0)
+                {
+                    const auto result = Unwatch(library_, saved.currentData().toString().toStdString());
+                    if (const auto* error = std::get_if<Error>(&result))
+                    {
+                        Report(*error);
+                        return;
+                    }
+                    reload();
+                    status.setText("已取消该目录的监听，已登记的作品将保留。");
+                }
+            });
+    reload();
     connect(&done, &QPushButton::clicked, &dialog, &QDialog::accept);
     connect(&scan, &QPushButton::clicked, &dialog,
             [&]
             {
-                ScanOptions request;
-                request.root = path.text().trimmed().toStdWString();
-                request.depth = depth.value();
-                request.steam = steam.isChecked();
-                for (const auto& name : ignore.text().split(';', Qt::SkipEmptyParts))
-                {
-                    request.ignore.push_back(name.trimmed().toStdString());
-                }
+                const auto request = readOptions();
                 table.setRowCount(0);
                 setControls(false);
                 status.setText("正在读取目录…");

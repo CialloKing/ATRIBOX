@@ -1,4 +1,5 @@
 #include "application/store.hpp"
+#include "application/watch.hpp"
 #include "application/worker.hpp"
 #include "platform/process.hpp"
 #include "platform/windows.hpp"
@@ -355,6 +356,7 @@ Result<bool> RunWorker(const fs::path& file, bool persistent)
         auto db = OpenLibrary(file, Access::Create);
         const auto address = Address(file, db);
         auto pipe = Listen(address);
+        std::jthread discovery(WatchFolders, Library(file));
         Monitor monitor(file, db, persistent);
         auto next = AwakeMilliseconds();
         while (monitor.Live())

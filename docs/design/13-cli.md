@@ -18,6 +18,9 @@
 | session update | --id、--if-revision、--seconds，手工修正已结束会话 |
 | session remove | --id、--if-revision、--yes，逻辑移除已结束会话 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
+| library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
+| library watched | 列出目录监听、最近状态与未登记的候选路径。后台停止时返回最近一次结果 |
+| library unwatch | --id 移除该目录的监听，保留游戏库和实际文件 |
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |
 | game relocate | --id、--installation、--executable、--if-revision，以 --dry-run 预览或 --yes 确认。只改路径并保留原实例 ID |

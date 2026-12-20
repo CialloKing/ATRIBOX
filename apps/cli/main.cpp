@@ -203,6 +203,16 @@ int Run(CLI::App& app, int argc, char** argv)
     scan->add_option("--depth", options.depth, "递归层数，默认 3");
     scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
     scan->add_flag("--steam", options.steam, "只读 Steam 库清单");
+#ifdef _WIN32
+    auto* watch = catalog->add_subcommand("watch", "持续监听一个目录，变更只列入待确认清单");
+    watch->add_option("--root", root)->required();
+    watch->add_option("--depth", options.depth);
+    watch->add_option("--ignore", options.ignore);
+    watch->add_flag("--steam", options.steam);
+    auto* watched = catalog->add_subcommand("watched", "列出已监听的目录与未登记程序");
+    auto* unwatch = catalog->add_subcommand("unwatch", "取消目录监听，不移除作品");
+    unwatch->add_option("--id", id)->required();
+#endif
     RegisterMetadata(app, command);
     RegisterSessions(app, command);
     app.parse(argc, argv);
@@ -237,6 +247,39 @@ int Run(CLI::App& app, int argc, char** argv)
     }
     const auto directory = Unwrap(DataDirectory(requested));
     Library library(directory / "atri.db");
+#ifdef _WIN32
+    if (*watch || *unwatch)
+    {
+        Json result;
+        if (*watch)
+        {
+            options.root = FromUtf8(root);
+            result["id"] = Unwrap(Watch(library, options));
+        }
+        else
+        {
+            result["removed"] = Unwrap(Unwatch(library, id));
+        }
+        return Success(std::move(result), json);
+    }
+    if (*watched)
+    {
+        auto result = Json::array();
+        for (const auto& item : Unwrap(Watches(library)))
+        {
+            Json info;
+            info["id"] = item.id;
+            info["root"] = Utf8(item.options.root);
+            info["depth"] = item.options.depth;
+            info["ignore"] = item.options.ignore;
+            info["steam"] = item.options.steam;
+            info["state"] = item.state;
+            info["pending"] = item.pending;
+            result.push_back(std::move(info));
+        }
+        return Success(std::move(result), json);
+    }
+#endif
     if (*scan)
     {
         options.root = FromUtf8(root);
