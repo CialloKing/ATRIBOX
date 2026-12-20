@@ -3,6 +3,8 @@
 #include "async.hpp"
 #include "history.hpp"
 #include "save_rules.hpp"
+#include "sync.hpp"
+#include "task_dialog.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -23,20 +25,6 @@ using namespace atri;
 namespace
 {
 using Json = Saves::Json;
-
-class Timeline final : public QDialog
-{
-  public:
-    using QDialog::QDialog;
-    void reject() override
-    {
-        // 执行期间不能通过 Esc 关闭进度窗口，避免误以为恢复已取消。
-        if (isEnabled())
-        {
-            QDialog::reject();
-        }
-    }
-};
 
 QString Text(const Json& item, const char* key)
 {
@@ -163,7 +151,7 @@ void LibraryWindow::ShowSaves()
     const auto game = *Current();
     const auto executable = programs_->currentData(Qt::ToolTipRole).toString();
     Saves saves(library_.File());
-    Timeline dialog(this);
+    TaskDialog dialog(this);
     dialog.setWindowTitle("存档与快照 · " + QString::fromStdString(game.title));
     dialog.resize(900, 550);
     dialog.setStyleSheet(
@@ -181,8 +169,10 @@ void LibraryWindow::ShowSaves()
     title.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     header->addWidget(&title, 1);
     QPushButton rules("存档规则"), refresh("刷新"), backup("立即备份"), resume("继续恢复"), rollback("回滚");
+    QPushButton syncButton("Git 同步");
     backup.setObjectName("primary");
     header->addWidget(&rules);
+    header->addWidget(&syncButton);
     header->addWidget(&refresh);
     header->addWidget(&backup);
     header->addWidget(&resume);
@@ -253,6 +243,7 @@ void LibraryWindow::ShowSaves()
         const auto& pending = info.at("recovery_installation");
         const bool clear = pending == "";
         rules.setEnabled(clear);
+        syncButton.setEnabled(clear);
         backup.setVisible(clear);
         backup.setEnabled(!info.at("rules").is_null());
         resume.setVisible(pending == installation);
@@ -446,6 +437,12 @@ void LibraryWindow::ShowSaves()
                     });
             });
     };
+    connect(&syncButton, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                ManageSync(dialog, library_.File(), installation, info.at("edition_id"));
+                reload();
+            });
     connect(&restore, &QPushButton::clicked, &dialog,
             [&]
             {
