@@ -1,18 +1,24 @@
 #include "application/sync.hpp"
 #include "commands.hpp"
+#include "core/path.hpp"
 
 namespace atri::cli
 {
 namespace
 {
-struct RemoteOptions
+struct RemoteArgs
 {
-    std::string name, url;
-    int keep = 3;
+    std::string name, url, output, recovery, source;
+    RemoteOptions options;
+    int keep = -1;
     bool confirmed = false;
     Json Run(const Library& library, const std::string& action) const
     {
         const Sync service(library.File());
+        if (action == "keygen" || action == "rekey")
+        {
+            return Unwrap(Sync::Key(FromUtf8(output), FromUtf8(recovery), FromUtf8(source), confirmed));
+        }
         if (action == "list")
         {
             return Unwrap(service.List());
@@ -21,13 +27,16 @@ struct RemoteOptions
         {
             return Unwrap(service.Remove(name, confirmed));
         }
-        return Unwrap(service.Add(name, url, keep, confirmed));
+        const auto retention = keep == -1 ? (options.kind == "git" ? 3 : 10) : keep;
+        return Unwrap(service.Add(name, url, retention, confirmed, options));
     }
 };
 
 struct SyncOptions
 {
     SyncRequest request;
+    std::string output;
+    std::vector<std::string> names;
     Json Run(const Library& library, const std::string& action) const
     {
         const Sync service(library.File());
@@ -35,11 +44,19 @@ struct SyncOptions
         {
             return Unwrap(service.Inspect(request.remote));
         }
-        if (action == "download" && request.tag.empty())
+        if (action == "batch" || action == "retry")
         {
-            throw Error(2, "INVALID_IDENTIFIER", "缺少快照 ID");
+            return Unwrap(service.Batch(names, request, action == "retry"));
         }
-        return Unwrap(service.Run(request));
+        if ((action == "download" && request.tag.empty()) ||
+            (action == "pull-game" && request.gameBatch.empty()))
+        {
+            throw Error(2, "INVALID_IDENTIFIER", "缺少快照或批次 ID");
+        }
+        auto operation = request;
+        operation.pushGame = action == "push-game";
+        operation.output = FromUtf8(output);
+        return Unwrap(service.Run(operation));
     }
 };
 } // namespace
@@ -47,39 +64,82 @@ struct SyncOptions
 void RegisterSync(CLI::App& app, Command& command)
 {
     auto* group = app.add_subcommand("remote", "管理独立的私人同步目标")->require_subcommand(1, 1);
-    auto options = std::make_shared<RemoteOptions>();
-    auto* list = group->add_subcommand("list", "列出本地同步目标及版本映射");
-    auto* add = group->add_subcommand("add", "登记私人 Git 数据仓库");
+    auto args = std::make_shared<RemoteArgs>();
+    auto& o = args->options;
+    auto* list = group->add_subcommand("list", "列出本地同步目标、版本关联及待重试传输");
+    auto* add = group->add_subcommand("add", "登记独立的私人同步目标");
     group->add_subcommand("remove", "解除本地关联，保留远端数据");
-    add->add_option("--url", options->url, "裸仓库绝对路径、HTTPS 或 SSH 地址")->required();
-    add->add_option("--keep", options->keep, "每个版本保留的普通快照数量")->check(CLI::Range(1, 10000));
+    auto* generate =
+        group->add_subcommand("keygen", "使用 ATRIBOX_PASSWORD 创建密码保护的密钥文件及独立恢复密钥");
+    auto* rekey = group->add_subcommand("rekey", "换用 ATRIBOX_NEW_PASSWORD 保护同一密钥，原文件保持不变");
+    generate->add_option("--recovery", args->recovery, "独立恢复密钥文件（请离线保管）")->required();
+    rekey->add_option("--key-file", args->source, "原密钥文件或恢复文件")->required();
+    add->add_option("--url", args->url, "绝对路径或无凭据服务地址")->required();
+    add->add_option("--kind", o.kind, "git（默认）、local、smb、webdav、s3、sftp");
+    add->add_option("--keep", args->keep, "普通快照保留数，Git 默认 3，其他目标默认 10")
+        ->check(CLI::Range(1, 10000));
+    add->add_option("--credential", o.credential, "凭据名称，不传入密码");
+    add->add_option("--region", o.region, "S3 区域，默认 us-east-1");
+    add->add_option("--host-key", o.hostKey, "SFTP 主机 SHA256 指纹的 Base64 部分");
+    add->add_option("--scope", o.scope, "both、sessions 或 saves");
+    add->add_option("--direction", o.direction, "both、upload、download 或 disabled");
+    add->add_option("--limit-kib", o.limitKiB, "每秒 KiB，0 不限速");
+    add->add_option("--encrypt", o.encrypt, "none、all、sessions、saves、game 或 files（存档和本体）");
+    add->add_option("--key-file", o.keyFile, "加密目标所用的本地密钥文件");
     for (auto* sub : group->get_subcommands(nullptr))
     {
         if (sub != list)
         {
-            sub->add_option("--name", options->name)->required();
-            sub->add_flag("--yes", options->confirmed);
+            sub->add_flag("--yes", args->confirmed);
+            if (sub == generate || sub == rekey)
+            {
+                sub->add_option("--out", args->output, "新的本地密钥文件")->required();
+            }
+            else
+            {
+                sub->add_option("--name", args->name)->required();
+            }
         }
-        BindCommand(sub, options, command);
+        BindCommand(sub, args, command);
     }
-    auto* sync = app.add_subcommand("sync", "按版本同步会话与快照")->require_subcommand(1, 1);
-    auto args = std::make_shared<SyncOptions>();
-    auto& request = args->request;
-    auto* inspect = sync->add_subcommand("inspect", "检查目标版本、可达对象、快照和异常标签");
-    sync->add_subcommand("run", "双向合并已结束会话和快照，不覆盖本机进度");
-    auto* download = sync->add_subcommand("download", "从单个快照标签取回到本机时间线");
+    auto* sync = app.add_subcommand("sync", "按版本同步，游戏本体需单独确认")->require_subcommand(1, 1);
+    auto options = std::make_shared<SyncOptions>();
+    auto& request = options->request;
+    auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");
+    sync->add_subcommand("run", "同步会话和快照，不覆盖本机进度");
+    auto* batch = sync->add_subcommand("batch", "依次同步指定目标，失败互不影响");
+    auto* retry = sync->add_subcommand("retry", "重试已到期的普通同步任务");
+    auto* push = sync->add_subcommand("push-game", "上传已确认存档规则的安装目录，不适用于 Git");
+    push->add_option("--exclude", request.exclude, "附加排除规则，可重复");
+    auto* pull = sync->add_subcommand("pull-game", "复核并导出本体到新目录，不启动");
+    pull->add_option("--batch", request.gameBatch)->required();
+    pull->add_option("--directory", options->output)->required();
+    auto* download = sync->add_subcommand("download", "从目标取回单份快照到本机时间线");
     download->add_option("--id", request.tag, "快照 ID")->required();
     for (auto* sub : sync->get_subcommands(nullptr))
     {
-        sub->add_option("--remote", request.remote, "目标名称")->required();
+        if (sub == batch || sub == retry)
+        {
+            sub->add_option("--remote", options->names, "目标名，可重复")->required(sub == batch);
+        }
+        else
+        {
+            sub->add_option("--remote", request.remote, "目标名称")->required();
+        }
         if (sub != inspect)
         {
-            sub->add_option("--installation", request.installation)->required();
-            sub->add_option("--remote-edition", request.remoteEdition, "另一设备创建的远端版本 ID");
+            if (sub != retry && sub != pull)
+            {
+                sub->add_option("--installation", request.installation)->required();
+                if (sub != batch)
+                {
+                    sub->add_option("--remote-edition", request.remoteEdition, "另一设备创建的远端版本 ID");
+                }
+            }
             auto* preview = sub->add_flag("--dry-run", request.preview);
             sub->add_flag("--yes", request.confirmed)->excludes(preview);
         }
-        BindCommand(sub, args, command);
+        BindCommand(sub, options, command);
     }
 }
 } // namespace atri::cli

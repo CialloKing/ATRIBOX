@@ -69,6 +69,27 @@ int Failure(const Error& error, bool json)
 
 int Success(Json data, bool json)
 {
+    if (data.is_object() && data.contains("items") && data.contains("failed") && data.at("failed") != 0)
+    {
+        const auto& items = data.at("items");
+        const bool partial = data.at("failed") != items.size();
+        const int code = partial ? 12 : items.front().at("error").at("exit_code").get<int>();
+        Json response;
+        response["schema_version"] = 1;
+        response["ok"] = false;
+        auto& failure = response["error"];
+        failure["code"] = partial ? "PARTIAL_SUCCESS" : "BATCH_FAILED";
+        failure["message"] = "一个或多个目标失败，请查看逐项结果";
+        failure["retryable"] =
+            std::ranges::any_of(items,
+                                [](const Json& item)
+                                {
+                                    return !item.at("ok") && item.at("error").at("retryable");
+                                });
+        failure["details"] = std::move(data);
+        std::cout << response.dump(json ? -1 : 2) << '\n';
+        return code;
+    }
     if (!json)
     {
         if (data.is_array() && (data.empty() || data.front().contains("status")))

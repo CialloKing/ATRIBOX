@@ -4,6 +4,7 @@
 #include "application/sync_internal.hpp"
 #include "sync/repository.hpp"
 #include "sync/storage.hpp"
+#include <algorithm>
 
 namespace atri
 {
@@ -129,5 +130,80 @@ Result<Sync::Json> Sync::Remove(const std::string& name, bool confirmed) const
                       tx.Commit();
                       return result;
                   });
+}
+Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const SyncRequest& request,
+                               bool retry) const
+{
+    if (!request.preview && !request.confirmed)
+    {
+        return Error(6, "CONFIRMATION_REQUIRED", "请先核对批次和目标，再确认同步");
+    }
+    if (!request.tag.empty() || request.pushGame || !request.gameBatch.empty() || (!retry && names.empty()))
+    {
+        return Error(2, "INVALID_BATCH", "批量同步仅支持普通记录");
+    }
+    std::vector<SyncRequest> pending;
+    if (retry)
+    {
+        const auto tasks = Invoke(
+            file_, Access::Read,
+            [&](Database& db)
+            {
+                auto rows = db.Prepare(
+                    "SELECT r.name,t.installation_id,t.remote_edition FROM transfers t "
+                    "JOIN remotes r ON r.id=t.remote_id WHERE retry_after<=unixepoch() ORDER BY retry_after");
+                while (rows.Step())
+                {
+                    if (names.empty() || std::find(names.begin(), names.end(), rows.Text(0)) != names.end())
+                    {
+                        auto next = request;
+                        next.remote = rows.Text(0);
+                        next.installation = rows.Text(1);
+                        next.remoteEdition = rows.Text(2);
+                        pending.push_back(next);
+                    }
+                }
+                return Json();
+            });
+        if (const auto* failure = std::get_if<Error>(&tasks))
+        {
+            return *failure;
+        }
+    }
+    else
+    {
+        for (const auto& name : names)
+        {
+            auto next = request;
+            next.remote = name;
+            pending.push_back(next);
+        }
+    }
+    Json summary;
+    auto& items = summary["items"] = Json::array();
+    std::size_t failed = 0;
+    for (const auto& item : pending)
+    {
+        auto response = Run(item);
+        Json row;
+        row["remote"] = item.remote;
+        row["installation_id"] = item.installation;
+        if (const auto* error = std::get_if<Error>(&response))
+        {
+            ++failed;
+            row["ok"] = false;
+            row["error"]["code"] = error->code;
+            row["error"]["retryable"] = error->retryable;
+            row["error"]["exit_code"] = error->exit_code;
+        }
+        else
+        {
+            row["ok"] = true;
+            row["data"] = std::get<Json>(std::move(response));
+        }
+        items.push_back(std::move(row));
+    }
+    summary["failed"] = failed;
+    return summary;
 }
 } // namespace atri
