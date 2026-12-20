@@ -1,4 +1,5 @@
 #include "sync/storage.hpp"
+#include "platform/remote.hpp"
 
 #include "application/save_internal.hpp"
 #include "sync/repository.hpp"
@@ -262,6 +263,6 @@ std::unique_ptr<Storage> OpenStorage(const Json& target)
     {
         return std::make_unique<Folder>(target);
     }
-    Invalid();
+    return OpenNetwork(target);
 }
 } // namespace atri::sync

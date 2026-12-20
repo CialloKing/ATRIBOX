@@ -52,6 +52,12 @@ std::size_t Write(char* input, std::size_t size, std::size_t count, void* contex
 }
 } // namespace
 
+bool CurlReady()
+{
+    static const CurlRuntime runtime;
+    return runtime.ready;
+}
+
 std::string EncodeQuery(const std::string& value)
 {
     std::string encoded;
@@ -75,8 +81,7 @@ std::string EncodeQuery(const std::string& value)
 
 Result<std::string> PublicRequest(const std::string& url, const std::string& body)
 {
-    static const CurlRuntime runtime;
-    if (!runtime.ready || !url.starts_with("https://"))
+    if (!CurlReady() || !url.starts_with("https://"))
     {
         return Error(8, "NETWORK_UNAVAILABLE", "无法初始化 HTTPS");
     }
@@ -89,6 +94,9 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     }
     auto* handle = request.get();
     curl_easy_setopt(handle, CURLOPT_URL, url.c_str());
+#ifdef _WIN32
+    curl_easy_setopt(handle, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+#endif
     curl_easy_setopt(handle, CURLOPT_USERAGENT,
                      "CialloKing/AtriBox/" ATRIBOX_VERSION " (https://github.com/CialloKing/AtriBox)");
     curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 6L);

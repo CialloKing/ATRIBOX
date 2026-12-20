@@ -40,6 +40,7 @@ add_library(atribox-core STATIC
     src/database/database.cpp
     src/platform/git.cpp
     src/platform/http.cpp
+    src/platform/remote.cpp
     src/sync/repository.cpp
     src/sync/records.cpp
     src/sync/payload.cpp
