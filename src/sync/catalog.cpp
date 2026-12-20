@@ -247,10 +247,6 @@ Json MergeSaves(TransferStore& store, Catalog& catalog, const Mapping& mapping, 
             expired[id] = meta;
         }
     }
-    if (snapshots.empty() && expired.empty())
-    {
-        delta.clear();
-    }
     return delta;
 }
 } // namespace atri::sync
