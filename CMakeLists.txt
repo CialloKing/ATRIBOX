@@ -25,6 +25,7 @@ endif()
 add_library(atribox-core STATIC
     src/application/discovery.cpp
     src/application/library.cpp
+    src/application/game_transfer.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
     src/application/remotes.cpp

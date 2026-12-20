@@ -2,6 +2,7 @@
 #include "core/result.hpp"
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include <vector>
 
 namespace atri
 {
@@ -28,6 +29,7 @@ struct SyncRequest
     bool confirmed = false;
     bool pushGame = false;
     std::string gameBatch;
+    std::vector<std::string> exclude;
     std::filesystem::path output;
 };
 
