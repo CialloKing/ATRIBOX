@@ -297,6 +297,9 @@ Result<Saves::Json> Saves::Rules(const std::string& installation, bool detect) c
                 save::Resolve(scope, file_);
             }
             auto result = save::Describe(scope);
+            auto journal = db.Prepare("SELECT installation_id FROM restore_journal WHERE edition_id=?");
+            journal.Bind(1, scope.edition);
+            result["recovery_installation"] = journal.Step() ? journal.Text(0) : "";
             auto status = db.Prepare("SELECT activity,last_result FROM save_rules WHERE installation_id=?");
             status.Bind(1, installation);
             if (status.Step())

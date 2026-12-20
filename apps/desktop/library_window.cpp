@@ -335,9 +335,14 @@ QWidget* LibraryWindow::Details()
     launch_ = Button("启动游戏", "primary");
     launch_->setFixedHeight(42);
     layout->addWidget(launch_);
+    auto* history = new QHBoxLayout;
     auto* sessions = Button("游玩记录与计时", "link");
-    layout->addWidget(sessions);
+    auto* saves = Button("存档与快照", "link");
+    history->addWidget(sessions);
+    history->addWidget(saves);
+    layout->addLayout(history);
     connect(sessions, &QPushButton::clicked, this, &LibraryWindow::ShowSessions);
+    connect(saves, &QPushButton::clicked, this, &LibraryWindow::ShowSaves);
     layout->addSpacing(12);
     added_ = Label("");
     layout->addWidget(added_);

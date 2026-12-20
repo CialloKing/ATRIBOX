@@ -3,9 +3,9 @@
 #include "application/sessions.hpp"
 #include "application/worker.hpp"
 #include "async.hpp"
+#include "history.hpp"
 
 #include <QComboBox>
-#include <QDateTime>
 #include <QDialog>
 #include <QFileDialog>
 #include <QHeaderView>
@@ -21,21 +21,6 @@
 using namespace atri;
 namespace
 {
-QString Duration(std::int64_t seconds)
-{
-    return QString("%1:%2:%3")
-        .arg(seconds / 3600)
-        .arg(seconds / 60 % 60, 2, 10, QChar('0'))
-        .arg(seconds % 60, 2, 10, QChar('0'));
-}
-
-QString Time(const std::string& value)
-{
-    return QDateTime::fromString(QString::fromStdString(value), Qt::ISODateWithMs)
-        .toLocalTime()
-        .toString("yyyy-MM-dd hh:mm:ss");
-}
-
 QString State(const Session& session)
 {
     return session.state == "interrupted" ? "中断" : session.state == "running" ? "计时中" : "已结束";
@@ -132,14 +117,15 @@ void LibraryWindow::ShowSessions()
             total += row.seconds;
             const auto item = std::ranges::find(game.editions, row.edition_id, &Edition::id);
             const auto name = item == game.editions.end() ? row.edition_id : item->name;
-            const auto values = QStringList() << QString::fromStdString(name) << Time(row.started_at)
-                                              << Time(row.checked_at) << Duration(row.seconds) << State(row);
+            const auto values = QStringList() << QString::fromStdString(name) << history::Time(row.started_at)
+                                              << history::Time(row.checked_at)
+                                              << history::Duration(row.seconds) << State(row);
             for (int col = 0; col < table.columnCount(); ++col)
             {
                 table.setItem(index, col, new QTableWidgetItem(values[col]));
             }
         }
-        summary.setText(QString("%1 次游玩   ·   %2").arg(rows.size()).arg(Duration(total)));
+        summary.setText(QString("%1 次游玩   ·   %2").arg(rows.size()).arg(history::Duration(total)));
         selection();
     };
     const auto showPrograms = [&](const Result<Targets>& result)
