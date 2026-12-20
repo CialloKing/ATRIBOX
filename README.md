@@ -2,9 +2,9 @@
 
 本地优先的 Galgame 管理器。同一作品可以有多个发行版本和安装实例，启动时可选择对应的本机程序。
 
-**开发阶段 · P1**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
+**开发阶段 · P2**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
-Windows 桌面和 CLI 共用离线游戏库。可登记多版本与安装实例，按标题或状态查找作品，预览并确认启动本机程序。桌面提供封面墙、列表和详情。计时、存档、多端同步和 MCP 尚未交付。用户的 Git 数据仓库与本源码仓库完全分开。
+Windows 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品，预览并确认启动。桌面提供封面墙、列表和详情。计时、存档、多端同步和 MCP 尚未交付。用户的 Git 数据仓库与本源码仓库完全分开。
 
 ## 构建
 
@@ -35,6 +35,10 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 从安装目录运行，旁边的 `atribox-cli.exe` 使用相同的档案选择规则。点击“添加作品”可先只填标题，之后在详情中用“关联程序”选择版本或输入新版本名。多个安装实例需要先选择一个。封面支持本地 PNG、JPEG，原文件保持不变。右键菜单可预览封面、编辑作品或移出库。
 
 按 Ctrl+F 搜索，Ctrl+N 添加，Ctrl 加滚轮调整封面尺寸。选中作品后按空格预览封面，双击或按 Enter 查看启动确认。CLI 修改后按 F5 刷新。
+
+将目录、程序或快捷方式拖入窗口，或点击“扫描”。可限制深度、忽略指定名称，或读取所选 Steam 库的清单。核对路径、标题和版本后选择要导入的行。关联已有作品时请单选。移动游戏后，在详情的更多操作中选择“重新定位所选程序”。
+
+点击“资料与来源”可以离线编辑和锁定字段。需要补全资料时，选择 Bangumi、VNDB 或 Steam，检索并预览外部 ID，再确认关联。联网只按需进行。更换封面需要另外点击下载，刷新不会覆盖本地展示图片。
 
 ## 试用本地游戏库
 
