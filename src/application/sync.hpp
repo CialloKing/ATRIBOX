@@ -29,6 +29,8 @@ struct SyncRequest
     bool confirmed = false;
     bool pushGame = false;
     std::string gameBatch;
+    std::string expectedState;
+    std::string expectedTarget;
     std::vector<std::string> exclude;
     std::filesystem::path output;
 };

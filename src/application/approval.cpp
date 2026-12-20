@@ -228,6 +228,35 @@ void Filter(const Identity& user, const std::string& op, Json& data)
             }
         }
     }
+    if (!game.empty() && (op == "sync.inspect" || (op == "doctor.run" && data.contains("remote"))))
+    {
+        // 目标级汇总可能混入其他作品的版本、设备和快照，按作品授权时只显示连通状态。
+        auto& status = op == "sync.inspect" ? data : data.at("remote");
+        Json summary;
+        summary["repository_id"] = status.at("repository_id");
+        status = std::move(summary);
+    }
+    if (!game.empty() && (op == "sync.run" || op == "sync.download"))
+    {
+        auto& archive = data.at("archive");
+        auto& list = archive.at("snapshots");
+        list.erase(std::remove_if(list.begin(), list.end(),
+                                  [&](const Json& item)
+                                  {
+                                      return item.at("edition_id") != data.at("remote_edition");
+                                  }),
+                   list.end());
+        Json visible;
+        visible["snapshots"] = std::move(list);
+        archive = std::move(visible);
+    }
+    if (op == "session.programs")
+    {
+        for (auto& item : data)
+        {
+            item.erase("executable");
+        }
+    }
     if (op == "remote.list")
     {
         auto summaries = Json::array();
@@ -306,19 +335,11 @@ Json Approved(const Library& library, const Identity& user, const Request& reque
     }
     if (op.starts_with("sync."))
     {
-        // 传输计数受缓存影响。绑定实际会话与快照修订以及远端状态。
         binding["preview"].erase("transfer");
-        auto rows = db.Prepare("SELECT id,revision FROM sessions WHERE edition_id=?1 UNION ALL "
-                               "SELECT id,revision FROM snapshots WHERE edition_id=?1 ORDER BY 1");
-        rows.Bind(1, preview.at("edition_id").get<std::string>());
-        while (rows.Step())
-        {
-            binding["records"][rows.Text(0)] = rows.Number(1);
-        }
-        auto remote = Value(Sync(library.File()).Inspect(args.at("remote")));
-        remote.erase("transfer");
-        remote.erase("cache_bytes");
-        binding["remote"] = remote;
+    }
+    if (args.contains("plan") && args.at("plan") != preview.at("plan"))
+    {
+        throw Error(7, "PLAN_CHANGED", "存档内容已变化，请重新预览");
     }
     const auto hash = Digest(binding.dump());
     if (dry)
@@ -343,6 +364,18 @@ Json Approved(const Library& library, const Identity& user, const Request& reque
         result["game_id"] = game.id;
         result["revision"] = updated.revision;
         return result;
+    }
+    if (op.starts_with("sync."))
+    {
+        SyncRequest sync;
+        sync.remote = args.at("remote").get<std::string>();
+        sync.installation = args.at("installation").get<std::string>();
+        sync.remoteEdition = args.value("remote_edition", "");
+        sync.tag = args.value("id", "");
+        sync.expectedState = preview.at("sync_state").get<std::string>();
+        sync.expectedTarget = user.scope.at("remote_id").get<std::string>();
+        sync.confirmed = true;
+        return Value(Sync(library.File()).Run(sync));
     }
     auto confirmed = args;
     if (preview.contains("plan"))

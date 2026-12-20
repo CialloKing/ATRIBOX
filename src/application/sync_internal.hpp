@@ -6,6 +6,8 @@
 
 namespace atri::sync
 {
+std::string ReviewState(Database& db, const save::Scope& scope, const Json& target,
+                        const SyncRequest& request, const Json& remote);
 Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request);
 void Match(Database& db, const Json& target, Mapping& mapping, const Main& main, bool upload);
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);

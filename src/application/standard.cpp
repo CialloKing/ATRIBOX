@@ -72,6 +72,8 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 
     const auto scope = save::Load(db, file, request.installation, request.pushGame);
     save::Guard(db, scope.edition);
+    const auto state = ReviewState(db, scope, target, request,
+                                   Json::array({store.fresh ? "" : store.repository, store.markers}));
     auto mapping = Bind(scope, target, request);
     auto& main = catalog.main;
     auto& archive = catalog.archive;
@@ -93,6 +95,10 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     result["edition_id"] = mapping.edition;
     result["remote_edition"] = edition;
     result["dry_run"] = request.preview;
+    if (request.preview)
+    {
+        result["sync_state"] = state;
+    }
     result["kind"] = target.at("kind");
     result["direction"] = direction;
     result["changes"] = Json::array();

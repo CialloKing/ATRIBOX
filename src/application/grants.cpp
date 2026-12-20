@@ -139,6 +139,10 @@ Json Manage(const Library& library, const Json& catalog, const Request& request)
     {
         throw Error(6, "CONFIRMATION_REQUIRED", "请由档案所有者核对后使用 --yes");
     }
+    if (listing && !fs::exists(library.File()))
+    {
+        return Json::array();
+    }
     auto db = storage::OpenLibrary(library.File(), listing               ? Access::Read
                                                    : op == "agent.grant" ? Access::Create
                                                                          : Access::Write);

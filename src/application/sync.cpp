@@ -9,6 +9,34 @@ namespace atri
 namespace sync
 {
 
+std::string ReviewState(Database& db, const save::Scope& scope, const Json& target,
+                        const SyncRequest& request, const Json& remote)
+{
+    if (!request.preview && request.expectedState.empty())
+    {
+        return "";
+    }
+    // 计数相同的两个远端也可能有不同内容。用实际引用或批次标识复核授权时的版本。
+    Json state;
+    state["remote"] = remote;
+    state["target"] = target.at("id");
+    state["revision"] = scope.gameRevision;
+    state["bindings"] = target.at("bindings");
+    auto rows = db.Prepare("SELECT id,revision FROM sessions WHERE edition_id=?1 UNION ALL "
+                           "SELECT id,revision FROM snapshots WHERE edition_id=?1 ORDER BY 1");
+    rows.Bind(1, scope.edition);
+    while (rows.Step())
+    {
+        state["records"][rows.Text(0)] = rows.Number(1);
+    }
+    const auto digest = Digest(state.dump());
+    if (!request.expectedState.empty() && request.expectedState != digest)
+    {
+        throw Error(7, "PLAN_CHANGED", "本地或远端记录已变化，请重新预览");
+    }
+    return digest;
+}
+
 Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request)
 {
     const auto& bindings = target.at("bindings");
@@ -82,6 +110,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     auto mapping = Bind(scope, target, request);
     const auto tag = request.tag.empty() ? "" : Tag(mapping.remoteEdition, request.tag);
     const auto refs = git.Fetch(tag);
+    const auto state = ReviewState(db, scope, target, request, refs);
     auto main = ReadMain(git, refs);
     const auto pinned = target.at("repository_id").get<std::string>();
     if (!pinned.empty() && (main.repository != pinned || (tag.empty() && !refs.contains(savesRef))))
@@ -152,6 +181,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
                       });
     if (request.preview)
     {
+        result["sync_state"] = state;
         return result;
     }
     Download(git, objects, mapping, archive, request.tag);
@@ -182,6 +212,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 const auto target = Target(db, request.remote, true);
                 const auto id = target.at("id").get<std::string>();
                 Require(Identifier(id));
+                if (!request.expectedTarget.empty() && request.expectedTarget != id)
+                {
+                    throw Error(7, "REMOTE_CHANGED", "目标已被替换，请重新授权");
+                }
                 save::ScopeLock lock(file, "remote-" + id);
                 if (Target(db, request.remote, true) != target)
                 {
