@@ -9,7 +9,7 @@
 
 namespace atri
 {
-inline constexpr int schema_version = 5;
+inline constexpr int schema_version = 6;
 
 std::string NewId();
 

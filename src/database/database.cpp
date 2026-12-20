@@ -122,6 +122,29 @@ CREATE TABLE save_rules (
     revision INTEGER NOT NULL CHECK(revision>0),
     definition TEXT NOT NULL CHECK(json_valid(definition))
 ) STRICT;
+CREATE TABLE snapshots (
+    id TEXT PRIMARY KEY,
+    edition_id TEXT NOT NULL REFERENCES editions(id),
+    manifest TEXT NOT NULL CHECK(json_valid(manifest)),
+    created_at TEXT GENERATED ALWAYS AS (json_extract(manifest,'$.created_at')) STORED,
+    name TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    locked INTEGER NOT NULL DEFAULT 0 CHECK(locked IN (0,1)),
+    revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0)
+) STRICT;
+CREATE INDEX snapshot_time ON snapshots(edition_id,created_at);
+CREATE TABLE save_heads (
+    edition_id TEXT PRIMARY KEY REFERENCES editions(id),
+    snapshot_id TEXT NOT NULL REFERENCES snapshots(id)
+) STRICT;
+CREATE TABLE restore_journal (
+    edition_id TEXT PRIMARY KEY REFERENCES editions(id),
+    installation_id TEXT NOT NULL REFERENCES installations(id),
+    previous_id TEXT NOT NULL REFERENCES snapshots(id),
+    target_id TEXT NOT NULL REFERENCES snapshots(id),
+    rule_revision INTEGER NOT NULL,
+    steps TEXT NOT NULL DEFAULT '[]'
+) STRICT;
 
 PRAGMA application_id=1096045129;
 )sql";

@@ -21,6 +21,11 @@
 | rule show | --installation，返回当前规则、已解析的位置、作品修订和规则修订 |
 | rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置或 --yes 确认 |
 | rule export | --installation，不带 --json 时直接输出可导入的 JSON |
+| save backup | --installation，可选 --name，内容未变返回原快照且 unchanged 为 true |
+| save list | --installation，按创建时间倒序列出版本的快照 |
+| save diff | --installation、--id 目标快照，可选 --from 起点快照，默认以当前本地进度为起点 |
+| save update | --id、--if-revision 快照修订，以及 --name、--note、--lock 或 --unlock |
+| save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
 | library watched | 列出目录监听、最近状态与未登记的候选路径。后台停止时返回最近一次结果 |

@@ -44,6 +44,48 @@ struct Rules
         return result;
     }
 };
+struct Snapshots
+{
+    std::string installation, id, from, directory;
+    std::optional<std::string> name, note;
+    std::int64_t revision = 0;
+    bool lock = false, unlock = false;
+
+    Json Run(const Library& library, const std::string& action) const
+    {
+        const Saves saves(library.File());
+        if (action == "list")
+        {
+            return Unwrap(saves.List(installation));
+        }
+        if (action == "backup")
+        {
+            return Unwrap(saves.Backup(installation, name.value_or("")));
+        }
+        if (action == "diff")
+        {
+            return Unwrap(saves.Compare(installation, from, id));
+        }
+        if (action == "export")
+        {
+            return Unwrap(saves.Export(id, FromUtf8(directory)));
+        }
+        Json changes;
+        if (name)
+        {
+            changes["name"] = *name;
+        }
+        if (note)
+        {
+            changes["note"] = *note;
+        }
+        if (lock || unlock)
+        {
+            changes["locked"] = lock;
+        }
+        return Unwrap(saves.Edit(id, revision, changes));
+    }
+};
 } // namespace
 
 void RegisterSaves(CLI::App& app, Command& command)
@@ -62,6 +104,33 @@ void RegisterSaves(CLI::App& app, Command& command)
     {
         sub->add_option("--installation", rules->installation)->required();
         BindCommand(sub, rules, command);
+    }
+    const auto args = std::make_shared<Snapshots>();
+    auto* save = app.add_subcommand("save", "本地存档快照")->require_subcommand(1, 1);
+    auto* backup = save->add_subcommand("backup", "备份已确认的存档范围，内容不变时复用快照");
+    backup->add_option("--name", args->name);
+    auto* list = save->add_subcommand("list", "查看版本的快照时间线");
+    auto* diff = save->add_subcommand("diff", "比较本机内容或指定快照与目标快照");
+    diff->add_option("--from", args->from);
+    auto* output = save->add_subcommand("export", "将指定快照导出到新目录");
+    output->add_option("--directory", args->directory)->required();
+    auto* edit = save->add_subcommand("update", "编辑快照说明或锁定状态");
+    edit->add_option("--if-revision", args->revision)->required()->check(CLI::PositiveNumber);
+    edit->add_option("--name", args->name);
+    edit->add_option("--note", args->note);
+    auto* locked = edit->add_flag("--lock", args->lock);
+    edit->add_flag("--unlock", args->unlock)->excludes(locked);
+    for (auto* sub : save->get_subcommands(nullptr))
+    {
+        if (sub != edit && sub != output)
+        {
+            sub->add_option("--installation", args->installation)->required();
+        }
+        if (sub != backup && sub != list)
+        {
+            sub->add_option("--id", args->id, "快照 ID")->required();
+        }
+        BindCommand(sub, args, command);
     }
 }
 } // namespace atri::cli
