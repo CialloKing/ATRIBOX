@@ -15,6 +15,10 @@ class LibraryWindow : public QWidget
   public:
     explicit LibraryWindow(const std::filesystem::path& directory);
 
+  protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+
   private:
     enum class Action
     {
@@ -31,6 +35,7 @@ class LibraryWindow : public QWidget
     void ShowProgram();
     void ChooseCover();
     void EditMetadata();
+    void Scan(const QString& root);
     void PreviewCover();
     void StartGame();
     void RelocateProgram();

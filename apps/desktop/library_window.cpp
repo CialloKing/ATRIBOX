@@ -86,6 +86,7 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
 {
     setWindowTitle("AtriBox");
     setObjectName("window");
+    setAcceptDrops(true);
     setMinimumSize(832, 536);
     resize(1160, 756);
     setStyleSheet(libraryStyle);
@@ -125,6 +126,14 @@ QWidget* LibraryWindow::Header()
     reload->setShortcut(QKeySequence::Refresh);
     reload->setToolTip("重新读取游戏库 (F5)");
     row->addWidget(reload);
+    auto* scan = Button("扫描");
+    scan->setToolTip("发现程序或 Steam 库，也可直接拖入文件和目录");
+    row->addWidget(scan);
+    connect(scan, &QPushButton::clicked, this,
+            [this]
+            {
+                Scan(QString());
+            });
     auto* add = Button("＋ 添加作品", "primary");
     add->setShortcut(QKeySequence::New);
     row->addWidget(add);
