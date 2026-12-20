@@ -4,7 +4,7 @@ A local-first visual novel manager. Each title can have several editions and dev
 
 [中文](README.md) · [Product specification](docs/spec.md) · [Roadmap](ROADMAP.md)
 
-The desktop app and CLI share one offline catalog. Scan a selected folder or Steam library, review candidates, and register editions and installations. You can also look up public entries on Bangumi, VNDB and Steam, lock individual fields, and relocate programs without losing installation IDs. On Windows the background process tracks playtime and watches selected folders. Use `daemon start` to track games launched outside AtriBox. Save management, sync and MCP are planned. Keep player data separate from the source repository.
+The desktop app and CLI share one offline catalog. Scan a selected folder or Steam library, review candidates, and register editions and installations. You can also look up public entries on Bangumi, VNDB and Steam, lock individual fields, and relocate programs without losing installation IDs. On Windows the background process tracks playtime, watches selected folders and backs up confirmed save locations on exit. Use `daemon start` to track games launched outside AtriBox. Review changes before restoring a snapshot. You can resume or roll back an interrupted restore. Sync and MCP are planned. Keep player data separate from the source repository.
 
 Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x64 Visual Studio developer shell on Windows. Configure, build and test with the commands in the [build guide](README.md#构建). Choose the linux-release preset on Linux.
 
