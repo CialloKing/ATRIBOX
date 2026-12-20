@@ -24,6 +24,7 @@ add_library(atribox-core STATIC
     src/application/library.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
+    src/application/remotes.cpp
     src/application/save_rules.cpp
     src/application/snapshot.cpp
     src/application/save_files.cpp
@@ -51,7 +52,8 @@ if(WIN32)
     install(TARGETS atriboxd RUNTIME DESTINATION .)
 endif()
 
-add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp apps/cli/saves.cpp)
+add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp apps/cli/saves.cpp
+                           apps/cli/sync.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)

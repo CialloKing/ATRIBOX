@@ -85,7 +85,7 @@ CREATE TABLE watched_roots (
 CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
     edition_id TEXT NOT NULL REFERENCES editions(id),
-    device_id TEXT NOT NULL REFERENCES devices(id),
+    device_id TEXT NOT NULL,
     started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     checked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     elapsed_ms INTEGER NOT NULL DEFAULT 0 CHECK(elapsed_ms >= 0),
@@ -147,6 +147,23 @@ CREATE TABLE restore_journal (
     target_id TEXT NOT NULL REFERENCES snapshots(id),
     rule_revision INTEGER NOT NULL,
     steps TEXT NOT NULL DEFAULT '[]'
+) STRICT;
+
+CREATE TABLE remotes (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    location TEXT NOT NULL UNIQUE,
+    repository_id TEXT NOT NULL DEFAULT '',
+    keep INTEGER NOT NULL CHECK(keep BETWEEN 1 AND 10000)
+) STRICT;
+CREATE TABLE sync_bindings (
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    edition_id TEXT NOT NULL REFERENCES editions(id),
+    remote_game TEXT NOT NULL,
+    remote_edition TEXT NOT NULL,
+    PRIMARY KEY(remote_id,edition_id),
+    UNIQUE(remote_id,remote_edition)
 ) STRICT;
 
 PRAGMA application_id=1096045129;

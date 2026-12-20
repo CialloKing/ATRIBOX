@@ -216,6 +216,7 @@ int Run(CLI::App& app, int argc, char** argv)
     RegisterMetadata(app, command);
     RegisterSessions(app, command);
     RegisterSaves(app, command);
+    RegisterSync(app, command);
     app.parse(argc, argv);
     if (*version || *capabilities)
     {

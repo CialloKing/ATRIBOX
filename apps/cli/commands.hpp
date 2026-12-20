@@ -36,4 +36,5 @@ template <class Options> void BindCommand(CLI::App* sub, std::shared_ptr<Options
 void RegisterMetadata(CLI::App& app, Command& command);
 void RegisterSessions(CLI::App& app, Command& command);
 void RegisterSaves(CLI::App& app, Command& command);
+void RegisterSync(CLI::App& app, Command& command);
 } // namespace atri::cli
