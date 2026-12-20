@@ -28,12 +28,18 @@
 | save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |
 | save restore | --installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam |
 | save recover | --installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
-| remote add | --name、--url 和 --yes 登记私人 Git 数据仓库。可选 --keep 设置各版本的普通快照保留数，默认 3 |
+| remote add | --name、--url、--yes。--kind 默认 git，另支持 local、smb、webdav、s3 和 sftp。--keep 为每版本普通快照保留数，Git 默认 3，其他默认 10 |
+| remote keygen | --out 密钥文件、--recovery 独立恢复文件和 --yes。两个输出都需使用尚不存在的本地绝对路径 |
+| remote rekey | --key-file 原密钥或恢复文件、--out 新密钥文件和 --yes。只重新保护数据密钥，保留原文件 |
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
 | remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
 | sync inspect | --remote 目标名，列出版本 ID、快照、过期记录、异常标签、去重容量和缓存占用 |
 | sync run | --remote、--installation，首次连接其他设备的版本须指定 --remote-edition。--dry-run 预览，--yes 合并该版本的已结束会话和快照 |
-| sync download | 参数同 sync run，另传 --id 快照 ID。只从该标签取回一份锁定快照，不上传记录或覆盖存档 |
+| sync download | 参数同 sync run，另传 --id 快照 ID。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
+| sync batch | --installation 与一个或多个 --remote，按给定顺序分别执行常规同步。使用 --dry-run 或 --yes |
+| sync retry | 使用 --dry-run 或 --yes 重算到期的标准目标传输。可重复传 --remote 限定目标，省略时处理所有到期项 |
+| sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included，再用 --yes 上传本体 |
+| sync pull-game | --remote、--batch、--directory。用 --dry-run 核对数量和大小，--yes 复核并导出到新目录 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
 | library watched | 列出目录监听、最近状态与未登记的候选路径。后台停止时返回最近一次结果 |
@@ -64,6 +70,40 @@ game add 和 game install 登记本机程序时可指定 --steam-app-id。确认
 启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。只支持本机用户直接操作，尚未交付 Agent 授权、MCP 或审批服务。
 
 确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用。后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。手动停止后台会结束当前计时。
+
+## 标准存储与密钥
+
+`git` 使用独立私人仓库和系统 Git 凭据。下面的选项适用于其余五种目标。每个目标需要专属的空目录、空前缀或已有的 AtriBox 数据集。请先在一台设备上初始化，再连接其他设备。
+
+| --kind | --url 与认证 |
+|---|---|
+| local | 已存在的本地目录绝对路径 |
+| smb | 系统已挂载的共享目录或 Windows UNC 路径，沿用系统登录 |
+| webdav | HTTPS 目录地址，使用用户名和密码。服务需支持 Depth 1 的 PROPFIND、GET 和 PUT |
+| s3 | `https://主机/桶/前缀/`，使用访问密钥 ID 和密钥，通过 SigV4 签名。--region 默认 us-east-1。需要 ListObjectsV2、GetObject 和 PutObject |
+| sftp | `sftp://主机/目录/`，使用用户名和密码。--host-key 必填，传入通过可信渠道核实的 SHA256 主机指纹的 Base64 部分 |
+
+网络地址使用 ASCII 路径，不含账号、密码、查询参数和片段。不跟随重定向。服务登录从进程环境变量 `ATRIBOX_USER` 和 `ATRIBOX_SECRET` 读取。可用 `ATRIBOX_CA_FILE` 指定 HTTPS 信任的 CA 文件。为不同目标配置不同的 `--credential` 名称。例如使用 `--credential NAS` 时读取 `ATRIBOX_NAS_USER`、`ATRIBOX_NAS_SECRET`、`ATRIBOX_NAS_CA_FILE` 和 `ATRIBOX_NAS_PASSWORD`。Windows 优先读取用户的通用凭据 `AtriBox/NAS`，解锁密钥使用 `AtriBox/NAS/key` 的密码。数据库仅保存凭据引用及本机密钥文件路径。
+
+- `--direction` 取 both、upload、download 或 disabled。常规同步的 `--scope` 取 both、sessions 或 saves。默认双向，传输已结束会话和快照。上传仍要读取目标清单以检查冲突。每次由用户指定安装实例和目标。
+- `--limit-kib` 设置每秒 KiB，默认 0 不限速。本地和共享目录按对象大小等待，网络使用 libcurl 限速。
+- `--encrypt` 默认 none，支持 all、sessions、saves、game 和 files（存档与本体）。启用时必须指定 `--key-file`。所有连接同一目标的设备要使用相同加密范围及同一数据密钥。新目标建议单独生成密钥。
+- 创建密钥时从 `ATRIBOX_PASSWORD` 读取密码。将生成的密码保护文件和恢复文件分开存放在限制访问的本地目录。恢复文件单独即可解锁，请离线保管，不要放在游戏、存档或同步目录中。换机可用恢复文件和 `ATRIBOX_NEW_PASSWORD` 执行 `remote rekey`，再用新文件添加目标。若从原密码保护文件换密，另需通过 `ATRIBOX_PASSWORD` 提供原密码。换密不会撤销旧文件或丢失的副本。全部解锁材料丢失时无法恢复。
+
+以下 PowerShell 示例假设已经设置了进程环境中的密钥密码，目录已创建，`$instance` 是本机安装实例 ID。
+
+```powershell
+$cli = '.\atribox-cli.exe'
+& $cli remote keygen --out D:\Keys\home.key --recovery E:\Offline\home.recovery --yes
+& $cli remote add --kind local --name home --url D:\Backups\AtriBox --encrypt all --key-file D:\Keys\home.key --yes
+& $cli sync inspect --remote home --json
+& $cli sync run --remote home --installation $instance --dry-run --json
+& $cli sync run --remote home --installation $instance --yes --json
+```
+
+本体按安装程序所在目录采集，需先确认存档规则。跳过规则中的整棵存档根、点号开头的名称、常见存档、设置和截图目录等。额外排除项匹配相对路径或名称，支持 `*` 和 `?`。自动识别无法覆盖所有私有文件，请务必核对预览。程序不经 Git 传输本体，也不会自动执行下载文件。上传返回的 batch 或检查结果 games 中的 batch 可用于导出。
+
+普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。使用 `remote list` 查看 pending，retry_after 为 Unix 秒。到期后运行 `sync retry --yes`，当前版本不会自行发起后台同步。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
 
 ## 输出约定
 
