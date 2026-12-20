@@ -38,6 +38,7 @@ add_library(atribox-core STATIC
     src/platform/http.cpp
     src/sync/repository.cpp
     src/sync/records.cpp
+    src/sync/payload.cpp
 )
 target_include_directories(atribox-core PUBLIC src)
 target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
