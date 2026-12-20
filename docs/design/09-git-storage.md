@@ -1,10 +1,8 @@
 # 09 Git 数据仓库
 
-数据仓库由玩家配置，与源码仓库独立。使用系统 Git 或用户指定程序，通过参数数组调用底层对象与引用命令。每个远端使用独立的本地缓存和引用命名空间，无需切换玩家工作树。Git 不可用仅停用该后端。适配 GitHub、GitLab、Gitea、Forgejo 及支持所需引用操作的自建远端。
+数据仓库由玩家配置，与源码仓库独立。使用 PATH 中的系统 Git，通过参数数组调用底层对象与引用命令。每个目标使用独立的本地裸仓库缓存，无需切换玩家工作树。Git 不可用时仍可使用本地游戏库。P5 使用手动同步，已在本地裸仓库验证，未逐个验证托管平台。
 
-## 引用不变量
-
-### 使用方法
+## 使用方法
 
 请先准备独立的空白私人 Git 仓库，并确认系统 Git 已能访问。支持已初始化的本地裸仓库绝对路径、HTTPS 和 ssh://git@主机/仓库 地址。不要在地址内填写令牌。下面的示例只操作临时裸仓库，需先将 $installation 设为要同步的安装实例 ID。
 
@@ -23,11 +21,11 @@ sync download 另接收 --id 快照 ID，可在汇总分支不可用时只读取
 
 sync inspect 返回 logical_bytes、按内容 Blob 去重的 unique_bytes、引用可达对象的本地磁盘占用 reachable_bytes 和全部缓存文件的 cache_bytes。未取得托管方统计时 remote_physical_bytes 为 null。anomalies 中 missing 表示标签缺失，mismatch 表示内容冲突，orphan 表示未被汇总确认，cleanup_pending 表示尚未清理。
 
-### 数据布局
+## 引用不变量
 
 | 引用 | 可达内容 |
 |---|---|
-| main | 正常追加的会话记录、相应修订与删除标记、必要的 UUID 和可选外部 ID |
+| main | 按设备和月份组织的会话记录、相应修订与删除标记、仓库和作品版本 UUID |
 | saves | 单个无父根提交。汇总清单和所有保留快照的完整子树 |
 | saves 范围下的每个 Tag | 一个不可变无父提交。其根树等于汇总中该快照的子树 |
 
@@ -46,6 +44,8 @@ refs/tags/saves/<edition-id>/<snapshot-id>   B  (parents = 0) ── tree B
 Git 排除本体、绝对路径、完整元数据、评分、笔记、凭据、截图与封面。需要时只同步 UUID 并手工绑定。普通小存档保持可读文件布局，大文件默认切为 16 MiB 块，清单指示顺序、长度及校验值。禁用 Git LFS。相同内容复用 Blob，加密后以实际密文对象为准。
 
 ## 发布一次变更
+
+更新使用 [Git 条件推送和原子推送](https://git-scm.com/docs/git-push)，提交和树分别通过 [commit-tree](https://git-scm.com/docs/git-commit-tree) 和 [mktree](https://git-scm.com/docs/git-mktree) 创建。
 
 1. 获取最新 main、saves 和受管 Tag 的实际对象 ID，保存明确的旧值。核对仓库归属与格式，保留用户其他引用。遇到未知布局不重置分支。
 2. main 按会话 ID、修订和设备合并记录，按设备和月份组织 JSONL。仅快进，失败重新获取。快照按逻辑祖先识别冲突，合并保留集，应用本目标的淘汰规则。
