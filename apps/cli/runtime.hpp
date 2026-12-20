@@ -23,6 +23,7 @@ struct Runtime
     Reply Call(const Json& input, const std::string& task = "") const;
 };
 
+int Serve(Runtime& runtime);
 void RegisterControls(CLI::App& app);
 Reply Failure(const Error& error);
 Reply Success(Json data, const Json& options = Json::object());

@@ -125,7 +125,8 @@ Json Catalog(const CLI::App& app)
         for (const auto* sub : group->get_subcommands(nullptr))
         {
             const auto name = group->get_name() + "." + sub->get_name();
-            if (name == "agent.capabilities" || name.starts_with("schema.") || name == "batch.run")
+            if (name == "agent.capabilities" || name.starts_with("schema.") || name == "batch.run" ||
+                name == "mcp.serve")
             {
                 continue;
             }

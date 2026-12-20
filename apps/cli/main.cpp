@@ -54,6 +54,8 @@ int Run(CLI::App& app, int argc, char** argv)
         controls.push_back(app.add_option(flag));
     }
     auto* limit = app.add_option("--limit", "每页 1 至 10000 项")->check(CLI::Range(1, 10000));
+    auto* mcp = app.add_subcommand("mcp", "本地 MCP")->require_subcommand(1, 1);
+    mcp->add_subcommand("serve", "通过标准输入输出提供 MCP");
     RegisterControls(app);
     Command command;
     RegisterOperations(app, command);
@@ -80,6 +82,10 @@ int Run(CLI::App& app, int argc, char** argv)
         selected = FromUtf8(dataDir);
     }
     Runtime runtime(Library(Unwrap(DataDirectory(selected)) / "atri.db"), Catalog(app), "cli", Credential());
+    if (*mcp)
+    {
+        return Serve(runtime);
+    }
     if (*schema || *app.get_subcommand("agent")->get_subcommand("capabilities"))
     {
         const auto visible = runtime.Visible();
