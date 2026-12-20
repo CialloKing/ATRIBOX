@@ -104,6 +104,25 @@ CREATE TABLE session_edits (
     edited_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     PRIMARY KEY(session_id,revision)
 ) STRICT;
+CREATE TABLE rule_catalog (
+    engine TEXT NOT NULL,
+    marker TEXT NOT NULL,
+    candidate TEXT NOT NULL,
+    PRIMARY KEY(engine,marker,candidate)
+) STRICT;
+INSERT INTO rule_catalog VALUES
+    ('KiriKiri','data.xp3','savedata'),('RenPy','renpy','game/saves'),
+    ('SiglusEngine','SiglusEngine.exe','SAVEDATA'),('RealLive','RealLive.exe','SAVEDATA'),
+    ('BGI','BGI.exe','UserData'),('Artemis','system.ari','save'),
+    ('NScripter','nscript.dat','save'),('Unity','UnityPlayer.dll','SaveData'),
+    ('RPG Maker','www/js/rpg_core.js','www/save'),('RPG Maker','js/rmmz_core.js','save'),
+    ('TyranoScript','tyrano','savedata'),('NW.js','nw.dll','save');
+CREATE TABLE save_rules (
+    installation_id TEXT PRIMARY KEY REFERENCES installations(id) ON DELETE CASCADE,
+    revision INTEGER NOT NULL CHECK(revision>0),
+    definition TEXT NOT NULL CHECK(json_valid(definition))
+) STRICT;
+
 PRAGMA application_id=1096045129;
 )sql";
 

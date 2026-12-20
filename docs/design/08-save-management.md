@@ -6,6 +6,24 @@
 
 每条规则有作用版本、根变量、相对路径、文件或注册表选择器、用途与排除模式。根包括游戏目录、文档、漫游与本地应用数据、已保存游戏、用户目录和 Steam 用户数据。JSON 交换带 schema_version，导入时解析变量、预览路径和动作。跨目录规则分配独立 root_id。缓存、截图与机器设置单独分类。
 
+## 规则文件
+
+使用 `rule detect` 查看存在的候选目录，核对后将需要的根写入 JSON。检测不会授予任何写入权限。示例同时选择一个目录和单个文件。
+
+```json
+{
+  "schema_version": 1,
+  "auto_exit": true,
+  "keep": 30,
+  "roots": [
+    {"id": "slots", "base": "game", "path": "savedata", "exclude": ["*.tmp"]},
+    {"id": "progress", "kind": "file", "base": "game", "path": "progress.sav"}
+  ]
+}
+```
+
+`base` 可以是 game、profile、documents、roaming、local、saved_games 或 steam_userdata。相对路径使用正斜杠。absolute 是本机手动指定的绝对位置，交换前请检查路径信息。Windows 当前用户注册表使用 hkcu 与 registry 类型，路径从 Software 下的厂商和产品子树开始。各根必须独立，不能覆盖程序或活动档案。导入先用 --dry-run，核对 resolved 后用相同的作品修订和 --yes 确认。规则中的自动备份开关在后台备份接入后生效。
+
 ## 快照
 
 退出后等待写入稳定，确认文件集合、大小和修改状态在读取期间未改变。内容一致跳过。运行中定时、文件变更或快捷键快照由用户启用，无法确认一致性则跳过并说明。名称、备注、路线、锁定、截图关联及累计时长由本地时间线维护。Git 不上传截图或私人笔记。

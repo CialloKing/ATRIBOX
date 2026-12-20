@@ -24,6 +24,7 @@ add_library(atribox-core STATIC
     src/application/library.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
+    src/application/save_rules.cpp
     src/application/sessions.cpp
     src/application/sources.cpp
     src/application/store.cpp
@@ -33,7 +34,8 @@ add_library(atribox-core STATIC
 )
 target_include_directories(atribox-core PUBLIC src)
 target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
-target_link_libraries(atribox-core PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3 nlohmann_json::nlohmann_json)
+target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json
+                      PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3)
 if(WIN32)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/platform/process_windows.cpp
                                         src/application/worker_windows.cpp src/application/watch_windows.cpp)
@@ -42,7 +44,7 @@ if(WIN32)
     install(TARGETS atriboxd RUNTIME DESTINATION .)
 endif()
 
-add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp)
+add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp apps/cli/saves.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)

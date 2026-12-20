@@ -17,6 +17,10 @@
 | session list | 查看最近持久化的会话，可选 --game。运行中时长以最近计时点为准 |
 | session update | --id、--if-revision、--seconds，手工修正已结束会话 |
 | session remove | --id、--if-revision、--yes，逻辑移除已结束会话 |
+| rule detect | --installation，检查本机程序旁的引擎标记和存档目录，不绑定候选 |
+| rule show | --installation，返回当前规则、已解析的位置、作品修订和规则修订 |
+| rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置或 --yes 确认 |
+| rule export | --installation，不带 --json 时直接输出可导入的 JSON |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
 | library watched | 列出目录监听、最近状态与未登记的候选路径。后台停止时返回最近一次结果 |
