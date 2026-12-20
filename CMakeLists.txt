@@ -11,6 +11,9 @@ find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(blake3 CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
 find_package(CURL CONFIG REQUIRED)
+find_package(pugixml CONFIG REQUIRED)
+find_package(unofficial-sodium CONFIG REQUIRED)
+find_package(zstd CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 
 if(MSVC)
@@ -45,7 +48,8 @@ add_library(atribox-core STATIC
 target_include_directories(atribox-core PUBLIC src)
 target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json
-                      PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3)
+                      PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3
+                              pugixml::pugixml unofficial-sodium::sodium zstd::libzstd_static)
 if(WIN32)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/platform/process_windows.cpp
                                         src/platform/registry_windows.cpp
@@ -62,7 +66,7 @@ target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_jso
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)
 install(FILES LICENSE docs/design/13-cli.md DESTINATION .)
-foreach(dependency IN ITEMS blake3 cli11 curl nlohmann-json sqlite3 zlib)
+foreach(dependency IN ITEMS blake3 cli11 curl libsodium libssh2 nlohmann-json openssl pugixml sqlite3 zlib zstd)
     install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright"
             DESTINATION "licenses/${dependency}")
 endforeach()

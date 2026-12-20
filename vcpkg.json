@@ -5,8 +5,11 @@
   "dependencies": [
     "blake3",
     "cli11",
-    "curl",
+    { "name": "curl", "features": ["ssh"] },
+    "libsodium",
+    "pugixml",
     "nlohmann-json",
-    "sqlite3"
+    "sqlite3",
+    "zstd"
   ]
 }
