@@ -1,0 +1,381 @@
+#include "application/store.hpp"
+#include "application/worker.hpp"
+#include "platform/process.hpp"
+#include "platform/windows.hpp"
+
+#include <sddl.h>
+
+#include <nlohmann/json.hpp>
+
+#include <array>
+#include <chrono>
+#include <thread>
+
+namespace atri
+{
+namespace
+{
+using namespace std::chrono_literals;
+using namespace storage;
+using namespace win;
+using Json = nlohmann::json;
+namespace fs = std::filesystem;
+constexpr int protocol = 1;
+
+template <class T> T Value(Result<T> result)
+{
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        throw *error;
+    }
+    return std::get<T>(std::move(result));
+}
+
+struct Endpoint
+{
+    std::wstring name;
+    std::wstring owner;
+    std::string profile;
+};
+
+Endpoint Address(const fs::path& file, Database& db)
+{
+    const auto user = User(GetCurrentProcess());
+    LPWSTR text = nullptr;
+    if (!ConvertSidToStringSidW(Sid(user), &text))
+    {
+        throw Error(5, "IDENTITY_UNAVAILABLE", "无法取得当前用户标识");
+    }
+    std::unique_ptr<void, decltype(&LocalFree)> buffer(text, LocalFree);
+    auto device = db.Prepare("SELECT id FROM devices LIMIT 1");
+    if (!device.Step())
+    {
+        throw Error(11, "INVALID_DATABASE", "缺少档案的设备信息");
+    }
+    const auto key = PathKey(fs::canonical(file));
+    Endpoint result;
+    result.owner = text;
+    result.name =
+        L"\\\\.\\pipe\\AtriBox-" + result.owner + L"-" + std::to_wstring(std::hash<std::string>()(key));
+    result.profile = device.Text(0);
+    return result;
+}
+
+Handle Listen(const Endpoint& address)
+{
+    auto acl = L"D:P(A;;GA;;;" + address.owner + L")";
+    PSECURITY_DESCRIPTOR raw = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(acl.c_str(), SDDL_REVISION_1, &raw, nullptr))
+    {
+        throw Error(5, "IPC_DENIED", "无法创建本地通信权限");
+    }
+    std::unique_ptr<void, decltype(&LocalFree)> descriptor(raw, LocalFree);
+    auto security = SECURITY_ATTRIBUTES();
+    security.nLength = sizeof(security);
+    security.lpSecurityDescriptor = raw;
+    // 以第一条管道的独占所有权选出唯一监控者，拒绝来自网络的客户端。
+    auto pipe = Own(
+        CreateNamedPipeW(address.name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                         PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                         1, 4096, 4096, 500, &security));
+    if (!pipe)
+    {
+        throw Error(13, "WORKER_BUSY", "该档案已有后台进程或无法创建本机管道", true);
+    }
+    return pipe;
+}
+
+bool Send(HANDLE pipe, const Json& value)
+{
+    const auto data = value.dump();
+    DWORD sent = 0;
+    return data.size() <= 4096 &&
+           WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), &sent, nullptr) &&
+           sent == data.size();
+}
+
+Json Receive(HANDLE pipe, DWORD timeout)
+{
+    const auto until = GetTickCount64() + timeout;
+    do
+    {
+        DWORD available = 0;
+        if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr))
+        {
+            break;
+        }
+        if (available)
+        {
+            std::array<char, 4096> data;
+            DWORD length = 0;
+            if (!ReadFile(pipe, data.data(), static_cast<DWORD>(data.size()), &length, nullptr))
+            {
+                break;
+            }
+            return Json::parse(data.data(), data.data() + length, nullptr, false);
+        }
+        std::this_thread::sleep_for(5ms);
+    } while (GetTickCount64() < until);
+    return nullptr;
+}
+
+Json Envelope(const Endpoint& address)
+{
+    Json msg;
+    msg["protocol"] = protocol;
+    msg["profile"] = address.profile;
+    return msg;
+}
+
+bool Compatible(const Json& msg, const Endpoint& address)
+{
+    return msg.is_object() && msg.contains("protocol") && msg.at("protocol") == protocol &&
+           msg.contains("profile") && msg.at("profile") == address.profile;
+}
+
+std::optional<WorkerStatus> Exchange(const Endpoint& address, WorkerAction action)
+{
+    const auto until = GetTickCount64() + 3000;
+    auto pipe = Own(nullptr);
+    while (!pipe)
+    {
+        pipe = Own(CreateFileW(address.name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                               SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr));
+        if (pipe)
+        {
+            break;
+        }
+        const auto code = GetLastError();
+        if (code == ERROR_FILE_NOT_FOUND)
+        {
+            return std::nullopt;
+        }
+        if (code != ERROR_PIPE_BUSY || GetTickCount64() >= until)
+        {
+            throw Error(13, "WORKER_BUSY", "无法连接后台，请稍后重试", true);
+        }
+        WaitNamedPipeW(address.name.c_str(), 100);
+    }
+    ULONG pid = 0;
+    if (!GetNamedPipeServerProcessId(pipe.get(), &pid))
+    {
+        throw Error(5, "IPC_DENIED", "无法验证本地后台进程");
+    }
+    auto server = Own(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+    if (!server || !IsCurrentUser(server.get()))
+    {
+        throw Error(5, "IPC_DENIED", "后台进程属于不同用户");
+    }
+    auto request = Envelope(address);
+    request["action"] = static_cast<int>(action);
+    const auto reply = Send(pipe.get(), request) ? Receive(pipe.get(), 5000) : Json(nullptr);
+    if (!Compatible(reply, address) || !reply.contains("active") || !reply.contains("persistent"))
+    {
+        throw Error(11, "IPC_INVALID_REPLY", "后台回执缺失或协议不一致，请先检查后台状态");
+    }
+    return WorkerStatus(pid, reply.at("active").get<std::size_t>(), reply.at("persistent").get<bool>());
+}
+
+Handle Spawn(const fs::path& file, bool temporary)
+{
+    std::wstring path(32768, L'\0');
+    const auto size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (size == 0 || size >= path.size())
+    {
+        throw Error(9, "WORKER_NOT_FOUND", "无法确定后台程序所在目录");
+    }
+    const auto binary = fs::path(path.substr(0, size)).parent_path() / "atriboxd.exe";
+    auto command = L"\"" + binary.wstring() + L"\" --data-dir \"" +
+                   fs::canonical(file).parent_path().wstring() + L"\\.\"";
+    if (temporary)
+    {
+        command += L" --until-idle";
+    }
+    auto startup = STARTUPINFOW();
+    startup.cb = sizeof(startup);
+    auto process = PROCESS_INFORMATION();
+    if (!CreateProcessW(binary.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                        nullptr, &startup, &process))
+    {
+        throw Error(9, "WORKER_START_FAILED", "无法启动同目录的 atriboxd.exe");
+    }
+    auto thread = Own(process.hThread);
+    return Own(process.hProcess);
+}
+
+class Monitor
+{
+  public:
+    Monitor(const fs::path& file, Database& db, bool keep) : time_(file), db_(db), persistent(keep)
+    {
+    }
+    void Sample(bool flush = false)
+    {
+        auto version = db_.Prepare("PRAGMA data_version");
+        if (version.Step() && version.Number(0) != version_)
+        {
+            targets_ = Value(time_.Programs());
+            version_ = version.Number(0);
+        }
+        const auto running = Value(RunningPrograms(targets_));
+        const auto now = AwakeMilliseconds();
+        Value(time_.Sample(running, now, flush));
+        active = running.size();
+        if (active)
+        {
+            expires_ = now + 5000;
+        }
+    }
+    void Request(HANDLE pipe, const Endpoint& address)
+    {
+        if (!ConnectNamedPipe(pipe, nullptr))
+        {
+            const auto reason = GetLastError();
+            if (reason == ERROR_NO_DATA)
+            {
+                // 客户端可能在写入请求前退出，释放实例供下一次连接使用。
+                DisconnectNamedPipe(pipe);
+            }
+            if (reason != ERROR_PIPE_CONNECTED)
+            {
+                return;
+            }
+        }
+        const auto msg = Receive(pipe, 300);
+        if (Compatible(msg, address) && msg.contains("action") && msg.at("action").is_number_integer())
+        {
+            const auto& action = msg.at("action");
+            if (action == static_cast<int>(WorkerAction::Stop))
+            {
+                Value(time_.Sample(ProcessGroups(), AwakeMilliseconds(), true));
+                active = 0;
+                stopped = true;
+            }
+            else if (action == static_cast<int>(WorkerAction::Start))
+            {
+                persistent = true;
+            }
+            else if (action == static_cast<int>(WorkerAction::Ensure))
+            {
+                expires_ = AwakeMilliseconds() + 60000;
+                Sample();
+            }
+            else if (action == static_cast<int>(WorkerAction::Checkpoint))
+            {
+                Sample(true);
+            }
+            else if (action != static_cast<int>(WorkerAction::Status))
+            {
+                DisconnectNamedPipe(pipe);
+                return;
+            }
+            auto reply = Envelope(address);
+            reply["active"] = active;
+            reply["persistent"] = persistent;
+            if (Send(pipe, reply))
+            {
+                // 不无限等待失联客户端读取回执。客户端读完后即关闭连接。
+                Receive(pipe, 250);
+            }
+        }
+        DisconnectNamedPipe(pipe);
+    }
+    bool Live() const
+    {
+        return !stopped && (persistent || active || AwakeMilliseconds() < expires_);
+    }
+
+  private:
+    Playtime time_;
+    Database& db_;
+    Targets targets_;
+    std::int64_t version_ = -1;
+    std::int64_t expires_ = AwakeMilliseconds() + 60000;
+    bool persistent;
+    bool stopped = false;
+    std::size_t active = 0;
+};
+} // namespace
+
+Result<WorkerStatus> ControlWorker(const fs::path& file, WorkerAction action)
+{
+    try
+    {
+        CheckLocalDatabase(file);
+        const bool launch = action == WorkerAction::Start || action == WorkerAction::Ensure;
+        if (!launch && !fs::exists(file))
+        {
+            return WorkerStatus();
+        }
+        auto db = OpenLibrary(file, launch ? Access::Create : Access::Read);
+        const auto address = Address(file, db);
+        if (const auto result = Exchange(address, action))
+        {
+            return *result;
+        }
+        if (!launch)
+        {
+            return WorkerStatus();
+        }
+        auto child = Spawn(file, action == WorkerAction::Ensure);
+        const auto until = GetTickCount64() + 5000;
+        while (GetTickCount64() < until)
+        {
+            const auto exited = WaitForSingleObject(child.get(), 30) == WAIT_OBJECT_0;
+            if (const auto result = Exchange(address, action))
+            {
+                return *result;
+            }
+            if (exited)
+            {
+                break;
+            }
+        }
+        return Error(15, "WORKER_START_FAILED", "后台未就绪，请查看后台诊断", true);
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+    catch (const Json::exception&)
+    {
+        return Error(11, "IPC_INVALID_REPLY", "无法读取后台回执");
+    }
+    catch (const fs::filesystem_error&)
+    {
+        return Error(9, "FILE_ACCESS_FAILED", "无法访问本地档案");
+    }
+}
+
+Result<bool> RunWorker(const fs::path& file, bool persistent)
+{
+    try
+    {
+        CheckLocalDatabase(file);
+        auto db = OpenLibrary(file, Access::Create);
+        const auto address = Address(file, db);
+        auto pipe = Listen(address);
+        Monitor monitor(file, db, persistent);
+        auto next = AwakeMilliseconds();
+        while (monitor.Live())
+        {
+            if (AwakeMilliseconds() >= next)
+            {
+                monitor.Sample();
+                next = AwakeMilliseconds() + 400;
+            }
+            monitor.Request(pipe.get(), address);
+            std::this_thread::sleep_for(40ms);
+        }
+        return true;
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+    catch (const fs::filesystem_error&)
+    {
+        return Error(9, "FILE_ACCESS_FAILED", "无法访问后台档案");
+    }
+}
+} // namespace atri

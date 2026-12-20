@@ -8,6 +8,10 @@
 |---|---|
 | version | 返回应用版本和结构版本，不创建数据库 |
 | agent capabilities | 枚举已交付的业务操作，不声称后续模块可用 |
+| daemon start | Windows 当前用户后台，按档案单实例，持续监听已登记的计时程序 |
+| daemon status | 返回 running、pid、active 和 persistent。后台未运行时不会自动启动 |
+| daemon checkpoint | 立即采样并保存本地计时点，不启动后台 |
+| daemon stop | --yes 确认后收尾运行中的会话并停止后台，不关闭游戏 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |

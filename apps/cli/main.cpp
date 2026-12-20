@@ -2,6 +2,7 @@
 #include "application/launch.hpp"
 #include "application/library.hpp"
 #include "application/profile.hpp"
+#include "application/worker.hpp"
 #include "core/path.hpp"
 
 #include "commands.hpp"
@@ -161,6 +162,39 @@ int Run(CLI::App& app, int argc, char** argv)
 #endif
 
     Command command;
+#ifdef _WIN32
+    auto* daemon = app.add_subcommand("daemon", "控制当前档案的本机后台")->require_subcommand(1, 1);
+    daemon->add_subcommand("start", "开始持续监听登记的游戏进程");
+    daemon->add_subcommand("status", "查看后台和运行中的版本数量");
+    daemon->add_subcommand("checkpoint", "立即保存本地计时点");
+    daemon->add_subcommand("stop", "停止后台并结束计时，不关闭游戏")->add_flag("--yes", confirmed);
+    for (auto* op : daemon->get_subcommands(nullptr))
+    {
+        op->callback(
+            [op, &command, &confirmed]
+            {
+                command = [op, &confirmed](const Library& library)
+                {
+                    const auto name = op->get_name();
+                    if (name == "stop" && !confirmed)
+                    {
+                        throw Error(6, "CONFIRMATION_REQUIRED", "停止计时需要 --yes 确认");
+                    }
+                    const auto action = name == "start"        ? WorkerAction::Start
+                                        : name == "stop"       ? WorkerAction::Stop
+                                        : name == "checkpoint" ? WorkerAction::Checkpoint
+                                                               : WorkerAction::Status;
+                    const auto state = Unwrap(ControlWorker(library.File(), action));
+                    Json reply;
+                    reply["running"] = state.pid != 0 && action != WorkerAction::Stop;
+                    reply["pid"] = state.pid;
+                    reply["active"] = state.active;
+                    reply["persistent"] = state.persistent;
+                    return reply;
+                };
+            });
+    }
+#endif
     ScanOptions options;
     std::string root;
     auto* catalog = app.add_subcommand("library", "发现本机安装")->require_subcommand(1, 1);

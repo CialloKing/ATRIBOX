@@ -160,6 +160,11 @@ Library::Library(fs::path file) : file_(std::move(file))
 {
 }
 
+const fs::path& Library::File() const
+{
+    return file_;
+}
+
 Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable,
                           const std::string& steamAppId) const
 {

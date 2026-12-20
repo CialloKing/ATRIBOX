@@ -49,6 +49,7 @@ class Library
 {
   public:
     explicit Library(std::filesystem::path file);
+    const std::filesystem::path& File() const;
     Result<Game> Add(std::string title, std::string edition = "默认版",
                      const std::filesystem::path& executable = "", const std::string& steamAppId = "") const;
     Result<Game> Install(const std::string& id, const std::string& edition,
