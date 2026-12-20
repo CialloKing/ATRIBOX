@@ -211,7 +211,7 @@ QString Description(const Json& stats, const QString& edition)
                      .arg(bytes("logical_bytes"), bytes("unique_bytes"), bytes("reachable_bytes"),
                           bytes("cache_bytes"));
     }
-    lines << QString("仓库内共 %1 条会话，%2 份快照，已淘汰 %3 份。")
+    lines << QString("目标内共 %1 条会话，%2 份快照，已淘汰 %3 份。")
                  .arg(stats.at("sessions").get<int>())
                  .arg(stats.at("snapshots").size())
                  .arg(stats.at("expired").size());
@@ -301,6 +301,8 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     auto* gameBar = new QHBoxLayout(&games);
     gameBar->setContentsMargins(0, 0, 0, 0);
     QComboBox batches;
+    batches.setPlaceholderText("此版本暂无本体批次");
+    tags.setPlaceholderText("此版本暂无快照");
     QPushButton push("预览本体上传"), pull("导出本体");
     gameBar->addWidget(&batches, 1);
     gameBar->addWidget(&pull);
@@ -409,6 +411,8 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                     }
                 }
             }
+            batches.setCurrentIndex(batches.count() ? 0 : -1);
+            tags.setCurrentIndex(tags.count() ? 0 : -1);
             pull.setEnabled(receive && batches.count() > 0);
             push.setEnabled(options.value("direction", "both") != "download");
             run.setEnabled(true);
