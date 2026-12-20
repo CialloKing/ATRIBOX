@@ -224,15 +224,20 @@ Index Repository::Refs() const
     return refs;
 }
 
-Index Repository::Fetch() const
+Index Repository::Fetch(const std::string& tag) const
 {
     const auto refs = Refs();
+    if (!tag.empty() && !refs.contains(tag))
+    {
+        throw Error(3, "TAG_NOT_FOUND", "指定版本没有这个快照标签");
+    }
     if (!refs.empty())
     {
-        auto args =
-            ArgsOf("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", location_,
-                   "+refs/heads/main:refs/cache/main", "+refs/tags/saves/*:refs/cache/tags/*");
-        if (refs.contains(savesRef))
+        auto args = ArgsOf("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
+                           location_, "+refs/heads/main:refs/cache/main");
+        args.emplace_back(tag.empty() ? "+refs/tags/saves/*:refs/cache/tags/*"
+                                      : "+" + tag + ":refs/cache/selected");
+        if (tag.empty() && refs.contains(savesRef))
         {
             args.emplace_back("+refs/heads/saves:refs/cache/saves");
         }

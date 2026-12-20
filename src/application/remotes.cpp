@@ -1,11 +1,13 @@
+#include "application/save_internal.hpp"
 #include "application/store.hpp"
 #include "application/sync.hpp"
+#include "application/sync_internal.hpp"
 #include "sync/repository.hpp"
 
 namespace atri
 {
 using namespace storage;
-namespace
+namespace sync
 {
 Sync::Json Target(Database& db, const std::string& name)
 {
@@ -31,7 +33,7 @@ Sync::Json Target(Database& db, const std::string& name)
     }
     return result;
 }
-} // namespace
+} // namespace sync
 
 Sync::Sync(std::filesystem::path database) : file_(std::move(database))
 {
@@ -64,7 +66,7 @@ Result<Sync::Json> Sync::Add(const std::string& name, const std::string& url, in
                       {
                           throw Error(7, "REMOTE_EXISTS", "同步目标名称或地址重复");
                       }
-                      auto result = Target(db, title);
+                      auto result = sync::Target(db, title);
                       tx.Commit();
                       return result;
                   });
@@ -83,7 +85,7 @@ Result<Sync::Json> Sync::List() const
                       auto rows = db.Prepare("SELECT name FROM remotes ORDER BY name");
                       while (rows.Step())
                       {
-                          result.push_back(Target(db, rows.Text(0)));
+                          result.push_back(sync::Target(db, rows.Text(0)));
                       }
                       return result;
                   });
@@ -99,7 +101,8 @@ Result<Sync::Json> Sync::Remove(const std::string& name, bool confirmed) const
                   [&](Database& db)
                   {
                       Transaction tx(db);
-                      auto result = Target(db, name);
+                      auto result = sync::Target(db, name);
+                      save::ScopeLock lock(file_, "remote-" + result.at("id").get<std::string>());
                       auto remove = db.Prepare("DELETE FROM remotes WHERE name=?");
                       remove.Bind(1, name);
                       remove.Step();

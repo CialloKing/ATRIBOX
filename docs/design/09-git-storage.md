@@ -4,6 +4,27 @@
 
 ## 引用不变量
 
+### 使用方法
+
+请先准备独立的空白私人 Git 仓库，并确认系统 Git 已能访问。支持已初始化的本地裸仓库绝对路径、HTTPS 和 ssh://git@主机/仓库 地址。不要在地址内填写令牌。下面的示例只操作临时裸仓库，需先将 $installation 设为要同步的安装实例 ID。
+
+```powershell
+$repo = Join-Path $env:TEMP ('atri-private-' + [guid]::NewGuid() + '.git')
+git init --bare $repo
+& $cli remote add --name private --url $repo --keep 3 --yes
+& $cli sync run --remote private --installation $installation --dry-run --json
+& $cli sync run --remote private --installation $installation --yes --json
+& $cli sync inspect --remote private --json
+```
+
+第二台设备上登记同一目标后，用 sync inspect 核对 editions 中的版本 ID。首次同步时在预览和执行命令中都传入 --remote-edition 及该 ID。未指定时默认采用本机版本 ID。成功后记住映射和目标身份。预览会读取远端并构建独立的本地 Git 缓存，不向远端发布或改动时间线。
+
+sync download 另接收 --id 快照 ID，可在汇总分支不可用时只读取 main 和指定标签。下载进入时间线，恢复到游戏目录仍需[单独确认](08-save-management.md)。自动和手动快照参与同步，恢复前生成的回滚点留在本机。冲突分支受保护，手动锁定的快照也不参与普通数量淘汰。
+
+sync inspect 返回 logical_bytes、按内容 Blob 去重的 unique_bytes、引用可达对象的本地磁盘占用 reachable_bytes 和全部缓存文件的 cache_bytes。未取得托管方统计时 remote_physical_bytes 为 null。anomalies 中 missing 表示标签缺失，mismatch 表示内容冲突，orphan 表示未被汇总确认，cleanup_pending 表示尚未清理。
+
+### 数据布局
+
 | 引用 | 可达内容 |
 |---|---|
 | main | 正常追加的会话记录、相应修订与删除标记、必要的 UUID 和可选外部 ID |

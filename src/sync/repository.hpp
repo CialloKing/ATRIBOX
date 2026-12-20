@@ -21,7 +21,7 @@ class Repository
 {
   public:
     Repository(const std::filesystem::path& directory, const std::string& location);
-    Index Fetch() const;
+    Index Fetch(const std::string& tag = "") const;
     std::string Blob(std::string_view bytes) const;
     std::string Read(const std::string& oid) const;
     Index Files(const std::string& tree) const;

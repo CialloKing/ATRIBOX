@@ -28,6 +28,12 @@
 | save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |
 | save restore | --installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam |
 | save recover | --installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
+| remote add | --name、--url 和 --yes 登记私人 Git 数据仓库。可选 --keep 设置各版本的普通快照保留数，默认 3 |
+| remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
+| remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
+| sync inspect | --remote 目标名，列出版本 ID、快照、过期记录、异常标签、去重容量和缓存占用 |
+| sync run | --remote、--installation，首次连接其他设备的版本须指定 --remote-edition。--dry-run 预览，--yes 合并该版本的已结束会话和快照 |
+| sync download | 参数同 sync run，另传 --id 快照 ID。只从该标签取回一份锁定快照，不上传记录或覆盖存档 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
 | library watched | 列出目录监听、最近状态与未登记的候选路径。后台停止时返回最近一次结果 |

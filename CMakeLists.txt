@@ -32,6 +32,7 @@ add_library(atribox-core STATIC
     src/application/sessions.cpp
     src/application/sources.cpp
     src/application/store.cpp
+    src/application/sync.cpp
     src/core/content.cpp
     src/database/database.cpp
     src/platform/git.cpp
