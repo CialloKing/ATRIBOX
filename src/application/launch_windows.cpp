@@ -1,8 +1,10 @@
 #include "application/launch.hpp"
+#include "application/save_internal.hpp"
 #include "application/worker.hpp"
 
 #include "core/path.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <windows.h>
 
@@ -86,6 +88,11 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         }
 
         auto& plan = std::get<LaunchInfo>(result);
+        const auto& editions = std::get<Game>(current).editions;
+        const auto edition = std::ranges::find(editions, plan.edition, &Edition::name);
+        save::ScopeLock saveLock(library.File(), edition->id);
+        auto db = storage::OpenLibrary(library.File(), Access::Read);
+        save::Guard(db, edition->id);
         // 后台不可用不阻止离线启动，调用者可据返回值提示本次计时不可用。
         const auto worker = ControlWorker(library.File(), WorkerAction::Ensure);
         plan.monitoring = std::holds_alternative<WorkerStatus>(worker);

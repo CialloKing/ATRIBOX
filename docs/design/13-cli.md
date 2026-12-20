@@ -26,6 +26,8 @@
 | save diff | --installation、--id 目标快照，可选 --from 起点快照，默认以当前本地进度为起点 |
 | save update | --id、--if-revision 快照修订，以及 --name、--note、--lock 或 --unlock |
 | save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |
+| save restore | --installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam |
+| save recover | --installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
 | library watched | 列出目录监听、最近状态与未登记的候选路径。后台停止时返回最近一次结果 |

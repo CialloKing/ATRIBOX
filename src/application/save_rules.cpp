@@ -349,8 +349,10 @@ Result<Saves::Json> Saves::Configure(const std::string& installation, const Json
             save::Resolve(scope, file_);
             if (!preview && old != scope.definition)
             {
+                save::ScopeLock lock(file_, scope.edition);
                 Transaction tx(db);
                 storage::Find(db, scope.game, gameRevision);
+                save::Guard(db, scope.edition);
                 auto update =
                     db.Prepare("INSERT INTO save_rules(installation_id,revision,definition) VALUES(?,1,?) "
                                "ON CONFLICT(installation_id) DO UPDATE SET "

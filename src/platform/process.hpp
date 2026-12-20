@@ -4,7 +4,7 @@
 namespace atri
 {
 #ifdef _WIN32
-Result<ProcessGroups> RunningPrograms(const Targets& targets);
+Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict = false);
 std::int64_t AwakeMilliseconds();
 #endif
 } // namespace atri

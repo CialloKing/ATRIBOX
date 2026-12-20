@@ -34,6 +34,17 @@
 
 ## 恢复协议
 
+Windows 本机恢复示例，先关闭游戏和启动器。核对预览中的解析路径与 changes，再将 plan 原样传回。期间内容或规则有变会要求重新预览。Steam 安装实例默认仅备份，确认云存档状态后才可加 --allow-steam 执行，不改动 Steam 设置。
+
+```text
+atribox-cli --json save restore --installation <安装实例> --id <快照> --dry-run
+atribox-cli --json save restore --installation <安装实例> --id <快照> --plan <预览标识> --yes
+```
+
+写入失败且已复核恢复前内容时返回 RESTORE_ROLLED_BACK。出现 RECOVERY_REQUIRED 或写入时被中断，请在同一安装实例上运行 save recover，指定 --mode resume 续办或 --mode rollback 回滚。两种操作都要重新预览并确认。未处理前暂停该版本的启动、备份和规则变更。发现第三方写入的新内容会返回 RECOVERY_CONFLICT，保留现场。请先另存该进度，再核对恢复前快照和目标快照。
+
+完整协议含后续远端传输步骤。
+
 1. 取得存档范围独占权，检查游戏进程、已确认路径、规则和版本。未知版本提示，不兼容版本阻止自动恢复。
 2. 下载到暂存区，校验清单和每个内容块，重组后复核文件。预算包括暂存、解压、回滚副本与现有数据共存。空间不足保留原件。
 3. 展示创建、替换、移除和注册表差异，保留恢复前快照。执行前再次核对授权、进程和文件修订。

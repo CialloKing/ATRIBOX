@@ -18,7 +18,7 @@ std::int64_t AwakeMilliseconds()
     return static_cast<std::int64_t>(ticks / 10000);
 }
 
-Result<ProcessGroups> RunningPrograms(const Targets& targets)
+Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict)
 {
     ProcessGroups running;
     if (targets.empty())
@@ -55,10 +55,14 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets)
             DWORD length = static_cast<DWORD>(image.size());
             if (!process || !QueryFullProcessImageNameW(process.get(), 0, image.data(), &length))
             {
+                if (strict && GetLastError() != ERROR_INVALID_PARAMETER)
+                {
+                    return Error(5, "PROCESS_UNVERIFIED", "无法确认同名程序的路径，已禁止覆盖");
+                }
                 continue;
             }
             const auto match = editions.find(storage::PathKey(image.substr(0, length)));
-            if (match == editions.end() || !win::IsCurrentUser(process.get()))
+            if (match == editions.end() || (!strict && !win::IsCurrentUser(process.get())))
             {
                 continue;
             }
@@ -69,6 +73,10 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets)
                     (static_cast<std::uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
                 running[match->second].insert(std::to_string(entry.th32ProcessID) + ":" +
                                               std::to_string(stamp));
+            }
+            else if (strict)
+            {
+                return Error(5, "PROCESS_UNVERIFIED", "无法确认游戏进程状态，已禁止覆盖");
             }
         } while (Process32NextW(snapshot.get(), &entry));
         if (GetLastError() != ERROR_NO_MORE_FILES)

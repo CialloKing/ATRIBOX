@@ -1,5 +1,6 @@
 #include "application/library.hpp"
 #include "application/launch.hpp"
+#include "application/saves.hpp"
 #include "application/sessions.hpp"
 
 #include <chrono>
@@ -115,6 +116,35 @@ void CheckLibrary(const fs::path& root)
     Require(std::get<Error>(Launch(library, second.id, preview)).exit_code == 4, "ambiguous launch");
 #endif
 }
+void CheckSaves(const fs::path& root)
+{
+    const auto file = root / "profile" / "atri.db";
+    const auto game = Value(Library(file).Add("存档", "原版", root / "other.exe"));
+    const auto installation = game.editions.front().installations.front().id;
+    const auto slot = root / "slot.bin";
+    std::ofstream(slot) << "original";
+    Saves saves(file);
+    const auto rule = Saves::Json::parse(
+        R"({"schema_version":1,"roots":[{"id":"slot","kind":"file","base":"game","path":"slot.bin"}]})");
+    Value(saves.Configure(installation, rule, game.revision, false, true));
+    const auto id = Value(saves.Backup(installation)).at("id").get<std::string>();
+    std::ofstream(slot) << "changed";
+    Require(Value(saves.Compare(installation, "", id)).size() == 1, "missing save diff");
+#ifdef _WIN32
+    RestoreRequest request;
+    request.installation = installation;
+    request.snapshot = id;
+    request.preview = true;
+    request.plan = Value(saves.Restore(request)).at("plan");
+    request.preview = false;
+    request.confirmed = true;
+    Value(saves.Restore(request));
+    std::string bytes;
+    std::ifstream(slot) >> bytes;
+    Require(bytes == "original" && Value(saves.List(installation)).size() == 2, "restore or rollback point");
+#endif
+}
+
 void CheckSessions(const fs::path& root)
 {
     const auto file = root / "playtime.db";
@@ -165,6 +195,7 @@ int main()
     {
         CheckLibrary(root);
         CheckSessions(root);
+        CheckSaves(root);
         fs::remove_all(root);
         return 0;
     }

@@ -180,6 +180,47 @@ void CheckRegistry(const std::string& bytes)
     Decode(bytes);
 }
 
+bool RegistryTransition(const std::string& before, const std::string& current, const std::string& after)
+{
+    // RegSetValueEx 按值写入。中断时每个键和每个值都必须处于两个已知状态之一。
+    const auto old = Decode(before);
+    const auto now = Decode(current);
+    const auto next = Decode(after);
+    const auto valid = [&](const Json& tree)
+    {
+        for (const auto& [key, values] : tree.items())
+        {
+            if (now.contains(key) != old.contains(key) && now.contains(key) != next.contains(key))
+            {
+                return false;
+            }
+            for (const auto& [name, value] : values.items())
+            {
+                auto get = [&](const Json& source) -> const Json*
+                {
+                    if (source.contains(key) && source.at(key).contains(name))
+                    {
+                        return &source.at(key).at(name);
+                    }
+                    return nullptr;
+                };
+                auto matches = [&](const Json& source)
+                {
+                    const auto* a = get(source);
+                    const auto* b = get(now);
+                    return a && b ? *a == *b : a == b;
+                };
+                if (!matches(old) && !matches(next))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    return valid(old) && valid(now) && valid(next);
+}
+
 void RestoreRegistry(const std::filesystem::path& relative, const std::string& before,
                      const std::string& after)
 {

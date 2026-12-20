@@ -46,6 +46,7 @@ struct Rules
 };
 struct Snapshots
 {
+    RestoreRequest request;
     std::string installation, id, from, directory;
     std::optional<std::string> name, note;
     std::int64_t revision = 0;
@@ -57,6 +58,13 @@ struct Snapshots
         if (action == "list")
         {
             return Unwrap(saves.List(installation));
+        }
+        if (action == "restore" || action == "recover")
+        {
+            auto options = request;
+            options.installation = installation;
+            options.snapshot = id;
+            return Unwrap(saves.Restore(options));
         }
         if (action == "backup")
         {
@@ -120,13 +128,23 @@ void RegisterSaves(CLI::App& app, Command& command)
     edit->add_option("--note", args->note);
     auto* locked = edit->add_flag("--lock", args->lock);
     edit->add_flag("--unlock", args->unlock)->excludes(locked);
+    auto* restore = save->add_subcommand("restore", "按快照预览和恢复本机进度");
+    restore->add_flag("--allow-steam", args->request.allowSteam, "核对云存档后允许手动恢复");
+    auto* recover = save->add_subcommand("recover", "续办或回滚中断的恢复");
+    recover->add_option("--mode", args->request.recovery, "resume / rollback")->required();
     for (auto* sub : save->get_subcommands(nullptr))
     {
         if (sub != edit && sub != output)
         {
             sub->add_option("--installation", args->installation)->required();
         }
-        if (sub != backup && sub != list)
+        if (sub == restore || sub == recover)
+        {
+            auto* preview = sub->add_flag("--dry-run", args->request.preview);
+            sub->add_flag("--yes", args->request.confirmed)->excludes(preview);
+            sub->add_option("--plan", args->request.plan, "预览中的 plan");
+        }
+        if (sub != backup && sub != list && sub != recover)
         {
             sub->add_option("--id", args->id, "快照 ID")->required();
         }

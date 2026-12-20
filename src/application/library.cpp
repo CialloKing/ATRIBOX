@@ -1,4 +1,5 @@
 #include "application/library.hpp"
+#include "application/save_internal.hpp"
 
 #include "application/store.hpp"
 #include "core/path.hpp"
@@ -236,6 +237,7 @@ Result<Game> Library::Relocate(const std::string& id, const std::string& install
                           {
                               continue;
                           }
+                          save::Guard(db, version.id);
                           const auto key = AvailablePath(db, path, installationId);
                           const bool changed = it->executable != Utf8(path);
                           it->executable = Utf8(path);
@@ -330,6 +332,10 @@ Result<Game> Library::Remove(const std::string& id, std::optional<std::int64_t> 
             Transaction transaction(db);
             auto game = Find(db, id, expected_revision);
             // 只解除本机路径的占用，保留版本身份供以后合并游玩记录。
+            for (const auto& edition : game.editions)
+            {
+                save::Guard(db, edition.id);
+            }
             auto detach = db.Prepare("DELETE FROM installations WHERE edition_id IN "
                                      "(SELECT id FROM editions WHERE game_id=?)");
             detach.Bind(1, game.id);

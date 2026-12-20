@@ -27,6 +27,7 @@ add_library(atribox-core STATIC
     src/application/save_rules.cpp
     src/application/snapshot.cpp
     src/application/save_files.cpp
+    src/application/restore.cpp
     src/application/sessions.cpp
     src/application/sources.cpp
     src/application/store.cpp

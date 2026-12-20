@@ -6,6 +6,17 @@
 
 namespace atri
 {
+struct RestoreRequest
+{
+    std::string installation;
+    std::string snapshot;
+    std::string plan;
+    std::string recovery;
+    bool preview = false;
+    bool confirmed = false;
+    bool allowSteam = false;
+};
+
 class Saves
 {
   public:
@@ -19,6 +30,7 @@ class Saves
                          const std::string& to) const;
     Result<Json> Edit(const std::string& snapshot, std::int64_t revision, const Json& changes) const;
     Result<Json> Export(const std::string& snapshot, const std::filesystem::path& directory) const;
+    Result<Json> Restore(const RestoreRequest& request) const;
     Result<Json> Configure(const std::string& installation, const Json& rules, std::int64_t gameRevision,
                            bool preview, bool confirmed) const;
 
