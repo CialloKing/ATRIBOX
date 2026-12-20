@@ -1,0 +1,303 @@
+#include "application/library.hpp"
+#include "application/discovery.hpp"
+#include "application/launch.hpp"
+#include "application/worker.hpp"
+#include "core/path.hpp"
+
+#include "commands.hpp"
+
+namespace atri::cli
+{
+namespace
+{
+
+Json Describe(const Game& game)
+{
+    Json result;
+    result["id"] = game.id;
+    result["title"] = game.title;
+    result["status"] = game.status;
+    result["revision"] = game.revision;
+    result["created_at"] = game.created_at;
+    result["updated_at"] = game.updated_at;
+    result["editions"] = Json::array();
+    for (const auto& edition : game.editions)
+    {
+        Json version;
+        version["id"] = edition.id;
+        version["name"] = edition.name;
+        version["installations"] = Json::array();
+        for (const auto& installation : edition.installations)
+        {
+            Json installed;
+            installed["id"] = installation.id;
+            installed["device_id"] = installation.device_id;
+            installed["executable"] = installation.executable;
+            if (!installation.steam_app_id.empty())
+            {
+                installed["steam_app_id"] = installation.steam_app_id;
+            }
+            version["installations"].push_back(std::move(installed));
+        }
+        result["editions"].push_back(std::move(version));
+    }
+    return result;
+}
+
+struct Options : std::enable_shared_from_this<Options>
+{
+    bool preview = false;
+    bool confirmed = false;
+    std::string id, title, query, status, executable, steamAppId, installationId;
+    std::string edition = "默认版";
+    GameChanges changes;
+
+    LaunchRequest request;
+    ScanOptions options;
+    std::string root;
+
+    void BindGroup(CLI::App* group, Command& command)
+    {
+        for (auto* op : group->get_subcommands(nullptr))
+        {
+            op->callback(
+                [args = shared_from_this(), op, &command]
+                {
+                    command = [args, op](const Library& library)
+                    {
+                        return args->Run(library, op->get_parent()->get_name(), op->get_name());
+                    };
+                });
+        }
+    }
+
+    void Register(CLI::App& app, Command& command)
+    {
+        auto* game = app.add_subcommand("game", "离线游戏库")->require_subcommand(1, 1);
+        auto* add = game->add_subcommand("add", "登记作品，可选本机程序");
+        add->add_option("--title", title)->required();
+        add->add_option("--edition", edition);
+        add->add_option("--executable", executable);
+        add->add_option("--steam-app-id", steamAppId);
+        auto* install = game->add_subcommand("install", "为已有作品登记本机程序，不复制文件");
+        install->add_option("--id", id)->required();
+        install->add_option("--edition", edition, "已有或新版本名")->required();
+        install->add_option("--executable", executable)->required();
+        install->add_option("--steam-app-id", steamAppId);
+        auto* relocate = game->add_subcommand("relocate", "更新已移动的程序路径，保留安装实例和版本");
+        relocate->add_option("--id", id)->required();
+        relocate->add_option("--installation", installationId)->required();
+        relocate->add_option("--executable", executable)->required();
+        relocate->add_option("--if-revision", changes.expected_revision)
+            ->required()
+            ->check(CLI::PositiveNumber);
+        auto* checkPath = relocate->add_flag("--dry-run", preview);
+        relocate->add_flag("--yes", confirmed)->excludes(checkPath);
+        install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
+        auto* list = game->add_subcommand("list", "列出作品");
+        list->add_option("--status", status);
+        auto* search = game->add_subcommand("search", "搜索标题、别名、来源 ID 及相关资料");
+        search->add_option("--query", query)->required();
+        search->add_option("--status", status);
+        auto* show = game->add_subcommand("show", "读取作品详情");
+        show->add_option("--id", id)->required();
+        auto* update = game->add_subcommand("update", "修改标题或游玩状态");
+        update->add_option("--id", id)->required();
+        update->add_option("--title", changes.title);
+        update->add_option("--status", changes.status, "unplayed/wishlist/playing/completed/paused/dropped");
+        update->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
+        auto* remove = game->add_subcommand("remove", "移出游戏库，保留磁盘文件");
+        remove->add_option("--id", id)->required();
+        remove->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
+        remove->add_flag("--dry-run", preview, "只预览");
+        remove->add_flag("--yes", confirmed, "确认移出游戏库");
+#ifdef _WIN32
+        auto* launch = game->add_subcommand("launch", "预览或确认启动本机已登记的程序");
+        launch->add_option("--id", id)->required();
+        launch->add_option("--installation", request.installation_id, "安装实例 ID");
+        launch->add_option("--if-revision", request.expected_revision, "预览中的作品修订")
+            ->check(CLI::PositiveNumber);
+        auto* dryRun = launch->add_flag("--dry-run", request.preview, "只检查并展示启动方案");
+        launch->add_flag("--yes", request.confirmed, "确认启动，需要 --installation 和 --if-revision")
+            ->excludes(dryRun);
+#endif
+
+#ifdef _WIN32
+        auto* daemon = app.add_subcommand("daemon", "控制当前档案的本机后台")->require_subcommand(1, 1);
+        daemon->add_subcommand("start", "开始持续监听登记的游戏进程");
+        daemon->add_subcommand("status", "查看后台和运行中的版本数量");
+        daemon->add_subcommand("checkpoint", "立即保存本地计时点");
+        daemon->add_subcommand("stop", "停止后台并结束计时，不关闭游戏")->add_flag("--yes", confirmed);
+        BindGroup(daemon, command);
+#endif
+        auto* catalog = app.add_subcommand("library", "发现本机安装")->require_subcommand(1, 1);
+        auto* scan = catalog->add_subcommand("scan", "只读扫描指定位置，返回待确认的程序");
+        scan->add_option("--root", root)->required();
+        scan->add_option("--depth", options.depth, "递归层数，默认 3");
+        scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
+        scan->add_flag("--steam", options.steam, "只读 Steam 库清单");
+#ifdef _WIN32
+        auto* watch = catalog->add_subcommand("watch", "持续监听一个目录，变更只列入待确认清单");
+        watch->add_option("--root", root)->required();
+        watch->add_option("--depth", options.depth);
+        watch->add_option("--ignore", options.ignore);
+        watch->add_flag("--steam", options.steam);
+        catalog->add_subcommand("watched", "列出已监听的目录与未登记程序");
+        auto* unwatch = catalog->add_subcommand("unwatch", "取消目录监听，不移除作品");
+        unwatch->add_option("--id", id)->required();
+#endif
+
+        BindGroup(game, command);
+        BindGroup(catalog, command);
+    }
+
+    Json Run(const Library& library, [[maybe_unused]] const std::string& domain, const std::string& action)
+    {
+#ifdef _WIN32
+        if (domain == "daemon")
+        {
+
+            if (action == "stop" && !confirmed)
+            {
+                throw Error(6, "CONFIRMATION_REQUIRED", "停止计时需要 --yes 确认");
+            }
+            const auto control = action == "start"        ? WorkerAction::Start
+                                 : action == "stop"       ? WorkerAction::Stop
+                                 : action == "checkpoint" ? WorkerAction::Checkpoint
+                                                          : WorkerAction::Status;
+            const auto state = Unwrap(ControlWorker(library.File(), control));
+            Json reply;
+            reply["running"] = state.pid != 0 && control != WorkerAction::Stop;
+            reply["pid"] = state.pid;
+            reply["active"] = state.active;
+            reply["persistent"] = state.persistent;
+            return reply;
+        }
+        if (action == "watch" || action == "unwatch")
+        {
+            Json result;
+            if (action == "watch")
+            {
+                options.root = FromUtf8(root);
+                result["id"] = Unwrap(Watch(library, options));
+            }
+            else
+            {
+                result["removed"] = Unwrap(Unwatch(library, id));
+            }
+            return result;
+        }
+        if (action == "watched")
+        {
+            auto result = Json::array();
+            for (const auto& item : Unwrap(Watches(library)))
+            {
+                Json info;
+                info["id"] = item.id;
+                info["root"] = Utf8(item.options.root);
+                info["depth"] = item.options.depth;
+                info["ignore"] = item.options.ignore;
+                info["steam"] = item.options.steam;
+                info["state"] = item.state;
+                info["pending"] = item.pending;
+                result.push_back(std::move(info));
+            }
+            return result;
+        }
+#endif
+        if (action == "scan")
+        {
+            options.root = FromUtf8(root);
+            const auto found = Unwrap(Discover(library, options));
+            Json result;
+            result["steam_libraries"] = found.steam_libraries;
+            result["skipped"] = found.skipped;
+            result["candidates"] = Json::array();
+            for (const auto& candidate : found.candidates)
+            {
+                Json item;
+                item["title"] = candidate.title;
+                item["edition"] = candidate.edition;
+                item["executable"] = candidate.executable;
+                item["steam_app_id"] = candidate.steam_app_id;
+                item["installation_id"] = candidate.installation_id;
+                item["engine"] = candidate.engine;
+                item["reason"] = candidate.reason;
+                item["score"] = candidate.score;
+                item["matching_games"] = candidate.matching_games;
+                result["candidates"].push_back(std::move(item));
+            }
+            return result;
+        }
+
+        if (action == "add")
+        {
+            return Describe(Unwrap(library.Add(title, edition, FromUtf8(executable), steamAppId)));
+        }
+        if (action == "install")
+        {
+            return Describe(Unwrap(
+                library.Install(id, edition, FromUtf8(executable), changes.expected_revision, steamAppId)));
+        }
+        if (action == "relocate")
+        {
+            auto result = Describe(Unwrap(library.Relocate(id, installationId, FromUtf8(executable),
+                                                           *changes.expected_revision, preview, confirmed)));
+            result["dry_run"] = preview;
+            return result;
+        }
+        if (action == "list" || action == "search")
+        {
+            auto rows = Json::array();
+            for (const auto& entry : Unwrap(library.List(query, status)))
+            {
+                rows.push_back(Describe(entry));
+            }
+            return rows;
+        }
+        if (action == "show")
+        {
+            return Describe(Unwrap(library.Show(id)));
+        }
+        if (action == "update")
+        {
+            return Describe(Unwrap(library.Update(id, changes)));
+        }
+        if (action == "remove")
+        {
+            auto data = Describe(Unwrap(library.Remove(id, changes.expected_revision, preview, confirmed)));
+            data["dry_run"] = preview;
+            data["removed"] = !preview;
+            data["files_deleted"] = 0;
+            return data;
+        }
+#ifdef _WIN32
+        if (action == "launch")
+        {
+            const auto info = Unwrap(Launch(library, id, request));
+            Json data;
+            data["id"] = info.game_id;
+            data["revision"] = info.revision;
+            data["edition"] = info.edition;
+            data["installation_id"] = info.installation.id;
+            data["executable"] = info.installation.executable;
+            data["working_directory"] = info.working_directory;
+            if (!info.installation.steam_app_id.empty())
+            {
+                data["steam_app_id"] = info.installation.steam_app_id;
+            }
+            data["dry_run"] = request.preview;
+            data["monitoring"] = info.monitoring;
+            data["pid"] = info.pid ? Json(*info.pid) : Json(nullptr);
+            return data;
+        }
+#endif
+        throw Error(2, "INVALID_ARGUMENT", "缺少命令");
+    }
+};
+} // namespace
+void RegisterLibrary(CLI::App& app, Command& command)
+{
+    std::make_shared<Options>()->Register(app, command);
+}
+} // namespace atri::cli

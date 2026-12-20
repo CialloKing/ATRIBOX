@@ -33,6 +33,12 @@ template <class Options> void BindCommand(CLI::App* sub, std::shared_ptr<Options
         });
 }
 
+void RegisterOperations(CLI::App& app, Command& command);
+Json Catalog(const CLI::App& app);
+const Json& Definition(const Json& catalog, const std::string& name);
+Json Arguments(const CLI::App& sub);
+Json Dispatch(const Library& library, const Json& spec, const Json& args);
+void RegisterLibrary(CLI::App& app, Command& command);
 void RegisterMetadata(CLI::App& app, Command& command);
 void RegisterSessions(CLI::App& app, Command& command);
 void RegisterSaves(CLI::App& app, Command& command);
