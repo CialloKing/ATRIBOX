@@ -31,7 +31,7 @@ struct Request
 
 // 身份只来自宿主传入的凭据。请求不能选择档案、调用方或授权策略。
 Identity Identify(const Library& library, const std::string& source, const std::string& token);
-Json Manage(const Library& library, const Json& catalog, const Request& request);
+Json Manage(const Library& library, const Identity& user, const Json& catalog, const Request& request);
 Json Execute(const Library& library, const Identity& user, const Json& spec, const Request& request,
              const Handler& handler);
 Json Diagnose(const Library& library, const std::string& game, bool full, const std::string& remote);

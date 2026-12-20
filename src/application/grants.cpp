@@ -110,8 +110,13 @@ Identity Identify(const Library& library, const std::string& source, const std::
             return Identity("owner", source, Json::object());
         }
         Json reader;
-        reader["operations"] = Json::array({"game.list", "game.search", "game.show", "metadata.show",
-                                            "session.list", "save.list", "doctor.run"});
+        // clang-format off
+        reader["operations"] =
+        {
+            "game.list", "game.search", "game.show", "metadata.show",
+            "session.list", "save.list", "doctor.run"
+        };
+        // clang-format on
         return Identity("reader", source, reader);
     }
     storage::CheckLocalDatabase(library.File());
@@ -129,8 +134,12 @@ Identity Identify(const Library& library, const std::string& source, const std::
     throw Error(5, "PERMISSION_DENIED", "凭据无效、已撤销或已过期");
 }
 
-Json Manage(const Library& library, const Json& catalog, const Request& request)
+Json Manage(const Library& library, const Identity& user, const Json& catalog, const Request& request)
 {
+    if (!user.Owner())
+    {
+        throw Error(5, "PERMISSION_DENIED", "授权管理仅限档案所有者");
+    }
     const auto& op = request.operation;
     const auto& args = request.arguments;
     storage::CheckLocalDatabase(library.File());

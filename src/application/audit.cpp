@@ -87,8 +87,14 @@ void Audit(Database& db, const Identity& user, const Request& request, const std
 {
     // 只记录固定字段名、内部 UUID 和结果码。撤销内容不进入审计或事件流。
     auto fields = Json::array();
-    for (const auto key : {"title", "status", "executable", "name", "note", "lock", "unlock", "value",
-                           "seconds", "file", "remote", "installation", "dry_run"})
+    // clang-format off
+    static constexpr const char* tracked[] =
+    {
+        "title", "status", "executable", "name", "note", "lock", "unlock", "value", "seconds",
+        "file", "remote", "installation", "dry_run"
+    };
+    // clang-format on
+    for (const auto key : tracked)
     {
         if (request.arguments.contains(key))
         {

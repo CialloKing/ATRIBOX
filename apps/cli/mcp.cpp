@@ -38,7 +38,13 @@ Json Tools(const Runtime& runtime)
         properties["request_id"]["type"] = "string";
         if (spec.at("read_only"))
         {
-            for (const auto key : {"fields", "cursor", "filter", "sort"})
+            // clang-format off
+            static constexpr const char* filters[] =
+            {
+                "fields", "cursor", "filter", "sort"
+            };
+            // clang-format on
+            for (const auto key : filters)
             {
                 properties[key]["type"] = "string";
             }
@@ -91,8 +97,14 @@ Json Call(const Runtime& runtime, const Json& params)
     {
         throw ProtocolError(-32602, "Unknown tool");
     }
-    for (const auto key : {"async", "request_id", "idempotency_key", "approval", "fields", "limit", "filter",
-                           "cursor", "sort"})
+    // clang-format off
+    static constexpr const char* controls[] =
+    {
+        "async", "request_id", "idempotency_key", "approval", "fields", "limit", "filter",
+        "cursor", "sort"
+    };
+    // clang-format on
+    for (const auto key : controls)
     {
         if (args.contains(key))
         {
@@ -106,7 +118,7 @@ Json Call(const Runtime& runtime, const Json& params)
     text["type"] = "text";
     text["text"] = reply.body.dump();
     Json result;
-    result["content"] = Json::array({text});
+    result["content"].push_back(std::move(text));
     result["structuredContent"] = std::move(reply.body);
     result["isError"] = reply.code != 0;
     return result;
@@ -117,13 +129,18 @@ struct Resource
     std::string path, op, argument;
 };
 
-const Resource resources[] = {{"library", "game.list", ""},
-                              {"diagnostics", "doctor.run", ""},
-                              {"tasks", "task.list", ""},
-                              {"games/", "game.show", "id"},
-                              {"sessions/", "session.list", "game"},
-                              {"saves/", "save.list", "installation"},
-                              {"tasks/", "task.get", "id"}};
+// clang-format off
+const Resource resources[] =
+{
+    Resource("library","game.list",""),
+    Resource("diagnostics","doctor.run",""),
+    Resource("tasks","task.list",""),
+    Resource("games/","game.show","id"),
+    Resource("sessions/","session.list","game"),
+    Resource("saves/","save.list","installation"),
+    Resource("tasks/","task.get","id")
+};
+// clang-format on
 
 Json Resources(const Runtime& runtime, bool templates)
 {
@@ -182,7 +199,7 @@ Json Read(const Runtime& runtime, const Json& params)
         text["mimeType"] = "application/json";
         text["text"] = reply.body.dump();
         Json result;
-        result["contents"] = Json::array({text});
+        result["contents"].push_back(std::move(text));
         return result;
     }
     // 不向请求者区分越权和不存在，避免通过资源 URI 枚举作品。

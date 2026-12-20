@@ -134,7 +134,13 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
     {
         throw Error(2, "REVISION_REQUIRED", "助手修改作品须指定当前修订");
     }
-    for (const auto key : {"executable", "root", "file"})
+    // clang-format off
+    static constexpr const char* paths[] =
+    {
+        "executable", "root", "file"
+    };
+    // clang-format on
+    for (const auto key : paths)
     {
         if (args.contains(key))
         {
@@ -267,7 +273,13 @@ void Filter(const Identity& user, const std::string& op, Json& data)
                 continue;
             }
             Json summary;
-            for (const auto key : {"id", "name", "kind", "keep"})
+            // clang-format off
+            static constexpr const char* summaryKeys[] =
+            {
+                "id", "name", "kind", "keep"
+            };
+            // clang-format on
+            for (const auto key : summaryKeys)
             {
                 summary[key] = target.at(key);
             }

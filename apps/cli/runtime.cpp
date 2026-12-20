@@ -73,11 +73,15 @@ void RegisterControls(CLI::App& app)
     auto* approve = agent->add_subcommand("approve", "批准一次性计划");
     auto* deny = agent->add_subcommand("deny", "拒绝计划");
     auto* undo = agent->add_subcommand("undo", "按审计 ID 撤销未被再次修改的作品或手工字段");
-    for (auto* sub : {revoke, approve, deny, undo})
+    const auto bind = [](CLI::App* sub)
     {
         sub->add_option("--id")->required();
         sub->add_flag("--yes");
-    }
+    };
+    bind(revoke);
+    bind(approve);
+    bind(deny);
+    bind(undo);
     auto* tasks = app.add_subcommand("task", "后台任务")->require_subcommand(1, 1);
     tasks->add_subcommand("list", "查看任务概况");
     tasks->add_subcommand("get", "查看进度和逐项结果")->add_option("--id")->required();
@@ -93,11 +97,13 @@ void RegisterControls(CLI::App& app)
     auto* events = app.add_subcommand("events", "订阅档案事件")->require_subcommand(1, 1);
     auto* list = events->add_subcommand("list", "读取一页事件");
     auto* subscribe = events->add_subcommand("subscribe", "持续以 JSONL 输出事件");
-    for (auto* sub : {list, subscribe})
+    const auto range = [](CLI::App* sub)
     {
         sub->add_option("--after", "上次收到的 sequence")->type_name("INT")->check(CLI::NonNegativeNumber);
         sub->add_option("--kind", "仅返回指定事件");
-    }
+    };
+    range(list);
+    range(subscribe);
 }
 
 automation::Identity Runtime::User() const
@@ -113,7 +119,40 @@ Json Runtime::Visible() const
     {
         if (user.Allows(spec))
         {
-            visible[name] = spec;
+            auto& item = visible[name] = spec;
+            if (!user.Owner())
+            {
+                // 工具发现应给出当前身份实际需要的参数，避免助手凭本机用户的可选项发起写入。
+                auto& schema = item["input_schema"];
+                auto& properties = schema["properties"];
+                auto& required = schema["required"];
+                if (properties.contains("if_revision") &&
+                    std::ranges::find(required, "if_revision") == required.end())
+                {
+                    required.push_back("if_revision");
+                }
+                if (name == "game.launch")
+                {
+                    required.push_back("installation");
+                }
+                if (name == "game.add" && user.scope.value("root", "").empty())
+                {
+                    properties.erase("executable");
+                    properties.erase("steam_app_id");
+                }
+                if (name == "doctor.run")
+                {
+                    if (user.actor == "reader")
+                    {
+                        properties.erase("full");
+                    }
+                    if (!user.scope.contains("remote_id"))
+                    {
+                        properties.erase("remote");
+                    }
+                }
+                item["async"] = spec.at("async") && user.Allows(catalog.at("task.get"));
+            }
         }
     }
     return visible;
@@ -169,7 +208,9 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
             auto item = input;
             item.erase("async");
             id = input.value("request_id", id);
-            return Success(Submit(Json::array({item}), input.value("idempotency_key", "")));
+            auto items = Json::array();
+            items.push_back(std::move(item));
+            return Success(Submit(items, input.value("idempotency_key", "")));
         }
         for (const auto& [key, value] : input.items())
         {
@@ -218,7 +259,7 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
                 }
                 if (name.starts_with("agent."))
                 {
-                    return automation::Manage(library, catalog, request);
+                    return automation::Manage(library, user, catalog, request);
                 }
                 if (name == "doctor.run")
                 {

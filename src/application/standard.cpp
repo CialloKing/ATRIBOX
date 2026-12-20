@@ -72,8 +72,13 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 
     const auto scope = save::Load(db, file, request.installation, request.pushGame);
     save::Guard(db, scope.edition);
-    const auto state = ReviewState(db, scope, target, request,
-                                   Json::array({store.fresh ? "" : store.repository, store.markers}));
+    Json revision;
+    if (request.preview || !request.expectedState.empty())
+    {
+        revision["repository"] = store.fresh ? "" : store.repository;
+        revision["markers"] = store.markers;
+    }
+    const auto state = ReviewState(db, scope, target, request, revision);
     auto mapping = Bind(scope, target, request);
     auto& main = catalog.main;
     auto& archive = catalog.archive;

@@ -71,31 +71,44 @@ Json Output()
 {
     Json output;
     output["type"] = "object";
-    output["required"] = Json::array({"ok", "schema_version"});
+    output["required"].push_back("ok");
+    output["required"].push_back("schema_version");
     auto& properties = output["properties"];
     properties["schema_version"]["const"] = 1;
     properties["ok"]["type"] = "boolean";
-    properties["data"]["type"] = Json::array({"object", "array"});
+    properties["data"]["type"].push_back("object");
+    properties["data"]["type"].push_back("array");
     properties["meta"]["type"] = "object";
     properties["error"]["type"] = "object";
-    properties["error"]["required"] = Json::array({"code", "message", "retryable"});
+    auto& error = properties["error"]["required"];
+    error.push_back("code");
+    error.push_back("message");
+    error.push_back("retryable");
     return output;
 }
 
 std::string Permission(const std::string& name)
 {
     // 新命令默认只对本机用户开放，避免注册命令时意外扩大已有授权。
-    static const std::set<std::string> read = {
+    // clang-format off
+    static const std::set<std::string> read =
+    {
         "game.list",    "game.search",      "game.show",   "metadata.show", "metadata.search",
         "session.list", "session.programs", "rule.show",   "rule.detect",   "save.list",
         "save.diff",    "library.scan",     "remote.list", "sync.inspect",  "doctor.run",
-        "task.list",    "task.get",         "events.list", "agent.audit"};
-    static const std::set<std::string> write = {
+        "task.list",    "task.get",         "events.list", "agent.audit"
+    };
+    static const std::set<std::string> write =
+    {
         "game.add",    "game.install", "game.update", "metadata.set", "session.update", "save.backup",
-        "save.update", "task.pause",   "task.resume", "task.cancel",  "task.retry"};
-    static const std::set<std::string> sensitive = {
+        "save.update", "task.pause",   "task.resume", "task.cancel",  "task.retry"
+    };
+    static const std::set<std::string> sensitive =
+    {
         "game.remove", "game.relocate", "game.launch", "save.restore",  "save.recover",
-        "sync.run",    "sync.download", "rule.import", "metadata.bind", "metadata.refresh"};
+        "sync.run",    "sync.download", "rule.import", "metadata.bind", "metadata.refresh"
+    };
+    // clang-format on
     return read.contains(name)        ? "read"
            : write.contains(name)     ? "write"
            : sensitive.contains(name) ? "approval"
@@ -201,7 +214,9 @@ Json Dispatch(const Library& library, const Json& spec, const Json& args)
     }
     // 不经过 shell，也不允许值作为新选项参与解析。每次请求使用全新的绑定。
     const auto dot = name.find('.');
-    std::vector<std::string> words = {name.substr(0, dot), name.substr(dot + 1)};
+    std::vector<std::string> words;
+    words.push_back(name.substr(0, dot));
+    words.push_back(name.substr(dot + 1));
     for (const auto& [key, value] : args.items())
     {
         if (!properties.contains(key))
