@@ -1,0 +1,440 @@
+#include "sync/repository.hpp"
+
+#include "core/content.hpp"
+#include "core/path.hpp"
+#include "core/result.hpp"
+
+#include <algorithm>
+#include <sstream>
+
+namespace atri::sync
+{
+namespace
+{
+namespace fs = std::filesystem;
+using Command = std::vector<std::string>;
+
+template <typename... Args> Command ArgsOf(Args&&... args)
+{
+    Command result;
+    (result.emplace_back(std::forward<Args>(args)), ...);
+    return result;
+}
+
+std::string Line(std::string text)
+{
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
+    {
+        text.pop_back();
+    }
+    return text;
+}
+
+bool Oid(const std::string& id)
+{
+    return (id.size() == 40 || id.size() == 64) &&
+           id.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+std::string Object(std::string output)
+{
+    auto id = Line(std::move(output));
+    Require(Oid(id));
+    return id;
+}
+
+[[noreturn]] void Changed()
+{
+    throw Error(7, "REMOTE_CHANGED", "远端已变化，请重新获取并合并", true);
+}
+
+bool Managed(const std::string& ref)
+{
+    return ref == mainRef || ref == savesRef || ref.starts_with(tagPrefix);
+}
+
+bool Matches(const Index& refs, const Index& planned)
+{
+    return std::ranges::all_of(planned,
+                               [&](const auto& change)
+                               {
+                                   return Lookup(refs, change.first) == change.second;
+                               });
+}
+} // namespace
+
+void Require(bool condition)
+{
+    if (!condition)
+    {
+        throw Error(11, "INVALID_REPOSITORY", "Git 数据仓库结构或内容不符合协议，已停止同步");
+    }
+}
+
+bool Identifier(const std::string& value)
+{
+    if (value.size() != 36)
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < value.size(); ++i)
+    {
+        const auto c = value[i];
+        const bool separator = i == 8 || i == 13 || i == 18 || i == 23;
+        if (separator ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string Lookup(const Index& index, const std::string& key)
+{
+    const auto found = index.find(key);
+    return found == index.end() ? "" : found->second;
+}
+
+std::string GitLocation(const std::string& location)
+{
+    if (location.empty() || location.size() > 4096 || location.front() == '-' ||
+        std::ranges::any_of(location,
+                            [](unsigned char c)
+                            {
+                                return c < 32 || c == 127;
+                            }))
+    {
+        throw Error(2, "INVALID_REMOTE", "请指定独立的裸仓库或 HTTPS、SSH 地址");
+    }
+    if (location.starts_with("https://") || location.starts_with("ssh://"))
+    {
+        const auto start = location.find("//") + 2;
+        const auto slash = location.find('/', start);
+        const auto host = location.substr(start, slash - start);
+        if (slash == std::string::npos || slash + 1 >= location.size() || host.empty() ||
+            host.front() == '-' ||
+            (host.find('@') != std::string::npos &&
+             (!location.starts_with("ssh://") || !host.starts_with("git@") ||
+              host.find('@', 4) != std::string::npos || host.size() == 4 || host[4] == '-')) ||
+            location.find_first_of("?# \\") != std::string::npos)
+        {
+            throw Error(2, "INVALID_REMOTE", "请使用不含凭据的 HTTPS 或 ssh://git@主机/仓库 地址");
+        }
+        return location;
+    }
+    auto path = FromUtf8(location);
+    if (!path.is_absolute() || !fs::is_directory(path) || !fs::is_regular_file(path / "HEAD") ||
+        !fs::is_directory(path / "objects") || !fs::is_directory(path / "refs"))
+    {
+        throw Error(2, "NOT_BARE_REPOSITORY", "本地目标必须是已初始化的独立 Git 裸仓库绝对路径");
+    }
+    return Utf8(fs::canonical(path));
+}
+
+Repository::Repository(const fs::path& directory, const std::string& location)
+    : directory_(directory), location_(GitLocation(location))
+{
+    CheckPath(directory_);
+    const bool local = FromUtf8(location_).is_absolute();
+    std::string format = "sha1";
+    if (local)
+    {
+        const auto check = RunGit(
+            ArgsOf("--git-dir=" + location_, "rev-parse", "--is-bare-repository", "--show-object-format"));
+        if (check.status || !check.output.starts_with("true\n"))
+        {
+            throw Error(2, "NOT_BARE_REPOSITORY", "拒绝使用工作树或源码仓库，请指定独立裸仓库");
+        }
+        format = Line(check.output.substr(5));
+    }
+    if (!fs::exists(directory_ / "HEAD"))
+    {
+        fs::create_directories(directory_);
+        Require(fs::is_empty(directory_));
+        if (!local)
+        {
+            const auto remote = RunGit(ArgsOf("ls-remote", "--refs", location_));
+            if (remote.status)
+            {
+                throw Error(8, "GIT_REMOTE_UNAVAILABLE", "无法访问 Git 目标，请检查地址、网络和系统 Git 凭据",
+                            true);
+            }
+            if (remote.output.find('\t') == 64)
+            {
+                format = "sha256";
+            }
+        }
+        Require(format == "sha1" || format == "sha256");
+        const auto init =
+            RunGit(ArgsOf("init", "--bare", "--template=", "--object-format=" + format, Utf8(directory_)));
+        if (init.status)
+        {
+            throw Error(9, "GIT_INIT_FAILED", "无法初始化独立的 Git 缓存");
+        }
+    }
+}
+
+GitReply Repository::Call(const Command& args, std::string_view input) const
+{
+    auto cmd = ArgsOf("--no-replace-objects", "--git-dir=" + Utf8(directory_), "-c",
+                      "core.hooksPath=" + Utf8(directory_ / "disabled-hooks"), "-c", "user.name=AtriBox",
+                      "-c", "user.email=local@atribox.invalid", "-c", "commit.gpgSign=false", "-c",
+                      "push.followTags=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never");
+    cmd.insert(cmd.end(), args.begin(), args.end());
+    return RunGit(cmd, input);
+}
+
+std::string Repository::Checked(const Command& args, std::string_view input) const
+{
+    auto result = Call(args, input);
+    if (result.status)
+    {
+        if (result.status < 0)
+        {
+            throw Error(15, "GIT_TIMEOUT", "Git 操作超时，稍后重新核对目标状态", true);
+        }
+        if (args.front() == "ls-remote" || args.front() == "fetch")
+        {
+            throw Error(8, "GIT_REMOTE_UNAVAILABLE", "无法获取 Git 目标，请检查系统 Git 的网络和授权", true);
+        }
+        throw Error(11, "GIT_OBJECT_FAILED", "无法读取或创建 Git 对象，请检查缓存和仓库格式");
+    }
+    return std::move(result.output);
+}
+
+Index Repository::Refs() const
+{
+    std::istringstream input(Checked(ArgsOf("ls-remote", "--refs", location_)));
+    Index refs;
+    bool any = false;
+    for (std::string id, name; input >> id >> name;)
+    {
+        any = true;
+        if (Managed(name))
+        {
+            Require(Oid(id));
+            refs.emplace(name, id);
+        }
+    }
+    // 空目标允许初始化。非空目标必须已经包含本协议的身份分支，不能接管普通项目。
+    if (any && !refs.contains(mainRef))
+    {
+        throw Error(7, "FOREIGN_REPOSITORY", "非空目标缺少 AtriBox 数据分支，拒绝写入");
+    }
+    return refs;
+}
+
+Index Repository::Fetch() const
+{
+    const auto refs = Refs();
+    if (!refs.empty())
+    {
+        auto args =
+            ArgsOf("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", location_,
+                   "+refs/heads/main:refs/cache/main", "+refs/tags/saves/*:refs/cache/tags/*");
+        if (refs.contains(savesRef))
+        {
+            args.emplace_back("+refs/heads/saves:refs/cache/saves");
+        }
+        const auto reply = Call(args);
+        if (Refs() != refs)
+        {
+            Changed();
+        }
+        if (reply.status)
+        {
+            throw Error(8, "GIT_FETCH_FAILED", "获取 Git 数据失败，请检查权限与对象格式", true);
+        }
+    }
+    return refs;
+}
+
+std::string Repository::Blob(std::string_view bytes) const
+{
+    return Object(Checked(ArgsOf("hash-object", "--no-filters", "-w", "--stdin"), bytes));
+}
+
+std::string Repository::Read(const std::string& oid) const
+{
+    Require(Oid(oid));
+    return Checked(ArgsOf("cat-file", "blob", oid));
+}
+
+Index Repository::List(const std::string& tree, bool recursive) const
+{
+    Require(Oid(tree));
+    const auto bytes = Checked(ArgsOf("ls-tree", recursive ? "-rz" : "-z", tree));
+    Index result;
+    for (std::size_t i = 0; i < bytes.size();)
+    {
+        const auto tab = bytes.find('\t', i);
+        const auto end = bytes.find('\0', i);
+        Require(end != std::string::npos && tab < end && tab > i + 12);
+        const auto header = bytes.substr(i, 12);
+        const auto id = bytes.substr(i + 12, tab - i - 12);
+        Require(Oid(id) && (header == "100644 blob " || (!recursive && header == "040000 tree ")));
+        auto name = bytes.substr(tab + 1, end - tab - 1);
+        if (header == "040000 tree ")
+        {
+            name += '/';
+        }
+        Require(result.emplace(name, id).second);
+        i = end + 1;
+    }
+    return result;
+}
+
+Index Repository::Files(const std::string& tree) const
+{
+    return List(tree, true);
+}
+
+Index Repository::Children(const std::string& tree) const
+{
+    return List(tree, false);
+}
+
+std::string Repository::Tree(const Index& files, const Index& children) const
+{
+    std::map<std::string, Index> nested;
+    std::string input;
+    auto append = [&](const std::string& name, const std::string& oid, bool directory)
+    {
+        RequireComponent(name);
+        Require(Oid(oid) && name != ".git");
+        input += (directory ? "040000 tree " : "100644 blob ") + oid + "\t" + name + '\0';
+    };
+    for (const auto& [path, id] : files)
+    {
+        const auto slash = path.find('/');
+        if (slash == std::string::npos)
+        {
+            append(path, id, false);
+        }
+        else
+        {
+            nested[path.substr(0, slash)].emplace(path.substr(slash + 1), id);
+        }
+    }
+    for (const auto& [name, parts] : nested)
+    {
+        Require(!files.contains(name) && !children.contains(name));
+        append(name, Tree(parts), true);
+    }
+    for (const auto& [name, id] : children)
+    {
+        Require(!files.contains(name));
+        append(name, id, true);
+    }
+    return Object(Checked(ArgsOf("mktree", "-z"), input));
+}
+
+std::string Repository::Root(const std::string& commit, bool parentless) const
+{
+    Require(Oid(commit));
+    const auto bytes = Checked(ArgsOf("cat-file", "commit", commit));
+    const auto header = bytes.substr(0, bytes.find("\n\n"));
+    Require(header.starts_with("tree ") && (!parentless || header.find("\nparent ") == std::string::npos));
+    return Object(header.substr(5, header.find('\n') - 5));
+}
+
+std::string Repository::Commit(const std::string& tree, const std::string& parent) const
+{
+    Require(Oid(tree) && (parent.empty() || Oid(parent)));
+    auto args = ArgsOf("commit-tree", tree);
+    if (!parent.empty())
+    {
+        args.emplace_back("-p");
+        args.push_back(parent);
+    }
+    return Object(Checked(args, "AtriBox\n"));
+}
+
+std::uint64_t Repository::Reachable(const Index& refs) const
+{
+    if (refs.empty())
+    {
+        return 0;
+    }
+    std::string input;
+    for (const auto& [name, id] : refs)
+    {
+        Require(Oid(id));
+        input += id + "\n";
+    }
+    return std::stoull(Checked(ArgsOf("rev-list", "--objects", "--disk-usage", "--stdin"), input));
+}
+
+std::string Repository::Publish(const Index& old, const Index& changes) const
+{
+    if (changes.empty())
+    {
+        return "unchanged";
+    }
+    auto push = [&](const Index& updates, bool atomic)
+    {
+        if (updates.empty())
+        {
+            return true;
+        }
+        auto args = ArgsOf("push", "--porcelain", "--no-verify", "--no-follow-tags");
+        if (atomic)
+        {
+            args.emplace_back("--atomic");
+        }
+        for (const auto& [ref, id] : updates)
+        {
+            Require(Managed(ref) && (id.empty() || Oid(id)));
+            args.emplace_back("--force-with-lease=" + ref + ":" + Lookup(old, ref));
+        }
+        args.push_back(location_);
+        for (const auto& [ref, id] : updates)
+        {
+            args.push_back(id + ":" + ref);
+        }
+        const auto reply = Call(args);
+        // 包括回执丢失和并发成功两种情况，按实际引用决定下一步。
+        const auto current = Refs();
+        if (Matches(current, updates))
+        {
+            return true;
+        }
+        for (const auto& [ref, id] : updates)
+        {
+            if (Lookup(old, ref) != Lookup(current, ref))
+            {
+                Changed();
+            }
+        }
+        if (atomic && reply.diagnostic.find("does not support --atomic push") != std::string::npos)
+        {
+            return false;
+        }
+        if (reply.status < 0)
+        {
+            throw Error(15, "GIT_TIMEOUT", "提交超时且远端未确认更新", true);
+        }
+        throw Error(8, "GIT_PUSH_REJECTED", "远端未接受更新，请检查写入权限和分支保护");
+    };
+    if (push(changes, true))
+    {
+        return "atomic";
+    }
+    Index main, create, aggregate, remove;
+    for (const auto& [ref, id] : changes)
+    {
+        auto& batch = ref == mainRef ? main : ref == savesRef ? aggregate : id.empty() ? remove : create;
+        batch.emplace(ref, id);
+    }
+    push(main, false);
+    push(create, false);
+    push(aggregate, false);
+    // 汇总未确认时不得删除标签，且始终只删除旧值已知的受管引用。
+    if (!remove.empty() && !Matches(Refs(), aggregate))
+    {
+        Changed();
+    }
+    push(remove, false);
+    return "staged";
+}
+} // namespace atri::sync
