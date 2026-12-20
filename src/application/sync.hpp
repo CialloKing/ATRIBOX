@@ -38,6 +38,8 @@ class Sync
     explicit Sync(std::filesystem::path database);
     Result<Json> Add(const std::string& name, const std::string& url, int keep, bool confirmed,
                      const RemoteOptions& options = RemoteOptions()) const;
+    static Result<Json> Key(const std::filesystem::path& output, const std::filesystem::path& recovery,
+                            const std::filesystem::path& source, bool confirmed);
     Result<Json> List() const;
     Result<Json> Remove(const std::string& name, bool confirmed) const;
     Result<Json> Inspect(const std::string& name) const;

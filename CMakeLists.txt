@@ -46,6 +46,7 @@ add_library(atribox-core STATIC
     src/sync/payload.cpp
     src/sync/snapshots.cpp
     src/sync/storage.cpp
+    src/sync/cipher.cpp
 )
 target_include_directories(atribox-core PUBLIC src)
 target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
