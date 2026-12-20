@@ -1,63 +1,47 @@
 #include "application/tasks.hpp"
 #include "application/save_internal.hpp"
 
-#include <algorithm>
-
 namespace atri::automation
 {
 namespace
 {
-struct Job
+Json Describe(Database& db, const Identity& user, const std::string& id, bool details = false)
 {
-    std::string id, actor, state, created;
-    Json requests, results;
-};
-
-Job LoadJob(Database& db, const Identity& user, const std::string& id)
-{
-    auto row = db.Prepare("SELECT actor,state,created_at,requests,results FROM tasks WHERE id=?");
+    auto row = db.Prepare("SELECT actor,state,created_at,source,count(*),count(ok),sum(ok=0) "
+                          "FROM tasks JOIN task_items ON task_id=id WHERE id=? GROUP BY id");
     row.Bind(1, id);
     if (!row.Step() || (!user.Owner() && row.Text(0) != user.actor))
     {
         throw Error(3, "TASK_NOT_FOUND", "找不到该任务");
     }
-    return Job(id, row.Text(0), row.Text(1), row.Text(2), Json::parse(row.Text(3)), Json::parse(row.Text(4)));
-}
-
-Json Describe(const Job& job, bool details)
-{
     Json result;
-    result["id"] = job.id;
-    result["state"] = job.state;
-    result["created_at"] = job.created;
-    result["total"] = job.requests.size();
-    int done = 0, failed = 0;
-    for (const auto& entry : job.results)
-    {
-        if (!entry.is_null())
-        {
-            ++done;
-            if (!entry.at("ok"))
-            {
-                ++failed;
-            }
-        }
-    }
-    result["completed"] = done;
-    result["failed"] = failed;
+    result["id"] = id;
+    result["actor"] = row.Text(0);
+    result["state"] = row.Text(1);
+    result["created_at"] = row.Text(2);
+    result["source"] = row.Text(3);
+    result["total"] = row.Number(4);
+    result["completed"] = row.Number(5);
+    result["failed"] = row.Number(6);
     if (details)
     {
-        result["results"] = job.results;
+        auto items =
+            db.Prepare("SELECT coalesce(result,'null') FROM task_items WHERE task_id=? ORDER BY position");
+        items.Bind(1, id);
+        auto& results = result["results"] = Json::array();
+        while (items.Step())
+        {
+            results.push_back(Json::parse(items.Text(0)));
+        }
     }
     return result;
 }
 
-void Save(Database& db, const Job& job)
+void State(Database& db, const std::string& id, const std::string& state)
 {
-    auto change = db.Prepare("UPDATE tasks SET state=?,results=? WHERE id=?");
-    change.Bind(1, job.state);
-    change.Bind(2, job.results.dump());
-    change.Bind(3, job.id);
+    auto change = db.Prepare("UPDATE tasks SET state=? WHERE id=?");
+    change.Bind(1, state);
+    change.Bind(2, id);
     change.Step();
 }
 
@@ -88,40 +72,59 @@ Json Submit(const Library& library, const Identity& user, const Json& requests, 
     auto db = storage::OpenLibrary(library.File(), Access::Create);
     const auto id = NewId();
     const auto submission = Digest(user.actor + "\n" + (key.empty() ? id : key));
+    std::string hashes;
+    for (auto input : requests)
+    {
+        input.erase("request_id");
+        hashes += Digest(input.dump());
+    }
+    const auto fingerprint = Digest(hashes);
     {
         Transaction tx(db);
-        auto existing = db.Prepare("SELECT id FROM tasks WHERE submission=?");
+        auto existing = db.Prepare("SELECT id,fingerprint FROM tasks WHERE submission=?");
         existing.Bind(1, submission);
         if (existing.Step())
         {
-            const auto old = LoadJob(db, user, existing.Text(0));
-            if (old.requests != requests)
+            if (existing.Text(1) != fingerprint)
             {
                 throw Error(7, "IDEMPOTENCY_CONFLICT", "幂等键已用于其他任务");
             }
-            return Describe(old, false);
+            return Describe(db, user, existing.Text(0));
         }
-        auto add = db.Prepare("INSERT INTO tasks(id,actor,source,state,requests,submission) "
+        auto add = db.Prepare("INSERT INTO tasks(id,actor,source,state,fingerprint,submission) "
                               "VALUES(?,?,?,'queued',?,?)");
         add.Bind(1, id);
         add.Bind(2, user.actor);
         add.Bind(3, user.source);
-        add.Bind(4, requests.dump());
+        add.Bind(4, fingerprint);
         add.Bind(5, submission);
         add.Step();
+        std::int64_t position = 0;
+        for (const auto& input : requests)
+        {
+            auto item = db.Prepare("INSERT INTO task_items(task_id,position,request) VALUES(?,?,?)");
+            item.Bind(1, id);
+            item.Bind(2, position++);
+            item.Bind(3, input.dump());
+            item.Step();
+        }
         tx.Commit();
     }
     Launch(db, id, start);
-    return Describe(LoadJob(db, user, id), false);
+    return Describe(db, user, id);
 }
 
 Json Task(const Library& library, const Identity& user, const std::string& operation, const std::string& id,
           const StartTask& start)
 {
     const bool read = operation == "task.get" || operation == "task.list";
-    if (operation == "task.list" && !std::filesystem::exists(library.File()))
+    if (!std::filesystem::exists(library.File()))
     {
-        return Json::array();
+        if (operation == "task.list")
+        {
+            return Json::array();
+        }
+        throw Error(3, "TASK_NOT_FOUND", "找不到该任务");
     }
     auto db = storage::OpenLibrary(library.File(), read ? Access::Read : Access::Write);
     if (operation == "task.list")
@@ -131,86 +134,85 @@ Json Task(const Library& library, const Identity& user, const std::string& opera
         query.Bind(1, user.actor);
         while (query.Step())
         {
-            rows.push_back(Describe(LoadJob(db, user, query.Text(0)), false));
+            rows.push_back(Describe(db, user, query.Text(0)));
         }
         return rows;
     }
     if (read)
     {
-        return Describe(LoadJob(db, user, id), true);
+        return Describe(db, user, id, true);
     }
     Transaction tx(db);
-    auto job = LoadJob(db, user, id);
-    const bool active = job.state == "queued" || job.state == "running";
+    const auto job = Describe(db, user, id);
+    const auto& old = job.at("state");
+    const bool active = old == "queued" || old == "running";
+    std::string next;
     if (operation == "task.pause" && active)
     {
-        job.state = "paused";
+        next = "paused";
     }
-    else if (operation == "task.cancel" && (active || job.state == "paused"))
+    else if (operation == "task.cancel" && (active || old == "paused"))
     {
-        job.state = "cancelled";
+        next = "cancelled";
     }
-    else if (job.actor == user.actor && operation == "task.resume" && (job.state == "paused" || active))
+    else if (job.at("actor") == user.actor && operation == "task.resume" && (old == "paused" || active))
     {
         // 异常退出可能留下 running。工作进程的档案锁防止两个实例同时处理同一项。
-        job.state = "queued";
+        next = "queued";
     }
-    else if (job.actor == user.actor && operation == "task.retry" && job.state == "failed")
+    else if (job.at("actor") == user.actor && operation == "task.retry" && old == "failed")
     {
-        for (auto& result : job.results)
-        {
-            if (!result.is_null() && !result.at("ok"))
-            {
-                result = nullptr;
-            }
-        }
-        job.state = "queued";
+        auto reset = db.Prepare("UPDATE task_items SET result=NULL WHERE task_id=? AND ok=0");
+        reset.Bind(1, id);
+        reset.Step();
+        next = "queued";
     }
     else
     {
         throw Error(7, "TASK_STATE_CONFLICT", "任务状态或执行身份不允许此次变更");
     }
-    Save(db, job);
+    State(db, id, next);
     tx.Commit();
-    if (job.state == "queued")
+    if (next == "queued")
     {
         Launch(db, id, start);
     }
-    return Describe(job, false);
+    return Describe(db, user, id);
 }
 
 void Work(const Library& library, const Identity& user, const std::string& id, const Handler& execute)
 {
     auto db = storage::OpenLibrary(library.File(), Access::Write);
     save::ScopeLock lock(library.File(), "task/" + id);
-    std::size_t index = 0;
     for (;;)
     {
         Json input;
+        std::int64_t index = 0;
         {
             Transaction tx(db);
-            auto job = LoadJob(db, user, id);
-            if (job.actor != user.actor || (job.state != "queued" && job.state != "running"))
+            auto job = db.Prepare("SELECT state FROM tasks WHERE id=? AND actor=?");
+            job.Bind(1, id);
+            job.Bind(2, user.actor);
+            if (!job.Step() || (job.Text(0) != "queued" && job.Text(0) != "running"))
             {
                 return;
             }
-            while (index < job.results.size() && !job.results[index].is_null())
+            auto pending =
+                db.Prepare("SELECT position,request FROM task_items WHERE task_id=? AND ok IS NULL "
+                           "ORDER BY position LIMIT 1");
+            pending.Bind(1, id);
+            if (!pending.Step())
             {
-                ++index;
-            }
-            if (index == job.requests.size())
-            {
-                job.state = Describe(job, false).at("failed") == 0 ? "succeeded" : "failed";
-                Save(db, job);
+                State(db, id, Describe(db, user, id).at("failed") == 0 ? "succeeded" : "failed");
                 tx.Commit();
                 return;
             }
-            if (job.state == "queued")
+            if (job.Text(0) == "queued")
             {
-                job.state = "running";
-                Save(db, job);
+                State(db, id, "running");
             }
-            input = job.requests.at(index);
+            index = pending.Number(0);
+            input = Json::parse(pending.Text(1));
             if (!input.contains("idempotency_key"))
             {
                 input["idempotency_key"] = id + "/" + std::to_string(index);
@@ -219,13 +221,12 @@ void Work(const Library& library, const Identity& user, const std::string& id, c
         }
 
         const auto result = execute(input);
-        // 只在单项完成后推进检查点，保留执行期间收到的暂停或取消指令。
-        Transaction tx(db);
-        auto job = LoadJob(db, user, id);
-        job.results[index] = result;
-        Save(db, job);
-        tx.Commit();
-        ++index;
+        // 每次仅提交一个检查点，不重写已完成的结果或覆盖执行期间收到的暂停和取消。
+        auto checkpoint = db.Prepare("UPDATE task_items SET result=? WHERE task_id=? AND position=?");
+        checkpoint.Bind(1, result.dump());
+        checkpoint.Bind(2, id);
+        checkpoint.Bind(3, index);
+        checkpoint.Step();
     }
 }
 } // namespace atri::automation

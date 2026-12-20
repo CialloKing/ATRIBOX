@@ -230,10 +230,18 @@ CREATE TABLE tasks (
     source TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('queued','running','paused','succeeded','failed','cancelled')),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-    requests TEXT NOT NULL,
-    results TEXT NOT NULL DEFAULT '[]',
+    fingerprint TEXT NOT NULL,
     submission TEXT NOT NULL UNIQUE
 ) STRICT;
+CREATE TABLE task_items (
+    task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    request TEXT NOT NULL,
+    result TEXT,
+    ok INTEGER GENERATED ALWAYS AS (json_extract(result,'$.ok')) STORED,
+    PRIMARY KEY(task_id,position)
+) STRICT;
+CREATE INDEX remaining_items ON task_items(task_id,ok,position);
 CREATE TABLE events (
     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),

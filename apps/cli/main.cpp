@@ -32,6 +32,7 @@ int Run(CLI::App& app, int argc, char** argv)
     bool json = false, lines = false, quiet = false, verbose = false, batchInput = false;
     std::string dataDir, operation;
     int timeout = 0;
+    bool wait = false;
     bool async = false;
     app.add_flag("--async", async, "提交为持久化后台任务");
     app.require_subcommand(1, 1)->fallthrough();
@@ -40,7 +41,8 @@ int Run(CLI::App& app, int argc, char** argv)
     app.add_flag("--quiet", quiet, "省略普通成功输出");
     app.add_flag("--verbose", verbose, "在标准错误输出请求 ID");
     app.add_flag("--non-interactive", "不等待交互确认");
-    app.add_option("--timeout", timeout, "事件订阅时限，单位秒")->check(CLI::PositiveNumber);
+    app.add_flag("--wait", wait, "配合 task get 等待任务收尾");
+    app.add_option("--timeout", timeout, "等待任务或订阅事件的时限，单位秒")->check(CLI::PositiveNumber);
     const auto* directory = app.add_option("--data-dir,--profile", dataDir, "本地档案目录");
     auto* version = app.add_subcommand("version", "查看版本");
     auto* schema = app.add_subcommand("schema", "查询机器接口")->require_subcommand(1, 1);
@@ -51,11 +53,13 @@ int Run(CLI::App& app, int argc, char** argv)
     batch->add_subcommand("run", "从标准输入读取 JSONL 请求")->add_flag("--stdin", batchInput)->required();
     Json options = Json::object();
     std::vector<CLI::Option*> controls;
-    for (const auto flag :
-         {"--fields", "--filter", "--sort", "--cursor", "--request-id", "--idempotency-key", "--approval"})
-    {
-        controls.push_back(app.add_option(flag));
-    }
+    controls.push_back(app.add_option("--fields", "逗号分隔的结果字段"));
+    controls.push_back(app.add_option("--filter", "列表字段精确匹配 field=value"));
+    controls.push_back(app.add_option("--sort", "列表排序字段，前缀 - 降序"));
+    controls.push_back(app.add_option("--cursor", "上一页的 next_cursor"));
+    controls.push_back(app.add_option("--request-id", "跟踪本次请求"));
+    controls.push_back(app.add_option("--idempotency-key", "同一写入重试时复用"));
+    controls.push_back(app.add_option("--approval", "助手使用已批准的 plan_id"));
     auto* limit = app.add_option("--limit", "每页 1 至 10000 项")->check(CLI::Range(1, 10000));
     auto* mcp = app.add_subcommand("mcp", "本地 MCP")->require_subcommand(1, 1);
     mcp->add_subcommand("serve", "通过标准输入输出提供 MCP");
@@ -127,7 +131,13 @@ int Run(CLI::App& app, int argc, char** argv)
         int failed = 0;
         for (std::string line; std::getline(std::cin, line);)
         {
-            const auto input = Json::parse(line, nullptr, false);
+            auto input = Json::parse(line, nullptr, false);
+            if (!async && options.contains("idempotency_key") && input.is_object() &&
+                !input.contains("idempotency_key"))
+            {
+                input["idempotency_key"] =
+                    options.at("idempotency_key").get<std::string>() + "/" + std::to_string(items.size());
+            }
             if (async)
             {
                 items.push_back(input);
@@ -171,6 +181,33 @@ int Run(CLI::App& app, int argc, char** argv)
     if (async)
     {
         options["async"] = true;
+    }
+    if (wait || (timeout && name != "events.subscribe"))
+    {
+        if (name != "task.get" || async || options.contains("fields"))
+        {
+            throw Error(2, "INVALID_ARGUMENT", "请对 task get 使用 --wait 和 --timeout");
+        }
+        using namespace std::chrono;
+        const auto start = steady_clock::now();
+        for (;;)
+        {
+            const auto reply = runtime.Call(options);
+            if (reply.code)
+            {
+                return output(reply);
+            }
+            const auto& state = reply.body.at("data").at("state");
+            if (state != "running" && state != "queued")
+            {
+                return output(reply);
+            }
+            if (timeout && steady_clock::now() - start >= seconds(timeout))
+            {
+                throw Error(15, "TIMEOUT", "等待超时，任务仍在后台执行", true);
+            }
+            std::this_thread::sleep_for(milliseconds(200));
+        }
     }
     if (name == "events.subscribe")
     {

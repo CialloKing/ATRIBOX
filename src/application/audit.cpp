@@ -114,7 +114,9 @@ void Audit(Database& db, const Identity& user, const Request& request, const std
     const auto id = NewId();
     row.Bind(1, id);
     row.Bind(2, user.actor);
-    row.Bind(3, user.source);
+    auto origin = db.Prepare("SELECT source FROM tasks WHERE id=?");
+    origin.Bind(1, request.task);
+    row.Bind(3, !request.task.empty() && origin.Step() ? origin.Text(0) : user.source);
     row.Bind(4, sync::Identifier(request.requestId) ? request.requestId : Digest(request.requestId));
     row.Bind(5, request.task);
     row.Bind(6, request.operation);
