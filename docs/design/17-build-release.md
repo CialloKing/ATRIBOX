@@ -4,7 +4,7 @@ C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用�
 
 ## 构建与质量
 
-P1 的 `windows-release` 和 `linux-release` 只构建核心与 CLI，`windows-desktop` 另带桌面端。Windows 可使用本机 Qt 6.12.0 MSVC x64，也可单独执行 `cmake -P cmake/prepare-qt.cmake` 获取与 CI 同版的 Qt Base。开发安装目录按 CMake 导入目标收集 Core、Gui、Widgets、Windows 平台和 JPEG 插件，使用本机 MSVC 运行库。正式打包另行验收。
+`windows-release` 构建核心、CLI 与用户级后台，`linux-release` 构建核心与 CLI，`windows-desktop` 另带桌面端。Windows 可使用本机 Qt 6.12.0 MSVC x64，也可单独执行 `cmake -P cmake/prepare-qt.cmake` 获取与 CI 同版的 Qt Base。开发安装目录按 CMake 导入目标收集 Core、Gui、Widgets、Concurrent、Windows 平台和 JPEG 插件，使用本机 MSVC 运行库。正式打包另行验收。
 
 Windows 配置和增量构建使用同一控制台编码。输入、输出代码页不一致时，Ninja 可能无法识别本地化的 MSVC 头文件列表。若 `ninja -C build/windows-desktop -t deps` 对包含头文件的目标显示零依赖，可在开发者终端执行 `chcp.com 65001`，再用 `cmake --preset windows-desktop --fresh` 和 `cmake --build --preset windows-desktop --clean-first` 重建依赖。
 
