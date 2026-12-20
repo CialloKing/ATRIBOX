@@ -335,6 +335,9 @@ QWidget* LibraryWindow::Details()
     launch_ = Button("启动游戏", "primary");
     launch_->setFixedHeight(42);
     layout->addWidget(launch_);
+    auto* sessions = Button("游玩记录与计时", "link");
+    layout->addWidget(sessions);
+    connect(sessions, &QPushButton::clicked, this, &LibraryWindow::ShowSessions);
     layout->addSpacing(12);
     added_ = Label("");
     layout->addWidget(added_);

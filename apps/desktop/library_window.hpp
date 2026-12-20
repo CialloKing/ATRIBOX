@@ -35,6 +35,7 @@ class LibraryWindow : public QWidget
     void ShowProgram();
     void ChooseCover();
     void EditMetadata();
+    void ShowSessions();
     void Scan(const QString& root);
     void PreviewCover();
     void StartGame();
