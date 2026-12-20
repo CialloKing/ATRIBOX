@@ -10,5 +10,5 @@ Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& re
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);
 Json StandardTarget(Database& db, const std::filesystem::path& file, const Json& target,
                     const SyncRequest& request, bool inspect);
-Sync::Json Target(Database& db, const std::string& name);
+Sync::Json Target(Database& db, const std::string& name, bool internal = false);
 } // namespace atri::sync

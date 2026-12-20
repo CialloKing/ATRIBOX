@@ -198,7 +198,7 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
         path.make_preferred();
         const auto profile = fs::canonical(database).parent_path();
         if (path == path.root_path() || save::Contains(path, profile) || save::Contains(profile, path) ||
-            !o.hostKey.empty() || !o.credential.empty() ||
+            !o.hostKey.empty() || (!o.credential.empty() && o.keyFile.empty()) ||
             (!o.keyFile.empty() && save::Contains(path, FromUtf8(o.keyFile))))
         {
             Invalid();

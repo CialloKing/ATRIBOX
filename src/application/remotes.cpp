@@ -11,7 +11,7 @@ namespace atri
 using namespace storage;
 namespace sync
 {
-Sync::Json Target(Database& db, const std::string& name)
+Sync::Json Target(Database& db, const std::string& name, bool internal)
 {
     auto row = db.Prepare("SELECT id,kind,location,repository_id,keep,options FROM remotes WHERE name=?");
     row.Bind(1, name);
@@ -27,6 +27,11 @@ Sync::Json Target(Database& db, const std::string& name)
     result["repository_id"] = row.Text(3);
     result["keep"] = row.Number(4);
     result["options"] = Sync::Json::parse(row.Text(5));
+    if (!internal)
+    {
+        result["options"].erase("key_file");
+        result["options"].erase("credential");
+    }
     result["pending"] = Sync::Json::array();
     auto queued =
         db.Prepare("SELECT installation_id,attempts,retry_after,error FROM transfers WHERE remote_id=?");

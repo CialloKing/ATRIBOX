@@ -169,7 +169,7 @@ void LibraryWindow::ShowSaves()
     title.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     header->addWidget(&title, 1);
     QPushButton rules("存档规则"), refresh("刷新"), backup("立即备份"), resume("继续恢复"), rollback("回滚");
-    QPushButton syncButton("Git 同步");
+    QPushButton syncButton("同步目标");
     backup.setObjectName("primary");
     header->addWidget(&rules);
     header->addWidget(&syncButton);

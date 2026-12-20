@@ -173,11 +173,11 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
         {
             try
             {
-                const auto target = Target(db, request.remote);
+                const auto target = Target(db, request.remote, true);
                 const auto id = target.at("id").get<std::string>();
                 Require(Identifier(id));
                 save::ScopeLock lock(file, "remote-" + id);
-                if (Target(db, request.remote) != target)
+                if (Target(db, request.remote, true) != target)
                 {
                     throw Error(7, "REMOTE_CHANGED", "目标配置已变化，请重试", true);
                 }
