@@ -99,6 +99,8 @@ if(BUILD_TESTING)
     add_test(NAME library.lifecycle COMMAND atribox-library-test)
     add_test(NAME cli.contract COMMAND ${CMAKE_COMMAND}
         "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
+    add_test(NAME automation.contract COMMAND ${CMAKE_COMMAND}
+        "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/automation.cmake")
     add_test(NAME storage.roundtrip COMMAND ${CMAKE_COMMAND}
         "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/storage.cmake")
     find_program(ATRIBOX_GIT git)
