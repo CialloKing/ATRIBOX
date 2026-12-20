@@ -125,7 +125,7 @@ Json Catalog(const CLI::App& app)
         for (const auto* sub : group->get_subcommands(nullptr))
         {
             const auto name = group->get_name() + "." + sub->get_name();
-            if (name == "agent.capabilities" || name.starts_with("schema."))
+            if (name == "agent.capabilities" || name.starts_with("schema.") || name == "batch.run")
             {
                 continue;
             }
@@ -137,7 +137,8 @@ Json Catalog(const CLI::App& app)
             item["api_version"] = 1;
             item["permission"] = Permission(name);
             item["read_only"] = Permission(name) == "read" || name == "daemon.status" ||
-                                name == "rule.export" || name == "library.watched";
+                                name == "rule.export" || name == "library.watched" || name == "agent.plans" ||
+                                name == "agent.grants" || name == "events.subscribe";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");
             item["requires_stopped"] = name == "save.restore" || name == "save.recover";
             item["undo"] = name == "metadata.set" || name == "game.update";

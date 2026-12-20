@@ -1,134 +1,171 @@
 #include "application/profile.hpp"
-#include "commands.hpp"
 #include "core/path.hpp"
+#include "platform/remote.hpp"
+#include "runtime.hpp"
+
 #include <algorithm>
+#include <cstdlib>
 #include <iostream>
+#include <thread>
 
 namespace
 {
 using namespace atri;
 using namespace atri::cli;
 namespace fs = std::filesystem;
-int Failure(const Error& error, bool json)
-{
-    if (!json)
-    {
-        std::cerr << error.code << "  " << error.message << '\n';
-        return error.exit_code;
-    }
-    Json response;
-    response["schema_version"] = 1;
-    response["ok"] = false;
-    response["error"]["code"] = error.code;
-    response["error"]["message"] = error.message;
-    response["error"]["retryable"] = error.retryable;
-    std::cout << response.dump(-1, ' ', false, Json::error_handler_t::replace) << '\n';
-    return error.exit_code;
-}
 
-int Success(Json data, bool json)
+std::string Credential()
 {
-    if (data.is_object() && data.contains("items") && data.contains("failed") && data.at("failed") != 0)
-    {
-        const auto& items = data.at("items");
-        const bool partial = data.at("failed") != items.size();
-        const int code = partial ? 12 : items.front().at("error").at("exit_code").get<int>();
-        Json response;
-        response["schema_version"] = 1;
-        response["ok"] = false;
-        auto& failure = response["error"];
-        failure["code"] = partial ? "PARTIAL_SUCCESS" : "BATCH_FAILED";
-        failure["message"] = "一个或多个目标失败，请查看逐项结果";
-        failure["retryable"] =
-            std::ranges::any_of(items,
-                                [](const Json& item)
-                                {
-                                    return !item.at("ok") && item.at("error").at("retryable");
-                                });
-        failure["details"] = std::move(data);
-        std::cout << response.dump(json ? -1 : 2) << '\n';
-        return code;
-    }
-    if (!json)
-    {
-        if (data.is_array() && (data.empty() || data.front().contains("status")))
-        {
-            for (const auto& item : data)
-            {
-                std::cout << item.at("id").get<std::string>() << '\t' << item.at("status").get<std::string>()
-                          << '\t' << item.at("title").get<std::string>() << '\n';
-            }
-        }
-        else
-        {
-            std::cout << data.dump(2) << '\n';
-        }
-        return 0;
-    }
-    Json response;
-    response["schema_version"] = 1;
-    response["ok"] = true;
-    if (data.is_array())
-    {
-        response["meta"]["count"] = data.size();
-        response["meta"]["next_cursor"] = nullptr;
-    }
-    response["data"] = std::move(data);
-    std::cout << response.dump() << '\n';
-    return 0;
+    const auto token = sync::Secret("", "AGENT_TOKEN");
+    // 凭据不应随游戏、Git 或计时进程的环境继续传递。
+#ifdef _WIN32
+    _putenv_s("ATRIBOX_AGENT_TOKEN", "");
+#else
+    unsetenv("ATRIBOX_AGENT_TOKEN");
+#endif
+    return token;
 }
 
 int Run(CLI::App& app, int argc, char** argv)
 {
-    bool json = false;
+    bool json = false, lines = false, quiet = false, verbose = false, batchInput = false;
     std::string dataDir, operation;
+    int timeout = 0;
     app.require_subcommand(1, 1)->fallthrough();
     app.add_flag("--json", json, "输出 UTF-8 JSON");
-    const auto* dataOption = app.add_option("--data-dir", dataDir, "本地数据目录");
+    app.add_flag("--jsonl", lines, "逐行输出 JSON");
+    app.add_flag("--quiet", quiet, "省略普通成功输出");
+    app.add_flag("--verbose", verbose, "在标准错误输出请求 ID");
+    app.add_flag("--non-interactive", "不等待交互确认");
+    app.add_option("--timeout", timeout, "事件订阅时限，单位秒")->check(CLI::PositiveNumber);
+    const auto* directory = app.add_option("--data-dir,--profile", dataDir, "本地档案目录");
     auto* version = app.add_subcommand("version", "查看版本");
-    auto* agent = app.add_subcommand("agent", "自动化能力")->require_subcommand(1, 1);
-    auto* capabilities = agent->add_subcommand("capabilities", "列出当前已实现的操作");
-
     auto* schema = app.add_subcommand("schema", "查询机器接口")->require_subcommand(1, 1);
     auto* schemas = schema->add_subcommand("list", "列出操作定义");
     auto* detail = schema->add_subcommand("show", "查询一项操作的 JSON Schema");
     detail->add_option("--operation", operation)->required();
+    auto* batch = app.add_subcommand("batch", "逐项执行请求")->require_subcommand(1, 1);
+    batch->add_subcommand("run", "从标准输入读取 JSONL 请求")->add_flag("--stdin", batchInput)->required();
+    Json options = Json::object();
+    std::vector<CLI::Option*> controls;
+    for (const auto flag :
+         {"--fields", "--filter", "--sort", "--cursor", "--request-id", "--idempotency-key", "--approval"})
+    {
+        controls.push_back(app.add_option(flag));
+    }
+    auto* limit = app.add_option("--limit", "每页 1 至 10000 项")->check(CLI::Range(1, 10000));
+    RegisterControls(app);
     Command command;
     RegisterOperations(app, command);
-    const auto catalog = Catalog(app);
     app.parse(argc, argv);
-    if (*version || *capabilities || *schema)
+    auto output = [&](const Reply& reply)
     {
-        Json result;
-        result["version"] = ATRIBOX_VERSION;
-        result["cli_schema_version"] = 1;
-        result["agent_api_version"] = 1;
+        if (verbose && reply.body.contains("request_id"))
+        {
+            std::cerr << "request_id=" << reply.body.at("request_id").dump() << '\n';
+        }
+        return Print(reply, json, lines, quiet);
+    };
+    Json info;
+    info["version"] = ATRIBOX_VERSION;
+    info["cli_schema_version"] = 1;
+    info["agent_api_version"] = 1;
+    if (*version)
+    {
+        return output(Success(info));
+    }
+    std::optional<fs::path> selected;
+    if (directory->count())
+    {
+        selected = FromUtf8(dataDir);
+    }
+    Runtime runtime(Library(Unwrap(DataDirectory(selected)) / "atri.db"), Catalog(app), "cli", Credential());
+    if (*schema || *app.get_subcommand("agent")->get_subcommand("capabilities"))
+    {
+        const auto visible = runtime.Visible();
         if (*schemas)
         {
-            return Success(catalog, json);
+            return output(Success(visible));
         }
         if (*detail)
         {
-            return Success(Definition(catalog, operation), json);
+            return output(Success(Definition(visible, operation)));
         }
-        if (*capabilities)
+        info["operations"] = Json::array();
+        for (const auto& [name, spec] : visible.items())
         {
-            result["operations"] = Json::array();
-            for (const auto& [name, spec] : catalog.items())
-            {
-                result["operations"].push_back(name);
-            }
+            info["operations"].push_back(name);
         }
-        return Success(std::move(result), json);
+        return output(Success(info));
     }
-    std::optional<fs::path> requested;
-    if (dataOption->count())
+    for (const auto* opt : controls)
     {
-        requested = FromUtf8(dataDir);
+        if (opt->count())
+        {
+            auto key = opt->get_lnames().front();
+            std::ranges::replace(key, '-', '_');
+            options[key] = opt->as<std::string>();
+        }
     }
-    const auto directory = Unwrap(DataDirectory(requested));
-    Library library(directory / "atri.db");
-    return Success(command(library), json);
+    if (limit->count())
+    {
+        options["limit"] = limit->as<int>();
+    }
+    if (batchInput)
+    {
+        Json data;
+        auto& items = data["items"] = Json::array();
+        int failed = 0;
+        for (std::string line; std::getline(std::cin, line);)
+        {
+            const auto input = Json::parse(line, nullptr, false);
+            const bool control = input.is_object() && input.contains("operation") &&
+                                 input.at("operation").is_string() &&
+                                 input.at("operation").get<std::string>().starts_with("agent.");
+            auto reply = control ? Failure(Error(5, "PERMISSION_DENIED", "授权管理不接受批量输入"))
+                                 : runtime.Call(input);
+            failed += reply.code != 0;
+            if (lines)
+            {
+                std::cout << reply.body.dump() << std::endl;
+            }
+            items.push_back(std::move(reply.body));
+        }
+        data["failed"] = failed;
+        const auto result = Success(std::move(data));
+        return lines ? result.code : output(result);
+    }
+    const auto* group = app.get_subcommands().front();
+    const auto* sub = group->get_subcommands().front();
+    const auto name = group->get_name() + "." + sub->get_name();
+    options["operation"] = name;
+    options["arguments"] = Arguments(*sub);
+    if (name == "events.subscribe")
+    {
+        if (options.contains("fields") || options.contains("cursor") || options.contains("sort") ||
+            options.contains("filter"))
+        {
+            throw Error(2, "INVALID_ARGUMENT", "请用 --kind 和 --after 限制订阅");
+        }
+        using namespace std::chrono;
+        const auto start = steady_clock::now();
+        while (!timeout || steady_clock::now() - start < seconds(timeout))
+        {
+            const auto reply = runtime.Call(options);
+            if (reply.code)
+            {
+                return Print(reply, true, true, false);
+            }
+            for (const auto& event : reply.body.at("data"))
+            {
+                std::cout << event.dump() << std::endl;
+                options["arguments"]["after"] = event.at("sequence");
+            }
+            std::this_thread::sleep_for(milliseconds(250));
+        }
+        return 0;
+    }
+    return output(runtime.Call(options));
 }
 } // namespace
 
@@ -136,30 +173,32 @@ int main(int argc, char** argv)
 {
     CLI::App app("AtriBox 离线游戏库", "atribox-cli");
     argv = app.ensure_utf8(argv);
-    // 参数解析未完成时也要给调用者返回可解析的错误。
-    const bool json = std::find(argv + 1, argv + argc, std::string_view("--json")) != argv + argc;
+    auto has = [&](std::string_view flag)
+    {
+        return std::find(argv + 1, argv + argc, flag) != argv + argc;
+    };
+    auto fail = [&](const atri::Error& error)
+    {
+        return atri::cli::Print(atri::cli::Failure(error), has("--json"), has("--jsonl"), false);
+    };
     try
     {
         return Run(app, argc, argv);
     }
-    catch (const CLI::ParseError& e)
+    catch (const CLI::Error& error)
     {
-        if (e.get_exit_code() == 0)
+        if (!error.get_exit_code())
         {
-            return app.exit(e);
+            return app.exit(error);
         }
-        return Failure(atri::Error(2, "INVALID_ARGUMENT", e.what()), json);
+        return fail(atri::Error(2, "INVALID_ARGUMENT", error.what()));
     }
-    catch (const atri::Error& e)
+    catch (const atri::Error& error)
     {
-        return Failure(e, json);
+        return fail(error);
     }
-    catch (const std::filesystem::filesystem_error&)
+    catch (const std::exception&)
     {
-        return Failure(atri::Error(9, "FILE_ACCESS_FAILED", "无法访问数据目录"), json);
-    }
-    catch (const std::exception& e)
-    {
-        return Failure(atri::Error(1, "INTERNAL_ERROR", e.what()), json);
+        return fail(atri::Error(1, "INTERNAL_ERROR", "操作未能完成"));
     }
 }

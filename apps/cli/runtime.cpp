@@ -1,0 +1,205 @@
+#include "runtime.hpp"
+
+#include "database/database.hpp"
+#include <algorithm>
+
+namespace atri::cli
+{
+namespace
+{
+[[noreturn]] void Invalid()
+{
+    throw Error(2, "INVALID_ARGUMENT", "请按 schema show 中的定义传入参数");
+}
+
+void Validate(const Json& spec, const Json& args)
+{
+    const auto& schema = spec.at("input_schema");
+    const auto& properties = schema.at("properties");
+    if (!args.is_object())
+    {
+        Invalid();
+    }
+    for (const auto& required : schema.at("required"))
+    {
+        if (!args.contains(required.get<std::string>()))
+        {
+            Invalid();
+        }
+    }
+    for (const auto& [key, value] : args.items())
+    {
+        if (!properties.contains(key))
+        {
+            Invalid();
+        }
+        const auto& type = properties.at(key).at("type");
+        const auto valid = [](const Json& part)
+        {
+            return part.is_string() && part != "" &&
+                   part.get_ref<const std::string&>().find('\0') == std::string::npos;
+        };
+        if ((type == "string" && !valid(value)) || (type == "boolean" && !value.is_boolean()) ||
+            (type == "integer" && !value.is_number_integer()) ||
+            (type == "array" && (!value.is_array() || value.empty() || !std::ranges::all_of(value, valid))))
+        {
+            Invalid();
+        }
+    }
+    if (args.value("dry_run", false) && args.value("yes", false))
+    {
+        Invalid();
+    }
+}
+} // namespace
+
+void RegisterControls(CLI::App& app)
+{
+    auto* agent = app.add_subcommand("agent", "授权与审计")->require_subcommand(1, 1);
+    agent->add_subcommand("capabilities", "列出可用操作");
+    auto* grant = agent->add_subcommand("grant", "签发有期限的助手凭据");
+    grant->add_option("--operation", "允许的操作，可重复")->expected(1, -1)->required();
+    grant->add_option("--game", "限制作品 ID");
+    grant->add_option("--root", "限制本机目录");
+    grant->add_option("--remote", "限制同步目标");
+    grant->add_option("--ttl", "有效秒数，默认 3600")->type_name("INT")->check(CLI::Range(1, 2592000));
+    grant->add_flag("--preapprove", "允许在限定范围内预先批准计划");
+    grant->add_flag("--yes");
+    agent->add_subcommand("grants", "查看凭据范围，不返回令牌");
+    agent->add_subcommand("plans", "查看有效计划与预览内容");
+    agent->add_subcommand("audit", "查看脱敏审计");
+    auto* revoke = agent->add_subcommand("revoke", "撤销凭据");
+    auto* approve = agent->add_subcommand("approve", "批准一次性计划");
+    auto* deny = agent->add_subcommand("deny", "拒绝计划");
+    auto* undo = agent->add_subcommand("undo", "按审计 ID 撤销未被再次修改的作品或手工字段");
+    for (auto* sub : {revoke, approve, deny, undo})
+    {
+        sub->add_option("--id")->required();
+        sub->add_flag("--yes");
+    }
+    auto* doctor = app.add_subcommand("doctor", "只读诊断")->require_subcommand(1, 1);
+    auto* run = doctor->add_subcommand("run", "检查档案、安装实例和快照，返回修复建议");
+    run->add_flag("--full", "校验存档对象内容");
+    run->add_option("--remote", "显式检查同步目标");
+    auto* events = app.add_subcommand("events", "订阅档案事件")->require_subcommand(1, 1);
+    auto* list = events->add_subcommand("list", "读取一页事件");
+    auto* subscribe = events->add_subcommand("subscribe", "持续以 JSONL 输出事件");
+    for (auto* sub : {list, subscribe})
+    {
+        sub->add_option("--after", "上次收到的 sequence")->type_name("INT")->check(CLI::NonNegativeNumber);
+        sub->add_option("--kind", "仅返回指定事件");
+    }
+}
+
+automation::Identity Runtime::User() const
+{
+    return automation::Identify(library, source, token);
+}
+
+Json Runtime::Visible() const
+{
+    const auto user = User();
+    auto visible = Json::object();
+    for (const auto& [name, spec] : catalog.items())
+    {
+        if (user.Allows(spec))
+        {
+            visible[name] = spec;
+        }
+    }
+    return visible;
+}
+
+Reply Runtime::Call(const Json& input, const std::string& task) const
+{
+    auto id = NewId();
+    auto run = [&]() -> Reply
+    {
+        if (!input.is_object() || !input.contains("operation"))
+        {
+            Invalid();
+        }
+        for (const auto& [key, value] : input.items())
+        {
+            if (key == "arguments")
+            {
+                continue;
+            }
+            if (key == "limit" && value.is_number_integer() && value > 0 && value <= 10000)
+            {
+                continue;
+            }
+            if (!value.is_string() || value == "" || value.get_ref<const std::string&>().size() > 1024 ||
+                (key != "operation" && key != "request_id" && key != "idempotency_key" && key != "approval" &&
+                 key != "cursor" && key != "sort" && key != "filter" && key != "fields"))
+            {
+                Invalid();
+            }
+        }
+        id = input.value("request_id", id);
+        const auto name = input.at("operation").get<std::string>();
+        const auto& spec = Definition(catalog, name);
+        const auto user = User();
+        automation::Request request(name, input.value("arguments", Json::object()), id,
+                                    input.value("idempotency_key", ""), input.value("approval", ""), task);
+        if (user.Allows(spec))
+        {
+            Validate(spec, request.arguments);
+        }
+        if (!spec.at("read_only") &&
+            (input.contains("cursor") || input.contains("sort") || input.contains("filter") ||
+             input.contains("fields") || input.contains("limit")))
+        {
+            Invalid();
+        }
+        auto result = automation::Execute(
+            library, user, spec, request,
+            [&](const Json& args) -> Json
+            {
+                if (name.starts_with("agent."))
+                {
+                    return automation::Manage(library, catalog, request);
+                }
+                if (name == "doctor.run")
+                {
+                    if (user.actor == "reader" && (args.contains("remote") || args.value("full", false)))
+                    {
+                        throw Error(5, "PERMISSION_DENIED", "深度检查或远端检查需要授权");
+                    }
+                    return automation::Diagnose(library, user.scope.value("game", ""),
+                                                args.value("full", false), args.value("remote", ""));
+                }
+                if (name.starts_with("events."))
+                {
+                    return automation::Events(library, user, args.value("after", std::int64_t(0)),
+                                              args.value("kind", ""));
+                }
+                return Dispatch(library, spec, args);
+            });
+        return Success(std::move(result), input);
+    };
+    Reply reply;
+    try
+    {
+        reply = run();
+    }
+    catch (const Error& error)
+    {
+        reply = Failure(error);
+    }
+    catch (const Json::exception&)
+    {
+        reply = Failure(Error(2, "INVALID_ARGUMENT", "请求结构或字段类型无效"));
+    }
+    catch (const std::filesystem::filesystem_error&)
+    {
+        reply = Failure(Error(9, "FILE_ACCESS_FAILED", "无法访问文件或目录"));
+    }
+    catch (const std::exception&)
+    {
+        reply = Failure(Error(1, "INTERNAL_ERROR", "操作未能完成"));
+    }
+    reply.body["request_id"] = id;
+    return reply;
+}
+} // namespace atri::cli
