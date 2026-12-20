@@ -26,6 +26,8 @@ flowchart TB
 
 ## 演进与验收
 
+P7 长任务由同一 CLI 启动的独立无界面进程托管，SQLite 保存请求、状态和逐项结果，按任务 ID 互斥。中断后由原身份手动恢复，单项运行期间不强制终止。尚未实现自动重启、统一写路由或 MCP 原生 Tasks 扩展。
+
 当前 Windows 后台支持计时和控制请求。按档案路径和用户 SID 确定命名管道，管道限制为本机当前用户，协议和档案标识必须匹配。客户端核对服务进程所属用户。收到回执前失联时不自动重放。权限设计参考 [Windows 命名管道访问控制](https://learn.microsoft.com/windows/win32/ipc/named-pipe-security-and-access-rights)。本地短事务继续由 SQLite 协调。
 
 P0 在进程内提供统一入口，先验证实际可观察的增删改查、错误和持久化。后续 GUI、IPC、MCP 作为适配层，仅增加各自的连接与协议测试。应用版本与数据库、同步、快照、CLI、Agent API 版本分别协商。

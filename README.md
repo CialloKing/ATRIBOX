@@ -2,9 +2,9 @@
 
 本地优先的 Galgame 管理器。同一作品可以有多个发行版本和安装实例，启动时可选择对应的本机程序。
 
-**开发阶段 · P6**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
+**开发阶段 · P7**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
-Windows 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品，预览并确认启动。桌面提供封面墙、列表、详情和存档快照时间线。独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。MCP 尚未交付。
+Windows 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品，预览并确认启动。桌面提供封面墙、列表、详情和存档快照时间线。独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
 
 ## 构建
 
@@ -81,6 +81,17 @@ $plan
 ```powershell
 & $cli --data-dir $demo game launch --id $game.id --installation $plan.installation_id --if-revision $plan.revision --yes
 ```
+
+## 自动化与 MCP
+
+先运行 `atribox-cli agent capabilities --json` 和 `atribox-cli schema show --operation game.list --json`。将 `atribox-cli --data-dir <档案目录> mcp serve` 配置为宿主的 stdio 子进程，默认仅开放本机只读查询。普通 CLI 默认拥有档案所有者权限，助手使用独立受限入口。
+
+- [批量处理、分页和退出码](docs/design/13-cli.md#自动化入口)
+- [MCP 工具和资源](docs/design/14-mcp.md)
+- [授权、一次性审批、任务和撤销](docs/design/15-agent.md)
+- [随包 AtriBox Skill](skills/atribox/SKILL.md)
+
+0.8.0 的开发档案使用 SQLite 结构 v10。请为试用准备新目录，旧版档案不会自动迁移。
 
 ## 设计文档
 

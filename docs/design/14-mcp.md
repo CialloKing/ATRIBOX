@@ -1,18 +1,30 @@
-# 14 MCP 接入
+# 14 本地 MCP
 
-通过 atribox-cli mcp serve 启动本地子进程，采用 stdio 与 JSON-RPC。标准输出仅含 UTF-8 协议消息，日志写标准错误并脱敏。无需常驻网络端口或脚本运行时。结束输入时收尾并退出，持久化任务由后台持有。
+从可信宿主启动 `atribox-cli --data-dir <档案目录> mcp serve`。进程只使用 stdin 和 stdout，按行读写 UTF-8 JSON-RPC 2.0，关闭输入即退出。后台任务有独立进程。无需网络端口、Qt 或脚本运行时。
 
-## 工具与资源
+支持 [MCP 2025-11-25 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 和 [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)，也可协商 2025-06-18。客户端先发送 initialize 和 notifications/initialized。支持 ping、tools/list、tools/call、resources/list、resources/templates/list 和 resources/read。每行最多 4 MiB，嵌套深度至多 64。请求逐个执行，通知没有回执。
 
-根据权限和模块可用性生成工具列表。每个工具带名称、描述、输入输出 Schema、操作属性和同源的 Application 操作名。工具属性供调用方判断，服务端仍须执行实际授权。
+## 权限与工具
 
-| 领域 | 代表性工具 | 资源 |
+未设置令牌时提供本机只读查询，包括作品、离线资料、会话、快照列表和本地基础诊断。作品详情省略程序路径。若只允许读取部分作品，请由宿主配置[限定作品的授权](15-agent.md)。设置 `ATRIBOX_AGENT_TOKEN` 后只提供授权清单中的操作，不叠加默认权限。令牌无效、撤销或到期后拒绝请求。客户端无法通过参数改变身份、档案或权限。授权管理、凭据配置和密钥操作不提供 MCP 工具。
+
+工具名把 CLI 操作名中的点号和连字符换成下划线，如 `game.show` 对应 `game_show`。发现结果带输入输出 Schema、只读及破坏性提示、原始操作名和权限。以实际清单为准。服务端在执行时独立核验。以下为初始化后的查询示例。
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"game_list","arguments":{"fields":"id,title,status,revision","limit":20}}}
+```
+
+工具在 `structuredContent` 返回与 CLI 相同的版本化结果，另带兼容用的文本副本。业务失败时 `isError=true`，请读取 `error.code`、`exit_code` 和 `retryable`。未知方法、未知工具或非法协议结构返回 JSON-RPC 错误。使用 `async=true` 提交已开放的业务操作，需同时授权 `task.get`。用 `task_get` 查询已提交任务。当前未协商 MCP 原生 Tasks 扩展。
+
+## 按需资源
+
+| URI | 需要的操作 | 内容 |
 |---|---|---|
-| 游戏库 | game_list、game_search、game_get、game_import、game_update、game_launch、library_scan | 库摘要、作品详情 |
-| 元数据与路线 | metadata_search、metadata_match、route_update | 路线与笔记 |
-| 存档 | save_detect、save_list、save_backup、save_restore、save_diff | 单个作品的快照和会话 |
-| 同步与任务 | sync_status、sync_run、task_get、stats_query、doctor_run | 同步状态、月度统计、系统能力 |
+| `atribox://library` | game.list | 作品 ID、标题、状态和修订 |
+| `atribox://games/{id}` | game.show | 单个作品及版本和安装实例 |
+| `atribox://sessions/{game}` | session.list | 作品会话 |
+| `atribox://saves/{installation}` | save.list | 安装实例所属版本的快照 |
+| `atribox://diagnostics` | doctor.run | 本机基础诊断 |
+| `atribox://tasks`、`atribox://tasks/{id}` | task.list、task.get | 当前授权的任务摘要与逐项结果 |
 
-资源使用 atribox:// 命名空间。读取前检查权限及隐私，分页且默认返回摘要。结构化业务错误保留 code 与 retryable，协议错误由适配层处理。兼容客户端可协商 Tasks 扩展，普通客户端始终可按任务 ID 查询。禁止通用 SQL 或 shell 工具。
-
-最小协议验收覆盖初始化、工具发现、只读查询、越权拒绝、资源过滤、管道关闭及标准输出纯净性。
+资源返回 application/json。列表资源取授权后前 50 项，后续使用对应工具并传入 `meta.next_cursor`。资源读取时再次检查权限，越权和不存在统一返回不可用。暂不提供订阅推送，可用 `events_list` 轮询授权事件。

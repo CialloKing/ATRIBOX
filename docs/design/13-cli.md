@@ -61,13 +61,13 @@
 
 来源可选 bangumi、vndb 和 steam。VNDB ID 保留 v 前缀，另外两站只用正整数。搜索词仅发给选定来源。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
 
-通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。后续按同一操作定义逐步加入其余命令与全局参数。
+通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
 扫描返回 candidates、skipped 和 steam_libraries。候选的 installation_id 非空表示已登记该路径，matching_games 只列同名作品 ID。核对 executable、edition 和可选的 steam_app_id 后，分别用 game add 新建或 game install 关联。扫描本身不写库。
 
 game add 和 game install 登记本机程序时可指定 --steam-app-id。确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。仅绑定 Steam 商店资料不会改变启动方式。
 
-启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。只支持本机用户直接操作，尚未交付 Agent 授权、MCP 或审批服务。
+启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
 
 确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用。后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。手动停止后台会结束当前计时。
 
@@ -107,7 +107,7 @@ $cli = '.\atribox-cli.exe'
 
 ## 输出约定
 
-成功包含 schema_version、ok、data；列表 meta 返回 count 和 next_cursor。错误包含 error.code、message、retryable 及可选 details。字段使用 snake_case，枚举用英文，时间为 UTC ISO 8601，时长为秒，容量为字节。错误码与语言无关。
+成功包含 schema_version、ok、data。列表 meta 返回 count 和 next_cursor。错误包含 error.code、exit_code、message、retryable 及可选 details。字段使用 snake_case，枚举用英文。记录时间为 UTC ISO 8601，授权、计划与退避期限为 Unix 秒，时长为秒，容量为字节。错误码与语言无关。
 
 | 退出码 | 语义 | 退出码 | 语义 |
 |---|---|---|---|
@@ -120,8 +120,38 @@ $cli = '.\atribox-cli.exe'
 | 6 | 需要确认 | 14 | 取消 |
 | 7 | 版本或数据冲突 | 15 | 超时 |
 
-## 完整命令族
+## 自动化入口
 
-game、library、metadata、save、sync、remote、session、stats、route、tag、collection、screenshot、note、rule、task、config、agent、mcp、doctor、schema、events 和 version。子命令公开 --help，schema list/show 和 agent capabilities 提供机器自发现。
+| 命令 | 用途 |
+|---|---|
+| schema list / schema show --operation game.update | 查询当前身份可用的操作定义或单项输入输出 Schema |
+| mcp serve | 启动 [本地 MCP](14-mcp.md)，只使用标准管道 |
+| agent grant / grants / revoke | 所有者签发、查看或撤销授权 |
+| agent plans / approve / deny | 所有者核对、批准或拒绝计划 |
+| agent audit / undo | 查看脱敏审计，所有者按审计 ID 撤销可逆修改 |
+| batch run --stdin | 每行一个 JSON 请求，按输入顺序处理 |
+| task list / get / pause / resume / cancel / retry | 列出任务或用 --id 选择一项。get 可配 --wait 和 --timeout 秒 |
+| events list / subscribe | 可用 --after 指定上次序号，--kind 指定事件。订阅以 JSONL 输出，--timeout 秒限制订阅时间 |
+| doctor run | 只读检查，--full 复核内容，--remote 选择要主动访问的同步目标 |
 
-完整版本支持 --jsonl、--quiet、--verbose、--non-interactive、--fields、--filter、--sort、--limit、--cursor、--profile、--timeout、--request-id、--async 及批处理 --stdin。请求 ID 用于追踪，幂等键用于防重。--yes 不提升身份。批处理逐项返回结果，部分失败仅重试失败项。
+`--profile` 是 `--data-dir` 的别名，值为档案目录。`--json` 返回完整信封。`--jsonl` 对列表逐行输出对象，对批次逐行输出完整结果。`--quiet` 省略普通成功输出，`--verbose` 将请求 ID 写到标准错误。所有命令均可非交互调用，接受 `--non-interactive`。缺少确认时直接报错。
+
+列表先按授权过滤，再用 `--filter status=playing` 精确筛选，用 `--sort title` 升序或 `--sort=-revision` 降序排序。`--limit` 为 1 至 10000 项。下一页传 `--cursor` 和上次 JSON 结果的 `meta.next_cursor`，保持查询条件不变。游标是结果偏移，翻页期间应避免改动库。用 `--fields id,title,status` 选择查询结果的顶层字段。列表不指定条数时返回全部匹配项，事件另有单页限制。
+
+### 批处理
+
+以下 PowerShell 7 示例在独立临时档案运行。标准输入为 UTF-8。操作名、参数类型和必填项见 `schema show`。参数名使用下划线，重复选项传数组。
+
+```powershell
+$cli = '.\atribox-cli.exe'
+$demo = Join-Path $env:TEMP ('atribox-' + [guid]::NewGuid())
+@(
+  '{"operation":"game.add","arguments":{"title":"夏日"},"idempotency_key":"demo-1"}'
+  '{"operation":"game.add","arguments":{"title":"冬夜"},"idempotency_key":"demo-2"}'
+) | & $cli --data-dir $demo batch run --stdin --jsonl
+& $cli --data-dir $demo game list --fields id,title,revision --limit 1 --json
+```
+
+`request_id` 用于追踪，`idempotency_key` 用于防重。同步批次也可在命令行传 `--idempotency-key` 为未指定键的行按位置派生键，重试时应保持原顺序。部分失败退出 12，JSON 模式查看 `error.details.items`。只重试失败项时使用各行原有的键。授权管理不接受批量输入。
+
+使用 `--async` 把支持的单项操作或整批交给独立后台进程。以提交结果的 `data.id` 查询进度。助手需 task.get 权限。审批、任务、事件与重试约束详见 [Agent 使用说明](15-agent.md)。路线、统计、截图等后续阶段的命令尚未开放。
