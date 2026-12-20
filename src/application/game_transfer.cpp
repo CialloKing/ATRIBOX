@@ -80,6 +80,7 @@ Json GameFiles(TransferStore& store, const save::Scope& scope, const fs::path& p
     {
         throw Error(2, "EXECUTABLE_EXCLUDED", "请检查安装目录和排除规则，游戏程序未包含在内");
     }
+    store.Initialize();
     Json files = Json::object();
     for (const auto& [name, path] : sources)
     {

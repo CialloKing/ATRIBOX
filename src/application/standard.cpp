@@ -32,26 +32,6 @@ void Baseline(Database& db, const std::string& id, const Names& markers, bool sa
     }
 }
 
-void Match(Database& db, const Json& target, Mapping& mapping, const Main& main, bool upload)
-{
-    if (main.editions.contains(mapping.remoteEdition))
-    {
-        mapping.remoteGame = main.editions.at(mapping.remoteEdition);
-        auto link = db.Prepare("SELECT remote_game FROM sync_bindings WHERE remote_id=? AND edition_id=?");
-        link.Bind(1, target.at("id").get<std::string>());
-        link.Bind(2, mapping.edition);
-        if (link.Step() && link.Text(0) != mapping.remoteGame)
-        {
-            throw Error(7, "BINDING_CONFLICT", "远端作品身份已变化");
-        }
-    }
-    else if (!upload || mapping.remoteEdition != mapping.edition ||
-             target.at("bindings").contains(mapping.edition))
-    {
-        throw Error(3, "REMOTE_EDITION_NOT_FOUND", "找不到指定的远端版本，请先检查目标");
-    }
-}
-
 Json Standard(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
               bool inspect)
 {
@@ -78,6 +58,10 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         result["kind"] = target.at("kind");
         result["batches"] = store.markers.size();
         result["empty"] = store.fresh;
+        if (store.fresh)
+        {
+            result["repository_id"] = "";
+        }
         result["transfer"] = store.Counts();
         return result;
     }
@@ -142,7 +126,10 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     }
     if (upload)
     {
-        store.Initialize();
+        if (!request.pushGame)
+        {
+            store.Initialize();
+        }
         if (request.pushGame)
         {
             Json batch;

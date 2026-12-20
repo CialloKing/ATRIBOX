@@ -7,6 +7,7 @@
 namespace atri::sync
 {
 Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request);
+void Match(Database& db, const Json& target, Mapping& mapping, const Main& main, bool upload);
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);
 Json StandardTarget(Database& db, const std::filesystem::path& file, const Json& target,
                     const SyncRequest& request, bool inspect);

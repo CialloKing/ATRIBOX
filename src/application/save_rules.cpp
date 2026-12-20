@@ -94,7 +94,8 @@ fs::path BasePath(const Scope& scope, const std::string& name)
 
 bool Contains(const fs::path& parent, fs::path child)
 {
-    const auto key = storage::PathKey(parent);
+    const auto key = storage::PathKey(fs::path(parent).make_preferred());
+    child.make_preferred();
     for (;;)
     {
         if (key == storage::PathKey(child))

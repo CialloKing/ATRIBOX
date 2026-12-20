@@ -54,7 +54,8 @@ std::string NetworkLocation(std::string url, const RemoteOptions& options)
     {
         url += '/';
     }
-    if (url.find("/../") != std::string::npos || url.find("/./") != std::string::npos ||
+    if ((options.kind == "s3" && url.find('/', start) + 1 >= url.size()) ||
+        url.find("/../") != std::string::npos || url.find("/./") != std::string::npos ||
         (ssh &&
          ((options.hostKey.size() != 43 && options.hostKey.size() != 44) ||
           options.hostKey.find_first_not_of(

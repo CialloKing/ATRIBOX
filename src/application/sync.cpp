@@ -33,6 +33,26 @@ Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& re
     return mapping;
 }
 
+void Match(Database& db, const Json& target, Mapping& mapping, const Main& main, bool upload)
+{
+    if (main.editions.contains(mapping.remoteEdition))
+    {
+        mapping.remoteGame = main.editions.at(mapping.remoteEdition);
+        auto link = db.Prepare("SELECT remote_game FROM sync_bindings WHERE remote_id=? AND edition_id=?");
+        link.Bind(1, target.at("id").get<std::string>());
+        link.Bind(2, mapping.edition);
+        if (link.Step() && link.Text(0) != mapping.remoteGame)
+        {
+            throw Error(7, "BINDING_CONFLICT", "远端作品身份已变化");
+        }
+    }
+    else if (!upload || mapping.remoteEdition != mapping.edition ||
+             target.at("bindings").contains(mapping.edition))
+    {
+        throw Error(3, "REMOTE_EDITION_NOT_FOUND", "找不到指定的远端版本，请先检查目标");
+    }
+}
+
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main)
 {
     const auto id = target.at("id").get<std::string>();
@@ -72,21 +92,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     {
         main.repository = NewId();
     }
-    if (main.editions.contains(mapping.remoteEdition))
-    {
-        mapping.remoteGame = main.editions.at(mapping.remoteEdition);
-        auto binding = db.Prepare("SELECT remote_game FROM sync_bindings WHERE remote_id=? AND edition_id=?");
-        binding.Bind(1, target.at("id").get<std::string>());
-        binding.Bind(2, mapping.edition);
-        if (binding.Step() && binding.Text(0) != mapping.remoteGame)
-        {
-            throw Error(7, "BINDING_CONFLICT", "远端作品身份已变化");
-        }
-    }
-    else if (mapping.remoteEdition != scope.edition || target.at("bindings").contains(scope.edition))
-    {
-        throw Error(3, "REMOTE_EDITION_NOT_FOUND", "找不到指定的远端版本，请先检查目标");
-    }
+    Match(db, target, mapping, main, true);
     Archive archive;
     Index changes;
     const save::Objects objects(file);
