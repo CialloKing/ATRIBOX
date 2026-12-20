@@ -50,6 +50,10 @@ Json Tools(const Runtime& runtime)
         {
             properties["idempotency_key"]["type"] = "string";
         }
+        if (spec.at("async") && visible.contains("task.get"))
+        {
+            properties["async"]["type"] = "boolean";
+        }
         if (spec.at("permission") == "approval")
         {
             properties["approval"]["type"] = "string";
@@ -87,8 +91,8 @@ Json Call(const Runtime& runtime, const Json& params)
     {
         throw ProtocolError(-32602, "Unknown tool");
     }
-    for (const auto key :
-         {"request_id", "idempotency_key", "approval", "fields", "limit", "filter", "cursor", "sort"})
+    for (const auto key : {"async", "request_id", "idempotency_key", "approval", "fields", "limit", "filter",
+                           "cursor", "sort"})
     {
         if (args.contains(key))
         {

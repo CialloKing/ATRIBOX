@@ -27,6 +27,7 @@ add_library(atribox-core STATIC
     src/application/audit.cpp
     src/application/automation.cpp
     src/application/doctor.cpp
+    src/application/tasks.cpp
     src/application/grants.cpp
     src/application/discovery.cpp
     src/application/library.cpp
@@ -74,7 +75,7 @@ endif()
 
 add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp apps/cli/saves.cpp
                            apps/cli/sync.cpp apps/cli/library.cpp apps/cli/catalog.cpp
-                           apps/cli/mcp.cpp apps/cli/runtime.cpp apps/cli/output.cpp)
+                           apps/cli/worker.cpp apps/cli/mcp.cpp apps/cli/runtime.cpp apps/cli/output.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 install(TARGETS atribox-cli RUNTIME DESTINATION .)

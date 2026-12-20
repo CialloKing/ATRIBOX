@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 
+#include "application/tasks.hpp"
 #include "database/database.hpp"
 #include <algorithm>
 
@@ -77,6 +78,14 @@ void RegisterControls(CLI::App& app)
         sub->add_option("--id")->required();
         sub->add_flag("--yes");
     }
+    auto* tasks = app.add_subcommand("task", "后台任务")->require_subcommand(1, 1);
+    tasks->add_subcommand("list", "查看任务概况");
+    tasks->add_subcommand("get", "查看进度和逐项结果")->add_option("--id")->required();
+    tasks->add_subcommand("pause", "当前项完成后暂停")->add_option("--id")->required();
+    tasks->add_subcommand("resume", "恢复暂停或中断的任务")->add_option("--id")->required();
+    tasks->add_subcommand("cancel", "取消剩余项")->add_option("--id")->required();
+    tasks->add_subcommand("retry", "只重试失败项")->add_option("--id")->required();
+    tasks->add_subcommand("work")->group("")->add_option("--id")->required();
     auto* doctor = app.add_subcommand("doctor", "只读诊断")->require_subcommand(1, 1);
     auto* run = doctor->add_subcommand("run", "检查档案、安装实例和快照，返回修复建议");
     run->add_flag("--full", "校验存档对象内容");
@@ -110,6 +119,42 @@ Json Runtime::Visible() const
     return visible;
 }
 
+Json Runtime::Submit(const Json& requests, const std::string& key) const
+{
+    const auto user = User();
+    if (!user.Allows(catalog.at("task.get")))
+    {
+        throw Error(5, "PERMISSION_DENIED", "异步提交需要 task.get 权限");
+    }
+    for (const auto& input : requests)
+    {
+        if (!input.is_object() || !input.contains("operation") || !input.at("operation").is_string())
+        {
+            Invalid();
+        }
+        const auto& spec = Definition(catalog, input.at("operation"));
+        if (!user.Allows(spec) || !spec.at("async"))
+        {
+            throw Error(5, "PERMISSION_DENIED", "任务中包含不可托管的操作");
+        }
+        Validate(spec, input.value("arguments", Json::object()));
+        for (const auto& [name, value] : input.items())
+        {
+            if (name != "operation" && name != "arguments" && name != "request_id" &&
+                name != "idempotency_key" && name != "approval" && name != "fields" && name != "limit" &&
+                name != "cursor" && name != "sort" && name != "filter")
+            {
+                Invalid();
+            }
+        }
+    }
+    return automation::Submit(library, user, requests, key,
+                              [&](const std::string& id)
+                              {
+                                  Start(id);
+                              });
+}
+
 Reply Runtime::Call(const Json& input, const std::string& task) const
 {
     auto id = NewId();
@@ -119,9 +164,16 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
         {
             Invalid();
         }
+        if (input.value("async", false))
+        {
+            auto item = input;
+            item.erase("async");
+            id = input.value("request_id", id);
+            return Success(Submit(Json::array({item}), input.value("idempotency_key", "")));
+        }
         for (const auto& [key, value] : input.items())
         {
-            if (key == "arguments")
+            if (key == "arguments" || key == "async")
             {
                 continue;
             }
@@ -156,6 +208,14 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
             library, user, spec, request,
             [&](const Json& args) -> Json
             {
+                if (name.starts_with("task."))
+                {
+                    return automation::Task(library, user, name, args.value("id", ""),
+                                            [&](const std::string& job)
+                                            {
+                                                Start(job);
+                                            });
+                }
                 if (name.starts_with("agent."))
                 {
                     return automation::Manage(library, catalog, request);

@@ -20,6 +20,8 @@ struct Runtime
 
     automation::Identity User() const;
     Json Visible() const;
+    void Start(const std::string& id) const;
+    Json Submit(const Json& requests, const std::string& key) const;
     Reply Call(const Json& input, const std::string& task = "") const;
 };
 

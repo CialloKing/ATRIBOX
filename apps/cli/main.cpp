@@ -1,4 +1,5 @@
 #include "application/profile.hpp"
+#include "application/tasks.hpp"
 #include "core/path.hpp"
 #include "platform/remote.hpp"
 #include "runtime.hpp"
@@ -31,6 +32,8 @@ int Run(CLI::App& app, int argc, char** argv)
     bool json = false, lines = false, quiet = false, verbose = false, batchInput = false;
     std::string dataDir, operation;
     int timeout = 0;
+    bool async = false;
+    app.add_flag("--async", async, "提交为持久化后台任务");
     app.require_subcommand(1, 1)->fallthrough();
     app.add_flag("--json", json, "输出 UTF-8 JSON");
     app.add_flag("--jsonl", lines, "逐行输出 JSON");
@@ -125,6 +128,11 @@ int Run(CLI::App& app, int argc, char** argv)
         for (std::string line; std::getline(std::cin, line);)
         {
             const auto input = Json::parse(line, nullptr, false);
+            if (async)
+            {
+                items.push_back(input);
+                continue;
+            }
             const bool control = input.is_object() && input.contains("operation") &&
                                  input.at("operation").is_string() &&
                                  input.at("operation").get<std::string>().starts_with("agent.");
@@ -137,6 +145,10 @@ int Run(CLI::App& app, int argc, char** argv)
             }
             items.push_back(std::move(reply.body));
         }
+        if (async)
+        {
+            return output(Success(runtime.Submit(items, options.value("idempotency_key", ""))));
+        }
         data["failed"] = failed;
         const auto result = Success(std::move(data));
         return lines ? result.code : output(result);
@@ -146,6 +158,20 @@ int Run(CLI::App& app, int argc, char** argv)
     const auto name = group->get_name() + "." + sub->get_name();
     options["operation"] = name;
     options["arguments"] = Arguments(*sub);
+    if (name == "task.work")
+    {
+        const auto id = options.at("arguments").at("id").get<std::string>();
+        automation::Work(runtime.library, runtime.User(), id,
+                         [&](const Json& item)
+                         {
+                             return runtime.Call(item, id).body;
+                         });
+        return 0;
+    }
+    if (async)
+    {
+        options["async"] = true;
+    }
     if (name == "events.subscribe")
     {
         if (options.contains("fields") || options.contains("cursor") || options.contains("sort") ||

@@ -125,8 +125,8 @@ Json Catalog(const CLI::App& app)
         for (const auto* sub : group->get_subcommands(nullptr))
         {
             const auto name = group->get_name() + "." + sub->get_name();
-            if (name == "agent.capabilities" || name.starts_with("schema.") || name == "batch.run" ||
-                name == "mcp.serve")
+            if (name == "agent.capabilities" || name.starts_with("schema.") || name == "task.work" ||
+                name == "batch.run" || name == "mcp.serve")
             {
                 continue;
             }
@@ -142,6 +142,9 @@ Json Catalog(const CLI::App& app)
                                 name == "agent.grants" || name == "events.subscribe";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");
             item["requires_stopped"] = name == "save.restore" || name == "save.recover";
+            item["async"] = !name.starts_with("agent.") && !name.starts_with("task.") &&
+                            !name.starts_with("daemon.") && !name.starts_with("remote.") &&
+                            !name.starts_with("events.") && name != "sync.batch" && name != "sync.retry";
             item["undo"] = name == "metadata.set" || name == "game.update";
         }
     }
