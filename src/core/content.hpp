@@ -1,0 +1,24 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+namespace atri
+{
+struct Content
+{
+    std::string digest;
+    std::uint64_t size = 0;
+    bool operator==(const Content&) const = default;
+};
+
+std::string Digest(std::string_view bytes);
+Content HashFile(const std::filesystem::path& path);
+bool ValidDigest(const std::string& digest);
+bool Redirected(const std::filesystem::path& path);
+void CheckPath(const std::filesystem::path& path);
+void RequireComponent(const std::string& name);
+std::filesystem::path Below(const std::filesystem::path& base, const std::string& relative);
+} // namespace atri

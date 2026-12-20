@@ -1,5 +1,6 @@
 #include "application/discovery.hpp"
 #include "application/store.hpp"
+#include "core/content.hpp"
 #include "core/path.hpp"
 
 #include <algorithm>
@@ -32,16 +33,6 @@ std::string Fold(std::string text)
         }
     }
     return text;
-}
-
-bool Redirected(const fs::path& path)
-{
-#ifdef _WIN32
-    const auto attr = GetFileAttributesW(path.c_str());
-    return attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-#else
-    return fs::is_symlink(path);
-#endif
 }
 
 fs::path Shortcut(const fs::path& file)
@@ -152,11 +143,9 @@ std::string EditionName(const std::string& title)
 
 bool Auxiliary(const std::string& name)
 {
-    static constexpr std::string_view prefixes[] =
-    {
-        "unins", "setup", "install", "update", "patch", "config", "setting", "crash",
-        "unitycrash", "redist", "卸载", "更新", "设置", "补丁"
-    };
+    static constexpr std::string_view prefixes[] = {"unins",  "setup",   "install", "update",     "patch",
+                                                    "config", "setting", "crash",   "unitycrash", "redist",
+                                                    "卸载",   "更新",    "设置",    "补丁"};
     for (const auto prefix : prefixes)
     {
         if (name.starts_with(prefix))
@@ -281,6 +270,10 @@ class Scanner
                 }
             }
             catch (const fs::filesystem_error&)
+            {
+                result_.skipped.push_back(Utf8(path));
+            }
+            catch (const Error&)
             {
                 result_.skipped.push_back(Utf8(path));
             }
