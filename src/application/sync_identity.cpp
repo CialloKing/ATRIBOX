@@ -26,7 +26,7 @@ Json Labels(const std::string& text)
 Json Work(Database& db, const save::Scope& scope)
 {
     const auto game = storage::Find(db, scope.game, scope.gameRevision);
-    auto metadata = storage::ReadMetadata(db, game);
+    auto metadata = storage::ReadMetadata(db, game, ReadSourceOrder(db.File()));
     Json value;
     value["schema_version"] = 1;
     value["game_id"] = game.id;

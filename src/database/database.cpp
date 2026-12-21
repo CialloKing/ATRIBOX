@@ -522,6 +522,11 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
     Check(sqlite3_db_config(db_.get(), SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 0, nullptr));
 }
 
+std::filesystem::path Database::File() const
+{
+    return FromUtf8(sqlite3_db_filename(db_.get(), "main"));
+}
+
 bool Database::CheckIdentity()
 {
     auto info = Prepare("SELECT application_id,user_version,EXISTS(SELECT 1 FROM main.sqlite_schema) "

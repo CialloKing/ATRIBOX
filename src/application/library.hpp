@@ -69,6 +69,8 @@ class Library
     Result<Game> Add(std::string title, std::string edition = "默认版",
                      const std::filesystem::path& executable = "", const std::string& steamAppId = "",
                      const std::optional<Subject>& confirmedSubject = std::nullopt) const;
+    Result<Game> Add(std::string title, std::string edition, const std::filesystem::path& executable,
+                     const std::string& steamAppId, const Subjects& confirmedSubjects) const;
     Result<Game> Install(const std::string& id, const std::string& edition,
                          const std::filesystem::path& executable,
                          std::optional<std::int64_t> expected_revision,
@@ -89,6 +91,8 @@ class Library
     Result<Metadata> GetMetadata(const std::string& id) const;
     Result<Metadata> ApplySubject(const std::string& id, const Subject& subject,
                                   std::int64_t expected_revision, bool confirmed) const;
+    Result<Metadata> ApplySubjects(const std::string& id, const Subjects& subjects,
+                                   std::int64_t expected_revision, bool confirmed) const;
     Result<Metadata> EditField(const std::string& id, const std::string& field,
                                const std::optional<std::string>& value, std::int64_t expected_revision) const;
 

@@ -125,6 +125,7 @@ Json Annual(Database& db, const YearFilter& filter)
     }
     Json result;
     auto& ranks = result["ranking"] = Json::array();
+    const auto order = ReadSourceOrder(db.File());
     int completed = 0;
     for (const auto& [id, item] : selected)
     {
@@ -140,7 +141,7 @@ Json Annual(Database& db, const YearFilter& filter)
         row["completed"] = item.game.status == "completed";
         completed += item.game.status == "completed";
         ranks.push_back(std::move(row));
-        auto metadata = storage::ReadMetadata(db, item.game);
+        auto metadata = storage::ReadMetadata(db, item.game, order);
         // clang-format off
         static constexpr const char* labels[] =
         {

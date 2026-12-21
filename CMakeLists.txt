@@ -49,6 +49,7 @@ add_library(atribox-core STATIC
     src/application/save_files.cpp
     src/application/restore.cpp
     src/application/sessions.cpp
+    src/application/source_order.cpp
     src/application/sources.cpp
     src/application/sources/json.cpp
     src/application/sources/page.cpp

@@ -40,6 +40,7 @@ class Database
 
   public:
     Database(const std::filesystem::path& file, Access access);
+    std::filesystem::path File() const;
     Statement Prepare(const char* sql);
     void Execute(const char* sql);
     std::int64_t Changes() const;

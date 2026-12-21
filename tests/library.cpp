@@ -15,6 +15,7 @@
 #include "core/path.hpp"
 #include "database/database.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -204,6 +205,59 @@ void CheckLibrary(const fs::path& root)
     Require(std::get<Error>(Launch(library, second.id, preview)).exit_code == 4, "ambiguous launch");
 #endif
 }
+void CheckMetadata(const fs::path& root)
+{
+    const auto file = root / "sources" / "atri.db";
+    Library library(file);
+    Subjects sites;
+    auto& first = sites.emplace_back("bangumi", "42");
+    first.fields["original"] = "原作";
+    first.fields["description"] = "简介";
+    first.fields["developer"] = "制作组";
+    first.fields["rating"] = "8.4";
+    first.fields["tags"] = "A\nB";
+    auto& second = sites.emplace_back("vndb", "v42");
+    second.fields["original"] = "Original";
+    second.fields["developer"] = "Studio";
+    second.fields["tags"] = "B\nC";
+    second.fields["rating"] = "82";
+    const auto game = Value(library.Add("自定标题", "原版", root / "other.exe", "", sites));
+    auto current = Value(library.EditField(game.id, "description", "锁定", 1));
+    Require(current.external_ids.size() == 2 && current.fields.at("original").value == "Original" &&
+                current.fields.at("tags").value == "A\nB\nC" &&
+                current.alternatives.at("rating").size() == 2 && !current.fields.contains("rating"),
+            "source merge");
+    auto order = DefaultSourceOrder();
+    for (const auto* key : {"original", "developer"})
+    {
+        auto& list = order.at(key);
+        std::iter_swap(list.begin(), std::find(list.begin(), list.end(), "bangumi"));
+    }
+    const auto preview = MergeMetadata(current, order);
+    Require(preview.fields.at("original").value == "原作" && preview.fields.at("description").locked &&
+                ReadSourceOrder(file) == DefaultSourceOrder(),
+            "preview changed settings");
+    Value(SaveSourceOrder(file, order));
+    Library reopened(file);
+    Require(ReadSourceOrder(file) == order && Value(reopened.Developers()).contains("制作组") &&
+                Value(reopened.List("", "", "original")).front().display_title == "原作" &&
+                Value(reopened.Show(game.id)).title == "自定标题",
+            "profile priority");
+    Value(SaveSourceOrder(file, DefaultSourceOrder()));
+    Require(Value(library.GetMetadata(game.id)).fields.at("original").source == "vndb", "reset priority");
+    sites.front() = Subject("steam", "123");
+    const auto other = Value(library.Add("另一个"));
+    Require(std::get<Error>(library.ApplySubjects(other.id, sites, 1, true)).code == "BINDING_CONFLICT" &&
+                Value(library.GetMetadata(other.id)).external_ids.empty() &&
+                std::get<Error>(library.Add("回滚", "原版", "", "", sites)).code == "BINDING_CONFLICT" &&
+                Value(library.List("回滚")).empty(),
+            "partial bindings after conflict");
+    sites.back().external_id = "v43";
+    Require(Value(library.ApplySubjects(other.id, sites, 1, true)).revision == 2 &&
+                Value(library.ApplySubjects(other.id, sites, 2, true)).revision == 2,
+            "duplicate bindings");
+}
+
 void CheckSaves(const fs::path& root)
 {
     const auto file = root / "profile" / "atri.db";
@@ -418,6 +472,7 @@ int main()
     try
     {
         CheckLibrary(root);
+        CheckMetadata(root);
         CheckSessions(root);
         CheckSaves(root);
         CheckDatabaseRecovery(root);

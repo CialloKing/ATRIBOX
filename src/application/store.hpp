@@ -65,7 +65,8 @@ void SearchGames(Database& db, Games& games, const std::string& query);
 DeveloperGroups ReadDevelopers(Database& db, const std::string& game);
 void ReadDisplayFields(Database& db, Games& games, const std::string& primary, const std::string& secondary,
                        bool release);
-Metadata ReadMetadata(Database& db, const Game& game);
+Metadata ReadMetadata(Database& db, const Game& game, const SourceOrder& order);
+std::optional<Error> ValidateSubjects(const Subjects& subjects);
 void StoreSubject(Database& db, const std::string& game, const Subject& subject);
 void Touch(Database& db, const std::string& id);
 } // namespace atri::storage
