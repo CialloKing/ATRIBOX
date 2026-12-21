@@ -74,7 +74,9 @@
 | metadata refresh | --id、--source，用已关联的外部 ID 刷新，预览与确认同 bind |
 | metadata set | --id、--field、--if-revision，--value 手工锁定或 --unlock 恢复来源优先级 |
 
-来源可选 bangumi、vndb 和 steam。VNDB ID 保留 v 前缀，另外两站只用正整数。搜索词仅发给选定来源。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
+`--source` 可选 `bangumi`、`vndb`、`steam`、`cngal`、`nextmoe` 和 `ymgal`（[月幕 Galgame](https://www.ymgal.games/developer)，仅限非商业用途）。运行 `atribox-cli schema show --operation metadata.search --json` 可从 `data.input_schema.properties.source.enum` 读取本机支持的来源。VNDB ID 保留小写 v 前缀（如 `v27448`），其他来源用无前导零的正整数。
+
+搜索词仅发给选定来源。同一作品可逐站关联，刷新只读取所选来源已绑定的 ID。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
 
 Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当前用户的系统代理设置。`NO_PROXY` 指定的站点直连。使用系统设置时，Windows 按站点处理代理例外和自动配置，返回多个代理时使用首选项。此规则不改变同步目标的连接方式。
 

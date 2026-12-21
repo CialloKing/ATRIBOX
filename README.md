@@ -50,7 +50,9 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 
 将目录、程序或快捷方式拖入窗口，或点击“扫描”。可限制深度、忽略指定名称，或读取所选 Steam 库的清单。核对路径、标题和版本后选择要导入的行。关联已有作品时请单选。移动游戏后，在详情的更多操作中选择“重新定位所选程序”。
 
-点击“资料与来源”可以离线编辑和锁定字段。需要补全资料时，选择 Bangumi、VNDB 或 Steam，检索并预览外部 ID，再确认关联。联网只按需进行。更换封面需要另外点击下载，刷新不会覆盖本地展示图片。
+在“资料与来源”中选择 Bangumi、VNDB、Steam、[CnGal](https://www.cngal.org/)、[NextMoe](https://developer.nextmoe.dev/docs/quickstart) 或[月幕 Galgame](https://www.ymgal.games/developer)，搜索作品或输入外部 ID，预览后确认关联。每次只查询选中的站点。同一作品可分别关联多个来源，在“各来源的内容”中逐字段比较。月幕开放接口仅限非商业用途。
+
+手工编辑并锁定的字段会在刷新时保留。解锁后恢复[默认优先级](docs/design/05-metadata.md#字段合并)。需要换封面时，选择“封面”字段并点击“下载并替换展示封面”。仅刷新资料不会更换本地图片。
 
 在 Windows 上，检索资料、预览条目和下载封面会自动使用系统代理及其例外规则。如果已设置 `HTTPS_PROXY` 或 `ALL_PROXY`，则优先使用环境变量。`NO_PROXY` 可指定直连的站点。
 

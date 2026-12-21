@@ -4,7 +4,9 @@ A local-first visual novel manager. Each title can have several editions and dev
 
 [中文](README.md) · [Product specification](docs/spec.md) · [Roadmap](ROADMAP.md)
 
-The desktop app and CLI share one offline catalog. Scan a selected folder or Steam library, review candidates, and register editions and installations. You can also look up public entries on Bangumi, VNDB and Steam, lock individual fields, and relocate programs without losing installation IDs. On Windows the background process tracks playtime, watches selected folders and backs up confirmed save locations on exit. Use `daemon start` to track games launched outside AtriBox. Review changes before restoring a snapshot. You can resume or roll back an interrupted restore.
+The desktop app and CLI share one offline catalog. Scan a selected folder or Steam library, review candidates, and register editions and installations. You can relocate programs without losing installation IDs. On Windows the background process tracks playtime, watches selected folders and backs up confirmed save locations on exit. Use `daemon start` to track games launched outside AtriBox. Review changes before restoring a snapshot. You can resume or roll back an interrupted restore.
+
+In Metadata, choose Bangumi, VNDB, Steam, [CnGal](https://www.cngal.org/), [NextMoe](https://developer.nextmoe.dev/docs/quickstart) or [月幕 Galgame (YMGal)](https://www.ymgal.games/developer). Search by title or enter an external ID, then preview the entry before linking it. Only the selected site receives your query. You can link several sources to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. Select Cover to download a replacement. The YMGal API is for noncommercial use only.
 
 On Windows, metadata lookups and cover downloads follow the system proxy and its exceptions. Setting `HTTPS_PROXY` or `ALL_PROXY` overrides the system proxy. Use `NO_PROXY` to connect directly to specific hosts.
 
