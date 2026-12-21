@@ -155,17 +155,17 @@ struct Options : std::enable_shared_from_this<Options>
     void Register(CLI::App& app, Command& command)
     {
         auto* game = app.add_subcommand("game", "离线游戏库")->require_subcommand(1, 1);
-        auto* add = game->add_subcommand("add", "登记作品，可选本机程序");
+        auto* add = AddOperation(game, "add");
         add->add_option("--title", title)->required();
         add->add_option("--edition", edition);
         add->add_option("--executable", executable);
         add->add_option("--steam-app-id", steamAppId);
-        auto* install = game->add_subcommand("install", "为已有作品登记本机程序，不复制文件");
+        auto* install = AddOperation(game, "install");
         install->add_option("--id", id)->required();
         install->add_option("--edition", edition, "已有或新版本名")->required();
         install->add_option("--executable", executable)->required();
         install->add_option("--steam-app-id", steamAppId);
-        auto* relocate = game->add_subcommand("relocate", "更新已移动的程序路径，保留安装实例和版本");
+        auto* relocate = AddOperation(game, "relocate");
         relocate->add_option("--id", id)->required();
         relocate->add_option("--installation", installationId)->required();
         relocate->add_option("--executable", executable)->required();
@@ -176,8 +176,8 @@ struct Options : std::enable_shared_from_this<Options>
         relocate->add_flag("--yes", confirmed)->excludes(checkPath);
         install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
         game->add_subcommand("developers", "按本地有效资料列出开发商和可见作品");
-        auto* list = game->add_subcommand("list", "列出作品");
-        auto* search = game->add_subcommand("search", "离线搜索标题、别名、拼音、来源 ID 及相关资料");
+        auto* list = AddOperation(game, "list");
+        auto* search = AddOperation(game, "search");
         search->add_option("--query", query)->required();
         auto& f = view.filter;
         const auto filters = [&](CLI::App* op)
@@ -201,18 +201,18 @@ struct Options : std::enable_shared_from_this<Options>
         filters(search);
         auto* show = game->add_subcommand("show", "读取作品详情");
         show->add_option("--id", id)->required();
-        auto* update = game->add_subcommand("update", "修改标题或游玩状态");
+        auto* update = AddOperation(game, "update");
         update->add_option("--id", id)->required();
         update->add_option("--title", changes.title);
         update->add_option("--status", changes.status, "unplayed/wishlist/playing/completed/paused/dropped");
         update->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
-        auto* remove = game->add_subcommand("remove", "移出游戏库，保留磁盘文件");
+        auto* remove = AddOperation(game, "remove");
         remove->add_option("--id", id)->required();
         remove->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
         remove->add_flag("--dry-run", preview, "只预览");
         remove->add_flag("--yes", confirmed, "确认移出游戏库");
 #ifdef _WIN32
-        auto* launch = game->add_subcommand("launch", "预览或确认启动本机已登记的程序");
+        auto* launch = AddOperation(game, "launch");
         launch->add_option("--id", id)->required();
         launch->add_option("--installation", request.installation_id, "安装实例 ID");
         launch->add_option("--if-revision", request.expected_revision, "预览中的作品修订")
@@ -231,7 +231,7 @@ struct Options : std::enable_shared_from_this<Options>
         BindGroup(daemon, command);
 #endif
         auto* catalog = app.add_subcommand("library", "发现本机安装")->require_subcommand(1, 1);
-        auto* scan = catalog->add_subcommand("scan", "只读扫描指定位置，返回待确认的程序");
+        auto* scan = AddOperation(catalog, "scan");
         scan->add_option("--root", root)->required();
         scan->add_option("--depth", options.depth, "递归层数，默认 3");
         scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");

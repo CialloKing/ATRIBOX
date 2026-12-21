@@ -187,7 +187,7 @@ void RegisterMetadata(CLI::App& app, Command& command)
     auto args = std::make_shared<Options>();
     auto* search = group->add_subcommand("search", "联网检索，不写入本地档案");
     search->add_option("--query", args->query)->required();
-    group->add_subcommand("show", "离线查看来源、锁定和有效字段");
+    AddOperation(group, "show");
     auto* bind = group->add_subcommand("bind", "按外部 ID 预览或确认关联");
     bind->add_option("--external-id", args->externalId)->required();
     bind->add_option("--also", args->also, "额外关联的来源和 ID，例如 vndb:v27448");

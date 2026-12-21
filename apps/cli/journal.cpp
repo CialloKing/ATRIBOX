@@ -59,7 +59,7 @@ void ReviewCommands(CLI::App& app, Command& command)
 {
     auto* group = app.add_subcommand("review", "作品级个人评分、标签和笔记")->require_subcommand(1, 1);
     auto args = std::make_shared<ReviewOptions>();
-    auto* show = group->add_subcommand("show", "读取个人记录");
+    auto* show = AddOperation(group, "show");
     auto* set = group->add_subcommand("set", "完整替换个人记录，未指定的字段将清空");
     set->add_option("--if-revision", args->revision)->required()->check(CLI::PositiveNumber);
     auto* clear = set->add_flag("--clear", args->clear, "清空整条个人记录");
@@ -124,7 +124,7 @@ void JournalCommands(CLI::App* group, Command& command, bool pictures)
 {
     const auto args = std::make_shared<JournalOptions>();
     args->pictures = pictures;
-    auto* list = group->add_subcommand("list", "按作品列出，默认隐藏剧透");
+    auto* list = AddOperation(group, "list");
     list->add_flag("--reveal", args->reveal, "本机明确展开剧透");
     if (pictures)
     {
@@ -170,7 +170,7 @@ void RegisterJournal(CLI::App& app, Command& command)
     JournalCommands(app.add_subcommand("screenshot", "本地截图")->require_subcommand(1, 1), command, true);
     auto* stats = app.add_subcommand("stats", "年度统计")->require_subcommand(1, 1);
     const auto options = std::make_shared<ReportOptions>();
-    stats->add_subcommand("year", "年度统计和当前存储占用");
+    AddOperation(stats, "year");
     auto* save = stats->add_subcommand("export", "导出已过滤的年度报告");
     save->add_option("--format", options->format, "json/csv/html")->required();
     save->add_option("--output", options->output)->required();

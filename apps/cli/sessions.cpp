@@ -80,7 +80,7 @@ void RegisterSessions(CLI::App& app, Command& command)
 {
     const auto args = std::make_shared<Options>();
     auto* group = app.add_subcommand("session", "计时程序与游玩记录")->require_subcommand(1, 1);
-    group->add_subcommand("list", "列出会话")->add_option("--game", args->game);
+    AddOperation(group, "list")->add_option("--game", args->game);
     group->add_subcommand("programs", "查看追踪的程序")->add_option("--game", args->game);
     auto* track = group->add_subcommand("track", "用实际游戏进程代替启动器计时");
     track->add_option("--game", args->game)->required();

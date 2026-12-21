@@ -33,6 +33,7 @@ template <class Options> void BindCommand(CLI::App* sub, std::shared_ptr<Options
         });
 }
 
+CLI::App* AddOperation(CLI::App* group, const std::string& verb);
 void RegisterOperations(CLI::App& app, Command& command, const LibraryView& view = LibraryView());
 Json Catalog(const CLI::App& app);
 const Json& Definition(const Json& catalog, const std::string& name);
