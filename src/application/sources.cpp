@@ -93,6 +93,14 @@ const Provider providers[] =
         1, 1, 1,
         {
         }
+    },
+    {
+        MetadataSource("hikarinagi", "Hikarinagi", "38"), PositiveId<std::int64_t>, sources::LookupHikarinagi,
+        9, 9, 9,
+        {
+            "https://imagesp.yurari.moe/galgame/",
+            "https://imagesp.yurari.moe/images/"
+        }
     }
 };
 // clang-format on

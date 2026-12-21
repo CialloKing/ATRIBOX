@@ -54,6 +54,7 @@ add_library(atribox-core STATIC
     src/application/sources/cngal.cpp
     src/application/sources/nextmoe.cpp
     src/application/sources/ymgal.cpp
+    src/application/sources/hikarinagi.cpp
     src/application/store.cpp
     src/application/sync.cpp
     src/application/standard.cpp
