@@ -102,7 +102,7 @@ std::u32string Fold(std::string_view bytes)
         {
             c += 'a' - 'A';
         }
-        if (separators.find(c) != Text::npos)
+        if (c < 0x3400 && separators.find(c) != Text::npos)
         {
             continue;
         }
@@ -241,11 +241,13 @@ class Query
 void SearchGames(Database& db, Games& games, const std::string& query)
 {
     const Query search(query);
+    // 复合主键以 game_id 开头。+field 让 SQLite 每部只扫描一个连续区间，
+    // 避免按 IN 中每个字段反复定位，同时不读取简介和图片等大字段。
     auto rows = db.Prepare(R"sql(
         SELECT 'id',external_id FROM external_ids WHERE game_id=?1
         UNION ALL
         SELECT field,value FROM metadata_fields WHERE game_id=?1 AND
-            field IN ('name_cn','original','english','aliases','developer','tags','characters','cast')
+            +field IN ('name_cn','original','english','aliases','developer','tags','characters','cast')
     )sql");
     // 只查询已通过访问检查的作品。多字段命中取最佳匹配，级别相同时保留游戏库排序。
     std::array<Games, Missing> groups;
@@ -267,6 +269,10 @@ void SearchGames(Database& db, Games& games, const std::string& query)
             }
             const bool title =
                 field == "name_cn" || field == "original" || field == "english" || field == "aliases";
+            if (title && text == game.title)
+            {
+                continue;
+            }
             // 禁止在两行别名之间拼接出不存在的标题。
             std::string_view lines(text);
             while (!lines.empty() && best != Exact)
