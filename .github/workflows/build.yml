@@ -93,7 +93,7 @@ jobs:
               $installer = Start-Process build/inno.exe -ArgumentList "/CURRENTUSER /PORTABLE=1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$inno""" -WindowStyle Hidden -Wait -PassThru
               if ($installer.ExitCode) { throw 'Cannot prepare Inno Setup' }
               ./packaging/windows/package.ps1 -ISCC "$inno/ISCC.exe" -Output build/packages
-              powershell.exe -NoProfile -File ./packaging/windows/verify.ps1 -Packages build/packages
+              powershell.exe -NoProfile -File ./packaging/windows/verify.ps1 -Packages build/packages -IncludeMachine
             }
           }
       - name: Save verified Windows candidates

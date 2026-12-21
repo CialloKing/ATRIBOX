@@ -1,10 +1,22 @@
 #requires -Version 5.1
-param([Parameter(Mandatory)][string]$Packages)
+param([Parameter(Mandatory)][string]$Packages, [switch]$IncludeMachine)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $Packages).Path
 $registry = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4EB7A00-BC55-4717-B08B-AD86C5394FA8}_is1'
 if ((Test-Path -LiteralPath "HKCU:\$registry") -or (Test-Path -LiteralPath "HKLM:\$registry")) {
     throw 'Use a test machine without an existing AtriBox installation'
+}
+$protocol = 'HKLM:\Software\Classes\atribox'
+$menu = 'HKLM:\Software\Classes\Directory\shell\AtriBox'
+if ($IncludeMachine) {
+    $user = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (![Environment]::Is64BitProcess -or !$user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Machine verification requires an elevated 64-bit test shell'
+    }
+    # Setup removes these keys on uninstall. Never take over existing registrations.
+    if ((Test-Path -LiteralPath $protocol) -or (Test-Path -LiteralPath $menu)) {
+        throw 'Use a test machine without existing AtriBox shell integrations'
+    }
 }
 $setup = @(Get-ChildItem -LiteralPath $source -Filter '*-setup.exe')
 if ($setup.Count -ne 1 -or $setup[0].Name -notmatch '^AtriBox-(\d+\.\d+\.\d+)-windows-x64-setup\.exe$') {
@@ -95,17 +107,35 @@ try {
         [IO.Compression.ZipFile]::ExtractToDirectory("$source\$base-$type.zip","$work\$type")
         Test-AtriPackage $type
     }
-    $dir = "$work\installed"
-    Invoke-AtriSetup $setup[0].FullName "/CURRENTUSER /NOICONS /TASKS="""" /DIR=""$dir"" /LOG=""$work\setup.log"""
-    try {
-        Test-AtriPackage 'installed'
-        $preserved = Get-FileHash -LiteralPath "$dir\userdata\atri.db"
-    } finally {
-        Invoke-AtriSetup "$dir\unins000.exe" "/LOG=""$work\uninstall.log"""
-    }
-    if ((Test-Path -LiteralPath "$dir\AtriBox.exe") -or (Test-Path -LiteralPath "HKCU:\$registry") -or
-        (Get-FileHash -LiteralPath "$dir\userdata\atri.db").Hash -ne $preserved.Hash) {
-        throw 'Uninstall check failed'
+    $scopes = @('CURRENTUSER')
+    if ($IncludeMachine) { $scopes += 'ALLUSERS' }
+    foreach ($scope in $scopes) {
+        $machine = $scope -eq 'ALLUSERS'
+        $key = if ($machine) { "HKLM:\$registry" } else { "HKCU:\$registry" }
+        $tasks = if ($machine) { 'protocol,import' } else { '' }
+        $dir = "$work\$scope"
+        Invoke-AtriSetup $setup[0].FullName "/$scope /NOICONS /TASKS=""$tasks"" /DIR=""$dir"" /LOG=""$work\$scope-setup.log"""
+        try {
+            if (!(Test-Path -LiteralPath $key)) { throw "Wrong install scope for $scope" }
+            if ($machine) {
+                $open = (Get-Item -LiteralPath "$protocol\shell\open\command").GetValue('')
+                $scan = (Get-Item -LiteralPath "$menu\command").GetValue('')
+                if ($open -ne """$dir\AtriBox.exe"" --show" -or $scan -ne """$dir\AtriBox.exe"" --import ""%1""") {
+                    throw 'Unexpected shell command'
+                }
+            }
+            Test-AtriPackage $scope
+            $preserved = Get-FileHash -LiteralPath "$dir\userdata\atri.db"
+        } finally {
+            Invoke-AtriSetup "$dir\unins000.exe" "/LOG=""$work\$scope-uninstall.log"""
+        }
+        if ((Test-Path -LiteralPath "$dir\AtriBox.exe") -or (Test-Path -LiteralPath $key) -or
+            (Get-FileHash -LiteralPath "$dir\userdata\atri.db").Hash -ne $preserved.Hash) {
+            throw "Uninstall check failed for $scope"
+        }
+        if ($machine -and ((Test-Path -LiteralPath $protocol) -or (Test-Path -LiteralPath $menu))) {
+            throw 'Machine shell integrations left behind'
+        }
     }
     Write-Output "Uninstall preserved data. Test files and logs in $work"
 } finally { $env:PATH = $oldPath }
