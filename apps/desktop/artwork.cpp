@@ -1,5 +1,6 @@
 #include "artwork.hpp"
 
+#include <QBuffer>
 #include <QDir>
 #include <QImageReader>
 #include <QPainter>
@@ -134,31 +135,55 @@ QPixmap Cover(const QString& directory, const QString& id)
     return image;
 }
 
-bool SaveCover(const QString& directory, const QString& id, const QString& source)
+namespace
 {
-    const auto path = CoverPath(directory, id);
-    QImageReader reader(source);
+QImage ReadCover(QImageReader& reader)
+{
     reader.setAutoTransform(true);
     const auto format = reader.format();
-    if (path.isEmpty() || (format != "png" && format != "jpeg" && format != "webp") ||
-        !reader.size().isValid())
+    if ((format != "png" && format != "jpeg" && format != "webp") || !reader.size().isValid())
     {
-        return false;
+        return QImage();
     }
     const QSize limit(600, 800);
     if (reader.size().width() > limit.width() || reader.size().height() > limit.height())
     {
         reader.setScaledSize(reader.size().scaled(limit, Qt::KeepAspectRatio));
     }
-    const auto image = reader.read();
+    return reader.read();
+}
+} // namespace
+
+QImage DecodeCover(const std::string& bytes)
+{
+    QBuffer buffer;
+    buffer.setData(QByteArray::fromRawData(bytes.data(), static_cast<qsizetype>(bytes.size())));
+    buffer.open(QIODevice::ReadOnly);
+    QImageReader reader(&buffer);
+    return ReadCover(reader);
+}
+
+bool SaveCover(const QString& directory, const QString& id, const QString& source)
+{
+    if (QFileInfo(CoverPath(directory, id)) == QFileInfo(source))
+    {
+        return false;
+    }
+    QImageReader reader(source);
+    return SaveCover(directory, id, ReadCover(reader));
+}
+
+bool SaveCover(const QString& directory, const QString& id, const QImage& image)
+{
+    const auto path = CoverPath(directory, id);
     const QDir profile(directory);
-    if (image.isNull() || !profile.mkpath("covers"))
+    if (path.isEmpty() || image.isNull() || !profile.mkpath("covers"))
     {
         return false;
     }
     const QFileInfo target(path);
     const QFileInfo folder(target.absolutePath());
-    if (folder.isSymLink() || folder.isJunction() || target.isSymLink() || target == QFileInfo(source))
+    if (folder.isSymLink() || folder.isJunction() || target.isSymLink())
     {
         return false;
     }

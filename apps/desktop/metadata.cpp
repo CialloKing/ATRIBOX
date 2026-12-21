@@ -11,7 +11,6 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QTemporaryFile>
 #include <QVBoxLayout>
 
 using namespace atri;
@@ -226,11 +225,7 @@ void LibraryWindow::EditMetadata()
                             Report(*changed);
                             return;
                         }
-                        QTemporaryFile file;
-                        const auto& bytes = std::get<std::string>(result);
-                        if (!file.open() ||
-                            file.write(bytes.data(), bytes.size()) != static_cast<qint64>(bytes.size()) ||
-                            !file.flush() || !SaveCover(directory_, Text(id), file.fileName()))
+                        if (!SaveCover(directory_, Text(id), DecodeCover(std::get<std::string>(result))))
                         {
                             Report(Error(9, "COVER_FAILED",
                                          Ui("封面未保存，请检查图片格式和档案目录",
