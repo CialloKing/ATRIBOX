@@ -30,3 +30,5 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 | `atribox://tasks`、`atribox://tasks/{id}` | task.list、task.get | 当前授权的任务摘要与逐项结果 |
 
 资源返回 application/json。列表资源取授权后前 50 项，后续使用对应工具并传入 `meta.next_cursor`。资源读取时再次检查权限，越权和不存在统一返回不可用。暂不提供订阅推送，可用 `events_list` 轮询授权事件。
+
+数据库副本包含整个档案。MCP 不提供 database 工具或备份资源，凭据也不能授予该权限。库无法打开时保留错误码，由档案所有者从本机恢复。

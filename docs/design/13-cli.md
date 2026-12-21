@@ -166,7 +166,21 @@ $demo = Join-Path $env:TEMP ('atribox-' + [guid]::NewGuid())
 
 `request_id` 用于追踪，`idempotency_key` 用于防重。同步批次也可在命令行传 `--idempotency-key` 为未指定键的行按位置派生键，重试时应保持原顺序。部分失败退出 12，JSON 模式查看 `error.details.items`。只重试失败项时使用各行原有的键。授权管理不接受批量输入。
 
-使用 `--async` 把支持的单项操作或整批交给独立后台进程。以提交结果的 `data.id` 查询进度。助手需 task.get 权限。审批、任务、事件与重试约束详见 [Agent 使用说明](15-agent.md)。路线、统计、截图等后续阶段的命令尚未开放。
+使用 `--async` 把支持的单项操作或整批交给独立后台进程。以提交结果的 `data.id` 查询进度。助手需 task.get 权限。审批、任务、事件与重试约束详见 [Agent 使用说明](15-agent.md)。
+
+## 数据库备份与恢复
+
+仅本机所有者可执行 database 命令。它们不接受批量、异步、幂等键或助手授权。备份含隐私数据，按原档案的访问级别保护。恢复先选备份 ID 和尚不存在的本地目录，核对后将 `--dry-run` 改为 `--yes`。
+
+```powershell
+atribox-cli --data-dir $profileDir database backup --json
+atribox-cli --data-dir $profileDir database list --json
+atribox-cli --data-dir $profileDir database restore --id $backupId --output $newDir --dry-run --json
+atribox-cli --data-dir $profileDir database restore --id $backupId --output $newDir --yes --json
+atribox-cli --data-dir $newDir doctor run --full --json
+```
+
+手动副本永久保留。更新程序前使用 `database backup --before-upgrade` 单独轮换。列表按创建时间倒序，`created_ms` 为 Unix 毫秒。摘要不匹配返回 `DAMAGED_BACKUP`，目标已存在返回 `DESTINATION_UNAVAILABLE`。恢复结果中的 `missing_assets` 是未能补回的快照对象和截图数，参见[恢复范围](16-error-recovery.md)。
 
 ## 路线、年度报告和隐私
 

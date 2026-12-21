@@ -73,6 +73,19 @@ Json Execute(const Library& library, const Identity& user, const Json& spec, con
     {
         throw Error(2, "INVALID_ARGUMENT", "请求与操作不匹配");
     }
+    // 故障恢复绝不能为写入审计或幂等回执而重开甚至改动受损的原库。
+    if (op.starts_with("database."))
+    {
+        if (!user.Owner() || !request.task.empty())
+        {
+            Deny();
+        }
+        if (!request.key.empty())
+        {
+            throw Error(2, "INVALID_ARGUMENT", "数据库维护不保存幂等回执");
+        }
+        return handler(args);
+    }
     const bool read = spec.at("read_only");
     const bool dry = args.value("dry_run", false);
     const bool record = !read && (!dry || !user.Owner());

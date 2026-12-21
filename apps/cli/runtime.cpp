@@ -1,6 +1,8 @@
 #include "runtime.hpp"
 
+#include "application/backups.hpp"
 #include "application/tasks.hpp"
+#include "core/path.hpp"
 #include "database/database.hpp"
 #include <algorithm>
 
@@ -94,6 +96,15 @@ void RegisterControls(CLI::App& app)
     auto* run = doctor->add_subcommand("run", "检查档案、安装实例和快照，返回修复建议");
     run->add_flag("--full", "校验存档对象内容");
     run->add_option("--remote", "显式检查同步目标");
+    auto* database = app.add_subcommand("database", "本机数据库备份和恢复")->require_subcommand(1, 1);
+    database->add_subcommand("list", "列出备份，不打开活动数据库");
+    database->add_subcommand("backup", "创建并校验数据库备份")
+        ->add_flag("--before-upgrade", "作为升级前副本保留最近三份，默认手动永久保留");
+    auto* restore = database->add_subcommand("restore", "验证备份并恢复到新档案，撤销旧授权");
+    restore->add_option("--id", "database list 返回的备份 ID")->required();
+    restore->add_option("--output", "尚不存在的新档案目录")->required();
+    restore->add_flag("--dry-run", "只验证来源和目标");
+    restore->add_flag("--yes", "确认创建恢复后的档案");
     auto* events = app.add_subcommand("events", "订阅档案事件")->require_subcommand(1, 1);
     auto* list = events->add_subcommand("list", "读取一页事件");
     auto* subscribe = events->add_subcommand("subscribe", "持续以 JSONL 输出事件");
@@ -260,6 +271,21 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
                 if (name.starts_with("agent."))
                 {
                     return automation::Manage(library, user, catalog, request);
+                }
+                if (name.starts_with("database."))
+                {
+                    const DatabaseBackups backups(library.File());
+                    if (name == "database.list")
+                    {
+                        return Unwrap(backups.List());
+                    }
+                    if (name == "database.backup")
+                    {
+                        return Unwrap(backups.Create(args.value("before_upgrade", false)));
+                    }
+                    return Unwrap(backups.Restore(args.at("id"),
+                                                  FromUtf8(args.at("output").get<std::string>()),
+                                                  args.value("dry_run", false), args.value("yes", false)));
                 }
                 if (name == "doctor.run")
                 {
