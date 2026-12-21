@@ -178,6 +178,60 @@ void ValidateIdentities(const Main& main)
     Require(owners.size() == main.identities.size());
 }
 
+void ResolveMerges(Main& main)
+{
+    // 撤销引用具体的合并事件，顺序与时钟均不影响结果。原版本、会话和快照保持不变。
+    std::set<std::string> cancelled;
+    for (const auto& [id, row] : main.merges)
+    {
+        Require(row.at("schema_version") == 1 && row.at("merge_id") == id && Timestamp(row.at("created_at")));
+        if (row.contains("undo_of"))
+        {
+            const auto undo = row.at("undo_of").get<std::string>();
+            Require(row.size() == 4 && main.merges.contains(undo) &&
+                    !main.merges.at(undo).contains("undo_of") && cancelled.insert(undo).second);
+        }
+        else
+        {
+            const auto from = row.at("source_game_id").get<std::string>();
+            const auto to = row.at("target_game_id").get<std::string>();
+            Require(row.size() == 6 && row.at("reason") == "confirmed_same_work" && from != to &&
+                    main.identities.contains(from) && main.identities.contains(to));
+        }
+    }
+    Index edges;
+    for (const auto& [id, row] : main.merges)
+    {
+        if (!row.contains("undo_of") && !cancelled.contains(id))
+        {
+            Require(edges
+                        .emplace(row.at("source_game_id").get<std::string>(),
+                                 row.at("target_game_id").get<std::string>())
+                        .second);
+        }
+    }
+    main.canonical.clear();
+    for (const auto& [id, game] : main.identities)
+    {
+        auto root = id;
+        std::set<std::string> visited;
+        while (edges.contains(root) && !main.canonical.contains(root))
+        {
+            Require(visited.insert(root).second);
+            root = edges.at(root);
+        }
+        if (main.canonical.contains(root))
+        {
+            root = main.canonical.at(root);
+        }
+        main.canonical[id] = root;
+        for (const auto& other : visited)
+        {
+            main.canonical[other] = root;
+        }
+    }
+}
+
 void DescribeIdentities(const Main& main, Json& result)
 {
     result["protocol_version"] = sync_protocol_version;
@@ -185,18 +239,24 @@ void DescribeIdentities(const Main& main, Json& result)
     result["releases"] = main.releases;
     result["editions"] = main.editions;
     result["sessions"] = main.sessions.size();
+    result["merges"] = main.merges;
+    result["canonical_games"] = main.canonical;
     auto& totals = result["playtime"] = Json::object();
     for (const auto& [id, game] : main.identities)
     {
-        totals[id]["elapsed_ms"] = 0;
-        totals[id]["sessions"] = 0;
+        if (main.canonical.at(id) == id)
+        {
+            totals[id]["elapsed_ms"] = 0;
+            totals[id]["sessions"] = 0;
+        }
     }
     for (const auto& [id, row] : main.sessions)
     {
         const auto& last = row.at("versions").back();
         if (last.at("state") != "deleted")
         {
-            auto& total = totals.at(main.editions.at(row.at("edition_id").get<std::string>()));
+            const auto& owner = main.editions.at(row.at("edition_id").get<std::string>());
+            auto& total = totals.at(main.canonical.at(owner));
             const auto ms = last.at("elapsed_ms").get<std::int64_t>();
             auto& duration = total.at("elapsed_ms").get_ref<Json::number_integer_t&>();
             Require(ms <= std::numeric_limits<std::int64_t>::max() - duration);

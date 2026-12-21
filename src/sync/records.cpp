@@ -94,12 +94,20 @@ Main ReadMain(const Repository& git, const Index& refs)
             Require(IdentityPath(document) == path);
             AddIdentity(main, document);
         }
+        else if (path.starts_with("merges/"))
+        {
+            auto row = Json::parse(bytes);
+            const auto id = row.at("merge_id").get<std::string>();
+            Require(Identifier(id) && path == "merges/" + id + ".json" &&
+                    main.merges.emplace(id, std::move(row)).second);
+        }
         else
         {
             Require(path == "atribox.json" || (path.starts_with("sessions/") && path.ends_with(".jsonl")));
         }
     }
     ValidateIdentities(main);
+    ResolveMerges(main);
     for (const auto& [path, bytes] : main.original)
     {
         if (!path.starts_with("sessions/"))
@@ -143,6 +151,10 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, Index
     };
     write(main.identities);
     write(main.releases);
+    for (const auto& [id, event] : main.merges)
+    {
+        put("merges/" + id + ".json", event.dump());
+    }
     Index months;
     for (const auto& [id, row] : main.sessions)
     {

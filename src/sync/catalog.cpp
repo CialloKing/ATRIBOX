@@ -130,6 +130,7 @@ Catalog ReadCatalog(TransferStore& store)
         }
     }
     ValidateIdentities(catalog.main);
+    ResolveMerges(catalog.main);
     auto& archive = catalog.archive;
     for (const auto& [id, value] : archive.expired.items())
     {

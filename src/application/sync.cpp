@@ -207,6 +207,71 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     return result;
 }
 
+Json ChangeMerge(Database& db, const Repository& git, const Index& refs, Main& main,
+                 const SyncRequest& request)
+{
+    Json event;
+    auto now = db.Prepare("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')");
+    Require(now.Step());
+    const auto id = NewId();
+    event["created_at"] = now.Text(0);
+    event["schema_version"] = 1;
+    event["merge_id"] = id;
+    if (!request.undoMerge.empty())
+    {
+        const auto& undo = request.undoMerge;
+        if (!main.merges.contains(undo) || main.merges.at(undo).contains("undo_of") ||
+            std::ranges::any_of(main.merges,
+                                [&](const auto& entry)
+                                {
+                                    return entry.second.value("undo_of", "") == undo;
+                                }))
+        {
+            throw Error(7, "MERGE_CONFLICT", "找不到有效的合并记录或该记录已撤销");
+        }
+        event["undo_of"] = undo;
+    }
+    else
+    {
+        const auto& source = request.mergeSource;
+        const auto& target = request.remoteGame;
+        if (!main.identities.contains(source) || !main.identities.contains(target))
+        {
+            throw Error(3, "REMOTE_GAME_NOT_FOUND", "找不到要合并的远端作品");
+        }
+        if (main.canonical.at(source) != source || main.canonical.at(target) != target || source == target)
+        {
+            throw Error(7, "MERGE_CONFLICT", "请指定两个不同且未合并到其他作品的身份");
+        }
+        event["source_game_id"] = source;
+        event["target_game_id"] = target;
+        event["reason"] = "confirmed_same_work";
+    }
+    main.merges.emplace(id, event);
+    ResolveMerges(main);
+    Json result;
+    DescribeIdentities(main, result);
+    if (storage::ContainsPrivateData(db, result.dump()))
+    {
+        throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
+    }
+    result.erase("identities");
+    result.erase("releases");
+    result.erase("editions");
+    result.erase("merges");
+    result["event"] = event;
+    result["dry_run"] = request.preview;
+    if (!request.preview)
+    {
+        // 仅追加一个事件，不重新序列化其他文件。引用改变时必须重新核对合并对象。
+        Index changes, files;
+        files["merges/" + id + ".json"] = git.Blob(event.dump());
+        changes[mainRef] = git.Commit(git.UpdateTree(main.root, files), refs.at(mainRef));
+        result["publication"] = git.Publish(refs, changes);
+    }
+    return result;
+}
+
 Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool inspect)
 {
     return storage::Invoke(
@@ -215,6 +280,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
         {
             try
             {
+                const bool merge = !request.mergeSource.empty() || !request.undoMerge.empty();
                 const auto target = Target(db, request.remote, true);
                 const auto id = target.at("id").get<std::string>();
                 Require(Identifier(id));
@@ -233,7 +299,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         "SELECT 1 FROM sync_bindings WHERE remote_id=? AND edition_id IN private_ids");
                     masked.Bind(1, id);
                     const bool mixed = masked.Step();
-                    if (inspect || !request.gameBatch.empty())
+                    if (inspect || merge || !request.gameBatch.empty())
                     {
                         if (mixed)
                         {
@@ -261,6 +327,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 }
                 if (target.at("kind") != "git")
                 {
+                    if (merge)
+                    {
+                        throw Error(2, "UNSUPPORTED_OPERATION", "仅 Git 目标支持合并记录");
+                    }
                     return StandardTarget(db, file, target, request, inspect);
                 }
                 if (request.pushGame || !request.gameBatch.empty())
@@ -269,13 +339,17 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 }
                 const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
                 Repository git(cache, target.at("url"));
-                if (inspect)
+                if (inspect || merge)
                 {
                     const auto refs = git.Fetch();
-                    const auto main = ReadMain(git, refs);
+                    auto main = ReadMain(git, refs);
                     if (target.at("repository_id") != "" && target.at("repository_id") != main.repository)
                     {
                         throw Error(7, "REPOSITORY_CHANGED", "目标仓库身份不符");
+                    }
+                    if (merge)
+                    {
+                        return ChangeMerge(db, git, refs, main, request);
                     }
                     auto result = Statistics(ReadArchive(git, refs, main));
                     result["repository_id"] = main.repository;

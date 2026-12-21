@@ -241,7 +241,8 @@ QString Description(const Json& stats, const QString& edition)
     const auto key = edition.toStdString();
     if (stats.at("editions").contains(key))
     {
-        const auto id = stats.at("editions").at(key).get<std::string>();
+        const auto owner = stats.at("editions").at(key).get<std::string>();
+        const auto id = stats.at("canonical_games").at(owner).get<std::string>();
         const auto& time = stats.at("playtime").at(id);
         lines << QString(Ui("%1  ·  %2 条有效会话  ·  %3 小时", "%1  ·  %2 sessions  ·  %3 hours",
                             "%1  ·  %2 件  ·  %3 時間"))

@@ -48,10 +48,12 @@ struct SyncOptions
         {
             return Unwrap(service.Batch(names, request, action == "retry"));
         }
-        if ((action == "download" && request.tag.empty()) ||
+        if ((action == "merge" && (request.mergeSource.empty() || request.remoteGame.empty())) ||
+            (action == "unmerge" && request.undoMerge.empty()) ||
+            (action == "download" && request.tag.empty()) ||
             (action == "pull-game" && request.gameBatch.empty()))
         {
-            throw Error(2, "INVALID_IDENTIFIER", "缺少快照或批次 ID");
+            throw Error(2, "INVALID_IDENTIFIER", "缺少作品、合并记录、快照或批次 ID");
         }
         auto operation = request;
         operation.pushGame = action == "push-game";
@@ -108,6 +110,11 @@ void RegisterSync(CLI::App& app, Command& command)
     auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");
     auto* run = sync->add_subcommand("run", "按作品同步会话，按版本同步快照");
     run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
+    auto* merge = sync->add_subcommand("merge", "合并 Git 目标中重复作品的时长统计，保留原始版本");
+    merge->add_option("--source-game", request.mergeSource)->required();
+    merge->add_option("--target-game", request.remoteGame)->required();
+    auto* undo = sync->add_subcommand("unmerge", "撤销指定的 Git 作品合并记录");
+    undo->add_option("--merge-id", request.undoMerge)->required();
     auto* batch = sync->add_subcommand("batch", "依次同步指定目标，失败互不影响");
     auto* retry = sync->add_subcommand("retry", "重试已到期的普通同步任务");
     auto* push = sync->add_subcommand("push-game", "上传已确认存档规则的安装目录，不适用于 Git");
@@ -129,7 +136,7 @@ void RegisterSync(CLI::App& app, Command& command)
         }
         if (sub != inspect)
         {
-            if (sub != retry && sub != pull)
+            if (sub != retry && sub != pull && sub != merge && sub != undo)
             {
                 sub->add_option("--installation", request.installation)->required();
                 if (sub != batch)

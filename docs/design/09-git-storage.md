@@ -31,6 +31,17 @@ sync download 另接收 --id 快照 ID，可在汇总分支不可用时只读取
 
 sync inspect 返回 logical_bytes、按内容 Blob 去重的 unique_bytes、引用可达对象的本地磁盘占用 reachable_bytes 和全部缓存文件的 cache_bytes。未取得托管方统计时 remote_physical_bytes 为 null。anomalies 中 missing 表示标签缺失，mismatch 表示内容冲突，orphan 表示未被汇总确认，cleanup_pending 表示尚未清理。
 
+## 重复作品的统计归属
+
+Git 目标已有两条独立作品时，本机所有者可先用以下命令预览，核对后将最后的预览开关替换为 --yes。
+
+~~~powershell
+& $cli sync merge --remote private --source-game $source --target-game $target --dry-run --json
+& $cli sync unmerge --remote private --merge-id $merge --dry-run --json
+~~~
+
+正式合并返回 event.merge_id。main 的 merges 目录每次追加一份以事件 UUID 命名的 JSON，撤销记录用 undo_of 指向生效的合并。sync inspect 的 canonical_games 表示最终归属，playtime 按归属汇总。不会移动本机记录、改绑外部 ID、合并存档或重写历史。存在互相指向、重复归属或无效撤销时停止。
+
 ## 引用不变量
 
 | 引用 | 可达内容 |

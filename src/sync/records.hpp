@@ -25,6 +25,8 @@ struct Main
     Records identities;
     Records releases;
     Records sessions;
+    Records merges;
+    Index canonical;
     Index original;
     std::string root;
 };
