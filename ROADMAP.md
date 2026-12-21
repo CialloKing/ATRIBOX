@@ -23,6 +23,11 @@
 
 详见[跨平台验收记录](docs/design/18-implementation-plan.md#p9-跨平台验收)。各阶段最小验收之外的[功能缺口](docs/design/18-implementation-plan.md#10-候选版功能核对)另列。
 
+## 跨平台桌面构建
+
+- [x] 增加 Linux x64、macOS ARM64 的 Qt 桌面预设与三平台 CI，保留独立的无界面构建。见[构建步骤](README.md#构建)。
+- [ ] 在 Linux 和 macOS 交互桌面复核窗口、输入、托盘和系统主题。
+
 ## 桌面游戏库与元数据增强
 
 以下进度独立于 P9 发行验收。详见[启动与游戏库验收记录](docs/design/18-implementation-plan.md#启动与游戏库验收记录)和[批量整理与离线检索验收记录](docs/design/18-implementation-plan.md#批量整理与离线检索验收记录)。

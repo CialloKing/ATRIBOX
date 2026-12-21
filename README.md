@@ -6,7 +6,7 @@
 
 **P9 · 1.0.0 候选版**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
-Windows 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品。桌面提供封面墙、列表、详情和存档快照时间线。独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
+Qt 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品。桌面提供封面墙、列表、详情和存档快照时间线。Windows 独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
 
 ## Windows x64 候选包
 
@@ -24,7 +24,39 @@ cmake --build --preset windows-release
 ctest --preset windows-release
 ```
 
-Linux 将预设名换成 `linux-release`。在 Ubuntu 上先运行 `sudo apt-get install autoconf autoconf-archive automake libtool`，供 vcpkg 构建 libsodium。构建路径为 `build/<预设名>`。这两个预设都不需要 Qt。
+各平台都能单独构建无界面版，无需 Qt。桌面版额外启用 `ATRIBOX_DESKTOP=ON`。构建目录为 `build/<预设名>`。
+
+| 平台 | 无界面版 | Qt 桌面版 |
+|---|---|---|
+| Windows x64 | `windows-release` | `windows-desktop` |
+| Linux x64 | `linux-release` | `linux-desktop` |
+| macOS Apple Silicon | `macos-release` | `macos-desktop` |
+
+## Linux 和 macOS 桌面
+
+在 Ubuntu 24.04 安装构建工具和 Qt 所需的系统库。仅构建无界面版时可以省略第二条命令。
+
+```sh
+sudo apt-get install autoconf autoconf-archive automake libtool
+sudo apt-get install libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
+  libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-xkb1 libfontconfig1 fonts-noto-cjk
+```
+
+macOS 安装 Xcode 命令行工具并运行 `brew install autoconf autoconf-archive automake libtool cmake ninja`。两个平台均可执行以下步骤。已有 Qt 6.12.0 和 Qt Image Formats 时可直接设置 `QTDIR`，跳过下载。
+
+```sh
+cmake -P cmake/prepare-qt.cmake
+export QTDIR="$PWD/build/qt-6.12.0"
+preset=linux-desktop   # macOS 改为 macos-desktop
+cmake --preset "$preset"
+cmake --build --preset "$preset"
+ctest --preset "$preset"
+cmake --install "build/$preset" --prefix "build/stage-$preset"
+```
+
+运行 `build/stage-linux-desktop/AtriBox` 或打开 `build/stage-macos-desktop/AtriBox.app`。开发安装依赖原位置的 Qt SDK。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
+
+Linux 和 macOS 可整理作品、查看会话、手动备份和导出快照、管理同步目标。扫描仍识别 Windows 游戏目录和 `.exe`。快捷方式解析、启动游戏、进程计时、目录监听、自动备份、窗口截图、注册表和覆盖恢复依赖 Windows。
 
 ## Windows 桌面
 
