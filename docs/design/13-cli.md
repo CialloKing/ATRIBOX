@@ -102,7 +102,7 @@
 
 多站关联示例为 `metadata bind --id <作品ID> --source bangumi --external-id 297264 --also vndb:v27448 --dry-run`。核对 `candidates` 中每个来源的详情和 `merged` 的字段来源。`candidate` 仍是首个指定的条目。`references` 是站点返回的可核对编号，空字符串表示存在多个编号，不会自动加入确认范围。任一指定站点失败时整组不写入，排除该站后需重新预览。
 
-离线预览示例为 `metadata order --id <作品ID> --field developer --prefer steam --prefer vndb --dry-run`。未指定的站点依照该字段的默认顺序排在后面。将 `--dry-run` 改为 `--yes` 后对整个档案生效，其他字段不变。`metadata order --reset --yes` 恢复七个字段的[默认顺序](05-metadata.md#字段合并)。
+离线预览示例为 `metadata order --id <作品ID> --field developer --prefer steam --prefer vndb --dry-run`。未指定的站点依照该字段的默认顺序排在后面。将 `--dry-run` 改为 `--yes` 后对整个档案生效，其他字段不变。`metadata order --reset --yes` 恢复七个字段的默认顺序。可调整字段为 name_cn、original、cover、description、developer、released 和 background。
 
 Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当前用户的系统代理设置。`NO_PROXY` 指定的站点直连。使用系统设置时，Windows 按站点处理代理例外和自动配置，返回多个代理时使用首选项。此规则不改变同步目标的连接方式。
 
