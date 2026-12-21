@@ -1,11 +1,13 @@
 #include "application/privacy.hpp"
 #include "import.hpp"
 #include "library_window.hpp"
+#include "link_review.hpp"
 #include "subject.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
 #include <QBuffer>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
@@ -19,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <atomic>
+#include <memory>
 
 namespace
 {
@@ -130,8 +133,35 @@ bool CheckImport(const QString& directory)
                            }
                        });
     const auto result = ImportGame(nullptr, library, settings, program, sources);
-    return step == 3 && result.id.empty() && requests->load() == 3 &&
-           !QFileInfo::exists(directory + "/atri.db");
+    check.stop();
+    if (step != 3 || !result.id.empty() || requests->load() != 3 || QFileInfo::exists(directory + "/atri.db"))
+    {
+        return false;
+    }
+    atri::Subject selected("bangumi", "2");
+    selected.fields["original"] = "Sky";
+    selected.references["vndb"] = "v42";
+    LinkReview review(nullptr, sources, atri::DefaultSourceOrder(), selected, QImage(), "手填", true);
+    review.Update("", QSet<QString>() << "vndb", atri::Subjects(1, atri::Subject("vndb", "v43")));
+    auto* candidate = review.findChild<QCheckBox*>("vndb");
+    QObject::disconnect(&check, nullptr, nullptr, nullptr);
+    QObject::connect(&check, &QTimer::timeout,
+                     [&]
+                     {
+                         if (candidate && candidate->isEnabled() && !candidate->isChecked())
+                         {
+                             candidate->click();
+                         }
+                         auto* confirm = review.findChild<QPushButton*>("primary");
+                         if (review.Confirmed().size() == 2 && confirm->isEnabled())
+                         {
+                             confirm->click();
+                         }
+                     });
+    check.start(10);
+    QTimer::singleShot(2500, &review, &QDialog::reject);
+    return review.exec() == QDialog::Accepted && review.Title() == "手填" &&
+           review.Confirmed().back().external_id == "v42" && review.cover.size() == QSize(60, 120);
 }
 } // namespace
 

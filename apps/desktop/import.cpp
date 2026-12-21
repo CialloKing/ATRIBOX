@@ -5,6 +5,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "link_review.hpp"
 #include "program.hpp"
 #include "subject.hpp"
 
@@ -91,6 +92,8 @@ class ImportDialog : public QDialog
     // 切换候选只作废详情和封面，同批其他站点的检索结果仍可追加。
     unsigned batchId_ = 0;
     QMap<QString, QString> progressBySite_;
+    QSet<QString> available_;
+    LinkReview* review_ = nullptr;
     QMenu sites_;
     QLabel progress_;
     unsigned request_ = 0;
@@ -632,6 +635,7 @@ void ImportDialog::ResetSearch()
 {
     ++batchId_;
     progressBySite_.clear();
+    available_.clear();
     ShowProgress();
     ResetPreview();
     matches_.clear();
@@ -715,6 +719,7 @@ void ImportDialog::Search()
                 }
                 else
                 {
+                    available_.insert(site);
                     auto& hits = std::get<Subjects>(result);
                     progressBySite_[site] = QString::number(hits.size());
                     const auto exact = UniqueTitleMatch(hits, term);
@@ -735,6 +740,10 @@ void ImportDialog::Search()
                     }
                 }
                 ShowProgress();
+                if (review_)
+                {
+                    review_->Update(progress_.text(), available_, hits_);
+                }
                 if (!hits_.empty() && results_.isHidden())
                 {
                     ShowResults();
@@ -806,6 +815,8 @@ void ImportDialog::Preview(int row)
                                            "Review the edition and entry before linking %1  ·  %2.",
                                            "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
                                     .arg(SourceName(subject_->source), Text(subject_->external_id)));
+                link_.setText(Mixed() ? Ui("核对多站关联…", "Review links…", "複数サイトを確認…")
+                                      : Ui("确认添加并关联", "Add and link", "追加して連携"));
                 link_.show();
             }
             // 详情可能提供更清晰的封面。搜索图只作预览后备，不把搜索结果当作已核对的详情。
@@ -887,9 +898,35 @@ void ImportDialog::Save(bool link)
         status_.show();
         return;
     }
+    Subjects subjects;
+    auto title = title_.text().trimmed().toStdString();
+    QImage cover;
+    if (link && subject_)
+    {
+        if (Mixed())
+        {
+            LinkReview review(this, sources_, ReadSourceOrder(library_.File()), *subject_, image_,
+                              title_.text(), title_.isModified());
+            review_ = &review;
+            review.Update(progress_.text(), available_, hits_);
+            const auto action = review.exec();
+            review_ = nullptr;
+            if (action != QDialog::Accepted)
+            {
+                return;
+            }
+            subjects = review.Confirmed();
+            title = review.Title();
+            cover = review.cover;
+        }
+        else
+        {
+            subjects.push_back(*subject_);
+            cover = image_;
+        }
+    }
     const auto result =
-        library_.Add(title_.text().trimmed().toStdString(), edition_.text().trimmed().toStdString(),
-                     FilePath(program_), "", link ? subject_ : std::nullopt);
+        library_.Add(title, edition_.text().trimmed().toStdString(), FilePath(program_), "", subjects);
     if (const auto* error = std::get_if<Error>(&result))
     {
         status_.setText(
@@ -903,10 +940,7 @@ void ImportDialog::Save(bool link)
         return;
     }
     savedId = std::get<Game>(result).id;
-    if (link)
-    {
-        savedCover = image_;
-    }
+    savedCover = cover;
     accept();
 }
 } // namespace
