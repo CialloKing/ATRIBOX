@@ -92,7 +92,7 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
-扫描返回 candidates、skipped 和 steam_libraries。候选的 installation_id 非空表示已登记该路径，matching_games 只列同名作品 ID。核对 executable、edition 和可选的 steam_app_id 后，分别用 game add 新建或 game install 关联。扫描本身不写库。
+扫描返回 candidates、skipped 和 steam_libraries。候选的 installation_id 非空表示已登记该路径，matching_games 只列同名作品 ID。核对 executable、edition 和可选的 steam_app_id 后，分别用 game add 新建或 game install 关联。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。可将核对后的 title 传给 game add 的 --title。桌面添加时的自动检索不改变 CLI 的必填参数。
 
 game add 和 game install 登记本机程序时可指定 --steam-app-id。确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。仅绑定 Steam 商店资料不会改变启动方式。
 
