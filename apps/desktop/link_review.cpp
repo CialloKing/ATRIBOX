@@ -19,6 +19,17 @@
 using namespace atri;
 namespace
 {
+QString ReleaseInfo(const Subject& item)
+{
+    // clang-format off
+    static const std::initializer_list<const char*> fields =
+    {
+        "developer", "released", "edition"
+    };
+    // clang-format on
+    return SubjectSummary(item, fields);
+}
+
 QString EvidenceText(const MatchEvidence& match, bool namesakes)
 {
     QStringList parts;
@@ -139,8 +150,7 @@ LinkReview::LinkReview(QWidget* parent, const ImportSources& sources, const Sour
     auto* primary =
         new QCheckBox(SourceName(selected.source) + "  ·  " + QString::fromStdString(selected.external_id));
     sites_->addWidget(primary);
-    Note(sites_)->setText(SubjectTitles(selected).join("  ·  ") + "\n" +
-                          SubjectSummary(selected, {"developer", "released", "edition"}));
+    Note(sites_)->setText(SubjectTitles(selected).join("  ·  ") + "\n" + ReleaseInfo(selected));
     connect(primary, &QCheckBox::toggled, this,
             [this](bool checked)
             {
@@ -267,8 +277,8 @@ void LinkReview::AddSite(const std::string& site, Subjects choices)
                             return;
                         }
                         detail->subject = std::get<Subject>(std::move(result));
-                        const auto info = SubjectSummary(
-                            detail->subject, {"original", "name_cn", "developer", "released", "edition"});
+                        const auto info = SubjectTitles(detail->subject).join("  ·  ") + "\n" +
+                                          ReleaseInfo(detail->subject);
                         note->setText(info + "\n" +
                                       EvidenceText(CompareSubjects(selected_, detail->subject), namesakes));
                         check->setEnabled(true);

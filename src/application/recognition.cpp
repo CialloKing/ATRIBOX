@@ -143,26 +143,22 @@ bool Matches(const Subject& subject, const std::string& key)
 
 using Keys = std::set<std::u32string>;
 
-Keys Values(const Subject& subject, std::initializer_list<const char*> fields)
+void AddKeys(Keys& keys, const Subject& subject, const char* field)
 {
-    Keys result;
-    for (const auto* field : fields)
+    const auto found = subject.fields.find(field);
+    if (found == subject.fields.end())
     {
-        if (!subject.fields.contains(field))
+        return;
+    }
+    std::istringstream lines(found->second);
+    for (std::string line; std::getline(lines, line);)
+    {
+        auto key = storage::TitleKey(line);
+        if (!key.empty())
         {
-            continue;
-        }
-        std::istringstream lines(subject.fields.at(field));
-        for (std::string line; std::getline(lines, line);)
-        {
-            auto key = storage::TitleKey(line);
-            if (!key.empty())
-            {
-                result.insert(std::move(key));
-            }
+            keys.insert(std::move(key));
         }
     }
-    return result;
 }
 
 Evidence Compare(const Keys& first, const Keys& second)
@@ -207,14 +203,17 @@ MatchEvidence CompareSubjects(const Subject& selected, const Subject& candidate)
     {
         match.reference = Evidence::Different;
     }
-    const auto compare = [&](std::initializer_list<const char*> fields)
+    const auto compare = [&](auto... fields)
     {
-        return Compare(Values(selected, fields), Values(candidate, fields));
+        Keys first, second;
+        (AddKeys(first, selected, fields), ...);
+        (AddKeys(second, candidate, fields), ...);
+        return Compare(first, second);
     };
-    match.title = compare({"original", "name_cn", "english", "aliases"});
-    match.differentOriginal = compare({"original"}) == Evidence::Different;
-    match.differentEdition = compare({"edition"}) == Evidence::Different;
-    match.developer = compare({"developer"});
+    match.title = compare("original", "name_cn", "english", "aliases");
+    match.differentOriginal = compare("original") == Evidence::Different;
+    match.differentEdition = compare("edition") == Evidence::Different;
+    match.developer = compare("developer");
     if (selected.fields.contains("released") && candidate.fields.contains("released"))
     {
         const auto left = storage::ReleaseDay(selected.fields.at("released"));

@@ -240,11 +240,13 @@ void CheckMetadata(const fs::path& root)
                 current.alternatives.at("rating").size() == 2 && !current.fields.contains("rating"),
             "source merge");
     auto order = DefaultSourceOrder();
-    for (const auto* key : {"original", "developer"})
+    const auto preferBangumi = [&](const char* key)
     {
         auto& list = order.at(key);
         std::iter_swap(list.begin(), std::find(list.begin(), list.end(), "bangumi"));
-    }
+    };
+    preferBangumi("original");
+    preferBangumi("developer");
     const auto preview = MergeMetadata(current, order);
     Require(preview.fields.at("original").value == "原作" && preview.fields.at("description").locked &&
                 ReadSourceOrder(file) == DefaultSourceOrder(),
