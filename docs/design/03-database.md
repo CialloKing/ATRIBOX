@@ -26,21 +26,25 @@ erDiagram
 
 ## 开发期数据库
 
-0.9.0 与 1.0.0 共用结构 v11。开发版本之间不自动迁移。版本不一致时返回 `UNSUPPORTED_SCHEMA`，保留原库。可使用匹配的旧程序，或用 `--data-dir` 指向新目录。数据库备份只能恢复到程序支持的结构。
+首次正式发行前只维护[一份建表脚本](../../src/database/database.cpp)。直接修改当前定义，用新建档案开发和验收，不手动递增结构版本，也不保留历史建表脚本、旧库适配或迁移链。首次正式发行时确定支持基线，此后的迁移按已发布档案的实际需求设计。
 
-v2 新增作品的外部 ID、按来源分别存储的字段，以及本机安装实例与 Steam AppID 的关联。一个来源的同一外部 ID 不能静默改绑到另一个作品。移除安装实例时级联解除对应的本机 Steam 关联。
+每个进程首次需要结构标识时，用这份脚本建立内存参照库。按类型和名称排序，取主库 `sqlite_schema` 中表、显式索引、视图和触发器的类型、名称、所属表和定义，计算 BLAKE3 摘要。表中数据、SQLite 内部对象和临时视图不参与。定义以 SQLite 保存的 SQL 文本为准，单纯调整定义内部的排版也可能改变标识。
+
+开库时比较完整摘要。`user_version` 仅辅助判断文件是否为空。机器接口将摘要前七位十六进制数转为整数，供诊断时对照，不能据此判断新旧或决定能否恢复。结构不符时返回 `UNSUPPORTED_SCHEMA`，保留原件并使用匹配的程序，或用 `--data-dir` 选择新档案。备份和恢复也执行相同检查。
+
+验收沿用 `library.lifecycle`，用临时库验证创建、写入和当前备份恢复，再模拟文件头相同但缺少字段，确认拒绝操作且原文件保持不变。日常开发无需构建历代程序。
 
 ## 随业务增加的表
 
 | 阶段 | 表与键 | 约束 |
 |---|---|---|
-| P2 | external_ids(owner, source, external_id)、metadata_fields(owner, field, value, source, locked) | 作品与发行版分别映射，锁定字段不能刷新覆盖 |
+| P2 | external_ids、metadata_fields、steam_apps | 同一来源的外部 ID 不能静默改绑。锁定字段不能刷新覆盖。移除安装实例时解除对应的 Steam 关联 |
 | P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, state, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。最新计时点和进程集合随会话一起更新，修订前保存旧值 |
 | P4 | rule_catalog、save_rules、snapshots、save_heads、restore_journal | 规则绑定安装实例，自动备份按运行事件去重。快照清单记录版本、逻辑父快照和条目，恢复日志记录前后快照与每步进度 |
 | P5 | remotes、sync_bindings | 首次同步后保存仓库身份和版本映射。会话保留原始设备 ID，外来设备不注册成本机设备 |
-| P6 | remotes.options、deliveries(remote_id, batch)、transfers(remote_id, installation_id) | v9 为各目标保存已确认批次、待重试版本、次数、到期时间和错误码。会话删除沿用修订记录，目标淘汰保存在远端批次，已验证块按档案和目标缓存在 transfers 目录 |
-| P7 | grants、approvals、receipts、audit、undo、tasks、task_items、events | v10 保存授权摘要与范围、一次性计划、按身份隔离的回执、脱敏审计、修订保护的撤销前值、逐项任务检查点和事件序号 |
-| P8 | games.hidden、privacy、private_sync、routes、screenshots | v11 在普通查询前排除隐私作品。口令验证值和逐目标权限分开保存，任务按隐私变更代次复核。笔记随路线记录，标签复用 metadata_fields。快照受外键保护，剧透截图不可作背景 |
+| P6 | remotes.options、deliveries(remote_id, batch)、transfers(remote_id, installation_id) | 为各目标保存已确认批次、待重试版本、次数、到期时间和错误码。会话删除沿用修订记录，目标淘汰保存在远端批次，已验证块按档案和目标缓存在 transfers 目录 |
+| P7 | grants、approvals、receipts、audit、undo、tasks、task_items、events | 保存授权摘要与范围、一次性计划、按身份隔离的回执、脱敏审计、修订保护的撤销前值、逐项任务检查点和事件序号 |
+| P8 | games.hidden、privacy、private_sync、routes、screenshots | 在普通查询前排除隐私作品。口令验证值和逐目标权限分开保存，任务按隐私变更代次复核。笔记随路线记录，标签复用 metadata_fields。快照受外键保护，剧透截图不可作背景 |
 
 独立收藏分类仍属后续目标。截图本地 PNG 存于档案的 screenshots 目录，桌面偏好存于 desktop.ini。
 
@@ -48,6 +52,6 @@ v2 新增作品的外部 ID、按来源分别存储的字段，以及本机安�
 
 每个连接开启外键与有限忙等待。本地 WAL 允许并发读，改动使用短写事务。读取一条记录和附属项时保持一致视图。写入先取得写锁再核对修订，受影响行为零时区分目标不存在和修订过期。网络、大文件和用户确认放在事务外。
 
-通过 application_id 和 user_version 检查身份与结构。空库在事务内建表，失败回滚。拒绝接管未知非空库或版本不匹配的库。
+先检查 `application_id` 和实际结构，再开启 WAL。空库在事务内建表，取得写锁后再检查一次，失败回滚。拒绝接管其他应用的数据库。
 
 已有档案在打开写连接时按 UTC 日期检查每日和每周备份。SQLite Online Backup 复制包含已提交 WAL 的一致视图，校验后按组保留。升级前另存一份。恢复先核对摘要、应用标识、结构、完整性和外键，再发布到新目录。外部文件和授权处理见[异常恢复](16-error-recovery.md)。

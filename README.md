@@ -76,7 +76,7 @@ $game = (& $cli --data-dir $demo game add --title '夏日' --edition '原版' --
 
 Windows 默认数据库为 `%LOCALAPPDATA%\AtriBox\data\atri.db`。在程序旁放置 `portable.flag` 可改用同级 `userdata`。显式传入 `--data-dir` 的优先级最高。活动数据库请存放在本机磁盘。
 
-1.0.0 与 0.9.0 共用 SQLite 结构 v11。若出现 `UNSUPPORTED_SCHEMA`，请使用匹配版本或用 `--data-dir` 指定新目录。程序保留旧库，不自动迁移。
+程序只打开与当前建表定义匹配的数据库。开发版本不自动迁移结构不一致的旧库。若出现 `UNSUPPORTED_SCHEMA`，请保留原库，使用匹配的程序，或用 `--data-dir` 指定新目录。详细规则见[数据库设计](docs/design/03-database.md#开发期数据库)。
 
 在“设置”中打开“数据库备份与恢复”，或运行 `atribox-cli database backup --json` 手动保留一份。日、周和升级前副本分别保留 7、4、3 份。副本包含隐私记录，请另行离线保存整个档案和密钥。桌面启动检查失败时进入只读恢复窗口。恢复只写新目录，参见[备份命令](docs/design/13-cli.md#数据库备份与恢复)和[恢复范围](docs/design/16-error-recovery.md)。
 

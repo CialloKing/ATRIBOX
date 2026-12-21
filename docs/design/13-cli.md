@@ -6,7 +6,7 @@
 
 | 命令 | 参数与行为 |
 |---|---|
-| version | 返回应用版本 version、数据库结构 database_schema_version、同步协议 sync_protocol_version、快照清单 snapshot_schema_version、命令行 cli_schema_version 和助手接口 agent_api_version，不创建数据库 |
+| version | 返回应用版本 version、数据库结构摘要标识 database_schema_version、同步协议 sync_protocol_version、快照清单 snapshot_schema_version、命令行 cli_schema_version 和助手接口 agent_api_version，不创建数据库 |
 | agent capabilities | 枚举已交付的业务操作，不声称后续模块可用 |
 | database list | 列出本机数据库备份，原库损坏或缺失时仍可使用 |
 | database backup | 手动保留副本。升级程序用 --before-upgrade 创建单独轮换的副本 |
@@ -119,6 +119,8 @@ $cli = '.\atribox-cli.exe'
 本体按安装程序所在目录采集，需先确认存档规则。跳过规则中的整棵存档根、点号开头的名称、常见存档、设置和截图目录等。额外排除项匹配相对路径或名称，支持 `*` 和 `?`。自动识别无法覆盖所有私有文件，请务必核对预览。程序不经 Git 传输本体，也不会自动执行下载文件。上传返回的 batch 或检查结果 games 中的 batch 可用于导出。
 
 普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。使用 `remote list` 查看 pending，retry_after 为 Unix 秒。到期后运行 `sync retry --yes`，当前版本不会自行发起后台同步。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
+
+`database_schema_version` 是当前结构摘要的短整数标识，仅供 `version`、`doctor run` 和 `database restore` 对照。它不是可排序的迁移版本。开库按完整结构摘要验证，不根据短标识接受或转换档案。恢复来源不兼容时返回 `UNSUPPORTED_SCHEMA` 并保留原件。响应外层的 `schema_version` 仍是 CLI JSON 协议版本。详见[开发期数据库](03-database.md#开发期数据库)。
 
 ## 输出约定
 
