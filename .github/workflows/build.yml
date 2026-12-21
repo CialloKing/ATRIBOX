@@ -17,7 +17,8 @@ jobs:
             preset: linux-release
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      # AtriBox 使用 SHA-256，vcpkg 使用 SHA-1，需按各自的提交 ID 初始化仓库。
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Read pinned vcpkg revision
@@ -27,7 +28,7 @@ jobs:
           $revision = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           if ($revision -notmatch '^[a-f0-9]{40}$') { throw "Invalid baseline" }
           "revision=$revision" >> $env:GITHUB_OUTPUT
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: microsoft/vcpkg
           ref: ${{ steps.version.outputs.revision }}
