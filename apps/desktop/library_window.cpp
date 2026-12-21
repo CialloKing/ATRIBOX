@@ -697,54 +697,32 @@ void LibraryWindow::StartGame()
     {
         return;
     }
+    // 详情已显示所选程序，点击启动或激活作品即确认当前安装实例和修订。
     LaunchRequest request;
     request.installation_id = programs_->currentData().toString().toStdString();
     request.expected_revision = game->revision;
-    request.preview = true;
-    auto result = Launch(library_, game->id, request);
+    request.confirmed = true;
+    const auto result = Launch(library_, game->id, request);
     if (const auto* error = std::get_if<Error>(&result))
     {
         Report(*error);
         Refresh();
         return;
     }
-    const auto plan = std::get<LaunchInfo>(result);
-    QMessageBox prompt(QMessageBox::Question, Ui("确认启动", "Confirm launch", "起動の確認"),
-                       Ui("启动「", "Launch 「", "起動「") + Text(game->title) + "」？",
-                       QMessageBox::NoButton, this);
-    prompt.setTextFormat(Qt::PlainText);
-    const auto mode =
-        plan.installation.steam_app_id.empty()
-            ? Ui("工作目录\n", "Working directory\n", "作業フォルダー\n") + Text(plan.working_directory)
-            : Ui("通过 Steam 启动 · AppID ", "Steam · AppID ", "Steam で起動 · AppID ") +
-                  Text(plan.installation.steam_app_id);
-    prompt.setInformativeText(Text(plan.edition) + "\n" + Text(plan.installation.executable) + "\n\n" + mode);
-    auto* start = prompt.addButton(Ui("启动", "Launch", "起動"), QMessageBox::AcceptRole);
-    prompt.setDefaultButton(prompt.addButton(Ui("取消", "Cancel", "キャンセル"), QMessageBox::RejectRole));
-    prompt.exec();
-    if (prompt.clickedButton() == start)
+    const auto& launched = std::get<LaunchInfo>(result);
+    if (launched.monitoring)
     {
-        request.preview = false;
-        request.confirmed = true;
-        result = Launch(library_, plan.game_id, request);
-        if (const auto* error = std::get_if<Error>(&result))
-        {
-            Report(*error);
-            Refresh();
-        }
-        else if (std::get<LaunchInfo>(result).monitoring)
-        {
-            AfterLaunch(plan.game_id);
-        }
-        else
-        {
-            QMessageBox::warning(this, Ui("计时不可用", "Tracking unavailable", "計測不可"),
-                                 Ui("已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。",
-                                    "Launch requested. Check that atriboxd.exe is installed.",
-                                    "起動要求を送信しました。atriboxd.exe を確認してください。"));
-        }
+        AfterLaunch(launched.game_id);
+    }
+    else
+    {
+        QMessageBox::warning(this, Ui("计时不可用", "Tracking unavailable", "計測不可"),
+                             Ui("已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。",
+                                "Launch requested. Check that atriboxd.exe is installed.",
+                                "起動要求を送信しました。atriboxd.exe を確認してください。"));
     }
 }
+
 void LibraryWindow::Appearance()
 {
     const auto theme = settings_.value("theme", 0).toInt();

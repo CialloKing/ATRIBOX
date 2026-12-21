@@ -14,6 +14,8 @@ The first result’s cover and description load automatically. Select another re
 
 The preview keeps English originals. For Japanese originals, it prefers a Chinese translation, then an English title, then the original. You can edit the title and edition independently. Changing the result, search term or source preserves your title edits.
 
+If a game has multiple installations, select one in the details panel first. Click **Play**, double-click the game or press Enter to start it without a second prompt.
+
 In Metadata, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. Select Cover to download a replacement.
 
 - Search Bangumi, VNDB, Steam, CnGal, Kun Galgame / NextMoe, YMGal, Hikarinagi, DLsite or 2DFan. The YMGal API is for noncommercial use only.
