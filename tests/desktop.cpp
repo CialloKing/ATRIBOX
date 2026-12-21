@@ -431,6 +431,25 @@ int main(int argc, char** argv)
     {
         return 25;
     }
+    bool scoped = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* panel = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                           auto* query = panel->findChild<QLineEdit*>();
+                           auto* actions = panel->findChild<QListWidget*>("commands");
+                           query->setText("game.launch");
+                           const bool noLaunch = !actions->currentItem();
+                           query->setText("ui.batch");
+                           scoped = noLaunch && actions->currentItem() &&
+                                    actions->currentItem()->data(Qt::UserRole) == "ui.batch";
+                           panel->reject();
+                       });
+    window.findChild<QPushButton*>("commands")->click();
+    if (!scoped || items->selectedItems().size() != 2)
+    {
+        return 26;
+    }
     auto* developers = window.findChild<QListWidget*>("developers");
     if (developers->count() != 1)
     {

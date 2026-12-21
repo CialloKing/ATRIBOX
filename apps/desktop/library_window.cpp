@@ -227,7 +227,7 @@ QWidget* LibraryWindow::Header()
     icon->setPixmap(BrandIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
     row->addWidget(icon);
     row->addWidget(Label("AtriBox", "brand"));
-    row->addSpacing(28);
+    row->addSpacing(8);
     search_ = new QLineEdit;
     search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",
                                    "Titles, pinyin, aliases or tags    Ctrl+F",
@@ -238,11 +238,22 @@ QWidget* LibraryWindow::Header()
     search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
     row->addWidget(search_, 2);
     row->addStretch(1);
+    auto* commands = Button(Ui("命令", "Commands", "コマンド"), "commands");
+    // 按钮快捷键会延迟模拟点击。立即接管输入，避免紧接的回车传给游戏列表。
+    auto* palette = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), header);
+    palette->setAutoRepeat(false);
+    connect(palette, &QShortcut::activated, commands, &QPushButton::click);
+    commands->setToolTip(Ui("命令面板", "Command palette", "コマンドパレット") + QString("  ") +
+                         palette->key().toString(QKeySequence::NativeText));
+    row->addWidget(commands);
+    connect(commands, &QPushButton::clicked, this, &LibraryWindow::ShowCommands);
     auto* reload = Button(Ui("刷新", "Refresh", "更新"));
+    reload->setProperty("command", "ui.refresh");
     reload->setShortcut(QKeySequence::Refresh);
     reload->setToolTip(Ui("重新读取游戏库 (F5)", "Reload library (F5)", "再読み込み (F5)"));
     row->addWidget(reload);
     auto* scan = Button(Ui("扫描", "Scan", "スキャン"));
+    scan->setProperty("command", "library.scan");
     scan->setToolTip(Ui("发现程序或 Steam 库，也可直接拖入文件和目录",
                         "Scan a folder or Steam library, or drop files here",
                         "フォルダーや Steam ライブラリをスキャン。ドラッグにも対応"));
@@ -253,13 +264,16 @@ QWidget* LibraryWindow::Header()
                 Scan(QString());
             });
     auto* add = Button(Ui("＋ 添加作品", "＋ Add game", "＋ 作品追加"), "primary");
+    add->setProperty("command", "game.add");
     add->setShortcut(QKeySequence::New);
     row->addWidget(add);
     auto* stats = Button(Ui("统计", "Stats", "統計"));
+    stats->setProperty("command", "stats.year");
     stats->setObjectName("statistics");
     row->addWidget(stats);
     connect(stats, &QPushButton::clicked, this, &LibraryWindow::ShowStatistics);
     auto* options = Button(Ui("设置", "Settings", "設定"));
+    options->setProperty("command", "ui.settings");
     options->setObjectName("preferences");
     row->addWidget(options);
     connect(options, &QPushButton::clicked, this, &LibraryWindow::Preferences);
@@ -350,6 +364,7 @@ QWidget* LibraryWindow::Browser()
     }
     for (auto* view : views->buttons())
     {
+        view->setProperty("command", "ui." + view->objectName());
         view->setCheckable(true);
         view->setChecked(view->objectName() == view_);
         row->addWidget(view);
@@ -359,6 +374,7 @@ QWidget* LibraryWindow::Browser()
     auto* order = new QHBoxLayout;
     order->addWidget(filter_);
     advanced_ = Button(Ui("筛选", "Filters", "絞り込み"), "advancedFilters");
+    advanced_->setProperty("command", "ui.filters");
     advanced_->setCheckable(true);
     order->addWidget(advanced_);
     connect(advanced_, &QPushButton::clicked, this, &LibraryWindow::EditFilters);
@@ -378,10 +394,14 @@ QWidget* LibraryWindow::Browser()
     direction_->setCheckable(true);
     direction_->setChecked(settings_.value("descending", false).toBool());
     order->addWidget(direction_);
-    const auto orderChanged = [this]
+    const auto saveOrder = [this]
     {
         settings_.setValue(view_ + "/sort", sort_->currentData());
         settings_.setValue(view_ + "/descending", direction_->isChecked());
+    };
+    const auto orderChanged = [this, saveOrder]
+    {
+        saveOrder();
         Refresh("", true);
     };
     connect(sort_, &QComboBox::currentIndexChanged, this, orderChanged);
@@ -426,16 +446,19 @@ QWidget* LibraryWindow::Browser()
             });
     layout->addWidget(empty_, 1);
     connect(views, &QButtonGroup::buttonClicked, this,
-            [this](QAbstractButton* button)
+            [this, saveOrder](QAbstractButton* button)
             {
                 if (view_ == button->objectName())
                 {
                     return;
                 }
+                // 首次切换也要记住原视图的默认排序，不能被新视图后续的修改影响。
+                saveOrder();
                 settings_.setValue("view", button->objectName());
                 const auto oldSort = sort_->currentIndex();
                 const bool descending = direction_->isChecked();
                 SetLayout(button->objectName());
+                saveOrder();
                 if (sort_->currentIndex() != oldSort || direction_->isChecked() != descending)
                 {
                     Refresh("", true);
@@ -483,9 +506,6 @@ void LibraryWindow::SetLayout(const QString& view)
     const QSignalBlocker block(sort_);
     sort_->setCurrentIndex(qMax(0, sort_->findData(settings_.value(view + "/sort", sort_->currentData()))));
     direction_->setChecked(settings_.value(view + "/descending", direction_->isChecked()).toBool());
-    // 首次进入另一视图时沿用原排序。之后各视图可以独立调整。
-    settings_.setValue(view + "/sort", sort_->currentData());
-    settings_.setValue(view + "/descending", direction_->isChecked());
     const bool split = items_->Compact();
     panes_->setHandleWidth(split ? 6 : 0);
     panes_->handle(1)->setEnabled(split);
@@ -493,9 +513,9 @@ void LibraryWindow::SetLayout(const QString& view)
     title_->setWordWrap(split);
     subtitle_->setWordWrap(split);
     art_->setFixedSize(260, split ? 300 : 156);
-    if (split && !panes_->restoreState(settings_.value("split/widths").toByteArray()))
+    if (!split || !panes_->restoreState(settings_.value("split/widths").toByteArray()))
     {
-        panes_->setSizes(QList<int>() << 520 << 460);
+        panes_->setSizes(QList<int>() << 520 << (split ? 460 : 316));
     }
 }
 
@@ -525,27 +545,35 @@ QWidget* LibraryWindow::Details()
     actions->addWidget(more);
     layout->addLayout(actions);
     auto* menu = new QMenu(panel);
+    gameMenu_ = menu;
     menu->addAction(Ui("作品资料与来源…", "Metadata and sources…", "作品情報と取得元…"), this,
-                    &LibraryWindow::EditMetadata);
+                    &LibraryWindow::EditMetadata)
+        ->setObjectName("metadata.show");
     menu->addAction(Ui("重新定位所选程序…", "Locate program…", "プログラムの再指定…"), this,
-                    &LibraryWindow::RelocateProgram);
-    menu->addAction(Ui("预览封面", "Preview cover", "表紙のプレビュー"), this, &LibraryWindow::PreviewCover);
+                    &LibraryWindow::RelocateProgram)
+        ->setObjectName("game.relocate");
+    menu->addAction(Ui("预览封面", "Preview cover", "表紙のプレビュー"), this, &LibraryWindow::PreviewCover)
+        ->setObjectName("ui.preview");
     menu->addAction(Ui("更换或裁剪封面…", "Change or crop cover…", "表紙の変更・切り抜き…"), this,
-                    &LibraryWindow::ChooseCover);
+                    &LibraryWindow::ChooseCover)
+        ->setObjectName("ui.cover");
     menu->addAction(Ui("编辑作品", "Edit game", "作品の編集"), this,
                     [this]()
                     {
                         EditGame(Action::Edit);
-                    });
+                    })
+        ->setObjectName("game.update");
     menu->addAction(Ui("关联程序", "Link program", "プログラムの登録"), this,
                     [this]()
                     {
                         EditGame(Action::Install);
-                    });
+                    })
+        ->setObjectName("game.install");
     menu->addSeparator();
     menu->addAction(Ui("隐藏作品…", "Hide game…", "作品を非表示…"), this, &LibraryWindow::HideGame);
     menu->addAction(Ui("移出游戏库…", "Remove from library…", "ライブラリから外す…"), this,
-                    &LibraryWindow::RemoveGame);
+                    &LibraryWindow::RemoveGame)
+        ->setObjectName("game.remove");
     connect(edit, &QPushButton::clicked, this,
             [this]()
             {
@@ -604,6 +632,7 @@ QWidget* LibraryWindow::Details()
     connect(membership, &QPushButton::clicked, this, &LibraryWindow::Membership);
     layout->addLayout(organize);
     review_ = Button("", "link");
+    review_->setProperty("command", "review.show");
     personal_ = Label("");
     personal_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(review_, 0, Qt::AlignLeft);
@@ -632,6 +661,7 @@ QWidget* LibraryWindow::Details()
     layout->addWidget(path_);
 #ifdef Q_OS_WIN
     launch_ = Button(Ui("启动游戏", "Play", "ゲームを起動"), "primary");
+    launch_->setProperty("command", "game.launch");
     launch_->setFixedHeight(42);
     layout->addWidget(launch_);
     connect(launch_, &QPushButton::clicked, this, &LibraryWindow::StartGame);
@@ -639,13 +669,17 @@ QWidget* LibraryWindow::Details()
     auto* history = new QHBoxLayout;
     auto* sessions = Button(Ui("游玩记录与计时", "Play history", "プレイ履歴"), "link");
     auto* saves = Button(Ui("存档与快照", "Saves", "セーブ"), "link");
+    sessions->setProperty("command", "session.list");
     history->addWidget(sessions);
+    saves->setProperty("command", "save.list");
     history->addWidget(saves);
     layout->addLayout(history);
     auto* journal = new QHBoxLayout;
     auto* routes = Button(Ui("路线与笔记", "Routes and notes", "ルート・メモ"), "link");
     auto* gallery = Button(Ui("截图", "Screenshots", "スクリーンショット"), "link");
+    routes->setProperty("command", "route.list");
     journal->addWidget(routes);
+    gallery->setProperty("command", "screenshot.list");
     journal->addWidget(gallery);
     layout->addLayout(journal);
     connect(routes, &QPushButton::clicked, this, &LibraryWindow::ShowJournal);

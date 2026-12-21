@@ -13,6 +13,7 @@ class QScrollArea;
 class QSplitter;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QListWidget;
 class GameList;
 class OrderedList;
@@ -103,6 +104,8 @@ class LibraryWindow : public QWidget
     void ShowSessions();
     void ShowSaves();
     void PreviewCover();
+    void ShowCommands();
+    QMenu* gameMenu_;
 #ifdef Q_OS_WIN
     void RegisterCapture();
     void CaptureWindow();

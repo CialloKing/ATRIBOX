@@ -49,6 +49,8 @@ QWidget* LibraryWindow::Navigation()
     homeButton_->setObjectName("openHome");
     libraryButton_ = new QPushButton(Ui("全部作品", "All games", "すべての作品"));
     libraryButton_->setObjectName("openLibrary");
+    homeButton_->setProperty("command", "ui.home");
+    libraryButton_->setProperty("command", "game.list");
     homeButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
     libraryButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_2));
     QList<QPushButton*> buttons;
