@@ -12,7 +12,6 @@ int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     app.setApplicationName("AtriBox");
-    app.styleHints()->setColorScheme(Qt::ColorScheme::Light);
     app.setWindowIcon(BrandIcon());
     app.setStyle("Fusion");
     QPixmapCache::setCacheLimit(48 * 1024);
@@ -34,6 +33,9 @@ int main(int argc, char** argv)
         return error->exit_code;
     }
     LibraryWindow window(std::get<std::filesystem::path>(directory));
-    window.show();
+    if (!window.property("startInTray").toBool())
+    {
+        window.show();
+    }
     return app.exec();
 }

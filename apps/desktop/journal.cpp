@@ -1,0 +1,369 @@
+#include "application/journal.hpp"
+#include "application/saves.hpp"
+#include "game_list.hpp"
+#include "library_window.hpp"
+#include "ui.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialog>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSaveFile>
+#include <QScrollArea>
+#include <QSpinBox>
+
+namespace
+{
+using namespace atri;
+using Json = Journal::Json;
+QString Text(const Json& value)
+{
+    return QString::fromStdString(value.get<std::string>());
+}
+} // namespace
+
+void LibraryWindow::ShowJournal()
+{
+    if (!Current())
+    {
+        return;
+    }
+    const auto game = *Current();
+    Journal journal(library_.File());
+    QDialog dialog(this);
+    dialog.setWindowTitle(Ui("路线与笔记", "Routes & notes", "ルート・メモ"));
+    dialog.setMinimumWidth(545);
+    auto* form = new QFormLayout(&dialog);
+    form->setContentsMargins(22, 22, 22, 22);
+    form->setSpacing(12);
+    QCheckBox reveal(Ui("展开剧透", "Reveal spoilers", "ネタバレを表示"));
+    QComboBox routes, status, snapshots;
+    QLineEdit name, date;
+    name.setObjectName("routeName");
+    auto metadata = library_.GetMetadata(game.id);
+    if (auto* records = std::get_if<Metadata>(&metadata))
+    {
+        const auto people =
+            QString::fromStdString(records->fields["characters"].value + "\n" + records->fields["cast"].value)
+                .trimmed();
+        if (!people.isEmpty())
+        {
+            auto* cast = new QPlainTextEdit(people);
+            cast->setReadOnly(true);
+            cast->setMaximumHeight(84);
+            form->addRow(Ui("角色与声优", "Characters / cast", "キャラクター・声優"), cast);
+        }
+    }
+    form->addRow(&reveal);
+    form->addRow(Ui("路线", "Route", "ルート"), &routes);
+    form->addRow(Ui("名称", "Name", "名前"), &name);
+    AddStatuses(status);
+    status.removeItem(status.findData("wishlist"));
+    form->addRow(Ui("状态", "Status", "状態"), &status);
+    date.setPlaceholderText("YYYY-MM-DD");
+    form->addRow(Ui("日期", "Date", "日付"), &date);
+    QSpinBox rating;
+    rating.setRange(0, 10);
+    rating.setSpecialValueText(Ui("未评分", "Unrated", "未評価"));
+    form->addRow(Ui("评分", "Rating", "評価"), &rating);
+    snapshots.addItem(Ui("不关联", "None", "なし"), "");
+    for (const auto& edition : game.editions)
+    {
+        if (edition.installations.empty())
+        {
+            continue;
+        }
+        auto saved = Saves(library_.File()).List(edition.installations.front().id);
+        if (const auto* rows = std::get_if<Json>(&saved))
+        {
+            for (const auto& row : *rows)
+            {
+                snapshots.addItem(QString::fromStdString(edition.name) + " · " + Text(row.at("created_at")) +
+                                      "  " + Text(row.at("name")),
+                                  Text(row.at("id")));
+            }
+        }
+    }
+    snapshots.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    form->addRow(Ui("快照", "Snapshot", "スナップショット"), &snapshots);
+    QPlainTextEdit note;
+    note.setMaximumHeight(142);
+    form->addRow(Ui("笔记", "Notes", "メモ"), &note);
+    QCheckBox spoiler(
+        Ui("隐藏整条路线的剧透", "Hide this route as a spoiler", "このルートをネタバレとして隠す"));
+    form->addRow(&spoiler);
+    auto* actions = new QHBoxLayout;
+    QPushButton del(Ui("删除路线", "Delete route", "ルートを削除")),
+        save(Ui("保存路线", "Save route", "保存"));
+    save.setObjectName("primary");
+    actions->addWidget(&del);
+    actions->addStretch();
+    actions->addWidget(&save);
+    form->addRow(actions);
+    Json records;
+    auto select = [&]
+    {
+        const auto i = routes.currentIndex() - 1;
+        const Json item = i < 0 ? Json::object() : records.at("items").at(i);
+        const bool visible = i < 0 || item.contains("id");
+        for (auto* widget : dialog.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+        {
+            if (widget != &reveal && widget != &routes)
+            {
+                widget->setEnabled(visible);
+            }
+        }
+        del.setEnabled(i >= 0 && visible);
+        name.setText(Text(item.value("name", "")));
+        note.setPlainText(Text(item.value("note", "")));
+        date.setText(Text(item.value("date", "")));
+        rating.setValue(item.value("rating", 0));
+        status.setCurrentIndex(status.findData(Text(item.value("status", "unplayed"))));
+        snapshots.setCurrentIndex(snapshots.findData(Text(item.value("snapshot", ""))));
+        spoiler.setChecked(item.value("spoiler", false));
+    };
+    auto reload = [&]
+    {
+        auto result = journal.Routes(game.id, reveal.isChecked());
+        if (auto* error = std::get_if<Error>(&result))
+        {
+            Report(*error);
+            dialog.reject();
+            return false;
+        }
+        records = std::get<Json>(result);
+        const QSignalBlocker block(routes);
+        routes.clear();
+        routes.addItem(Ui("＋ 新建路线", "＋ New route", "＋ 新規ルート"));
+        for (const auto& row : records.at("items"))
+        {
+            routes.addItem(row.contains("name")
+                               ? Text(row.at("name"))
+                               : QString(Ui("已隐藏剧透", "Spoiler hidden", "ネタバレ非表示")));
+        }
+        routes.setCurrentIndex(routes.count() > 1 ? 1 : 0);
+        select();
+        return true;
+    };
+    auto submit = [&](bool remove)
+    {
+        Route route;
+        if (routes.currentIndex() > 0)
+        {
+            route.id = records.at("items").at(routes.currentIndex() - 1).at("id");
+        }
+        route.name = name.text().toStdString();
+        route.date = date.text().trimmed().toStdString();
+        route.note = note.toPlainText().toStdString();
+        route.status = status.currentData().toString().toStdString();
+        route.rating = rating.value();
+        route.snapshot = snapshots.currentData().toString().toStdString();
+        route.spoiler = spoiler.isChecked();
+        if ((remove || route.status == "completed") &&
+            QMessageBox::question(&dialog, "AtriBox",
+                                  remove ? Ui("删除这条路线？", "Delete this route?", "削除しますか？")
+                                         : Ui("确认这条路线已通关？", "Confirm route completion?",
+                                              "このルートをクリア済みにしますか？")) != QMessageBox::Yes)
+        {
+            return;
+        }
+        auto result = journal.Edit(game.id, records.at("revision"), route, remove, true);
+        if (auto* error = std::get_if<Error>(&result))
+        {
+            Report(*error);
+            return;
+        }
+        dialog.accept();
+    };
+    connect(&reveal, &QCheckBox::toggled, &dialog, reload);
+    connect(&routes, &QComboBox::currentIndexChanged, &dialog, select);
+    connect(&del, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                submit(true);
+            });
+    connect(&save, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                submit(false);
+            });
+    if (reload())
+    {
+        dialog.exec();
+    }
+    Refresh(game.id);
+}
+
+void LibraryWindow::ShowGallery()
+{
+    if (!Current())
+    {
+        return;
+    }
+    const auto game = Current()->id;
+    Journal journal(library_.File());
+    QDialog dialog(this);
+    dialog.setWindowTitle(
+        Ui("截图 · Ctrl+Alt+F9", "Screenshots · Ctrl+Alt+F9", "スクリーンショット · Ctrl+Alt+F9"));
+    dialog.resize(800, 560);
+    auto* box = new QVBoxLayout(&dialog);
+    auto* row = new QHBoxLayout;
+    QComboBox shots;
+    QCheckBox reveal(Ui("展开剧透", "Reveal spoilers", "ネタバレを表示"));
+    QSpinBox zoom;
+    zoom.setRange(10, 300);
+    zoom.setValue(100);
+    zoom.setSingleStep(10);
+    zoom.setSuffix("%");
+    row->addWidget(&shots, 1);
+    row->addWidget(&reveal);
+    row->addWidget(&zoom);
+    box->addLayout(row);
+    QScrollArea view;
+    view.setAlignment(Qt::AlignCenter);
+    auto* image = new QLabel;
+    view.setWidget(image);
+    box->addWidget(&view, 1);
+    auto* actions = new QHBoxLayout;
+    QCheckBox spoiler(Ui("剧透", "Spoiler", "ネタバレ")),
+        background(Ui("详情背景", "Details background", "詳細の背景"));
+    QPushButton save(Ui("应用", "Apply", "適用")), exportImage(Ui("导出 PNG", "Export PNG", "PNG 書き出し"));
+    save.setObjectName("primary");
+    actions->addWidget(&spoiler);
+    actions->addWidget(&background);
+    actions->addStretch();
+    actions->addWidget(&exportImage);
+    actions->addWidget(&save);
+    box->addLayout(actions);
+    Json records;
+    QPixmap original;
+    auto resizeImage = [&]
+    {
+        if (!original.isNull())
+        {
+            const auto size = original.size() * (zoom.value() / 100.0);
+            if (static_cast<qint64>(size.width()) * size.height() > 64000000)
+            {
+                return;
+            }
+            image->setPixmap(original.scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        }
+        image->adjustSize();
+    };
+    auto select = [&]
+    {
+        const auto i = shots.currentIndex();
+        const Json item = i < 0 ? Json::object() : records.at("items").at(i);
+        original = QPixmap();
+        image->clear();
+        if (item.contains("id"))
+        {
+            try
+            {
+                original.load(QString::fromStdWString(journal.Picture(item.at("id")).wstring()));
+            }
+            catch (const Error& e)
+            {
+                Report(e);
+            }
+            catch (const std::filesystem::filesystem_error&)
+            {
+                original = QPixmap();
+            }
+        }
+        spoiler.setChecked(item.value("spoiler", false));
+        background.setChecked(item.value("background", false));
+        if (original.isNull())
+        {
+            image->setText(i < 0 ? Ui("请在设置里启用截图快捷键", "Enable the capture hotkey in Settings",
+                                      "設定で撮影キーを有効にしてください")
+                           : item.contains("id") ? Ui("无法读取图片", "Image unavailable", "画像がありません")
+                                                 : Ui("已隐藏剧透", "Spoiler hidden", "ネタバレ非表示"));
+        }
+        else
+        {
+            zoom.setValue(qBound(10, qMin(74000 / original.width(), 41000 / original.height()), 100));
+        }
+        save.setEnabled(item.contains("id"));
+        exportImage.setEnabled(!original.isNull());
+        spoiler.setEnabled(item.contains("id"));
+        background.setEnabled(item.contains("id") && !spoiler.isChecked());
+        resizeImage();
+    };
+    auto reload = [&]
+    {
+        auto result = journal.Gallery(game, reveal.isChecked());
+        if (auto* error = std::get_if<Error>(&result))
+        {
+            Report(*error);
+            dialog.reject();
+            return false;
+        }
+        records = std::get<Json>(result);
+        const QSignalBlocker block(shots);
+        shots.clear();
+        for (const auto& item : records.at("items"))
+        {
+            shots.addItem(item.contains("id") ? Text(item.at("created_at"))
+                                              : QString(Ui("剧透", "Spoiler", "ネタバレ")));
+        }
+        select();
+        return true;
+    };
+    connect(&reveal, &QCheckBox::toggled, &dialog, reload);
+    connect(&shots, &QComboBox::currentIndexChanged, &dialog, select);
+    connect(&zoom, &QSpinBox::valueChanged, &dialog, resizeImage);
+    connect(&spoiler, &QCheckBox::toggled, &dialog,
+            [&](bool checked)
+            {
+                if (checked)
+                {
+                    background.setChecked(false);
+                }
+                background.setDisabled(checked);
+            });
+    connect(&save, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                const auto& item = records.at("items").at(shots.currentIndex());
+                auto result = journal.Mark(game, records.at("revision"), item.at("id"), spoiler.isChecked(),
+                                           background.isChecked());
+                if (auto* error = std::get_if<Error>(&result))
+                {
+                    Report(*error);
+                    return;
+                }
+                dialog.accept();
+            });
+    connect(&exportImage, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                const auto path = QFileDialog::getSaveFileName(&dialog, "PNG", "AtriBox.png", "PNG (*.png)");
+                if (!path.isEmpty())
+                {
+                    const auto checked = library_.Show(game, records.at("revision").get<std::int64_t>());
+                    if (auto* error = std::get_if<Error>(&checked))
+                    {
+                        Report(*error);
+                        return;
+                    }
+                    QSaveFile output(path);
+                    if (!output.open(QIODevice::WriteOnly) || !original.save(&output, "PNG") ||
+                        !output.commit())
+                    {
+                        QMessageBox::warning(&dialog, "AtriBox", output.errorString());
+                    }
+                }
+            });
+    if (reload())
+    {
+        dialog.exec();
+    }
+    Refresh(game);
+}

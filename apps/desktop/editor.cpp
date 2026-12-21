@@ -1,5 +1,6 @@
 #include "game_list.hpp"
 #include "library_window.hpp"
+#include "ui.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -17,11 +18,15 @@ void LibraryWindow::RelocateProgram()
     const auto installation = programs_->currentData().toString().toStdString();
     if (!Current() || installation.empty())
     {
-        Report(Error(3, "INSTALLATION_NOT_FOUND", "请先选择要重新定位的安装实例"));
+        Report(Error(3, "INSTALLATION_NOT_FOUND",
+                     Ui("请先选择要重新定位的安装实例", "Choose an installation first",
+                        "インストール先を選択してください")));
         return;
     }
     const auto game = *Current();
-    const auto file = QFileDialog::getOpenFileName(this, "选择移动后的程序", QString(), "应用程序 (*.exe)");
+    const auto file = QFileDialog::getOpenFileName(
+        this, Ui("选择移动后的程序", "Locate program", "移動先のプログラム"), QString(),
+        Ui("应用程序 (*.exe)", "Applications (*.exe)", "アプリ (*.exe)"));
     if (file.isEmpty())
     {
         return;
@@ -33,7 +38,9 @@ void LibraryWindow::RelocateProgram()
         Report(*error);
         return;
     }
-    QMessageBox prompt(QMessageBox::Question, "重新定位", "更新安装路径并保留原有记录？",
+    QMessageBox prompt(QMessageBox::Question, Ui("重新定位", "Relocate", "再指定"),
+                       Ui("更新安装路径并保留原有记录？", "Update the path and keep existing records?",
+                          "記録を残してパスを更新しますか？"),
                        QMessageBox::Yes | QMessageBox::Cancel, this);
     prompt.setDefaultButton(QMessageBox::Cancel);
     prompt.setTextFormat(Qt::PlainText);
@@ -59,21 +66,21 @@ void LibraryWindow::EditGame(Action action)
         return;
     }
     QDialog dialog(this);
-    dialog.setWindowTitle(action == Action::Add    ? "添加作品"
-                          : action == Action::Edit ? "编辑作品"
-                                                   : "关联程序");
+    dialog.setWindowTitle(action == Action::Add    ? Ui("添加作品", "Add game", "作品追加")
+                          : action == Action::Edit ? Ui("编辑作品", "Edit game", "作品編集")
+                                                   : Ui("关联程序", "Link program", "プログラム登録"));
     dialog.setMinimumWidth(460);
     auto* form = new QFormLayout(&dialog);
     form->setContentsMargins(24, 24, 24, 24);
     form->setSpacing(16);
     auto* title = new QLineEdit;
-    title->setPlaceholderText("作品标题");
+    title->setPlaceholderText(Ui("作品标题", "Game title", "作品タイトル"));
     if (game)
     {
         title->setText(QString::fromStdString(game->title));
         title->setReadOnly(action == Action::Install);
     }
-    form->addRow("标题", title);
+    form->addRow(Ui("标题", "Title", "タイトル"), title);
 
     QComboBox status;
     QComboBox edition;
@@ -82,7 +89,7 @@ void LibraryWindow::EditGame(Action action)
     {
         AddStatuses(status);
         status.setCurrentIndex(status.findData(QString::fromStdString(game->status)));
-        form->addRow("状态", &status);
+        form->addRow(Ui("状态", "Status", "状態"), &status);
     }
     else
     {
@@ -97,21 +104,24 @@ void LibraryWindow::EditGame(Action action)
         }
         else
         {
-            edition.setEditText("默认版");
+            edition.setEditText(Ui("默认版", "Default", "通常版"));
         }
-        form->addRow("版本", &edition);
-        program.setPlaceholderText(game ? "选择已安装的 .exe 文件" : "可选，稍后也能关联");
-        auto* choose = new QPushButton("浏览…");
+        form->addRow(Ui("版本", "Edition", "バージョン"), &edition);
+        program.setPlaceholderText(
+            game ? Ui("选择已安装的 .exe 文件", "Choose an installed .exe", "インストールした .exe を選択")
+                 : Ui("可选，稍后也能关联", "Optional. You can link it later.", "任意。後で登録できます。"));
+        auto* choose = new QPushButton(Ui("浏览…", "Browse…", "参照…"));
         choose->setAutoDefault(false);
         auto* row = new QHBoxLayout;
         row->addWidget(&program);
         row->addWidget(choose);
-        form->addRow("程序", row);
+        form->addRow(Ui("程序", "Program", "プログラム"), row);
         connect(choose, &QPushButton::clicked, &dialog,
                 [&]()
                 {
-                    const auto path = QFileDialog::getOpenFileName(&dialog, "选择游戏程序", program.text(),
-                                                                   "应用程序 (*.exe)");
+                    const auto path = QFileDialog::getOpenFileName(
+                        &dialog, Ui("选择游戏程序", "Choose game program", "ゲームプログラムの選択"),
+                        program.text(), Ui("应用程序 (*.exe)", "Applications (*.exe)", "アプリ (*.exe)"));
                     if (!path.isEmpty())
                     {
                         program.setText(QDir::toNativeSeparators(path));
@@ -123,8 +133,8 @@ void LibraryWindow::EditGame(Action action)
                 });
     }
     auto* buttons = new QDialogButtonBox;
-    buttons->addButton("取消", QDialogButtonBox::RejectRole);
-    auto* save = buttons->addButton("保存", QDialogButtonBox::AcceptRole);
+    buttons->addButton(Ui("取消", "Cancel", "キャンセル"), QDialogButtonBox::RejectRole);
+    auto* save = buttons->addButton(Ui("保存", "Save", "保存"), QDialogButtonBox::AcceptRole);
     save->setObjectName("primary");
     save->setDefault(true);
     form->addRow(buttons);
@@ -153,6 +163,14 @@ void LibraryWindow::EditGame(Action action)
     connect(buttons, &QDialogButtonBox::accepted, &dialog,
             [&]()
             {
+                if (action == Action::Edit && game->status != "completed" &&
+                    status.currentData() == "completed" &&
+                    QMessageBox::question(&dialog, "AtriBox",
+                                          Ui("确认标记作品已通关？", "Mark this game as completed?",
+                                             "クリア済みにしますか？")) != QMessageBox::Yes)
+                {
+                    return;
+                }
                 auto result = submit();
                 if (const auto* error = std::get_if<Error>(&result))
                 {
@@ -189,14 +207,17 @@ void LibraryWindow::RemoveGame()
         return;
     }
     const auto& target = std::get<Game>(preview);
-    QMessageBox dialog(QMessageBox::Question, "移出游戏库",
-                       "将「" + QString::fromStdString(target.title) + "」移出游戏库？",
+    QMessageBox dialog(QMessageBox::Question, Ui("移出游戏库", "Remove from library", "ライブラリから外す"),
+                       Ui("将「", "Remove 「", "「") + QString::fromStdString(target.title) +
+                           Ui("」移出游戏库？", "」 from the library?", "」をライブラリから外しますか？"),
                        QMessageBox::NoButton, this);
     dialog.setTextFormat(Qt::PlainText);
-    dialog.setInformativeText("将解除该作品的所有安装关联，保留游戏文件和存档。\n\n" +
+    dialog.setInformativeText(Ui("将解除该作品的所有安装关联，保留游戏文件和存档。\n\n",
+                                 "The installations will be unlinked. Files and saves will be kept.\n\n",
+                                 "登録を解除します。ゲームとセーブは保持されます。\n\n") +
                               QString::fromStdString(target.id));
-    dialog.setDefaultButton(dialog.addButton("取消", QMessageBox::RejectRole));
-    const auto* remove = dialog.addButton("移出", QMessageBox::DestructiveRole);
+    dialog.setDefaultButton(dialog.addButton(Ui("取消", "Cancel", "キャンセル"), QMessageBox::RejectRole));
+    const auto* remove = dialog.addButton(Ui("移出", "Remove", "外す"), QMessageBox::DestructiveRole);
     dialog.exec();
     if (dialog.clickedButton() == remove)
     {

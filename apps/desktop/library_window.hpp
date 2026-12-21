@@ -2,6 +2,8 @@
 
 #include "application/library.hpp"
 
+#include <QSettings>
+#include <QSystemTrayIcon>
 #include <QWidget>
 
 class QComboBox;
@@ -15,7 +17,11 @@ class LibraryWindow : public QWidget
   public:
     explicit LibraryWindow(const std::filesystem::path& directory);
 
+    ~LibraryWindow() override;
+
   protected:
+    void closeEvent(QCloseEvent* event) override;
+    bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
@@ -27,6 +33,18 @@ class LibraryWindow : public QWidget
         Install
     };
 
+    void Rebuild();
+    void Appearance();
+    void Preferences();
+    void UpdateTray();
+    void AfterLaunch(const std::string& game);
+    void ShowJournal();
+    void ShowGallery();
+    void ShowStatistics();
+    void HideGame();
+    void Unlock();
+    void CaptureWindow();
+    void RegisterCapture();
     QWidget* Header();
     QWidget* Browser();
     QWidget* Details();
@@ -49,6 +67,11 @@ class LibraryWindow : public QWidget
 
     atri::Library library_;
     QString directory_;
+    QSettings settings_;
+    QSystemTrayIcon tray_;
+    QWidget* content_ = nullptr;
+    bool hotkey_ = false;
+    bool capturing_ = false;
     QLineEdit* search_;
     QComboBox* filter_;
     QLabel* count_;
@@ -59,6 +82,7 @@ class LibraryWindow : public QWidget
     QWidget* details_;
     QLabel* art_;
     QLabel* title_;
+    QLabel* subtitle_;
     QLabel* status_;
     QComboBox* programs_;
     QLabel* path_;

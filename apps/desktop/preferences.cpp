@@ -1,0 +1,193 @@
+#include "application/sessions.hpp"
+#include "artwork.hpp"
+#include "library_window.hpp"
+#include "ui.hpp"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPixmapCache>
+#include <QPushButton>
+#include <QTimer>
+
+void LibraryWindow::Preferences()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(Ui("设置", "Settings", "設定"));
+    dialog.setMinimumWidth(445);
+    auto* form = new QFormLayout(&dialog);
+    form->setContentsMargins(24, 24, 24, 24);
+    form->setSpacing(13);
+    QComboBox language, theme, primary, secondary;
+    language.addItems(QStringList() << "简体中文" << "English" << "日本語");
+    language.setCurrentIndex(uiLanguage);
+    theme.addItems(QStringList() << Ui("浅色", "Light", "ライト") << Ui("深色", "Dark", "ダーク")
+                                 << Ui("跟随系统", "System", "システム"));
+    theme.setCurrentIndex(settings_.value("theme", 0).toInt());
+    primary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "");
+    secondary.addItem(Ui("不显示", "Off", "表示しない"), "");
+    secondary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "title");
+    auto titles = [&](QComboBox& box, const char* key)
+    {
+        box.addItem(Ui("原文", "Original", "原題"), "original");
+        box.addItem("简体中文", "name_cn");
+        box.addItem("English", "english");
+        box.setCurrentIndex(qMax(0, box.findData(settings_.value(key, ""))));
+        box.setObjectName(key);
+    };
+    titles(primary, "primary");
+    titles(secondary, "secondary");
+    language.setObjectName("language");
+    theme.setObjectName("theme");
+    form->addRow(Ui("界面语言", "Language", "表示言語"), &language);
+    form->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
+    form->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
+    form->addRow(Ui("主题", "Theme", "テーマ"), &theme);
+    auto option = [&](const char* key, const char* label, bool initial = false)
+    {
+        auto* check = new QCheckBox(label);
+        check->setObjectName(key);
+        check->setChecked(settings_.value(key, initial).toBool());
+        form->addRow(check);
+        return check;
+    };
+    auto* effects = option("animation", Ui("图片过渡", "Image transitions", "画像の切り替え効果"), true);
+    auto* performance = option("performance", Ui("性能模式 · 停用动效并缩减缓存",
+                                                 "Performance mode · reduce cache and disable effects",
+                                                 "省負荷モード・キャッシュ削減と効果の無効化"));
+    effects->setDisabled(performance->isChecked());
+    connect(performance, &QCheckBox::toggled, effects, &QCheckBox::setDisabled);
+    option("capture", Ui("Ctrl+Alt+F9 截取前台游戏窗口", "Ctrl+Alt+F9 captures the foreground game",
+                         "Ctrl+Alt+F9 で手前のゲームを撮影"));
+    option("spoiler",
+           Ui("新截图默认标记为剧透", "Mark new screenshots as spoilers", "新しい画像をネタバレにする"));
+    option("startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
+    option("tray", Ui("关闭窗口时保留在托盘", "Close to tray", "閉じるとトレイに格納"));
+    option("hideOnLaunch", Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
+                              "プレイ中に隠し、終了後に再表示"));
+    auto* privacy = new QPushButton(Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"));
+    privacy->setObjectName("unlock");
+    form->addRow(privacy);
+    connect(privacy, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                dialog.done(2);
+            });
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    const auto action = dialog.exec();
+    if (action == 2)
+    {
+        Unlock();
+    }
+    else if (action == QDialog::Accepted)
+    {
+        settings_.setValue("language", language.currentIndex());
+        settings_.setValue("theme", theme.currentIndex());
+        settings_.setValue("primary", primary.currentData());
+        settings_.setValue("secondary", secondary.currentData());
+        for (auto* check : dialog.findChildren<QCheckBox*>())
+        {
+            settings_.setValue(check->objectName(), check->isChecked());
+        }
+        settings_.sync();
+        if (settings_.status() != QSettings::NoError)
+        {
+            QMessageBox::warning(this, "AtriBox",
+                                 Ui("设置保存失败", "Could not save settings", "設定を保存できません"));
+        }
+        Rebuild();
+    }
+}
+
+void LibraryWindow::UpdateTray()
+{
+    tray_.hide();
+    auto* old = tray_.contextMenu();
+    tray_.setContextMenu(nullptr);
+    delete old;
+    disconnect(&tray_, nullptr, this, nullptr);
+    if (!QSystemTrayIcon::isSystemTrayAvailable() ||
+        (!settings_.value("tray").toBool() && !settings_.value("startInTray").toBool() &&
+         !settings_.value("hideOnLaunch").toBool()))
+    {
+        return;
+    }
+    auto restore = [this]
+    {
+        Refresh();
+        showNormal();
+        raise();
+        activateWindow();
+    };
+    auto* menu = new QMenu(this);
+    menu->addAction(Ui("打开 AtriBox", "Open AtriBox", "AtriBox を開く"), this, restore);
+    menu->addAction(Ui("退出", "Quit", "終了"), qApp, &QApplication::quit);
+    tray_.setIcon(BrandIcon());
+    tray_.setToolTip("AtriBox");
+    tray_.setContextMenu(menu);
+    connect(&tray_, &QSystemTrayIcon::activated, this,
+            [restore](QSystemTrayIcon::ActivationReason reason)
+            {
+                if (reason == QSystemTrayIcon::Trigger)
+                {
+                    restore();
+                }
+            });
+    tray_.show();
+}
+
+void LibraryWindow::closeEvent(QCloseEvent* event)
+{
+    if (tray_.isVisible() && settings_.value("tray").toBool())
+    {
+        hide();
+        QPixmapCache::clear();
+        event->ignore();
+        return;
+    }
+    QWidget::closeEvent(event);
+}
+
+void LibraryWindow::AfterLaunch(const std::string& game)
+{
+    if (!tray_.isVisible() || !settings_.value("hideOnLaunch").toBool())
+    {
+        return;
+    }
+    hide();
+    QPixmapCache::clear();
+    auto* poll = new QTimer(this);
+    connect(poll, &QTimer::timeout, this,
+            [this, poll, game, seen = false, remaining = 30]() mutable
+            {
+                const auto sessions = atri::Playtime(library_.File()).List(game);
+                bool active = false;
+                if (auto* rows = std::get_if<atri::Sessions>(&sessions))
+                {
+                    for (const auto& row : *rows)
+                    {
+                        active |= row.state == "running";
+                    }
+                }
+                seen |= active;
+                if (isVisible() || (!active && (seen || --remaining <= 0)))
+                {
+                    poll->stop();
+                    poll->deleteLater();
+                    if (!isVisible())
+                    {
+                        Refresh();
+                        showNormal();
+                    }
+                }
+            });
+    poll->start(1000);
+}

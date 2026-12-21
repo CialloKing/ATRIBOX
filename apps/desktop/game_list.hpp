@@ -13,7 +13,7 @@ struct Status
     const char* color;
 };
 
-const Status& StatusFor(const QString& code);
+Status StatusFor(const QString& code);
 void AddStatuses(QComboBox& box);
 
 class GameList : public QListWidget

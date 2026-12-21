@@ -137,7 +137,9 @@ Result<Sync::Json> Privacy(const std::filesystem::path& file, const PrivacyReque
             }
             if (!write)
             {
-                return Describe(db, game);
+                auto preview = Describe(db, game);
+                preview["first_use"] = !db.Prepare("SELECT 1 FROM privacy").Step();
+                return preview;
             }
             // 旧的同步预览或正在进行的首次绑定都不能跨过隐私变更。
             std::vector<std::unique_ptr<save::ScopeLock>> locks;

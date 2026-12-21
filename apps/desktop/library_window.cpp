@@ -1,8 +1,17 @@
 #include "library_window.hpp"
 
+#include "application/journal.hpp"
 #include "application/launch.hpp"
 #include "artwork.hpp"
 #include "game_list.hpp"
+#include "ui.hpp"
+#include <QApplication>
+#include <QGraphicsOpacityEffect>
+#include <QPixmapCache>
+#include <QPropertyAnimation>
+#include <QStyle>
+#include <QStyleHints>
+#include <QTimer>
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -82,15 +91,41 @@ QPushButton* Button(const QString& text, const QString& name = "")
 } // namespace
 
 LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
-    : library_(directory / "atri.db"), directory_(QString::fromStdWString(directory.wstring()))
+    : library_(directory / "atri.db"), directory_(QString::fromStdWString(directory.wstring())),
+      settings_(directory_ + "/desktop.ini", QSettings::IniFormat)
 {
     setWindowTitle("AtriBox");
     setObjectName("window");
     setAcceptDrops(true);
     setMinimumSize(832, 536);
     resize(1160, 756);
-    setStyleSheet(libraryStyle);
-    auto* layout = new QVBoxLayout(this);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    connect(qApp->styleHints(), &QStyleHints::colorSchemeChanged, this,
+            [this]
+            {
+                if (settings_.value("theme", 0).toInt() == 2)
+                {
+                    Appearance();
+                }
+            });
+    Rebuild();
+    setProperty("startInTray", tray_.isVisible() && settings_.value("startInTray", false).toBool());
+}
+
+void LibraryWindow::Rebuild()
+{
+    if (content_)
+    {
+        layout()->removeWidget(content_);
+        content_->hide();
+        content_->deleteLater();
+    }
+    uiLanguage = settings_.value("language", 0).toInt();
+    Appearance();
+    content_ = new QWidget;
+    this->layout()->addWidget(content_);
+    auto* layout = new QVBoxLayout(content_);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(Header());
@@ -100,6 +135,8 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
     details_ = Details();
     body->addWidget(details_);
     layout->addLayout(body, 1);
+    UpdateTray();
+    RegisterCapture();
     Refresh();
 }
 
@@ -116,27 +153,39 @@ QWidget* LibraryWindow::Header()
     row->addWidget(Label("AtriBox", "brand"));
     row->addSpacing(28);
     search_ = new QLineEdit;
-    search_->setPlaceholderText("搜索标题、别名或标签    Ctrl+F");
+    search_->setPlaceholderText(Ui("搜索标题、别名或标签    Ctrl+F",
+                                   "Search games, aliases or tags    Ctrl+F",
+                                   "タイトル・別名・タグを検索    Ctrl+F"));
     search_->setClearButtonEnabled(true);
     search_->setMaximumWidth(400);
-    search_->setAccessibleName("搜索作品");
+    search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
     row->addWidget(search_, 2);
     row->addStretch(1);
-    auto* reload = Button("刷新");
+    auto* reload = Button(Ui("刷新", "Refresh", "更新"));
     reload->setShortcut(QKeySequence::Refresh);
-    reload->setToolTip("重新读取游戏库 (F5)");
+    reload->setToolTip(Ui("重新读取游戏库 (F5)", "Reload library (F5)", "再読み込み (F5)"));
     row->addWidget(reload);
-    auto* scan = Button("扫描");
-    scan->setToolTip("发现程序或 Steam 库，也可直接拖入文件和目录");
+    auto* scan = Button(Ui("扫描", "Scan", "スキャン"));
+    scan->setToolTip(Ui("发现程序或 Steam 库，也可直接拖入文件和目录",
+                        "Scan a folder or Steam library, or drop files here",
+                        "フォルダーや Steam ライブラリをスキャン。ドラッグにも対応"));
     row->addWidget(scan);
     connect(scan, &QPushButton::clicked, this,
             [this]
             {
                 Scan(QString());
             });
-    auto* add = Button("＋ 添加作品", "primary");
+    auto* add = Button(Ui("＋ 添加作品", "＋ Add game", "＋ 作品追加"), "primary");
     add->setShortcut(QKeySequence::New);
     row->addWidget(add);
+    auto* stats = Button(Ui("统计", "Stats", "統計"));
+    stats->setObjectName("statistics");
+    row->addWidget(stats);
+    connect(stats, &QPushButton::clicked, this, &LibraryWindow::ShowStatistics);
+    auto* options = Button(Ui("设置", "Settings", "設定"));
+    options->setObjectName("preferences");
+    row->addWidget(options);
+    connect(options, &QPushButton::clicked, this, &LibraryWindow::Preferences);
     connect(add, &QPushButton::clicked, this,
             [this]()
             {
@@ -147,7 +196,7 @@ QWidget* LibraryWindow::Header()
             {
                 Refresh();
             });
-    connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, search_,
+    connect(new QShortcut(QKeySequence::Find, header), &QShortcut::activated, search_,
             [this]()
             {
                 search_->setFocus();
@@ -169,18 +218,18 @@ QWidget* LibraryWindow::Browser()
     layout->setSpacing(12);
     auto* row = new QHBoxLayout;
     row->setContentsMargins(10, 0, 10, 0);
-    row->addWidget(Label("游戏库", "heading"));
+    row->addWidget(Label(Ui("游戏库", "Library", "ライブラリ"), "heading"));
     count_ = Label("");
     row->addWidget(count_);
     row->addStretch();
     filter_ = new QComboBox;
-    filter_->setAccessibleName("游玩状态筛选");
-    filter_->addItem("全部状态");
+    filter_->setAccessibleName(Ui("游玩状态筛选", "Filter by status", "状態で絞り込み"));
+    filter_->addItem(Ui("全部状态", "All statuses", "すべて"));
     AddStatuses(*filter_);
     row->addWidget(filter_);
     row->addSpacing(6);
-    auto* grid = Button("封面");
-    auto* list = Button("列表");
+    auto* grid = Button(Ui("封面", "Covers", "表紙"));
+    auto* list = Button(Ui("列表", "List", "一覧"));
     auto* views = new QButtonGroup(browser);
     views->addButton(grid);
     views->addButton(list);
@@ -249,34 +298,38 @@ QWidget* LibraryWindow::Details()
     layout->setContentsMargins(23, 22, 23, 22);
     layout->setSpacing(10);
     auto* actions = new QHBoxLayout;
-    actions->addWidget(Label("作品详情"));
+    actions->addWidget(Label(Ui("作品详情", "Details", "作品情報")));
     actions->addStretch();
-    auto* edit = Button("编辑", "link");
+    auto* edit = Button(Ui("编辑", "Edit", "編集"), "link");
     auto* more = Button("•••", "link");
-    more->setAccessibleName("更多作品操作");
+    more->setAccessibleName(Ui("更多作品操作", "More actions", "その他の操作"));
     actions->addWidget(edit);
-    auto* cover = Button("换封面", "link");
+    auto* cover = Button(Ui("换封面", "Cover", "表紙変更"), "link");
     actions->addWidget(cover);
     connect(cover, &QPushButton::clicked, this, &LibraryWindow::ChooseCover);
     actions->addWidget(more);
     layout->addLayout(actions);
     auto* menu = new QMenu(panel);
-    menu->addAction("作品资料与来源…", this, &LibraryWindow::EditMetadata);
-    menu->addAction("重新定位所选程序…", this, &LibraryWindow::RelocateProgram);
-    menu->addAction("预览封面", this, &LibraryWindow::PreviewCover);
-    menu->addAction("更换封面…", this, &LibraryWindow::ChooseCover);
-    menu->addAction("编辑作品", this,
+    menu->addAction(Ui("作品资料与来源…", "Metadata and sources…", "作品情報と取得元…"), this,
+                    &LibraryWindow::EditMetadata);
+    menu->addAction(Ui("重新定位所选程序…", "Locate program…", "プログラムの再指定…"), this,
+                    &LibraryWindow::RelocateProgram);
+    menu->addAction(Ui("预览封面", "Preview cover", "表紙のプレビュー"), this, &LibraryWindow::PreviewCover);
+    menu->addAction(Ui("更换封面…", "Change cover…", "表紙の変更…"), this, &LibraryWindow::ChooseCover);
+    menu->addAction(Ui("编辑作品", "Edit game", "作品の編集"), this,
                     [this]()
                     {
                         EditGame(Action::Edit);
                     });
-    menu->addAction("关联程序", this,
+    menu->addAction(Ui("关联程序", "Link program", "プログラムの登録"), this,
                     [this]()
                     {
                         EditGame(Action::Install);
                     });
     menu->addSeparator();
-    menu->addAction("移出游戏库…", this, &LibraryWindow::RemoveGame);
+    menu->addAction(Ui("隐藏作品…", "Hide game…", "作品を非表示…"), this, &LibraryWindow::HideGame);
+    menu->addAction(Ui("移出游戏库…", "Remove from library…", "ライブラリから外す…"), this,
+                    &LibraryWindow::RemoveGame);
     connect(edit, &QPushButton::clicked, this,
             [this]()
             {
@@ -303,19 +356,22 @@ QWidget* LibraryWindow::Details()
     title_ = Label("", "title");
     title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(title_);
+    subtitle_ = Label("");
+    subtitle_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(subtitle_);
     status_ = Label("");
     auto* summary = new QHBoxLayout;
     summary->addWidget(status_);
     summary->addStretch();
-    auto* metadata = Button("资料与来源", "link");
+    auto* metadata = Button(Ui("资料与来源", "Metadata", "作品情報"), "link");
     summary->addWidget(metadata);
     layout->addLayout(summary);
     connect(metadata, &QPushButton::clicked, this, &LibraryWindow::EditMetadata);
     layout->addSpacing(11);
     auto* plans = new QHBoxLayout;
-    plans->addWidget(Label("启动方案"));
+    plans->addWidget(Label(Ui("启动方案", "Launch", "起動設定")));
     plans->addStretch();
-    auto* install = Button("＋ 关联程序", "link");
+    auto* install = Button(Ui("＋ 关联程序", "＋ Link program", "＋ プログラム登録"), "link");
     plans->addWidget(install);
     layout->addLayout(plans);
     connect(install, &QPushButton::clicked, this,
@@ -325,22 +381,30 @@ QWidget* LibraryWindow::Details()
             });
     programs_ = new QComboBox;
     programs_->setObjectName("installations");
-    programs_->setAccessibleName("安装实例");
+    programs_->setAccessibleName(Ui("安装实例", "Installation", "インストール先"));
     programs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     layout->addWidget(programs_);
     path_ = Label("");
     path_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     path_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(path_);
-    launch_ = Button("启动游戏", "primary");
+    launch_ = Button(Ui("启动游戏", "Play", "ゲームを起動"), "primary");
     launch_->setFixedHeight(42);
     layout->addWidget(launch_);
     auto* history = new QHBoxLayout;
-    auto* sessions = Button("游玩记录与计时", "link");
-    auto* saves = Button("存档与快照", "link");
+    auto* sessions = Button(Ui("游玩记录与计时", "Play history", "プレイ履歴"), "link");
+    auto* saves = Button(Ui("存档与快照", "Saves", "セーブ"), "link");
     history->addWidget(sessions);
     history->addWidget(saves);
     layout->addLayout(history);
+    auto* journal = new QHBoxLayout;
+    auto* routes = Button(Ui("路线与笔记", "Routes & notes", "ルート・メモ"), "link");
+    auto* gallery = Button(Ui("截图", "Screenshots", "スクリーンショット"), "link");
+    journal->addWidget(routes);
+    journal->addWidget(gallery);
+    layout->addLayout(journal);
+    connect(routes, &QPushButton::clicked, this, &LibraryWindow::ShowJournal);
+    connect(gallery, &QPushButton::clicked, this, &LibraryWindow::ShowGallery);
     connect(sessions, &QPushButton::clicked, this, &LibraryWindow::ShowSessions);
     connect(saves, &QPushButton::clicked, this, &LibraryWindow::ShowSaves);
     layout->addSpacing(12);
@@ -349,7 +413,7 @@ QWidget* LibraryWindow::Details()
     identity_ = Label("", "small");
     identity_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     identity_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    identity_->setToolTip("作品 ID");
+    identity_->setToolTip(Ui("作品 ID", "Game ID", "作品 ID"));
     layout->addWidget(identity_);
     layout->addStretch();
     connect(programs_, &QComboBox::currentIndexChanged, this, &LibraryWindow::ShowProgram);
@@ -374,7 +438,9 @@ void LibraryWindow::Refresh(const std::string& selectId)
 {
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
     auto result =
-        library_.List(search_->text().toStdString(), filter_->currentData().toString().toStdString());
+        library_.List(search_->text().toStdString(), filter_->currentData().toString().toStdString(),
+                      settings_.value("primary").toString().toStdString(),
+                      settings_.value("secondary").toString().toStdString());
     if (const auto* error = std::get_if<Error>(&result))
     {
         // 刷新失败后不能继续操作上一次读到的安装实例。
@@ -383,18 +449,24 @@ void LibraryWindow::Refresh(const std::string& selectId)
         items_->hide();
         count_->clear();
         empty_->show();
-        emptyMessage_->setText("无法读取游戏库，请检查档案后刷新");
+        emptyMessage_->setText(Ui("无法读取游戏库，请检查档案后刷新",
+                                  "Cannot read the library. Check the profile and refresh.",
+                                  "ライブラリを読み込めません。プロファイルを確認してください。"));
         emptyAction_->hide();
         Report(*error);
         return;
     }
     items_->SetGames(std::get<Games>(std::move(result)), id);
-    count_->setText(QString("%1 部作品").arg(items_->count()));
+    count_->setText(QString(Ui("%1 部作品", "%1 games", "%1 作品")).arg(items_->count()));
     items_->setVisible(items_->count() > 0);
     empty_->setVisible(items_->count() == 0);
     const bool filtered = !search_->text().isEmpty() || filter_->currentIndex() != 0;
-    emptyMessage_->setText(filtered ? "没有符合条件的作品" : "从喜欢的作品开始，稍后也可以关联游戏程序");
-    emptyAction_->setText(filtered ? "清除筛选" : "添加第一部作品");
+    emptyMessage_->setText(filtered ? Ui("没有符合条件的作品", "No matches", "該当する作品がありません")
+                                    : Ui("从喜欢的作品开始，稍后也可以关联游戏程序",
+                                         "Start with a game. You can link a program later.",
+                                         "最初の作品を追加しましょう。プログラムは後から登録できます。"));
+    emptyAction_->setText(filtered ? Ui("清除筛选", "Clear filters", "絞り込みを解除")
+                                   : Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
     emptyAction_->show();
     ShowDetails();
 }
@@ -405,25 +477,75 @@ void LibraryWindow::ShowDetails()
     details_->setVisible(game != nullptr);
     if (!game)
     {
+        title_->clear();
+        title_->setToolTip(QString());
+        subtitle_->clear();
+        subtitle_->setToolTip(QString());
+        art_->clear();
+        programs_->clear();
+        path_->clear();
+        identity_->clear();
         return;
     }
-    const auto title = Text(game->title);
+    const auto title = Text(game->display_title.empty() ? game->title : game->display_title);
+    const auto subtitle = Text(game->subtitle);
+    subtitle_->setVisible(!subtitle.isEmpty());
+    subtitle_->setToolTip(Qt::convertFromPlainText(subtitle));
+    subtitle_->setText(subtitle_->fontMetrics().elidedText(subtitle, Qt::ElideRight, 256));
     title_->setToolTip(Qt::convertFromPlainText(title));
     title_->setText(title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
     const auto& status = StatusFor(Text(game->status));
     status_->setText(QString("●  ") + status.name);
-    status_->setStyleSheet(QString("color: %1;").arg(status.color));
+    status_->setStyleSheet(
+        QString("color: %1;")
+            .arg(
+                QColor(status.color).lighter(palette().base().color().lightness() < 128 ? 155 : 100).name()));
     identity_->setText(Text(game->id));
     const auto date = QDateTime::fromString(Text(game->created_at), Qt::ISODateWithMs).toLocalTime();
-    added_->setText("添加于  " + date.toString("yyyy-MM-dd"));
+    added_->setText(Ui("添加于  ", "Added  ", "追加日  ") + date.toString("yyyy-MM-dd"));
     QPixmap banner(art_->size() * devicePixelRatioF());
     banner.setDevicePixelRatio(devicePixelRatioF());
     banner.fill(Qt::transparent);
     QPainter painter(&banner);
     painter.setRenderHint(QPainter::Antialiasing);
-    PaintCover(painter, art_->rect(), Cover(directory_, Text(game->id)));
+    QPixmap backdrop;
+    const Journal journal(library_.File());
+    const auto gallery = journal.Gallery(game->id);
+    if (const auto* result = std::get_if<Journal::Json>(&gallery))
+    {
+        for (const auto& shot : result->at("items"))
+        {
+            if (shot.value("background", false))
+            {
+                try
+                {
+                    backdrop.load(QString::fromStdWString(journal.Picture(shot.at("id")).wstring()));
+                }
+                catch (const Error&)
+                {
+                    // 不可信路径使用封面回退。
+                }
+                catch (const std::filesystem::filesystem_error&)
+                {
+                }
+                break;
+            }
+        }
+    }
+    PaintCover(painter, art_->rect(), backdrop.isNull() ? Cover(directory_, Text(game->id)) : backdrop);
     painter.end();
     art_->setPixmap(banner);
+    if (isVisible() && settings_.value("animation", true).toBool() &&
+        !settings_.value("performance", false).toBool())
+    {
+        auto* fade = new QGraphicsOpacityEffect(art_);
+        art_->setGraphicsEffect(fade);
+        auto* transition = new QPropertyAnimation(fade, "opacity", fade);
+        transition->setDuration(150);
+        transition->setStartValue(0.35);
+        transition->setEndValue(1.0);
+        transition->start(QAbstractAnimation::DeleteWhenStopped);
+    }
 
     const auto previous = programs_->currentData();
     {
@@ -446,11 +568,12 @@ void LibraryWindow::ShowDetails()
         if (programs_->count() == 0)
         {
             const auto name = game->editions.empty() ? QString() : Text(game->editions.front().name);
-            programs_->addItem(name + "  ·  未安装");
+            programs_->addItem(name + Ui("  ·  未安装", "  ·  Not installed", "  ·  未インストール"));
         }
         else if (programs_->count() > 1)
         {
-            programs_->setPlaceholderText("请选择安装实例");
+            programs_->setPlaceholderText(
+                Ui("请选择安装实例", "Choose an installation", "インストール先を選択"));
             programs_->setCurrentIndex(programs_->findData(previous));
         }
     }
@@ -474,8 +597,9 @@ void LibraryWindow::ChooseCover()
     {
         return;
     }
-    const auto source =
-        QFileDialog::getOpenFileName(this, "更换封面", QString(), "图片 (*.png *.jpg *.jpeg)");
+    const auto source = QFileDialog::getOpenFileName(
+        this, Ui("更换封面", "Change cover", "表紙を変更"), QString(),
+        Ui("图片 (*.png *.jpg *.jpeg)", "Images (*.png *.jpg *.jpeg)", "画像 (*.png *.jpg *.jpeg)"));
     if (source.isEmpty())
     {
         return;
@@ -489,7 +613,10 @@ void LibraryWindow::ChooseCover()
     }
     if (!SaveCover(directory_, Text(game->id), source))
     {
-        QMessageBox::warning(this, "无法更换封面", "请检查图片格式、大小和档案目录的写入权限。");
+        QMessageBox::warning(this, Ui("无法更换封面", "Cannot change cover", "表紙を変更できません"),
+                             Ui("请检查图片格式、大小和档案目录的写入权限。",
+                                "Check the image and profile write permissions.",
+                                "画像と書き込み権限を確認してください。"));
         return;
     }
     items_->viewport()->update();
@@ -537,15 +664,18 @@ void LibraryWindow::StartGame()
         return;
     }
     const auto plan = std::get<LaunchInfo>(result);
-    QMessageBox prompt(QMessageBox::Question, "确认启动", "启动「" + Text(game->title) + "」？",
+    QMessageBox prompt(QMessageBox::Question, Ui("确认启动", "Confirm launch", "起動の確認"),
+                       Ui("启动「", "Launch 「", "起動「") + Text(game->title) + "」？",
                        QMessageBox::NoButton, this);
     prompt.setTextFormat(Qt::PlainText);
-    const auto mode = plan.installation.steam_app_id.empty()
-                          ? "工作目录\n" + Text(plan.working_directory)
-                          : "通过 Steam 启动 · AppID " + Text(plan.installation.steam_app_id);
+    const auto mode =
+        plan.installation.steam_app_id.empty()
+            ? Ui("工作目录\n", "Working directory\n", "作業フォルダー\n") + Text(plan.working_directory)
+            : Ui("通过 Steam 启动 · AppID ", "Steam · AppID ", "Steam で起動 · AppID ") +
+                  Text(plan.installation.steam_app_id);
     prompt.setInformativeText(Text(plan.edition) + "\n" + Text(plan.installation.executable) + "\n\n" + mode);
-    auto* start = prompt.addButton("启动", QMessageBox::AcceptRole);
-    prompt.setDefaultButton(prompt.addButton("取消", QMessageBox::RejectRole));
+    auto* start = prompt.addButton(Ui("启动", "Launch", "起動"), QMessageBox::AcceptRole);
+    prompt.setDefaultButton(prompt.addButton(Ui("取消", "Cancel", "キャンセル"), QMessageBox::RejectRole));
     prompt.exec();
     if (prompt.clickedButton() == start)
     {
@@ -557,10 +687,65 @@ void LibraryWindow::StartGame()
             Report(*error);
             Refresh();
         }
-        else if (!std::get<LaunchInfo>(result).monitoring)
+        else if (std::get<LaunchInfo>(result).monitoring)
         {
-            QMessageBox::warning(this, "计时不可用",
-                                 "已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。");
+            AfterLaunch(plan.game_id);
+        }
+        else
+        {
+            QMessageBox::warning(this, Ui("计时不可用", "Tracking unavailable", "計測不可"),
+                                 Ui("已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。",
+                                    "Launch requested. Check that atriboxd.exe is installed.",
+                                    "起動要求を送信しました。atriboxd.exe を確認してください。"));
         }
     }
+}
+void LibraryWindow::Appearance()
+{
+    const auto theme = settings_.value("theme", 0).toInt();
+    auto* hints = qApp->styleHints();
+    if (theme == 2)
+    {
+        hints->unsetColorScheme();
+    }
+    else
+    {
+        hints->setColorScheme(theme == 1 ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+    }
+    const bool dark = theme == 1 || (theme == 2 && hints->colorScheme() == Qt::ColorScheme::Dark);
+    QString style = libraryStyle;
+    auto palette = qApp->style()->standardPalette();
+    const QColor text(dark ? "#e1ebfa" : "#203652");
+    const QColor base(dark ? "#19212f" : "#ffffff");
+    palette.setColor(QPalette::Window, dark ? QColor("#10141c") : QColor("#f5f8fc"));
+    palette.setColor(QPalette::Base, base);
+    palette.setColor(QPalette::Button, base);
+    palette.setColor(QPalette::Text, text);
+    palette.setColor(QPalette::WindowText, text);
+    palette.setColor(QPalette::ButtonText, text);
+    palette.setColor(QPalette::PlaceholderText, dark ? QColor("#a6b9d1") : QColor("#607894"));
+    palette.setColor(QPalette::Highlight, dark ? QColor("#274870") : QColor("#368ceb"));
+    palette.setColor(QPalette::HighlightedText, Qt::white);
+    qApp->setPalette(palette);
+    if (dark)
+    {
+        style.replace("background: white", "background: #19212f");
+        style.replace("#f5f8fc", "#10141c")
+            .replace("#203652", "#e1ebfa")
+            .replace("#1b3557", "#ecf4ff")
+            .replace("#607894", "#a6b9d1")
+            .replace("#5a7697", "#b5c7df")
+            .replace("#368ceb", "#69b5ff")
+            .replace("#1e6cc4", "#69b5ff")
+            .replace("#1666bf", "#b5dcff")
+            .replace("#e0e9f3", "#2b394e")
+            .replace("#dce5f0", "#394a63")
+            .replace("#e6f2ff", "#274870")
+            .replace("#ebf4ff", "#253752")
+            .replace("#e1f0ff", "#274870")
+            .replace("#edf2f8", "#222e40")
+            .replace("#cdd9e8", "#415575");
+    }
+    setStyleSheet(style);
+    QPixmapCache::setCacheLimit((settings_.value("performance", false).toBool() ? 12 : 48) * 1024);
 }

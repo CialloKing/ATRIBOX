@@ -1,6 +1,7 @@
 #include "game_list.hpp"
 
 #include "artwork.hpp"
+#include "ui.hpp"
 
 #include <QComboBox>
 #include <QPainter>
@@ -9,18 +10,25 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <array>
 
 namespace
 {
-constexpr Status statuses[] =
+auto Statuses()
 {
-    Status("unplayed", "未游玩", "#7387a4"),
-    Status("wishlist", "想玩", "#9960c4"),
-    Status("playing", "游玩中", "#2774d2"),
-    Status("completed", "已通关", "#138368"),
-    Status("paused", "搁置", "#b67615"),
-    Status("dropped", "放弃", "#b8586d")
-};
+    // clang-format off
+    const std::array<Status, 6> statuses =
+    {
+        Status("unplayed", Ui("未游玩", "Unplayed", "未プレイ"), "#7387a4"),
+        Status("wishlist", Ui("想玩", "Wishlist", "欲しい"), "#9960c4"),
+        Status("playing", Ui("游玩中", "Playing", "プレイ中"), "#2774d2"),
+        Status("completed", Ui("已通关", "Completed", "クリア済"), "#138368"),
+        Status("paused", Ui("搁置", "Paused", "保留"), "#b67615"),
+        Status("dropped", Ui("放弃", "Dropped", "中止"), "#b8586d")
+    };
+    // clang-format on
+    return statuses;
+}
 
 enum DataRole
 {
@@ -53,7 +61,9 @@ class GameDelegate : public QStyledItemDelegate
         painter->setPen(selected ? QPen(QColor("#368ceb"), 2) : QPen(Qt::NoPen));
         if (!grid || selected || option.state.testFlag(QStyle::State_MouseOver))
         {
-            painter->setBrush(selected ? QColor("#e6f2ff") : QColor(Qt::white));
+            painter->setBrush(selected ? option.palette.base().color().lightness() < 128 ? QColor("#274870")
+                                                                                         : QColor("#e6f2ff")
+                                       : option.palette.base().color());
             painter->drawRoundedRect(rect, 12, 12);
         }
 
@@ -66,18 +76,19 @@ class GameDelegate : public QStyledItemDelegate
         QFont font = option.font;
         font.setBold(true);
         painter->setFont(font);
-        painter->setPen(QColor("#1d3452"));
+        painter->setPen(option.palette.text().color());
         painter->drawText(QRect(x, y, width, 22), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
         font.setBold(false);
         font.setPixelSize(12);
         painter->setFont(font);
-        painter->setPen(QColor(status.color));
-        painter->drawText(QRect(x, y + 24, 65, 18), Qt::AlignVCenter, QString("●  ") + status.name);
-        painter->setPen(QColor("#607894"));
-        painter->drawText(QRect(x + 66, y + 24, width - 66, 18), Qt::AlignVCenter,
+        painter->setPen(
+            QColor(status.color).lighter(option.palette.base().color().lightness() < 128 ? 155 : 100));
+        painter->drawText(QRect(x, y + 24, 86, 18), Qt::AlignVCenter, QString("●  ") + status.name);
+        painter->setPen(option.palette.color(QPalette::PlaceholderText));
+        painter->drawText(QRect(x + 87, y + 24, width - 87, 18), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data(EditionName).toString(),
-                                                            Qt::ElideRight, width - 66));
+                                                            Qt::ElideRight, width - 87));
         painter->restore();
     }
 
@@ -87,8 +98,9 @@ class GameDelegate : public QStyledItemDelegate
 };
 } // namespace
 
-const Status& StatusFor(const QString& code)
+Status StatusFor(const QString& code)
 {
+    const auto statuses = Statuses();
     for (const auto& entry : statuses)
     {
         if (code == entry.code)
@@ -101,7 +113,7 @@ const Status& StatusFor(const QString& code)
 
 void AddStatuses(QComboBox& box)
 {
-    for (const auto& status : statuses)
+    for (const auto& status : Statuses())
     {
         box.addItem(status.name, status.code);
     }
@@ -109,7 +121,7 @@ void AddStatuses(QComboBox& box)
 
 GameList::GameList(const QString& directory)
 {
-    setAccessibleName("作品");
+    setAccessibleName(Ui("作品", "Games", "作品"));
     setItemDelegate(new GameDelegate(this, directory));
     setSelectionMode(SingleSelection);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -176,13 +188,17 @@ void GameList::SetGames(atri::Games games, const std::string& selectId)
         {
             selected = count();
         }
-        auto* item = new QListWidgetItem(QString::fromStdString(game.title), this);
-        item->setToolTip(Qt::convertFromPlainText(QString::fromStdString(game.title)));
+        auto* item = new QListWidgetItem(
+            QString::fromStdString(game.display_title.empty() ? game.title : game.display_title), this);
+        item->setToolTip(Qt::convertFromPlainText(
+            QString::fromStdString(game.display_title.empty() ? game.title : game.display_title)));
         item->setData(GameId, QString::fromStdString(game.id));
         item->setData(PlayStatus, QString::fromStdString(game.status));
-        item->setData(EditionName, game.editions.size() == 1
-                                       ? QString::fromStdString(game.editions.front().name)
-                                       : QString("%1 个版本").arg(game.editions.size()));
+        item->setData(
+            EditionName,
+            game.editions.size() == 1
+                ? QString::fromStdString(game.editions.front().name)
+                : QString(Ui("%1 个版本", "%1 editions", "%1 バージョン")).arg(game.editions.size()));
     }
     setCurrentRow(selected);
 }
