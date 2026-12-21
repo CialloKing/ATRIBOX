@@ -299,7 +299,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         "SELECT 1 FROM sync_bindings WHERE remote_id=? AND edition_id IN private_ids");
                     masked.Bind(1, id);
                     const bool mixed = masked.Step();
-                    if (inspect || merge || !request.gameBatch.empty())
+                    if (inspect || merge || request.importWork || !request.gameBatch.empty())
                     {
                         if (mixed)
                         {
@@ -339,9 +339,9 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 }
                 const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
                 Repository git(cache, target.at("url"));
-                if (inspect || merge)
+                if (inspect || merge || request.importWork)
                 {
-                    const auto refs = git.Fetch();
+                    const auto refs = git.Fetch("", merge || request.importWork);
                     auto main = ReadMain(git, refs);
                     if (target.at("repository_id") != "" && target.at("repository_id") != main.repository)
                     {
@@ -350,6 +350,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     if (merge)
                     {
                         return ChangeMerge(db, git, refs, main, request);
+                    }
+                    if (request.importWork)
+                    {
+                        return ImportWork(db, target, main, request);
                     }
                     auto result = Statistics(ReadArchive(git, refs, main));
                     result["repository_id"] = main.repository;

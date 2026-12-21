@@ -52,6 +52,14 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     const auto id = target.at("id").get<std::string>();
     Baseline(db, id, store.markers, false);
     auto catalog = ReadCatalog(store);
+    if (request.importWork)
+    {
+        if (!download || !sessions)
+        {
+            throw Error(5, "ROUTE_DENIED", "导入作品和会话需要允许下载会话");
+        }
+        return ImportWork(db, target, catalog.main, request);
+    }
     if (inspect)
     {
         auto result = Summary(catalog);
@@ -237,7 +245,8 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 Json StandardTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
                     bool inspect)
 {
-    if (inspect || request.preview || request.pushGame || !request.gameBatch.empty() || !request.tag.empty())
+    if (inspect || request.preview || request.importWork || request.pushGame || !request.gameBatch.empty() ||
+        !request.tag.empty())
     {
         return Standard(db, file, target, request, inspect);
     }

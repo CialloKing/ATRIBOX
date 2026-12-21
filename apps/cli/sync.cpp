@@ -57,6 +57,7 @@ struct SyncOptions
         }
         auto operation = request;
         operation.pushGame = action == "push-game";
+        operation.importWork = action == "import";
         operation.output = FromUtf8(output);
         return Unwrap(service.Run(operation));
     }
@@ -110,6 +111,8 @@ void RegisterSync(CLI::App& app, Command& command)
     auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");
     auto* run = sync->add_subcommand("run", "按作品同步会话，按版本同步快照");
     run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
+    auto* load = sync->add_subcommand("import", "将远端作品、版本和会话导入本机，不下载程序或存档");
+    load->add_option("--remote-game", request.remoteGame)->required();
     auto* merge = sync->add_subcommand("merge", "合并 Git 目标中重复作品的时长统计，保留原始版本");
     merge->add_option("--source-game", request.mergeSource)->required();
     merge->add_option("--target-game", request.remoteGame)->required();
@@ -136,7 +139,7 @@ void RegisterSync(CLI::App& app, Command& command)
         }
         if (sub != inspect)
         {
-            if (sub != retry && sub != pull && sub != merge && sub != undo)
+            if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load)
             {
                 sub->add_option("--installation", request.installation)->required();
                 if (sub != batch)

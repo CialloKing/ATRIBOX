@@ -31,6 +31,16 @@ sync download 另接收 --id 快照 ID，可在汇总分支不可用时只读取
 
 sync inspect 返回 logical_bytes、按内容 Blob 去重的 unique_bytes、引用可达对象的本地磁盘占用 reachable_bytes 和全部缓存文件的 cache_bytes。未取得托管方统计时 remote_physical_bytes 为 null。anomalies 中 missing 表示标签缺失，mismatch 表示内容冲突，orphan 表示未被汇总确认，cleanup_pending 表示尚未清理。
 
+## 新设备导入作品
+
+桌面打开“设置 → 从同步目标导入作品”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。
+
+~~~powershell
+& $cli sync import --remote private --remote-game $game --dry-run --json
+~~~
+
+导入按原始作品身份读取标题、外部 ID、版本和会话。已有作品请使用普通同步。导入不下载存档，不创建安装实例。用“关联程序”将本机程序登记到对应版本后再取回快照。
+
 ## 重复作品的统计归属
 
 Git 目标已有两条独立作品时，本机所有者可先用以下命令预览，核对后将最后的预览开关替换为 --yes。

@@ -371,6 +371,95 @@ void ImportSessions(Database& db, const Json& target, const Editions& editions, 
     }
 }
 
+Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRequest& request)
+{
+    const auto& id = request.remoteGame;
+    if (!main.identities.contains(id))
+    {
+        throw Error(3, "REMOTE_GAME_NOT_FOUND", "找不到要导入的远端作品");
+    }
+    const auto& work = main.identities.at(id);
+    Json state;
+    state["repository"] = main.repository;
+    state["target"] = target.at("id");
+    state["identity"] = work;
+    Editions editions;
+    for (const auto& [edition, owner] : main.editions)
+    {
+        if (owner == id)
+        {
+            state["releases"][edition] = main.releases.at(edition);
+            editions.emplace_back(id, edition, id, edition);
+        }
+    }
+    for (const auto& [key, row] : main.sessions)
+    {
+        if (main.editions.at(row.at("edition_id").get<std::string>()) == id)
+        {
+            state["sessions"][key] = row;
+        }
+    }
+    const auto document = state.dump();
+    const auto digest = Digest(document);
+    if (!request.expectedState.empty() && request.expectedState != digest)
+    {
+        throw Error(7, "PLAN_CHANGED", "待导入作品已变化，请重新预览");
+    }
+    Transaction tx(db, request.preview ? Access::Read : Access::Write);
+    if (storage::ContainsPrivateData(db, document))
+    {
+        throw Error(5, "PERMISSION_DENIED", "无法导入隐藏作品");
+    }
+    // 从远端新建档案条目时复用原始 UUID。已存在的作品走常规同步，避免重复导入。
+    auto existing = db.Prepare("SELECT 1 FROM games WHERE id=?1 UNION ALL "
+                               "SELECT 1 FROM sync_bindings WHERE remote_game=?1 AND remote_id=?2");
+    existing.Bind(1, id);
+    existing.Bind(2, target.at("id").get<std::string>());
+    if (existing.Step())
+    {
+        Conflict();
+    }
+    std::vector<Subject> subjects;
+    for (const auto& [provider, values] : work.at("external_ids").items())
+    {
+        const std::string source = provider == "kungal" ? "nextmoe" : provider;
+        const auto external = values.front().get<std::string>();
+        auto used = db.Prepare("SELECT 1 FROM external_ids WHERE source=?1 AND external_id=?2 "
+                               "UNION ALL SELECT 1 FROM steam_apps WHERE ?1='steam' AND app_id=?2");
+        used.Bind(1, source);
+        used.Bind(2, external);
+        if (used.Step())
+        {
+            Conflict();
+        }
+        subjects.emplace_back(source, external);
+    }
+    Json result;
+    result["game_id"] = id;
+    result["title"] = work.at("title");
+    result["external_ids"] = work.at("external_ids");
+    result["editions"] = editions.size();
+    result["dry_run"] = request.preview;
+    SessionSummary(main, editions.front(), result, true);
+    if (request.preview)
+    {
+        result["sync_state"] = digest;
+        return result;
+    }
+    auto add = db.Prepare("INSERT INTO games(id,title,created_at) VALUES(?,?,?)");
+    add.Bind(1, id);
+    add.Bind(2, work.at("title").get<std::string>());
+    add.Bind(3, work.at("created_at").get<std::string>());
+    add.Step();
+    for (const auto& subject : subjects)
+    {
+        storage::StoreSubject(db, id, subject);
+    }
+    ImportSessions(db, target, editions, main);
+    tx.Commit();
+    return result;
+}
+
 void SessionSummary(const Main& main, const Mapping& mapping, Json& result, bool include)
 {
     result["sessions"] = 0;

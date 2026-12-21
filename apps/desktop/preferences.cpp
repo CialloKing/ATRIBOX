@@ -1,6 +1,7 @@
 #include "application/sessions.hpp"
 #include "artwork.hpp"
 #include "library_window.hpp"
+#include "sync.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
@@ -73,6 +74,15 @@ void LibraryWindow::Preferences()
     auto* privacy = new QPushButton(Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"));
     privacy->setObjectName("unlock");
     form->addRow(privacy);
+    auto* imports =
+        new QPushButton(Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"));
+    form->addRow(imports);
+    connect(imports, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                ManageSync(dialog, library_.File(), "", "");
+                Refresh();
+            });
     auto* backups =
         new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
     form->addRow(backups);

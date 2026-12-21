@@ -14,6 +14,7 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
            const SyncRequest& request, bool upload, Json& result);
 using Editions = std::vector<Mapping>;
 Editions SessionEditions(Database& db, const Json& target, const Mapping& mapping, const Main& main);
+Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRequest& request);
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main);
 void SessionSummary(const Main& main, const Mapping& mapping, Json& result, bool include);
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);

@@ -225,7 +225,7 @@ Index Repository::Refs() const
     return refs;
 }
 
-Index Repository::Fetch(const std::string& tag) const
+Index Repository::Fetch(const std::string& tag, bool mainOnly) const
 {
     const auto refs = Refs();
     if (!tag.empty() && !refs.contains(tag))
@@ -236,9 +236,13 @@ Index Repository::Fetch(const std::string& tag) const
     {
         auto args = ArgsOf("fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules",
                            location_, "+refs/heads/main:refs/cache/main");
-        args.emplace_back(tag.empty() ? "+refs/tags/saves/*:refs/cache/tags/*"
-                                      : "+" + tag + ":refs/cache/selected");
-        if (tag.empty() && refs.contains(savesRef))
+        // 导入作品和调整统计只需要 main，不拉取玩家的存档对象。
+        if (!mainOnly)
+        {
+            args.emplace_back(tag.empty() ? "+refs/tags/saves/*:refs/cache/tags/*"
+                                          : "+" + tag + ":refs/cache/selected");
+        }
+        if (!mainOnly && tag.empty() && refs.contains(savesRef))
         {
             args.emplace_back("+refs/heads/saves:refs/cache/saves");
         }
