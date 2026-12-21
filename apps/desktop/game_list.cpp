@@ -8,6 +8,8 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QSet>
+#include <QSettings>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
 #include <QWheelEvent>
@@ -71,10 +73,15 @@ class GameDelegate : public QStyledItemDelegate
         }
 
         const auto inner = rect.adjusted(9, 9, -9, -9);
-        const auto art = grid ? inner.adjusted(0, 0, 0, -48) : QRect(inner.topLeft(), QSize(42, 56));
-        PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString()));
-        const int x = grid ? inner.left() : art.right() + 16;
-        const int y = grid ? art.bottom() + 6 : inner.top() + 4;
+        const bool compact = list_->Compact();
+        const auto art = grid ? inner.adjusted(0, 0, 0, -48)
+                              : QRect(inner.topLeft(), QSize(inner.height() * 3 / 4, inner.height()));
+        if (!compact)
+        {
+            PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString()));
+        }
+        const int x = grid || compact ? inner.left() : art.right() + 16;
+        const int y = grid ? art.bottom() + 6 : inner.top() + (inner.height() - (compact ? 22 : 42)) / 2;
         const int width = inner.right() - x + 1;
         QFont font = option.font;
         font.setBold(true);
@@ -82,6 +89,11 @@ class GameDelegate : public QStyledItemDelegate
         painter->setPen(option.palette.text().color());
         painter->drawText(QRect(x, y, width, 22), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
+        if (compact)
+        {
+            painter->restore();
+            return;
+        }
         font.setBold(false);
         font.setPixelSize(12);
         painter->setFont(font);
@@ -191,7 +203,7 @@ void OrderedList::mouseReleaseEvent(QMouseEvent* event)
     }
 }
 
-GameList::GameList(const QString& directory)
+GameList::GameList(const QString& directory, QSettings& settings) : settings_(settings)
 {
     setObjectName("libraryGames");
     setAccessibleName(Ui("作品", "Games", "作品"));
@@ -201,11 +213,19 @@ GameList::GameList(const QString& directory)
     setVerticalScrollMode(ScrollPerPixel);
     setUniformItemSizes(true);
     setMouseTracking(true);
-    SetGrid(true);
 }
 
-void GameList::SetGrid(bool enabled)
+bool GameList::Compact() const
 {
+    return view_ == "split";
+}
+
+void GameList::SetLayout(const QString& view)
+{
+    view_ = view;
+    const bool enabled = view == "covers";
+    const auto value = settings_.value(view + "/extent", enabled ? 166 : 80).toInt();
+    extent_ = enabled ? std::clamp(value, 128, 292) : std::clamp(value, 76, 144);
     setViewMode(enabled ? IconMode : ListMode);
     setMovement(Static);
     setDragEnabled(false);
@@ -228,38 +248,52 @@ void GameList::ResizeCells()
     const int width = viewport()->width();
     if (viewMode() == IconMode)
     {
-        const int cell = width / std::max(1, width / cellWidth_);
+        const int cell = width / std::max(1, width / extent_);
         setGridSize(QSize(cell, (cell - 24) * 4 / 3 + 72));
     }
     else
     {
-        setGridSize(QSize(width, 80));
+        setGridSize(QSize(width, Compact() ? 48 : extent_));
     }
 }
 
 void GameList::wheelEvent(QWheelEvent* event)
 {
-    if (viewMode() != IconMode || !event->modifiers().testFlag(Qt::ControlModifier))
+    if (Compact() || !event->modifiers().testFlag(Qt::ControlModifier))
     {
         QListWidget::wheelEvent(event);
         return;
     }
-    cellWidth_ = std::clamp(cellWidth_ + event->angleDelta().y() / 6, 128, 292);
+    const int delta = event->angleDelta().y();
+    extent_ = viewMode() == IconMode ? std::clamp(extent_ + delta / 6, 128, 292)
+                                     : std::clamp(extent_ + delta / 15, 76, 144);
+    settings_.setValue(view_ + "/extent", extent_);
     ResizeCells();
     scrollToItem(currentItem());
     event->accept();
 }
 
-void GameList::SetGames(atri::Games games, const std::string& selectId)
+void GameList::SetGames(atri::Games games, const std::string& selectId, bool preserveSelection)
 {
+    QSet<QString> ids;
+    if (preserveSelection)
+    {
+        for (auto* selected : selectedItems())
+        {
+            ids.insert(selected->data(GameId).toString());
+        }
+    }
+    const auto focus = preserveSelection && currentItem() ? currentItem()->data(GameId).toString()
+                                                          : QString::fromStdString(selectId);
     // 视图和数据按行对应，重建时不让中间选择触发详情更新。
     const QSignalBlocker block(this);
     clear();
     games_ = std::move(games);
-    int selected = 0;
+    int selected = -1;
     for (const auto& game : games_)
     {
-        if (game.id == selectId)
+        const auto id = QString::fromStdString(game.id);
+        if (id == focus)
         {
             selected = count();
         }
@@ -267,7 +301,7 @@ void GameList::SetGames(atri::Games games, const std::string& selectId)
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title), this);
         item->setToolTip(Qt::convertFromPlainText(
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title)));
-        item->setData(GameId, QString::fromStdString(game.id));
+        item->setData(GameId, id);
         item->setData(PlayStatus, QString::fromStdString(game.status));
         item->setData(
             EditionName,
@@ -275,7 +309,32 @@ void GameList::SetGames(atri::Games games, const std::string& selectId)
                 ? QString::fromStdString(game.editions.front().name)
                 : QString(Ui("%1 个版本", "%1 editions", "%1 バージョン")).arg(game.editions.size()));
     }
-    setCurrentRow(selected);
+    if (preserveSelection)
+    {
+        // 排序后按作品身份重建连续区间，全选时只提交一个区间。
+        QItemSelection ranges;
+        int start = -1;
+        for (int i = 0; i <= count(); ++i)
+        {
+            if (i < count() && ids.contains(item(i)->data(GameId).toString()))
+            {
+                start = start < 0 ? i : start;
+            }
+            else if (start >= 0)
+            {
+                ranges.select(model()->index(start, 0), model()->index(i - 1, 0));
+                start = -1;
+            }
+        }
+        selectionModel()->select(ranges, QItemSelectionModel::ClearAndSelect);
+        setCurrentRow(selected, QItemSelectionModel::NoUpdate);
+    }
+    else
+    {
+        setCurrentRow(std::max(0, selected));
+    }
+    anchor_ = currentIndex();
+    scrollToItem(currentItem());
 }
 
 const atri::Game* GameList::Current() const

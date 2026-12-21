@@ -6,6 +6,7 @@
 #include <functional>
 
 class QComboBox;
+class QSettings;
 
 struct Status
 {
@@ -38,9 +39,10 @@ class OrderedList : public QListWidget
 class GameList : public OrderedList
 {
   public:
-    explicit GameList(const QString& directory);
-    void SetGrid(bool enabled);
-    void SetGames(atri::Games games, const std::string& selectId);
+    GameList(const QString& directory, QSettings& settings);
+    void SetLayout(const QString& view);
+    bool Compact() const;
+    void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false);
     const atri::Game* Current() const;
     std::vector<atri::EditTarget> Selection() const;
     bool CanActivate() const;
@@ -55,5 +57,7 @@ class GameList : public OrderedList
     QPersistentModelIndex anchor_;
     bool pressedMultiple_ = false;
     atri::Games games_;
-    int cellWidth_ = 166;
+    QSettings& settings_;
+    QString view_;
+    int extent_ = 166;
 };

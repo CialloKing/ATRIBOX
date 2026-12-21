@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QShortcut>
+#include <QSplitter>
 #include <QTextDocument>
 #include <QVBoxLayout>
 
@@ -37,6 +38,8 @@ const auto libraryStyle = R"qss(
     QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #203652; }
     #window, QListWidget, QScrollArea { background: #f5f8fc; border: none; }
     #header { background: white; border-bottom: 1px solid #e0e9f3; }
+    QSplitter::handle { background: #dce5f0; }
+    QSplitter::handle:hover { background: #368ceb; }
     #panel { background: white; border-left: 1px solid #e0e9f3; }
     #brand { font: bold 23px "Segoe UI"; color: #1b3557; }
     #heading { font-size: 22px; font-weight: bold; }
@@ -183,12 +186,26 @@ void LibraryWindow::Rebuild()
     home_->setWidgetResizable(true);
     home_->setObjectName("home");
     body->addWidget(home_, 1);
-    body->addWidget(browser_, 1);
+    panes_ = new QSplitter;
+    panes_->setObjectName("libraryPanes");
+    panes_->setChildrenCollapsible(false);
+    panes_->addWidget(browser_);
     details_ = Details();
-    body->addWidget(details_);
+    panes_->addWidget(details_);
+    panes_->setStretchFactor(0, 1);
+    body->addWidget(panes_, 1);
+    connect(panes_, &QSplitter::splitterMoved, this,
+            [this]
+            {
+                if (items_->Compact())
+                {
+                    settings_.setValue("split/widths", panes_->saveState());
+                }
+            });
     batch_ = BatchPanel();
     body->addWidget(batch_);
     layout->addLayout(body, 1);
+    SetLayout(view_);
     UpdateTray();
 #ifdef Q_OS_WIN
     RegisterCapture();
@@ -288,17 +305,21 @@ QWidget* LibraryWindow::Browser()
     filter_->addItem(Ui("全部状态", "All statuses", "すべて"));
     AddStatuses(*filter_);
 
-    auto* grid = Button(Ui("封面", "Covers", "表紙"));
-    auto* list = Button(Ui("列表", "List", "一覧"));
     auto* views = new QButtonGroup(browser);
-    views->addButton(grid);
-    views->addButton(list);
+    views->addButton(Button(Ui("封面", "Covers", "表紙"), "covers"));
+    views->addButton(Button(Ui("列表", "List", "一覧"), "list"));
+    views->addButton(Button(Ui("分栏", "Split", "分割"), "split"));
+    view_ = settings_.value("view", "covers").toString();
+    if (view_ != "list" && view_ != "split")
+    {
+        view_ = "covers";
+    }
     for (auto* view : views->buttons())
     {
         view->setCheckable(true);
+        view->setChecked(view->objectName() == view_);
         row->addWidget(view);
     }
-    grid->setChecked(true);
     layout->addLayout(row);
 
     auto* order = new QHBoxLayout;
@@ -325,9 +346,9 @@ QWidget* LibraryWindow::Browser()
     order->addWidget(direction_);
     const auto orderChanged = [this]
     {
-        settings_.setValue("sort", sort_->currentData());
-        settings_.setValue("descending", direction_->isChecked());
-        Refresh();
+        settings_.setValue(view_ + "/sort", sort_->currentData());
+        settings_.setValue(view_ + "/descending", direction_->isChecked());
+        Refresh("", true);
     };
     connect(sort_, &QComboBox::currentIndexChanged, this, orderChanged);
     connect(direction_, &QPushButton::clicked, this, orderChanged);
@@ -335,7 +356,7 @@ QWidget* LibraryWindow::Browser()
     order->addWidget(manualOrder_);
     layout->addLayout(order);
 
-    auto* games = new GameList(directory_);
+    auto* games = new GameList(directory_, settings_);
     items_ = games;
     layout->addWidget(games, 1);
     empty_ = new QWidget;
@@ -370,7 +391,27 @@ QWidget* LibraryWindow::Browser()
                 }
             });
     layout->addWidget(empty_, 1);
-    connect(grid, &QPushButton::toggled, games, &GameList::SetGrid);
+    connect(views, &QButtonGroup::buttonClicked, this,
+            [this](QAbstractButton* button)
+            {
+                if (view_ == button->objectName())
+                {
+                    return;
+                }
+                settings_.setValue("view", button->objectName());
+                const auto oldSort = sort_->currentIndex();
+                const bool descending = direction_->isChecked();
+                SetLayout(button->objectName());
+                if (sort_->currentIndex() != oldSort || direction_->isChecked() != descending)
+                {
+                    Refresh("", true);
+                }
+                else
+                {
+                    ShowDetails();
+                }
+                items_->setFocus();
+            });
     connect(filter_, &QComboBox::currentIndexChanged, this,
             [this]()
             {
@@ -391,6 +432,29 @@ QWidget* LibraryWindow::Browser()
     preview->setContext(Qt::WidgetShortcut);
     connect(preview, &QShortcut::activated, this, &LibraryWindow::PreviewCover);
     return browser;
+}
+
+void LibraryWindow::SetLayout(const QString& view)
+{
+    view_ = view;
+    items_->SetLayout(view);
+    const QSignalBlocker block(sort_);
+    sort_->setCurrentIndex(qMax(0, sort_->findData(settings_.value(view + "/sort", sort_->currentData()))));
+    direction_->setChecked(settings_.value(view + "/descending", direction_->isChecked()).toBool());
+    // 首次进入另一视图时沿用原排序。之后各视图可以独立调整。
+    settings_.setValue(view + "/sort", sort_->currentData());
+    settings_.setValue(view + "/descending", direction_->isChecked());
+    const bool split = items_->Compact();
+    panes_->setHandleWidth(split ? 6 : 0);
+    panes_->handle(1)->setEnabled(split);
+    details_->setMaximumWidth(split ? QWIDGETSIZE_MAX : 316);
+    title_->setWordWrap(split);
+    subtitle_->setWordWrap(split);
+    art_->setFixedSize(260, split ? 300 : 156);
+    if (split && !panes_->restoreState(settings_.value("split/widths").toByteArray()))
+    {
+        panes_->setSizes(QList<int>() << 520 << 460);
+    }
 }
 
 QWidget* LibraryWindow::Details()
@@ -582,7 +646,7 @@ bool LibraryWindow::Filtered() const
            criteria_ != LibraryFilter() || !ruleId_.isEmpty();
 }
 
-void LibraryWindow::Refresh(const std::string& selectId)
+void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
 {
     const auto visibility = PrivacyGeneration(library_.File());
     if (const auto* revision = std::get_if<std::int64_t>(&visibility))
@@ -607,7 +671,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
     advanced_->setChecked(Filtered());
     const bool home = homeButton_->isChecked();
     home_->setVisible(home);
-    browser_->setVisible(!home);
+    panes_->setVisible(!home);
     if (auto* page = home_->takeWidget())
     {
         page->hide();
@@ -655,7 +719,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
     {
         games = folder->Select(std::move(games), !search_->text().isEmpty());
     }
-    items_->SetGames(std::move(games), id);
+    items_->SetGames(std::move(games), id, preserveSelection);
     count_->setText(QString(Ui("%1 部作品", "%1 games", "%1 作品")).arg(items_->count()));
     items_->setVisible(items_->count() > 0);
     empty_->setVisible(items_->count() == 0);
@@ -712,9 +776,10 @@ void LibraryWindow::ShowDetails()
     const auto subtitle = Text(game->subtitle);
     subtitle_->setVisible(!subtitle.isEmpty());
     subtitle_->setToolTip(Qt::convertFromPlainText(subtitle));
-    subtitle_->setText(subtitle_->fontMetrics().elidedText(subtitle, Qt::ElideRight, 256));
+    subtitle_->setText(
+        items_->Compact() ? subtitle : subtitle_->fontMetrics().elidedText(subtitle, Qt::ElideRight, 256));
     title_->setToolTip(Qt::convertFromPlainText(title));
-    title_->setText(title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
+    title_->setText(items_->Compact() ? title : title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
     const auto& status = StatusFor(Text(game->status));
     status_->setText(QString("●  ") + status.name);
     status_->setStyleSheet(

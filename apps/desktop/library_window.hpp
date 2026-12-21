@@ -10,6 +10,7 @@
 
 class QComboBox;
 class QScrollArea;
+class QSplitter;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -91,7 +92,10 @@ class LibraryWindow : public QWidget
     QComboBox* batchCollection_;
     QLineEdit* batchTag_;
     QWidget* Details();
-    void Refresh(const std::string& selectId = "");
+    void Refresh(const std::string& selectId = "", bool preserveSelection = false);
+    void SetLayout(const QString& view);
+    QSplitter* panes_;
+    QString view_;
     void ShowDetails();
     void ShowProgram();
     void ChooseCover();

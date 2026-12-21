@@ -419,6 +419,18 @@ int main(int argc, char** argv)
     {
         return 14;
     }
+    window.findChild<QPushButton*>("split")->click();
+    sort->setCurrentIndex(sort->findData("title"));
+    window.findChild<QPushButton*>("list")->click();
+    if (items->selectedItems().size() != 2 || sort->currentData() != "last_played")
+    {
+        return 24;
+    }
+    window.findChild<QPushButton*>("split")->click();
+    if (items->selectedItems().size() != 2 || sort->currentData() != "title")
+    {
+        return 25;
+    }
     auto* developers = window.findChild<QListWidget*>("developers");
     if (developers->count() != 1)
     {
