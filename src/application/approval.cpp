@@ -375,9 +375,13 @@ Json Approved(const Library& library, const Identity& user, const Request& reque
     }
     if (op == "metadata.bind" || op == "metadata.refresh")
     {
-        const auto& item = preview.at("candidate");
-        const Subject subject(item.at("source"), item.at("external_id"), item.at("fields").get<Fields>());
-        const auto updated = Value(library.ApplySubject(game.id, subject, game.revision, true));
+        Subjects subjects;
+        for (const auto& item : preview.at("candidates"))
+        {
+            subjects.emplace_back(item.at("source").get<std::string>(),
+                                  item.at("external_id").get<std::string>(), item.at("fields").get<Fields>());
+        }
+        const auto updated = Value(library.ApplySubjects(game.id, subjects, game.revision, true));
         Json result;
         result["game_id"] = game.id;
         result["revision"] = updated.revision;

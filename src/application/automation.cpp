@@ -87,7 +87,7 @@ Json Execute(const Library& library, const Identity& user, const Json& spec, con
         return handler(args);
     }
     const bool read = spec.at("read_only");
-    const bool dry = args.value("dry_run", false);
+    const bool dry = args.value("dry_run", false) || (op == "metadata.order" && !args.value("yes", false));
     const bool record = !read && (!dry || !user.Owner());
     const bool keyed = !request.key.empty() && !read && !dry;
     bool claimed = false;
