@@ -21,6 +21,7 @@ foreach ($type in 'headless','portable') {
     cmake --install "$root/build/$preset" --prefix $dir | Out-Null
     Copy-Item -Path "$($crt[0].FullName)/*.dll" -Destination $dir
     Copy-Item -LiteralPath "$PSScriptRoot/update.ps1" -Destination $dir
+    Copy-Item -LiteralPath "$root/docs/design/17-build-release.md" -Destination $dir
     if ($type -eq 'portable') {
         # CMake installs the two required plugins. Keep other SDK plugins out of the package.
         & $qt --release --no-plugins --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler "$dir/AtriBox.exe" | Out-Null

@@ -12,7 +12,7 @@ Choose English, Simplified Chinese or Japanese in Settings. The main and seconda
 
 Hide a game from the context menu. The first use sets a local passphrase. Unlock hidden games from Settings to manage per-target sync permissions. Local timing and backups continue. Hiding a game leaves existing remote copies and local files intact. Protect the profile directory with OS permissions.
 
-Version 0.9.0 includes a [local MCP server](docs/design/14-mcp.md) and an [AtriBox Skill](skills/atribox/SKILL.md). Run `atribox-cli --data-dir <directory> mcp serve` over stdio. MCP defaults to read-only local queries. The standalone CLI defaults to owner access. Use a controlled host and [scoped grants](docs/design/15-agent.md) for assistants. Inspect available operations with `agent capabilities --json` and `schema show --operation game.list --json`. Use a fresh directory for development schema v11.
+The 1.0.0 candidate includes a [local MCP server](docs/design/14-mcp.md) and an [AtriBox Skill](skills/atribox/SKILL.md). Run `atribox-cli --data-dir <directory> mcp serve` over stdio. MCP defaults to read-only local queries. The standalone CLI defaults to owner access. Use a controlled host and [scoped grants](docs/design/15-agent.md) for assistants. Inspect available operations with `agent capabilities --json` and `schema show --operation game.list --json`. Run `version --json` to check the application, database, sync protocol, snapshot, CLI and Agent API versions.
 
 Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x64 Visual Studio developer shell on Windows. Configure, build and test with the commands in the [build guide](README.md#构建). Choose the linux-release preset on Linux.
 
@@ -20,4 +20,6 @@ On Windows, the optional `windows-desktop` preset needs Qt 6.12.0 MSVC x64. See 
 
 See the [license](LICENSE) for distribution terms.
 
-Development builds require the current database schema. Use a new directory with `--data-dir` if you see `UNSUPPORTED_SCHEMA`. The original database is left untouched.
+Windows x64 candidates include a per-user or machine installer, a portable ZIP and a Qt-free ZIP with the CLI and background process. Setup offers optional shortcuts, PATH integration, sign-in launch, `atribox:` links and folder scanning. Uninstall keeps player data. The portable ZIP uses `portable.flag` and `userdata` beside the program. Run `.\update.ps1` to check for updates. Add `-Channel preview` to include previews. Review the candidate before using `-Apply`. Clean-system acceptance and public release are pending.
+
+Versions 0.9.0 and 1.0.0 share database schema v11. Older development schemas are left untouched. Use Settings or `atribox-cli database backup --json` to keep a manual copy. AtriBox keeps seven daily, four weekly and three pre-upgrade copies. These contain private records. Keep a separate offline copy of the whole profile and recovery keys. Only the local owner can list, create or [restore database backups](docs/design/16-error-recovery.md). Recovery writes to a new directory and revokes previous assistant and private sync permissions.

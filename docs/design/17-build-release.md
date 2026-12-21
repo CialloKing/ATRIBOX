@@ -12,8 +12,40 @@ Windows 配置和增量构建使用同一控制台编码。输入、输出代码
 - 主要测试入口为 Application API，使用临时真实数据库、文件和隔离 Git 远端。CLI 检查退出码和 JSON，MCP 检查协议边界，GUI 检查启动与关键交互。保留风险高的回归，不测简单访问器。测试目标独立，禁止进包。
 - 记录机器、缓存状态、样本量和重复测量结果。初始目标为冷启动 2 秒、热启动 800 毫秒、CLI 简单查询 100 毫秒以内。基础检索 1000 款 50 毫秒、10000 款 200 毫秒以内。后台空闲 CPU 0.2% 和内存 30 MiB，GUI 空闲内存 150 MiB。完整便携 ZIP 争取 50 MiB 内，无 GUI ZIP 争取 15 MiB 内。这些数值是目标。
 
-## 发布验收
+## 安装与更新
 
-使用 windeployqt 收集 Windows Qt 运行库，另查非 Qt 依赖。在干净环境验证安装、便携和无 GUI 三种包。Inno Setup 支持用户或机器范围、快捷方式、可选 PATH、开机启动、协议和右键导入。默认卸载保留用户数据。便携模式通过 portable.flag 选择 userdata，默认不注册系统集成。
+| Windows x64 包 | 内容和档案位置 |
+|---|---|
+| `setup.exe` | 当前用户或整机安装。可选桌面快捷方式、PATH、登录时启动、`atribox:` 链接和文件夹右键扫描。链接只显示主窗口，扫描需确认。默认档案为 `%LOCALAPPDATA%\AtriBox\data`，卸载保留资料 |
+| `portable.zip` | 解压到可写目录。保留 `portable.flag`，默认档案为同级 `userdata`，不注册系统集成 |
+| `headless.zip` | CLI、MCP 和用户级后台，无 Qt。默认档案位置同安装版。可用 `--data-dir` 明确指定本机目录 |
 
-GitHub Actions 日常构建与测试。正式版由用户明确触发，包含校验和、依赖与许可证说明。核对可信来源和发布件完整性。GitHub Releases 更新支持稳定与预览频道、跳过版本、手动检测、关闭自动检查与用户确认。更新前备份数据库，保护便携标志和个人数据，失败恢复旧程序。
+在程序目录运行 PowerShell。没有定时检查。默认查稳定频道，预览频道也会考虑正式版。`-SkipVersion` 仅对本次检查有效。在线检查只接受项目 GitHub Releases 返回的匹配包名、下载地址和 SHA256 摘要。以三段数字比较版本，同一版本号的预览和正式构建不能自动互换。
+
+```powershell
+.\update.ps1
+.\update.ps1 -Channel preview -SkipVersion 1.1.0
+```
+
+先保存进度、结束任务、退出桌面并停止对应档案的后台。为自定义目录和其他用户的档案分别执行 `atribox-cli --data-dir $dir database backup --json`。另行离线保存完整档案和密钥。决定更新后才使用 `-Apply`。在线模式会重新查询频道。要固定已核对的文件，请从可信的校验清单取得对应摘要，使用本地模式。
+
+```powershell
+.\update.ps1 -Channel stable -Apply
+# 或指定已下载的同类型包和预先核对的 SHA256
+.\update.ps1 -Package $packagePath -Sha256 $expectedHash -Apply
+```
+
+安装版由安装向导执行，升级请选择原安装范围和目录。检测到旧程序和安装程序运行账户的默认数据库时，先调用随包 CLI 创建升级前备份。ZIP 更新默认保护当前档案，也可用 `-DataDir` 指定另一档案。校验通过后替换程序文件，保留便携标志和资料。替换或启动新 CLI 失败时尝试逐项回退，若文件被占用，按警告中给出的旧文件目录手动恢复。升级前备份失败时中止。旧库或缺失文件的处理见[恢复说明](16-error-recovery.md)。
+
+## 生成和验收候选包
+
+先在 x64 MSVC 开发者 PowerShell 7.3+ 构建两个 Windows 预设，保持 `QTDIR` 指向对应 SDK，准备 Inno Setup 6.7.4。输出目录必须是新目录。
+
+```powershell
+.\packaging\windows\package.ps1 -ISCC $isccPath -Output build\packages
+powershell.exe -NoProfile -File .\packaging\windows\verify.ps1 -Packages build\packages
+```
+
+打包使用 windeployqt、指定的 Windows 和 JPEG 插件以及应用目录内的 MSVC 运行库。附依赖版本、许可证和桌面 Qt SBOM。解压后逐文件核对 SHA256，生成 `SHA256SUMS.txt`。Git 同步需要另装 Git。GitHub Actions 日常运行构建与测试，手动运行工作流时增加 Windows 打包、验收和候选包归档。正式发布需要另行授权。
+
+验收脚本仅适用于未安装 AtriBox 的测试机。校验三包哈希，限制 PATH 为系统目录，使用临时档案测试启动、备份和恢复，执行当前用户安装与卸载并核对测试数据库哈希。脚本输出日志和临时文件路径。在干净 Windows 10/11 x64 上需另行运行，记录系统版本和运行库环境，并复核整机安装、可选集成、升级和首次启动。

@@ -2,9 +2,15 @@
 
 本地优先的 Galgame 管理器。同一作品可以有多个发行版本和安装实例，启动时可选择对应的本机程序。
 
-**开发阶段 · P8**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
+**P9 · 1.0.0 候选版**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
 Windows 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品，预览并确认启动。桌面提供封面墙、列表、详情和存档快照时间线。独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
+
+## Windows x64 候选包
+
+安装版可选当前用户或整机安装，卸载保留档案。便携版解压到可写目录，`portable.flag` 让程序使用旁边的 `userdata`。无界面版提供 CLI、MCP 和后台，无需 Qt。使用 Git 同步时另装 Git。三个包均附 `update.ps1`，手动检查更新，明确传入 `-Apply` 才会执行。详见[安装与更新](docs/design/17-build-release.md#安装与更新)。
+
+当前为本机验证的候选版，干净系统验收待办，正式发布另行触发。
 
 ## 构建
 
@@ -70,7 +76,9 @@ $game = (& $cli --data-dir $demo game add --title '夏日' --edition '原版' --
 
 Windows 默认数据库为 `%LOCALAPPDATA%\AtriBox\data\atri.db`。在程序旁放置 `portable.flag` 可改用同级 `userdata`。显式传入 `--data-dir` 的优先级最高。活动数据库请存放在本机磁盘。
 
-开发版只支持当前数据库结构。若出现 `UNSUPPORTED_SCHEMA`，请用 `--data-dir` 指定新目录。程序会保留旧库，不执行迁移。
+1.0.0 与 0.9.0 共用 SQLite 结构 v11。若出现 `UNSUPPORTED_SCHEMA`，请使用匹配版本或用 `--data-dir` 指定新目录。程序保留旧库，不自动迁移。
+
+在“设置”中打开“数据库备份与恢复”，或运行 `atribox-cli database backup --json` 手动保留一份。日、周和升级前副本分别保留 7、4、3 份。副本包含隐私记录，请另行离线保存整个档案和密钥。桌面启动检查失败时进入只读恢复窗口。恢复只写新目录，参见[备份命令](docs/design/13-cli.md#数据库备份与恢复)和[恢复范围](docs/design/16-error-recovery.md)。
 
 在 Windows 上，可以用 `& .\build\stage-desktop\AtriBox.exe --data-dir $demo` 查看上面的示例库。要登记并预览自己信任的本机程序，请把下例中的路径换成实际路径。
 
@@ -95,7 +103,7 @@ $plan
 - [授权、一次性审批、任务和撤销](docs/design/15-agent.md)
 - [随包 AtriBox Skill](skills/atribox/SKILL.md)
 
-0.9.0 的开发档案使用 SQLite 结构 v11。请为试用准备新目录，旧版档案不会自动迁移。
+用 `atribox-cli version --json` 核对应用、数据库、同步协议、快照清单、CLI 和 Agent API 的版本。整库备份和恢复只开放给本机所有者。
 
 ## 设计文档
 
