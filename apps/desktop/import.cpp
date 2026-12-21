@@ -49,7 +49,8 @@ class ImportDialog : public QDialog
     void ShowPath(const QString& path, const QString& engine = QString());
     void ShowChoices(const std::vector<Candidate>& candidates);
     void ShowProgram(const Candidate& item);
-    void ResetPreview();
+    void FillTitle(const QStringList& titles);
+    void ResetPreview(const Subject* match = nullptr);
     void ResetSearch();
     void Search();
     void Preview(int row);
@@ -490,7 +491,15 @@ void ImportDialog::ShowProgram(const Candidate& item)
     Search();
 }
 
-void ImportDialog::ResetPreview()
+void ImportDialog::FillTitle(const QStringList& titles)
+{
+    if (!title_.isModified())
+    {
+        title_.setText(titles.value(0, localTitle_));
+    }
+}
+
+void ImportDialog::ResetPreview(const Subject* match)
 {
     ++request_;
     subject_.reset();
@@ -500,10 +509,8 @@ void ImportDialog::ResetPreview()
     preview_.clear();
     link_.hide();
     skipCover_.hide();
-    if (!title_.isModified())
-    {
-        title_.setText(localTitle_);
-    }
+    // 部分条目可搜索但详情不可用，仍允许用候选标题仅本地添加。
+    FillTitle(match ? SubjectTitles(*match) : QStringList());
 }
 
 void ImportDialog::ResetSearch()
@@ -595,15 +602,16 @@ void ImportDialog::Search()
 
 void ImportDialog::Preview(int row)
 {
-    ResetPreview();
-    if (row < 0 || static_cast<std::size_t>(row) >= hits_.size())
+    const auto* match = row >= 0 && static_cast<std::size_t>(row) < hits_.size() ? &hits_[row] : nullptr;
+    ResetPreview(match);
+    if (!match)
     {
         return;
     }
     status_.setText(Ui("正在获取条目详情…", "Loading details…", "詳細を取得中…"));
     RunAsync(
         *this,
-        [site = hits_[row].source, id = hits_[row].external_id]
+        [site = match->source, id = match->external_id]
         {
             return FetchSubject(site, id);
         },
@@ -627,10 +635,7 @@ void ImportDialog::ShowSubject(Subject item, const Subject& match)
     subject_ = std::move(item);
     const auto& subject = *subject_;
     const auto titles = SubjectTitles(subject, &match);
-    if (!title_.isModified() && !titles.isEmpty())
-    {
-        title_.setText(titles.front());
-    }
+    FillTitle(titles);
     status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
                                "Review the edition and entry before linking %1  ·  %2.",
                                "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
