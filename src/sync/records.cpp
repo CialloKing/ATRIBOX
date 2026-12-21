@@ -1,5 +1,6 @@
 #include "sync/records.hpp"
 
+#include "core/formats.hpp"
 #include "core/result.hpp"
 
 #include <algorithm>
@@ -78,8 +79,8 @@ Main ReadMain(const Repository& git, const Index& refs)
     }
     const auto identity = Json::parse(git.Read(files.at("atribox.json")));
     Require(identity.size() == 4 && identity.at("format") == "atribox/git" &&
-            identity.at("protocol_version") == 1 && Identifier(identity.at("repository_id")) &&
-            identity.at("editions").is_object());
+            identity.at("protocol_version") == sync_protocol_version &&
+            Identifier(identity.at("repository_id")) && identity.at("editions").is_object());
     main.repository = identity.at("repository_id");
     for (const auto& [edition, game] : identity.at("editions").items())
     {
@@ -107,7 +108,7 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, Index
 {
     Json identity;
     identity["format"] = "atribox/git";
-    identity["protocol_version"] = 1;
+    identity["protocol_version"] = sync_protocol_version;
     identity["repository_id"] = main.repository;
     identity["editions"] = main.editions;
     Index files;

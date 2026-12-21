@@ -1,5 +1,6 @@
 #include "sync/transfer.hpp"
 #include "core/content.hpp"
+#include "core/formats.hpp"
 #include "core/path.hpp"
 
 #include <algorithm>
@@ -211,15 +212,16 @@ Json TransferStore::Manifest(const std::string& marker)
     const auto hash = marker.substr(marker.size() - 64);
     const auto body = Fetch("a6-b-" + domain + "-" + hash, hash, false);
     auto document = Json::parse(cipher_.Decode(domain, repository + "/manifest", body));
-    Require(document.at("protocol_version") == 1 && document.at("repository_id") == repository &&
-            document.at("type") == domain && Identifier(document.at("device_id")) &&
-            Identifier(document.at("edition_id")) && Identifier(document.at("game_id")));
+    Require(document.at("protocol_version") == sync_protocol_version &&
+            document.at("repository_id") == repository && document.at("type") == domain &&
+            Identifier(document.at("device_id")) && Identifier(document.at("edition_id")) &&
+            Identifier(document.at("game_id")));
     return document;
 }
 
 std::string TransferStore::Publish(const std::string& domain, Json document)
 {
-    document["protocol_version"] = 1;
+    document["protocol_version"] = sync_protocol_version;
     document["repository_id"] = repository;
     document["type"] = domain;
     const auto bytes = cipher_.Encode(domain, repository + "/manifest", document.dump());

@@ -1,4 +1,5 @@
 #include "application/save_internal.hpp"
+#include "core/formats.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -28,7 +29,7 @@ Json Snapshot(Database& db, const std::string& id)
         throw Error(3, "SNAPSHOT_NOT_FOUND", "未找到快照");
     }
     auto snapshot = Json::parse(row.Text(1));
-    if (snapshot.at("schema_version") != 1 || snapshot.at("id") != id ||
+    if (snapshot.at("schema_version") != snapshot_schema_version || snapshot.at("id") != id ||
         snapshot.at("edition_id") != row.Text(0) || !snapshot.at("entries").is_object() ||
         !snapshot.at("roots").is_object())
     {
@@ -109,7 +110,7 @@ Json Record(Database& db, const Scope& scope, const Json& files, const std::stri
         throw Error(11, "INVALID_DATABASE", "缺少设备信息");
     }
     Json manifest;
-    manifest["schema_version"] = 1;
+    manifest["schema_version"] = snapshot_schema_version;
     manifest["id"] = id;
     manifest["edition_id"] = scope.edition;
     manifest["game_id"] = scope.game;

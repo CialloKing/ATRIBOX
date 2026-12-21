@@ -1,4 +1,5 @@
 #include "sync/payload.hpp"
+#include "core/formats.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -20,9 +21,9 @@ std::string Chunk(const std::string& digest, std::size_t i)
 
 void ValidateSnapshot(const Json& item)
 {
-    Require(item.size() == 13 && item.at("schema_version") == 1 && Identifier(item.at("id")) &&
-            Identifier(item.at("edition_id")) && Identifier(item.at("game_id")) &&
-            Identifier(item.at("device_id")) &&
+    Require(item.size() == 13 && item.at("schema_version") == snapshot_schema_version &&
+            Identifier(item.at("id")) && Identifier(item.at("edition_id")) &&
+            Identifier(item.at("game_id")) && Identifier(item.at("device_id")) &&
             (item.at("parent_id") == "" || Identifier(item.at("parent_id"))) &&
             item.at("id") != item.at("parent_id") && item.at("seconds").is_number_unsigned() &&
             item.at("rule_revision").is_number_unsigned() && item.at("created_at").is_string() &&

@@ -1,5 +1,6 @@
 #include "application/profile.hpp"
 #include "application/tasks.hpp"
+#include "core/formats.hpp"
 #include "core/path.hpp"
 #include "database/database.hpp"
 #include "platform/remote.hpp"
@@ -79,6 +80,8 @@ int Run(CLI::App& app, int argc, char** argv)
     Json info;
     info["version"] = ATRIBOX_VERSION;
     info["database_schema_version"] = schema_version;
+    info["sync_protocol_version"] = sync_protocol_version;
+    info["snapshot_schema_version"] = snapshot_schema_version;
     info["cli_schema_version"] = 1;
     info["agent_api_version"] = 1;
     if (*version)

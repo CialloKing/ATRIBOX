@@ -6,8 +6,11 @@
 
 | 命令 | 参数与行为 |
 |---|---|
-| version | 返回应用版本和结构版本，不创建数据库 |
+| version | 返回应用版本 version、数据库结构 database_schema_version、同步协议 sync_protocol_version、快照清单 snapshot_schema_version、命令行 cli_schema_version 和助手接口 agent_api_version，不创建数据库 |
 | agent capabilities | 枚举已交付的业务操作，不声称后续模块可用 |
+| database list | 列出本机数据库备份，原库损坏或缺失时仍可使用 |
+| database backup | 手动保留副本。升级程序用 --before-upgrade 创建单独轮换的副本 |
+| database restore | --id、--output，使用 --dry-run 或 --yes [恢复到新档案](#数据库备份与恢复) |
 | daemon start | Windows 当前用户后台，按档案单实例，持续监听已登记的计时程序 |
 | daemon status | 返回 running、pid、active 和 persistent。后台未运行时不会自动启动 |
 | daemon checkpoint | 立即采样并保存本地计时点，不启动后台 |

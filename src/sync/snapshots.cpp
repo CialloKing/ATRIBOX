@@ -1,4 +1,5 @@
 #include "sync/snapshots.hpp"
+#include "core/formats.hpp"
 
 #include <set>
 
@@ -126,7 +127,7 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main)
         auto children = git.Children(archive.root);
         Require(children.contains("manifest.json"));
         auto manifest = Json::parse(git.Read(children.at("manifest.json")));
-        Require(manifest.size() == 4 && manifest.at("protocol_version") == 1 &&
+        Require(manifest.size() == 4 && manifest.at("protocol_version") == sync_protocol_version &&
                 manifest.at("repository_id") == main.repository && manifest.at("snapshots").is_object() &&
                 manifest.at("expired").is_object());
         archive.retained = manifest.at("snapshots");
@@ -301,7 +302,7 @@ void WriteArchive(const Repository& git, const Index& refs, const Main& main, co
         }
     }
     Json index;
-    index["protocol_version"] = 1;
+    index["protocol_version"] = sync_protocol_version;
     index["repository_id"] = main.repository;
     index["snapshots"] = archive.retained;
     index["expired"] = archive.expired;
