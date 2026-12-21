@@ -1,0 +1,220 @@
+#include "application/recognition.hpp"
+#include "core/path.hpp"
+
+#include <algorithm>
+#include <regex>
+#include <sstream>
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
+
+namespace atri
+{
+namespace
+{
+std::string TitleKey(std::string text)
+{
+    std::erase_if(text,
+                  [](char c)
+                  {
+                      return c == ' ' || c == '\t' || c == '\r' || c == '_' || c == '-';
+                  });
+    for (auto& c : text)
+    {
+        if (c >= 'A' && c <= 'Z')
+        {
+            c += 'a' - 'A';
+        }
+    }
+    return text;
+}
+
+bool Decoration(const std::string& text)
+{
+    // 只去掉已知的发行标记。括号中的副标题、续作编号和 FD 都可能用于区分作品。
+    static const std::regex marker(
+        R"((\d{6}|\d{8}|(?:19|20)\d\d[.-]\d\d[.-]\d\d|v(?:er\.?)?\d+(\.\d+)*|chs|cht|x64|x86|steam|汉化(?:版)?|简体中文|繁体中文|中文版|体験版|体验版|初回版|免安装))",
+        std::regex::icase);
+    return text.ends_with("汉化组") || (text.starts_with("简体") && text.ends_with("汉化")) ||
+           text.ends_with("汉化补丁") || (text.size() < 64 && std::regex_match(text, marker));
+}
+
+std::string Clean(std::string text)
+{
+    constexpr std::string_view space = " \t\r\n_";
+    while (!text.empty())
+    {
+        text.erase(text.find_last_not_of(space) + 1);
+        text.erase(0, text.find_first_not_of(space));
+        const auto before = text.size();
+        for (const auto& [left, right] : {std::pair<std::string_view, std::string_view>("[", "]"),
+                                          {"【", "】"},
+                                          {"(", ")"},
+                                          {"（", "）"}})
+        {
+            const auto end = text.find(right);
+            if (text.starts_with(left) && end != std::string::npos &&
+                Decoration(text.substr(left.size(), end - left.size())))
+            {
+                text.erase(0, end + right.size());
+            }
+            const auto start = text.rfind(left);
+            if (text.ends_with(right) && start != std::string::npos &&
+                Decoration(
+                    text.substr(start + left.size(), text.size() - start - left.size() - right.size())))
+            {
+                text.erase(start);
+            }
+        }
+        const auto split = text.find_last_of(space);
+        if (split != std::string::npos && Decoration(text.substr(split + 1)))
+        {
+            text.erase(split);
+        }
+        if (before == text.size())
+        {
+            break;
+        }
+    }
+    return text;
+}
+
+#ifdef _WIN32
+void VersionNames(const std::filesystem::path& path, std::vector<std::string>& names)
+{
+    // 只读取用户点选程序的版本资源，目录扫描不为每个文件加载版本块。
+    const auto size = GetFileVersionInfoSizeW(path.c_str(), nullptr);
+    if (!size || size > 1024 * 1024)
+    {
+        return;
+    }
+    std::vector<char> data(size);
+    void* translations = nullptr;
+    UINT bytes = 0;
+    if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data()) ||
+        !VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation", &translations, &bytes) ||
+        bytes < 2 * sizeof(WORD))
+    {
+        return;
+    }
+    const auto* language = static_cast<const WORD*>(translations);
+    for (const auto* field : {L"ProductName", L"FileDescription"})
+    {
+        wchar_t key[80];
+        swprintf_s(key, L"\\StringFileInfo\\%04x%04x\\%ls", language[0], language[1], field);
+        void* value = nullptr;
+        UINT length = 0;
+        if (VerQueryValueW(data.data(), key, &value, &length) && length > 1 && length <= 256)
+        {
+            std::wstring name(static_cast<const wchar_t*>(value), length - 1);
+            if (name.find_first_of(L"/\\:\r\n") == std::wstring::npos &&
+                name.find(L'\0') == std::wstring::npos)
+            {
+                names.push_back(Utf8(name));
+            }
+        }
+    }
+}
+#endif
+
+bool Matches(const Subject& subject, const std::string& key)
+{
+    for (const auto* field : {"original", "name_cn", "english", "aliases"})
+    {
+        const auto found = subject.fields.find(field);
+        if (found == subject.fields.end())
+        {
+            continue;
+        }
+        std::istringstream lines(found->second);
+        for (std::string line; std::getline(lines, line);)
+        {
+            if (TitleKey(line) == key)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+} // namespace
+
+std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
+                                       const std::filesystem::path& selected)
+{
+    std::vector<std::string> names;
+    if (!selected.empty() && selected != program)
+    {
+        names.push_back(Utf8(selected.stem()));
+    }
+#ifdef _WIN32
+    if (!selected.empty())
+    {
+        VersionNames(program, names);
+    }
+#endif
+    names.push_back(Utf8(program.stem()));
+    names.push_back(Utf8(program.parent_path().filename()));
+
+    std::vector<std::string> titles;
+    // clang-format off
+    static constexpr std::string_view generic[] =
+    {
+        "", "game", "games", "start", "launch", "launcher", "main", "play", "run", "bin", "win64",
+        "win32", "x64", "x86", "data", "app", "gal", "galgame", "downloads", "desktop", "游戏",
+        "启动", "启动游戏", "游戏启动器", "kirikiri", "kirikiri2", "krkr", "krkrz", "siglusengine",
+        "reallive", "unity", "unityplayer", "unityplayerforwindows", "ren'py", "renpy", "nw", "nw.js",
+        "rpgmaker", "newproject", "application", "ゲーム", "吉里吉里", "吉里吉里2"
+    };
+    // clang-format on
+    for (std::size_t i = 0; i < names.size(); ++i)
+    {
+        auto title = Clean(std::move(names[i]));
+        const auto key = TitleKey(title);
+        if (std::ranges::find(generic, key) != std::end(generic) || Decoration(title) ||
+            std::ranges::find(titles, key, TitleKey) != titles.end())
+        {
+            continue;
+        }
+        // 启动器和产品名经常沿用本篇名称。目录有更完整的标题时，优先保留其中的续作标记。
+        if (i + 1 == names.size() && !titles.empty() && key.starts_with(TitleKey(titles.front())))
+        {
+            titles.insert(titles.begin(), std::move(title));
+        }
+        else
+        {
+            titles.push_back(std::move(title));
+        }
+    }
+    return titles;
+}
+
+std::optional<std::size_t> UniqueTitleMatch(const Subjects& matches, const std::string& title)
+{
+    const auto key = TitleKey(title);
+    std::optional<std::size_t> result;
+    const auto characters = std::ranges::count_if(key,
+                                                  [](unsigned char byte)
+                                                  {
+                                                      return (byte & 0xc0) != 0x80;
+                                                  });
+    if (characters < 2 || key.size() < 3)
+    {
+        return result;
+    }
+    for (std::size_t i = 0; i < matches.size(); ++i)
+    {
+        if (Matches(matches[i], key))
+        {
+            if (result)
+            {
+                return std::nullopt;
+            }
+            result = i;
+        }
+    }
+    return result;
+}
+} // namespace atri

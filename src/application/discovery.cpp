@@ -1,4 +1,5 @@
 #include "application/discovery.hpp"
+#include "application/recognition.hpp"
 #include "application/store.hpp"
 #include "core/content.hpp"
 #include "core/path.hpp"
@@ -207,7 +208,7 @@ class Scanner
             {
                 throw Error(2, "INVALID_SCAN_ROOT", "请选择目录、可执行程序或快捷方式");
             }
-            Inspect(fs::canonical(path), "", "");
+            Inspect(fs::canonical(path), "", "", root);
         }
         std::ranges::sort(result_.candidates,
                           [](const Candidate& a, const Candidate& b)
@@ -218,7 +219,8 @@ class Scanner
     }
 
   private:
-    void Inspect(const fs::path& path, const std::string& title, const std::string& app)
+    void Inspect(const fs::path& path, const std::string& title, const std::string& app,
+                 const fs::path& selected = {})
     {
         const auto key = storage::PathKey(path);
         if (!seen_.insert(key).second)
@@ -230,12 +232,29 @@ class Scanner
         const auto stem = Fold(name);
         auto& item = result_.candidates.emplace_back();
         item.executable = Utf8(path);
-        const bool generic = stem == "game" || stem == "start" || stem == "launcher";
-        item.title = !title.empty() ? title : generic && !folder.empty() ? folder : name;
+        const bool auxiliary = Auxiliary(stem);
+        item.title = title.empty() ? name : title;
+        if (title.empty() && !auxiliary)
+        {
+            auto titles = SuggestTitles(path, installed_.contains(key) ? fs::path() : selected);
+            if (!titles.empty())
+            {
+                item.title = titles.front();
+                if (!selected.empty())
+                {
+                    item.suggested_titles = std::move(titles);
+                }
+            }
+        }
         item.edition = app.empty() ? EditionName(Fold(folder + " " + name)) : "Steam";
+        if (item.edition == "默认版" && (fs::exists(path.parent_path() / "steam_api.dll") ||
+                                         fs::exists(path.parent_path() / "steam_api64.dll")))
+        {
+            // DLL 仅提示发行版本，不推断启动授权或 App ID。
+            item.edition = "Steam";
+        }
         item.steam_app_id = app;
         item.engine = Engine(path);
-        const bool auxiliary = Auxiliary(stem);
         const bool similar = stem == Fold(folder) || (!title.empty() && stem == Fold(title));
         item.score = (auxiliary ? -100 : 0) + (similar ? 30 : 0) + (item.engine.empty() ? 0 : 20) +
                      (app.empty() ? 0 : 10);

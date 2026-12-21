@@ -23,6 +23,7 @@ struct Candidate
     int score = 0;
     std::string installation_id;
     std::vector<std::string> matching_games;
+    std::vector<std::string> suggested_titles;
 };
 
 struct ScanResult

@@ -33,6 +33,7 @@ add_library(atribox-core STATIC
     src/application/tasks.cpp
     src/application/grants.cpp
     src/application/discovery.cpp
+    src/application/recognition.cpp
     src/application/library.cpp
     src/application/journal.cpp
     src/application/game_transfer.cpp
@@ -83,7 +84,7 @@ target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json
                       PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3
                               pugixml::pugixml unofficial-sodium::sodium zstd::libzstd_static)
 if(WIN32)
-    target_link_libraries(atribox-core PRIVATE winhttp)
+    target_link_libraries(atribox-core PRIVATE winhttp version)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/platform/process_windows.cpp
                                         src/platform/registry_windows.cpp
                                         src/application/autosave_windows.cpp

@@ -1,8 +1,10 @@
 #include "application/library.hpp"
 #include "application/backups.hpp"
+#include "application/discovery.hpp"
 #include "application/journal.hpp"
 #include "application/launch.hpp"
 #include "application/privacy.hpp"
+#include "application/recognition.hpp"
 #include "application/saves.hpp"
 #include "application/sessions.hpp"
 #include "application/sources.hpp"
@@ -47,6 +49,19 @@ void CheckLibrary(const fs::path& root)
     Require(Value(library.List()).empty(), "empty profile");
     Require(std::get<Error>(library.Remove("missing", 1, true, false)).exit_code == 3 && !fs::exists(file),
             "preview created database");
+    const auto folder = root / u8"[20231224] 星空 2 FD【星光汉化组】 v1.2";
+    fs::create_directory(folder);
+    std::ofstream(folder / "game.exe") << "fixture";
+    ScanOptions scan;
+    scan.root = folder / "game.exe";
+    const auto game = Value(Discover(library, scan)).candidates.at(0);
+    Require(game.title == "星空 2 FD" && game.edition == "汉化版" && !fs::exists(file), "local detection");
+    Subjects matches(2);
+    matches[0].fields["original"] = "星空 2";
+    matches[1].fields["aliases"] = "星空\n星空2-fd";
+    Require(UniqueTitleMatch(matches, game.title) == 1, "sequel alias");
+    matches[0].fields["name_cn"] = game.title;
+    Require(!UniqueTitleMatch(matches, game.title), "ambiguous names");
     const auto first = Value(library.Add("星空_100%", "汉化版", program));
     Require(first.editions.at(0).installations.size() == 1, "missing installation");
     Require(std::get<Error>(library.Add("duplicate", "同一程序", program)).exit_code == 7, "duplicate path");
