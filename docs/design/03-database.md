@@ -40,7 +40,9 @@ v2 新增作品的外部 ID、按来源分别存储的字段，以及本机安�
 | P5 | remotes、sync_bindings | 首次同步后保存仓库身份和版本映射。会话保留原始设备 ID，外来设备不注册成本机设备 |
 | P6 | remotes.options、deliveries(remote_id, batch)、transfers(remote_id, installation_id) | v9 为各目标保存已确认批次、待重试版本、次数、到期时间和错误码。会话删除沿用修订记录，目标淘汰保存在远端批次，已验证块按档案和目标缓存在 transfers 目录 |
 | P7 | grants、approvals、receipts、audit、undo、tasks、task_items、events | v10 保存授权摘要与范围、一次性计划、按身份隔离的回执、脱敏审计、修订保护的撤销前值、逐项任务检查点和事件序号 |
-| P8 计划 | routes、notes、tags、collections、screenshots | 隐私条目在查询前过滤 |
+| P8 | games.hidden、privacy、private_sync、routes、screenshots | v11 在普通查询前排除隐私作品。口令验证值和逐目标权限分开保存，任务按隐私变更代次复核。笔记随路线记录，标签复用 metadata_fields。快照受外键保护，剧透截图不可作背景 |
+
+独立收藏分类仍属后续目标。截图本地 PNG 存于档案的 screenshots 目录，桌面偏好存于 desktop.ini。
 
 ## 并发与升级
 

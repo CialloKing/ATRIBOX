@@ -2,7 +2,7 @@
 
 本地优先的 Galgame 管理器。同一作品可以有多个发行版本和安装实例，启动时可选择对应的本机程序。
 
-**开发阶段 · P7**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
+**开发阶段 · P8**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
 Windows 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品，预览并确认启动。桌面提供封面墙、列表、详情和存档快照时间线。独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
 
@@ -33,6 +33,10 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 ```
 
 从安装目录运行，旁边的 `atribox-cli.exe` 使用相同的档案选择规则。点击“添加作品”可先只填标题，之后在详情中用“关联程序”选择版本或输入新版本名。多个安装实例需要先选择一个。封面支持本地 PNG、JPEG，原文件保持不变。右键菜单可预览封面、编辑作品或移出库。
+
+在“设置”中单独选择界面语言、主副标题、主题、动效和托盘行为。详情页的“路线与笔记”可关联同一作品的快照，路线通关与作品通关分别确认。启用截图后，在已登记的游戏窗口按 Ctrl+Alt+F9。截图保存在本机，可在图库缩放、导出、标记剧透或设为详情背景。
+
+点“统计”选择年份和 UTC 偏移，勾选要排除的作品，导出 PNG 长图、HTML、JSON 或 CSV。报告始终排除隐私作品。右键“隐藏作品”首次设置本机口令，在“设置”中解锁和单独授权同步目标。隐藏后仍会计时和备份，已有远端副本需另行清理。口令仅控制应用内可见性，档案文件仍需系统权限保护。详见[隐私说明](docs/design/11-security.md)。
 
 按 Ctrl+F 搜索，Ctrl+N 添加，Ctrl 加滚轮调整封面尺寸。选中作品后按空格预览封面，双击或按 Enter 查看启动确认。CLI 修改后按 F5 刷新。
 
@@ -91,7 +95,7 @@ $plan
 - [授权、一次性审批、任务和撤销](docs/design/15-agent.md)
 - [随包 AtriBox Skill](skills/atribox/SKILL.md)
 
-0.8.0 的开发档案使用 SQLite 结构 v10。请为试用准备新目录，旧版档案不会自动迁移。
+0.9.0 的开发档案使用 SQLite 结构 v11。请为试用准备新目录，旧版档案不会自动迁移。
 
 ## 设计文档
 

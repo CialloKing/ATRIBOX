@@ -17,6 +17,18 @@
 | session list | 查看最近持久化的会话，可选 --game。运行中时长以最近计时点为准 |
 | session update | --id、--if-revision、--seconds，手工修正已结束会话 |
 | session remove | --id、--if-revision、--yes，逻辑移除已结束会话 |
+| route list | --game。默认只返回剧透占位，本机所有者可用 --reveal 展开 |
+| route set | --game、--if-revision、--name。提供 --id 时完整替换，可选 --status、--date YYYY-MM-DD、--rating 0 到 10、--note、--snapshot、--spoiler。0 表示未评分，completed 需要 --yes |
+| route remove | --game、--id、--if-revision、--yes。保留关联快照 |
+| screenshot list | --game。可选 --reveal，返回本机截图的时间、大小和标记。捕获和图片导出在 Windows 桌面执行 |
+| screenshot mark | --game、--id、--if-revision。替换 --spoiler 和 --background 两个互斥标记，均不传则清除 |
+| stats year | --year。可选 --game、--offset-minutes（默认 UTC）、可重复的 --exclude 作品 ID |
+| stats export | 同年度查询，另需 --format json、csv 或 html 和 --output 新文件路径。PNG 长图由桌面导出 |
+| privacy hide | --game、--if-revision、--password-stdin。--dry-run 列出绑定，--yes 确认。首次确认设置档案口令 |
+| privacy list | --password-stdin。仅本次响应返回隐藏作品、安装实例和逐目标权限 |
+| privacy unhide | --game、--if-revision、--password-stdin、--yes |
+| privacy allow、privacy deny | 同上，另传 --remote 允许或撤销单个目标 |
+| privacy sync | --game、--installation、--if-revision、--remote、--password-stdin。用 --dry-run 预览，核对后用 --yes 传输 |
 | rule detect | --installation，检查本机程序旁的引擎标记和存档目录，不绑定候选 |
 | rule show | --installation，返回当前规则、已解析的位置、作品修订和规则修订 |
 | rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置或 --yes 确认 |
@@ -155,3 +167,15 @@ $demo = Join-Path $env:TEMP ('atribox-' + [guid]::NewGuid())
 `request_id` 用于追踪，`idempotency_key` 用于防重。同步批次也可在命令行传 `--idempotency-key` 为未指定键的行按位置派生键，重试时应保持原顺序。部分失败退出 12，JSON 模式查看 `error.details.items`。只重试失败项时使用各行原有的键。授权管理不接受批量输入。
 
 使用 `--async` 把支持的单项操作或整批交给独立后台进程。以提交结果的 `data.id` 查询进度。助手需 task.get 权限。审批、任务、事件与重试约束详见 [Agent 使用说明](15-agent.md)。路线、统计、截图等后续阶段的命令尚未开放。
+
+## 路线、年度报告和隐私
+
+路线、截图标记和隐私变更使用作品修订，写入后请重新读取 revision。路线状态为 unplayed、playing、completed、paused 或 dropped，不自动改写作品状态。仅本机可管理隐私和展开剧透。privacy 命令从标准输入读取一行 UTF-8 口令，不支持批量、后台或幂等回执。避免在命令行或历史记录中写入口令。
+
+```powershell
+atribox-cli route list --game <作品ID> --json
+atribox-cli stats year --year 2026 --offset-minutes 480 --exclude <作品ID> --json
+atribox-cli stats export --year 2026 --offset-minutes 480 --format html --output report.html
+```
+
+JSON 包含日、周、月、设备、标签、厂商和排行等明细。HTML 为独立网页，CSV 为作品排行。通关率按年内有有效时长的作品计算，取当前作品状态。设备及存储统计不展示本机路径。
