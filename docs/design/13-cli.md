@@ -81,7 +81,8 @@
 | game launch | 仅 Windows。--id 与 --dry-run 预览，多实例时指定 --installation。确认时以 --yes 替换 --dry-run，并传入 --installation 和 --if-revision |
 | metadata search | --source 和 --query，联网查候选，不写入本地档案 |
 | metadata show | --id，离线查看 external_ids、当前字段 fields 和来源明细 alternatives |
-| metadata bind | --id、--source、--external-id，--dry-run 查看当前资料和候选，--yes 与 --if-revision 确认关联 |
+| metadata bind | --id、--source、--external-id，可重复 --also 来源:ID。--dry-run 预览，--yes 与 --if-revision 确认整组关联 |
+| metadata order | 仅本机所有者。查看当前档案的来源顺序，可传 --id 预览一部作品。--field 配合 --prefer 调整顺序，--reset 恢复全部默认，只有 --yes 才保存 |
 | metadata refresh | --id、--source，用已关联的外部 ID 刷新，预览与确认同 bind |
 | metadata set | --id、--field、--if-revision，--value 手工锁定或 --unlock 恢复来源优先级 |
 
@@ -98,6 +99,10 @@
 [TouchGal](https://developer.touchgal.com/docs/api) 的检索词需 3 至 100 个字符。Windows 优先读取通用凭据 `AtriBox/metadata/touchgal`，用户名可填 `TouchGal`，密码填开发者门户签发的 API 令牌。也可以只为执行资料查询的进程设置 `ATRIBOX_TOUCHGAL_TOKEN`。环境变量可能被子进程继承，请避免设为全局变量。未配置时返回 `SOURCE_TOKEN_REQUIRED`，令牌格式有误返回 `INVALID_CREDENTIAL`，站点拒绝令牌时返回 `SOURCE_UNAUTHORIZED`。
 
 检索词和外部 ID 只发送到上表中所选来源对应的服务。同一作品可逐站关联，刷新只读取所选来源已绑定的 ID。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
+
+多站关联示例为 `metadata bind --id <作品ID> --source bangumi --external-id 297264 --also vndb:v27448 --dry-run`。核对 `candidates` 中每个来源的详情和 `merged` 的字段来源。`candidate` 仍是首个指定的条目。`references` 是站点返回的可核对编号，空字符串表示存在多个编号，不会自动加入确认范围。任一指定站点失败时整组不写入，排除该站后需重新预览。
+
+离线预览示例为 `metadata order --id <作品ID> --field developer --prefer steam --prefer vndb --dry-run`。未指定的站点依照该字段的默认顺序排在后面。将 `--dry-run` 改为 `--yes` 后对整个档案生效，其他字段不变。`metadata order --reset --yes` 恢复七个字段的[默认顺序](05-metadata.md#字段合并)。
 
 Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当前用户的系统代理设置。`NO_PROXY` 指定的站点直连。使用系统设置时，Windows 按站点处理代理例外和自动配置，返回多个代理时使用首选项。此规则不改变同步目标的连接方式。
 

@@ -22,6 +22,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 对 `game.list` 和 `game.search` 使用 `sort` 指定 title、created_at、last_played、play_seconds 或 released。降序在字段名前加 `-`，翻页保持相同条件。
 - 启动前检查 `game.launch` 预览的 `run_state`。若已启动或正在交接，不重复发起启动。切换游戏窗口由玩家在桌面操作。继续游玩时用 `session.list` 的 installation_id 核对本机实例。缺失或有歧义时让玩家选择。
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。不要按同名自动关联其他站点。
+- 同一作品要关联多个已确认的来源时，在 `metadata.bind` 的 `also` 数组中逐项提供额外的 `来源:ID`。核对 `candidates` 和 `merged` 后再审批。`references` 仅是线索，存在多个编号、版本差异或证据冲突时让玩家核对。出现 `BINDING_CONFLICT` 时停止，不改绑。档案级字段来源顺序由本机所有者调整。
 - 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。遇到版本冲突，重新读取并展示变化。
 - 授权清单允许时，用 `route.list` 和 `screenshot.list` 读取作品进度，保留剧透占位。不要请求解锁口令、展开剧透或从旧回执推断隐藏作品。通关和隐私同步由玩家本人确认。
 - 用 `stats.year` 指定年份和 UTC 偏移分钟 `offset_minutes`，按需传 `exclude` 作品 ID 数组。限定单部作品的凭据必须传 `game`。区分年内有效时长和当前存储占用。导出文件由玩家在本机完成。

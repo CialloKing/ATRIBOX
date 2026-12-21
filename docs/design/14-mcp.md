@@ -12,6 +12,8 @@
 
 `metadata_show` 仅查询本地资料。联网搜索需要授权 `metadata.search`。从 `tools/list` 中 `metadata_search` 的 `inputSchema.properties.source.enum` 读取已注册来源。选择 `erogamescape` 时，查询发送到 NextMoe，返回目录标题和批评空间评分。`touchgal` 需要宿主预先[配置个人令牌](13-cli.md)，不要把凭据作为工具参数。关联和刷新分别需要 `metadata.bind` 和 `metadata.refresh` 权限，按敏感操作流程预览和确认。
 
+`metadata_bind` 可用 `also` 字符串数组追加已核实的条目，例如 `["vndb:v27448"]`。每个来源只能指定一次。审批涵盖 `candidates` 全部条目及 `merged` 合并预览。任一条目失败或外部 ID 冲突时整组不写入。`references` 只供核对，空字符串表示多个编号。档案级来源偏好由本机所有者在桌面或 CLI 调整，不开放给 MCP。
+
 P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授予对应的 route.list、screenshot.list 和 stats.year。限定作品的年度查询必须传匹配的 game。助手不能展开剧透、解锁、变更隐私、传输隐藏作品或向文件导出报告。读取范围在分页和计数之前生效。
 
 个人记录需分别授权 `review.show` 和 `review.set`。使用 game 限定作品，写入时传 if_revision，tag 是字符串数组。默认只读入口不提供个人记录工具。写入是完整替换，须保留玩家未要求修改的其他字段。

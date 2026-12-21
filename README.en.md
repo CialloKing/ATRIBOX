@@ -10,6 +10,8 @@ Drop one game folder, `.exe` or Windows `.lnk` onto the library or the **Add gam
 
 AtriBox detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** in **Add game** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
+For **Mixed search**, select the sites to query. Results arrive independently. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
+
 The first result’s cover and description load automatically. Select another result to change the preview. Review the entry, then choose **Add and link**. You can choose **Add locally** while the search is running. Use **Link program** on an existing game to register another installation.
 
 The preview keeps English originals. For Japanese originals, it prefers a Chinese translation, then an English title, then the original. You can edit the title and edition independently. Changing the result, search term or source preserves your title edits.
@@ -26,7 +28,7 @@ In either view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+
 
 If a game has multiple installations, select one in the details panel first. Click **Play**, double-click the game or press Enter to start it without a second prompt. AtriBox blocks repeated requests for the same installation while it starts. Once running, choose **Switch to game** to bring its window to the foreground if Windows allows it.
 
-In Metadata, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. Select Cover to download a replacement.
+In Metadata, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. Select Cover to download a replacement. **Profile source priority…** lets you preview, reorder or reset the sources for seven fields offline.
 
 - Search Bangumi, VNDB, Steam, CnGal, Kun Galgame / NextMoe, YMGal, Hikarinagi, DLsite or 2DFan. The YMGal API is for noncommercial use only.
 - ErogameScape lookups send the query or EGS ID to NextMoe. The Rating field shows the EGS score indexed by NextMoe.
