@@ -13,6 +13,7 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 
 namespace fs = std::filesystem;
@@ -95,9 +96,13 @@ void CheckLibrary(const fs::path& root)
     Require(payload == "game-data", "program modified");
     Require(std::get<Error>(library.Install(second.id, "原版", program, 1)).exit_code == 7, "stale install");
     Require(Value(library.Install(second.id, "原版", program, 2)).editions.size() == 2, "new edition");
+    std::set<std::string> keys;
+    keys.emplace("manual");
+    keys.emplace("merged");
     for (const auto& provider : MetadataSources())
     {
-        Require(ValidExternalId(provider.key, provider.example) &&
+        Require(*provider.key && *provider.name && keys.emplace(provider.key).second &&
+                    ValidExternalId(provider.key, provider.example) &&
                     !ValidExternalId(provider.key, std::string(provider.example) + "?other=1"),
                 "provider ID contract");
     }
@@ -124,10 +129,17 @@ void CheckLibrary(const fs::path& root)
                 refreshed.fields.at("aliases").value == "STARS" &&
                 Value(library.ApplySubject(second.id, subject, 6, true)).revision == 6,
             "refresh lost data");
-    Require(
-        Value(library.EditField(second.id, "description", std::nullopt, 6)).fields.at("description").value ==
-            "新简介",
-        "unlock");
+    Subject supplement("cngal", "91");
+    supplement.fields["description"] = "补充简介";
+    supplement.fields["characters"] = "角色";
+    const auto linked = Value(library.ApplySubject(second.id, supplement, 6, true));
+    Require(linked.fields.at("description").locked && linked.fields.at("characters").source == "cngal" &&
+                linked.external_ids.size() == 2,
+            "source fallback or lock");
+    const auto unlocked = Value(library.EditField(second.id, "description", std::nullopt, linked.revision));
+    Require(unlocked.fields.at("description").value == "新简介" &&
+                unlocked.alternatives.at("description").at("cngal") == "补充简介",
+            "unlock lost source priority or alternatives");
 #ifdef _WIN32
     LaunchRequest preview;
     preview.preview = true;
