@@ -129,15 +129,28 @@ QString Add(QWidget& parent, const Sync& service)
                 ? Ui("https://主机/桶/前缀/", "https://host/bucket/prefix/", "https://host/bucket/prefix/")
             : network ? Ui("https://主机/目录/", "https://host/path/", "https://host/path/")
                       : Ui("已存在的独立目录", "Existing dedicated folder", "既存の専用フォルダー"));
-        hint.setText(git ? Ui("请使用独立的私人仓库。凭据交由系统 Git 管理。",
-                              "Use a dedicated private repository. Git manages credentials.",
-                              "専用の非公開リポジトリを使用してください。資格情報は Git が管理します。")
-                         : Ui("请使用独立目录。凭据名对应 Windows 通用凭据 AtriBox/名称，密钥密码对应 "
-                              "AtriBox/名称/key。",
-                              "Use a dedicated folder. Windows credentials use AtriBox/name and "
-                              "AtriBox/name/key for the key passphrase.",
-                              "専用フォルダーを使用してください。Windows 資格情報は "
-                              "AtriBox/名前、鍵のパスワードは AtriBox/名前/key です。"));
+        if (git)
+        {
+            hint.setText(Ui("请使用独立的私人仓库。凭据交由系统 Git 管理。",
+                            "Use a dedicated private repository. Git manages credentials.",
+                            "専用の非公開リポジトリを使用してください。資格情報は Git が管理します。"));
+            return;
+        }
+#ifdef Q_OS_WIN
+        hint.setText(Ui("请使用独立目录。凭据名对应 Windows 通用凭据 AtriBox/名称，密钥密码对应 "
+                        "AtriBox/名称/key。",
+                        "Use a dedicated folder. Windows credentials use AtriBox/name and "
+                        "AtriBox/name/key for the key passphrase.",
+                        "専用フォルダーを使用してください。Windows 資格情報は "
+                        "AtriBox/名前、鍵のパスワードは AtriBox/名前/key です。"));
+#else
+        hint.setText(Ui("请使用独立目录。从环境变量 ATRIBOX_名称_USER、ATRIBOX_名称_SECRET 和 "
+                        "ATRIBOX_名称_PASSWORD 读取用户名、凭据和密钥密码。",
+                        "Use a dedicated folder. Set ATRIBOX_name_USER, ATRIBOX_name_SECRET and "
+                        "ATRIBOX_name_PASSWORD for the user, credential and key passphrase.",
+                        "専用フォルダーを使用してください。環境変数 ATRIBOX_名前_USER、ATRIBOX_名前_SECRET、"
+                        "ATRIBOX_名前_PASSWORD でユーザー名、認証情報、鍵のパスワードを設定します。"));
+#endif
     };
     QObject::connect(&kind, &QComboBox::currentIndexChanged, &dialog,
                      [&]

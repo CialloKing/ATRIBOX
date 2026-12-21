@@ -1,7 +1,7 @@
 #include "application/discovery.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
-#include "ui.hpp"
+#include "program.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -38,8 +38,7 @@ void LibraryWindow::dropEvent(QDropEvent* event)
     if (urls.size() == 1 && urls.front().isLocalFile())
     {
         const QFileInfo file(urls.front().toLocalFile());
-        const auto suffix = file.suffix().toLower();
-        if (file.isDir() || (file.isFile() && (suffix == "exe" || suffix == "lnk")))
+        if (file.isDir() || CanScanProgram(file))
         {
             AddGame(file.filePath());
             return;
@@ -71,9 +70,7 @@ void LibraryWindow::Scan(const QString& root)
     layout->setSpacing(14);
     auto* location = new QHBoxLayout;
     QLineEdit path(root);
-    path.setPlaceholderText(Ui("选择目录，或拖入 .exe、.lnk、文件夹",
-                               "Choose a folder or drop .exe, .lnk or folders",
-                               "フォルダーを選択するか .exe、.lnk をドロップ"));
+    path.setPlaceholderText(ScanHint());
     QPushButton folder(Ui("目录…", "Folder…", "フォルダー…")), file(Ui("文件…", "File…", "ファイル…")),
         scan(Ui("扫描", "Scan", "スキャン"));
     location->addWidget(&path, 1);
@@ -181,12 +178,8 @@ void LibraryWindow::Scan(const QString& root)
             [&]
             {
                 browse(QFileDialog::getOpenFileName(
-                    &dialog,
-                    Ui("选择程序或快捷方式", "Choose program or shortcut",
-                       "プログラムまたはショートカットを選択"),
-                    QString(),
-                    Ui("启动程序 (*.exe *.lnk)", "Programs (*.exe *.lnk)", "プログラム (*.exe *.lnk)"),
-                    nullptr, QFileDialog::DontResolveSymlinks));
+                    &dialog, Ui("选择游戏程序", "Choose game program", "ゲームプログラムの選択"), QString(),
+                    ScanFilter(), nullptr, QFileDialog::DontResolveSymlinks));
             });
     connect(&table, &QTableWidget::itemSelectionChanged, &dialog, updateAction);
     connect(&target, &QComboBox::currentIndexChanged, &dialog, updateAction);

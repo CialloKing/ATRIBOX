@@ -1,6 +1,6 @@
 #include "game_list.hpp"
 #include "library_window.hpp"
-#include "ui.hpp"
+#include "program.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -24,9 +24,9 @@ void LibraryWindow::RelocateProgram()
         return;
     }
     const auto game = *Current();
-    const auto file = QFileDialog::getOpenFileName(
-        this, Ui("选择移动后的程序", "Locate program", "移動先のプログラム"), QString(),
-        Ui("应用程序 (*.exe)", "Applications (*.exe)", "アプリ (*.exe)"));
+    const auto file =
+        QFileDialog::getOpenFileName(this, Ui("选择移动后的程序", "Locate program", "移動先のプログラム"),
+                                     QString(), InstallationFilter());
     if (file.isEmpty())
     {
         return;
@@ -97,7 +97,7 @@ void LibraryWindow::EditGame(Action action)
         }
         form->addRow(Ui("版本", "Edition", "バージョン"), &edition);
         program.setPlaceholderText(
-            Ui("选择已安装的 .exe 文件", "Choose an installed .exe", "インストールした .exe を選択"));
+            Ui("选择已安装的程序", "Choose an installed program", "インストールしたプログラムを選択"));
         auto* choose = new QPushButton(Ui("浏览…", "Browse…", "参照…"));
         choose->setAutoDefault(false);
         auto* row = new QHBoxLayout;
@@ -109,7 +109,7 @@ void LibraryWindow::EditGame(Action action)
                 {
                     const auto path = QFileDialog::getOpenFileName(
                         &dialog, Ui("选择游戏程序", "Choose game program", "ゲームプログラムの選択"),
-                        program.text(), Ui("应用程序 (*.exe)", "Applications (*.exe)", "アプリ (*.exe)"));
+                        program.text(), InstallationFilter());
                     if (!path.isEmpty())
                     {
                         program.setText(QDir::toNativeSeparators(path));

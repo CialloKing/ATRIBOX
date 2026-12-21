@@ -4,8 +4,8 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "program.hpp"
 #include "subject.hpp"
-#include "ui.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -119,9 +119,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     heading_.setObjectName("heading");
     heading_.setText(
         Ui("选择游戏程序或文件夹", "Choose a program or folder", "プログラムかフォルダーを選択"));
-    hint_.setText(Ui("也可直接拖入游戏文件夹、.exe 程序或 .lnk 快捷方式，自动识别标题和版本。",
-                     "Drop a game folder, .exe or .lnk here to detect the title and edition.",
-                     "ゲームフォルダー、.exe、.lnk をドロップしてタイトルとバージョンを検出できます。"));
+    hint_.setText(ScanHint());
     auto* top = new QHBoxLayout;
     choose_.setText(Ui("选择游戏程序…", "Choose game program…", "ゲームプログラムを選択…"));
     choose_.setObjectName("primary");
@@ -222,9 +220,8 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
             [this]
             {
                 const auto path = QFileDialog::getOpenFileName(
-                    this, choose_.text(), program_.isEmpty() ? folderPath : program_,
-                    Ui("启动程序 (*.exe *.lnk)", "Programs (*.exe *.lnk)", "プログラム (*.exe *.lnk)"),
-                    nullptr, QFileDialog::DontResolveSymlinks);
+                    this, choose_.text(), program_.isEmpty() ? folderPath : program_, ScanFilter(), nullptr,
+                    QFileDialog::DontResolveSymlinks);
                 if (!path.isEmpty())
                 {
                     Select(path);
@@ -324,14 +321,10 @@ void ImportDialog::SetChoosingEnabled(bool enabled)
 void ImportDialog::Select(const QString& path, const QString& program)
 {
     const QFileInfo file(path);
-    const auto suffix = file.suffix().toLower();
     const bool folder = file.isDir();
-    if (!folder && program.isEmpty() && (!file.isFile() || (suffix != "exe" && suffix != "lnk")))
+    if (!folder && program.isEmpty() && !CanScanProgram(file))
     {
-        QMessageBox::information(this, "AtriBox",
-                                 Ui("请选择游戏文件夹、.exe 或 .lnk 文件。",
-                                    "Choose a game folder, .exe or .lnk file.",
-                                    "ゲームフォルダー、.exe、.lnk を選択してください。"));
+        QMessageBox::information(this, "AtriBox", ScanHint());
         return;
     }
     if (program.isEmpty())
