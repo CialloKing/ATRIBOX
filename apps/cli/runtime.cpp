@@ -137,8 +137,8 @@ Json Runtime::Visible() const
                 auto& schema = item["input_schema"];
                 auto& properties = schema["properties"];
                 auto& required = schema["required"];
-                if (properties.contains("if_revision") &&
-                    std::ranges::find(required, "if_revision") == required.end())
+                if (properties.contains("if_revision") && name != "collection.add" &&
+                    name != "collection.drop" && std::ranges::find(required, "if_revision") == required.end())
                 {
                     required.push_back("if_revision");
                 }
