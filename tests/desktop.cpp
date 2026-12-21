@@ -1,4 +1,5 @@
 #include "library_window.hpp"
+#include "subject.hpp"
 
 #include <QApplication>
 #include <QComboBox>
@@ -54,6 +55,33 @@ int main(int argc, char** argv)
         !program->currentText().contains("atribox-cli.exe"))
     {
         return 5;
+    }
+    atri::Subject detail("vndb", "v1");
+    detail.fields["original"] = "Starry Sky -星の空-";
+    detail.fields["english"] = "Starry Sky";
+    auto match = detail;
+    match.fields["name_cn"] = " 星空 ";
+    if (SubjectTitles(detail, &match).join("/") != "星空/Starry Sky/Starry Sky -星の空-")
+    {
+        return 6;
+    }
+    match.external_id = "v2";
+    detail.fields["name_cn"] = "\u3000";
+    if (SubjectTitles(detail, &match).value(0) != "Starry Sky")
+    {
+        return 7;
+    }
+    detail.fields.erase("english");
+    detail.fields["original"] = "星の空";
+    if (SubjectTitles(detail).value(0) != "星の空")
+    {
+        return 8;
+    }
+    detail.fields["name_cn"] = "亚托莉 -我挚爱的时光-";
+    detail.fields["original"] = "ATRI -My Dear Moments-";
+    if (SubjectTitles(detail).value(0) != "ATRI -My Dear Moments-")
+    {
+        return 9;
     }
     return 0;
 }

@@ -4,6 +4,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "subject.hpp"
 #include "ui.hpp"
 
 #include <QComboBox>
@@ -31,26 +32,6 @@ QString Text(const std::string& value)
     return QString::fromStdString(value);
 }
 
-QString Field(const Subject& item, const char* name)
-{
-    const auto found = item.fields.find(name);
-    return found == item.fields.end() ? QString() : Text(found->second);
-}
-
-QString Summary(const Subject& item, std::initializer_list<const char*> fields)
-{
-    QStringList parts;
-    for (const auto* field : fields)
-    {
-        const auto text = Field(item, field).simplified();
-        if (!text.isEmpty() && !parts.contains(text))
-        {
-            parts << text;
-        }
-    }
-    return parts.join("  ·  ");
-}
-
 class ImportDialog : public QDialog
 {
   public:
@@ -72,7 +53,7 @@ class ImportDialog : public QDialog
     void ResetSearch();
     void Search();
     void Preview(int row);
-    void ShowSubject(Subject item);
+    void ShowSubject(Subject item, const Subject& match);
     void Save(bool link);
 
     const Library& library_;
@@ -80,6 +61,7 @@ class ImportDialog : public QDialog
     unsigned request_ = 0;
     bool autoSearch_ = false;
     QString program_, localTitle_;
+    Subjects hits_;
     std::optional<Subject> subject_;
     QImage image_;
     QWidget lookup_, results_, details_, fields_;
@@ -528,6 +510,7 @@ void ImportDialog::ResetSearch()
 {
     ResetPreview();
     matches_.clear();
+    hits_.clear();
     results_.hide();
     status_.show();
     const bool online = source_.currentData() != "offline";
@@ -572,7 +555,7 @@ void ImportDialog::Search()
         {
             return SearchSubjects(site, term);
         },
-        [this, token = request_, term](const Result<Subjects>& result)
+        [this, token = request_, term](Result<Subjects> result)
         {
             if (token != request_)
             {
@@ -584,20 +567,18 @@ void ImportDialog::Search()
                 status_.setText(Text(error->message));
                 return;
             }
-            const auto& matches = std::get<Subjects>(result);
-            if (matches.empty())
+            hits_ = std::get<Subjects>(std::move(result));
+            if (hits_.empty())
             {
                 status_.setText(Ui("没有匹配的作品。可换个名称或来源重试，也可仅本地添加。",
                                    "No results. Try another name or source, or add locally.",
                                    "該当なし。名前や情報源を変更するか、ローカルのみ追加できます。"));
                 return;
             }
-            for (const auto& item : matches)
+            for (const auto& item : hits_)
             {
-                const auto label = Summary(item, {"original", "name_cn", "english"}) + "\n" +
-                                   Text(item.external_id) + "   " + Summary(item, {"released", "developer"});
+                const auto label = SubjectLabel(item);
                 auto* hit = new QListWidgetItem(label, &matches_);
-                hit->setData(Qt::UserRole, Text(item.external_id));
                 hit->setToolTip(label.toHtmlEscaped());
             }
             results_.show();
@@ -605,7 +586,7 @@ void ImportDialog::Search()
             status_.setText(Ui("请选择要关联的条目，或仅本地添加。",
                                "Select a result to preview, or add locally.",
                                "連携する作品を選択するか、ローカルのみ追加します。"));
-            if (const auto exact = UniqueTitleMatch(matches, term))
+            if (const auto exact = UniqueTitleMatch(hits_, term))
             {
                 matches_.setCurrentRow(static_cast<int>(*exact));
             }
@@ -615,19 +596,18 @@ void ImportDialog::Search()
 void ImportDialog::Preview(int row)
 {
     ResetPreview();
-    if (row < 0)
+    if (row < 0 || static_cast<std::size_t>(row) >= hits_.size())
     {
         return;
     }
     status_.setText(Ui("正在获取条目详情…", "Loading details…", "詳細を取得中…"));
     RunAsync(
         *this,
-        [site = source_.currentData().toString().toStdString(),
-         id = matches_.item(row)->data(Qt::UserRole).toString().toStdString()]
+        [site = hits_[row].source, id = hits_[row].external_id]
         {
             return FetchSubject(site, id);
         },
-        [this, token = request_](Result<Subject> result)
+        [this, token = request_, row](Result<Subject> result)
         {
             if (token != request_)
             {
@@ -638,26 +618,26 @@ void ImportDialog::Preview(int row)
                 status_.setText(Text(error->message));
                 return;
             }
-            ShowSubject(std::get<Subject>(std::move(result)));
+            ShowSubject(std::get<Subject>(std::move(result)), hits_[row]);
         });
 }
 
-void ImportDialog::ShowSubject(Subject item)
+void ImportDialog::ShowSubject(Subject item, const Subject& match)
 {
     subject_ = std::move(item);
     const auto& subject = *subject_;
-    const auto original = Field(subject, "original");
-    if (!title_.isModified())
+    const auto titles = SubjectTitles(subject, &match);
+    if (!title_.isModified() && !titles.isEmpty())
     {
-        title_.setText((original.isEmpty() ? Field(subject, "name_cn") : original).simplified());
+        title_.setText(titles.front());
     }
     status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
                                "Review the edition and entry before linking %1  ·  %2.",
                                "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
                         .arg(source_.currentText(), Text(subject.external_id)));
-    preview_.setPlainText((Summary(subject, {"original", "name_cn", "english"}) + "\n" +
-                           Summary(subject, {"developer", "released", "edition"}) + "\n\n" +
-                           Field(subject, "description"))
+    preview_.setPlainText((titles.join("  ·  ") + "\n" +
+                           SubjectSummary(subject, {"developer", "released", "edition"}) + "\n\n" +
+                           SubjectField(subject, "description"))
                               .trimmed());
     details_.show();
     link_.show();

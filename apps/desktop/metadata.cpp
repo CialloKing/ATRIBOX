@@ -2,6 +2,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "subject.hpp"
 #include "ui.hpp"
 
 #include <QComboBox>
@@ -258,11 +259,9 @@ void LibraryWindow::EditMetadata()
                         }
                         for (const auto& item : std::get<Subjects>(result))
                         {
-                            auto f = item.fields;
-                            auto* hit = new QListWidgetItem(Text(item.external_id + "  ·  " + f["original"] +
-                                                                 "  " + f["name_cn"] + "\n" + f["developer"] +
-                                                                 "   " + f["released"]),
-                                                            &matches);
+                            const auto label = SubjectLabel(item);
+                            auto* hit = new QListWidgetItem(label, &matches);
+                            hit->setToolTip(label.toHtmlEscaped());
                             hit->setData(Qt::UserRole, Text(item.external_id));
                         }
                         preview.setPlainText(matches.count()
