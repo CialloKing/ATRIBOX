@@ -141,6 +141,7 @@ Json Record(Database& db, const Scope& scope, const Json& files, const std::stri
                 SELECT id FROM snapshots WHERE edition_id=? AND locked=0
                  AND json_extract(manifest,'$.kind')='automatic'
                  AND id NOT IN (SELECT snapshot_id FROM save_heads)
+                 AND id NOT IN (SELECT snapshot_id FROM routes WHERE snapshot_id IS NOT NULL)
                  ORDER BY created_at DESC,rowid DESC LIMIT -1 OFFSET ?
             )
         )sql");

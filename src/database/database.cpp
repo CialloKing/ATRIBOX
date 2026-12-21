@@ -22,9 +22,15 @@ CREATE TABLE games (
     revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1)),
     deleted_at TEXT
 ) STRICT;
 
+CREATE VIEW accessible_games AS SELECT * FROM games WHERE hidden=0;
+CREATE TABLE privacy (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+    verifier TEXT NOT NULL
+) STRICT;
 CREATE TABLE editions (
     id TEXT PRIMARY KEY,
     game_id TEXT NOT NULL REFERENCES games(id),
@@ -166,6 +172,47 @@ CREATE TABLE sync_bindings (
     PRIMARY KEY(remote_id,edition_id),
     UNIQUE(remote_id,remote_edition)
 ) STRICT;
+
+CREATE TABLE private_sync (
+    game_id TEXT NOT NULL REFERENCES games(id),
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    PRIMARY KEY(game_id,remote_id)
+) STRICT;
+CREATE TABLE routes (
+    id TEXT PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES games(id),
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('unplayed','playing','completed','paused','dropped')),
+    played_on TEXT NOT NULL,
+    rating INTEGER NOT NULL CHECK(rating BETWEEN 0 AND 10),
+    note TEXT NOT NULL,
+    spoiler INTEGER NOT NULL CHECK(spoiler IN (0,1)),
+    snapshot_id TEXT REFERENCES snapshots(id),
+    UNIQUE(game_id,name)
+) STRICT;
+CREATE TABLE screenshots (
+    id TEXT PRIMARY KEY,
+    game_id TEXT NOT NULL REFERENCES games(id),
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    spoiler INTEGER NOT NULL DEFAULT 0 CHECK(spoiler IN (0,1)),
+    background INTEGER NOT NULL DEFAULT 0 CHECK(background IN (0,1) AND background+spoiler<=1),
+    bytes INTEGER NOT NULL CHECK(bytes>0)
+) STRICT;
+CREATE INDEX gallery ON screenshots(game_id,created_at);
+CREATE UNIQUE INDEX single_background ON screenshots(game_id) WHERE background=1;
+
+CREATE VIEW private_ids AS
+    WITH private_games AS (SELECT id FROM games WHERE hidden=1),
+         private_editions AS (SELECT id FROM editions WHERE game_id IN private_games)
+    SELECT id FROM private_games
+    UNION ALL SELECT id FROM private_editions
+    UNION ALL SELECT id FROM installations WHERE edition_id IN private_editions
+    UNION ALL SELECT id FROM sessions WHERE edition_id IN private_editions
+    UNION ALL SELECT id FROM snapshots WHERE edition_id IN private_editions
+    UNION ALL SELECT id FROM screenshots WHERE game_id IN private_games
+    UNION ALL SELECT id FROM routes WHERE game_id IN private_games
+    UNION ALL SELECT remote_edition FROM sync_bindings WHERE edition_id IN private_editions
+    UNION ALL SELECT remote_game FROM sync_bindings WHERE edition_id IN private_editions;
 
 CREATE TABLE deliveries (
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
