@@ -592,6 +592,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
     direction_->setText(direction_->isChecked() ? Ui("↓ 降序", "↓ Desc", "↓ 降順")
                                                 : Ui("↑ 升序", "↑ Asc", "↑ 昇順"));
     LibraryView view;
+    view.developer = developer_;
     view.sort = (direction_->isChecked() ? "-" : "") + sort_->currentData().toString().toStdString();
     if (!collection_.empty())
     {

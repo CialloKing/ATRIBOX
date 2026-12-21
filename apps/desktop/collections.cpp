@@ -54,6 +54,7 @@ QWidget* LibraryWindow::CollectionPanel()
         const auto id = item->data(Qt::UserRole).toString().toStdString();
         if (id != collection_)
         {
+            developer_.clear();
             collection_ = id;
             ClearFilters();
             Refresh();
@@ -99,6 +100,28 @@ QWidget* LibraryWindow::CollectionPanel()
                     Refresh();
                 }
             });
+    developerHeading_ = new QLabel(Ui("开发商", "Developers", "ブランド"));
+    developerHeading_->setObjectName("caption");
+    column->addWidget(developerHeading_);
+    developers_ = new QListWidget;
+    developers_->setObjectName("developers");
+    developers_->setAccessibleName(developerHeading_->text());
+    developers_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    developers_->setStyleSheet(folders_->styleSheet());
+    column->addWidget(developers_, 1);
+    const auto selectDeveloper = [this](QListWidgetItem* item)
+    {
+        const auto name = item->data(Qt::UserRole).toString().toStdString();
+        if (developer_ != name)
+        {
+            collection_.clear();
+            developer_ = name;
+            ClearFilters();
+            Refresh();
+        }
+    };
+    connect(developers_, &QListWidget::itemClicked, this, selectDeveloper);
+    connect(developers_, &QListWidget::itemActivated, this, selectDeveloper);
     return panel;
 }
 
@@ -106,6 +129,38 @@ const Collection* LibraryWindow::SelectedCollection() const
 {
     const auto found = std::ranges::find(collections_, collection_, &Collection::id);
     return found == collections_.end() ? nullptr : &*found;
+}
+
+void LibraryWindow::UpdateDevelopers()
+{
+    const QSignalBlocker block(developers_);
+    developers_->clear();
+    const auto result = library_.Developers();
+    if (const auto* groups = std::get_if<DeveloperGroups>(&result))
+    {
+        for (const auto& [name, ids] : *groups)
+        {
+            const auto title = QString::fromStdString(name);
+            const auto count = QString("  ·  %1").arg(ids.size());
+            const auto font = developers_->fontMetrics();
+            auto* item = new QListWidgetItem(
+                font.elidedText(title, Qt::ElideRight, 104 - font.horizontalAdvance(count)) + count,
+                developers_);
+            item->setData(Qt::UserRole, title);
+            item->setToolTip(Qt::convertFromPlainText(title + count));
+            if (developer_ == name)
+            {
+                developers_->setCurrentItem(item);
+            }
+        }
+    }
+    if (!developers_->currentItem())
+    {
+        // 隐藏最后一部作品后也要丢弃原厂商名称和选中状态。
+        developer_.clear();
+    }
+    developerHeading_->setVisible(developers_->count() > 0);
+    developers_->setVisible(developers_->count() > 0);
 }
 
 void LibraryWindow::UpdateCollections()
@@ -120,13 +175,15 @@ void LibraryWindow::UpdateCollections()
     {
         collections_ = std::move(*values);
     }
+    UpdateDevelopers();
     const bool manual = SelectedCollection() != nullptr;
-    if (!manual && !homeButton_->isChecked())
+    const bool grouped = manual || !developer_.empty();
+    if (!grouped && !homeButton_->isChecked())
     {
         collection_.clear();
         libraryButton_->setChecked(true);
     }
-    if (manual)
+    if (grouped)
     {
         auto* group = libraryButton_->group();
         group->setExclusive(false);

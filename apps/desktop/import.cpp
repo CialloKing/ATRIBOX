@@ -815,6 +815,7 @@ void LibraryWindow::AddGame(const QString& path)
                         "作品は追加されましたが、表紙を保存できません。フォルダーを確認してください。")));
     }
     collection_.clear();
+    developer_.clear();
     ClearFilters();
     Refresh(dialog.savedId);
 }

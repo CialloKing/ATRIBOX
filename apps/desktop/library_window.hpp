@@ -12,6 +12,7 @@ class QComboBox;
 class QScrollArea;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class GameList;
 class OrderedList;
 class QPushButton;
@@ -66,6 +67,10 @@ class LibraryWindow : public QWidget
     const atri::Collection* SelectedCollection() const;
     atri::CollectionList collections_;
     std::string collection_;
+    std::string developer_;
+    QLabel* developerHeading_;
+    QListWidget* developers_;
+    void UpdateDevelopers();
     OrderedList* folders_;
     QPushButton* favorite_;
     QLabel* manualOrder_;

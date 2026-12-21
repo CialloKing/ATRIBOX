@@ -57,6 +57,7 @@ QWidget* LibraryWindow::Navigation()
                 [this]
                 {
                     collection_.clear();
+                    developer_.clear();
                     ClearFilters();
                     Refresh();
                 });
@@ -221,6 +222,7 @@ void LibraryWindow::ShowHome()
 void LibraryWindow::OpenGame(const std::string& id, bool resume)
 {
     collection_.clear();
+    developer_.clear();
     ClearFilters();
     Refresh(id);
     // 展示期间作品可能已被移除或隐藏，不能继续启动刷新后自动选中的另一部作品。

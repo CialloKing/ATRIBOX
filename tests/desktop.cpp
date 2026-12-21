@@ -78,7 +78,10 @@ int main(int argc, char** argv)
         return 12;
     }
     const atri::Library library(std::filesystem::path(profile.path().toStdWString()) / "atri.db");
-    if (!std::holds_alternative<atri::Game>(library.Add("另一部作品")))
+    const auto another = library.Add("另一部作品");
+    if (!std::holds_alternative<atri::Game>(another) ||
+        !std::holds_alternative<atri::Metadata>(
+            library.EditField(std::get<atri::Game>(another).id, "developer", "春日", 1)))
     {
         return 13;
     }
@@ -88,6 +91,16 @@ int main(int argc, char** argv)
         !window.findChild<QComboBox*>("batchAction")->isVisible())
     {
         return 14;
+    }
+    auto* developers = window.findChild<QListWidget*>("developers");
+    if (developers->count() != 1)
+    {
+        return 15;
+    }
+    developers->itemActivated(developers->item(0));
+    if (items->count() != 1 || title->text() != "另一部作品")
+    {
+        return 16;
     }
     atri::Subject detail("vndb", "v1");
     detail.fields["original"] = "Starry Sky -星の空-";

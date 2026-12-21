@@ -438,6 +438,7 @@ void LibraryWindow::Scan(const QString& root)
     if (!selected.empty())
     {
         collection_.clear();
+        developer_.clear();
         ClearFilters();
         Refresh(selected);
     }
