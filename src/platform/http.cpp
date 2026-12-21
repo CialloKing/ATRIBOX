@@ -132,7 +132,8 @@ std::string EncodeQuery(const std::string& value)
     return encoded;
 }
 
-Result<std::string> PublicRequest(const std::string& url, const std::string& body)
+Result<std::string> PublicRequest(const std::string& url, const std::string& body,
+                                  const std::vector<std::string>& extraHeaders)
 {
     if (!CurlReady() || !url.starts_with("https://"))
     {
@@ -165,10 +166,29 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     if (!body.empty())
     {
         headers.reset(curl_slist_append(nullptr, "Content-Type: application/json"));
-        curl_easy_setopt(handle, CURLOPT_HTTPHEADER, headers.get());
+        if (!headers)
+        {
+            return Error(8, "NETWORK_UNAVAILABLE", "无法创建网络请求头");
+        }
         curl_easy_setopt(handle, CURLOPT_POSTFIELDS, body.c_str());
         curl_easy_setopt(handle, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body.size()));
     }
+    for (const auto& header : extraHeaders)
+    {
+        // 不将站点返回的令牌解释成第二个请求头。
+        if (header.find_first_of("\r\n") != std::string::npos || header.find('\0') != std::string::npos)
+        {
+            return Error(11, "INVALID_RESPONSE", "无效的资料站请求头");
+        }
+        auto* list = curl_slist_append(headers.get(), header.c_str());
+        if (!list)
+        {
+            return Error(8, "NETWORK_UNAVAILABLE", "无法创建网络请求头");
+        }
+        headers.release();
+        headers.reset(list);
+    }
+    curl_easy_setopt(handle, CURLOPT_HTTPHEADER, headers.get());
     const auto result = curl_easy_perform(handle);
     long status = 0;
     curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
@@ -183,6 +203,10 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     if (result != CURLE_OK)
     {
         return Error(8, "SOURCE_UNAVAILABLE", "无法连接数据源，本地资料保持不变", true);
+    }
+    if (status == 401 && !extraHeaders.empty())
+    {
+        return Error(8, "SOURCE_UNAUTHORIZED", "资料站拒绝了访问令牌");
     }
     if (status == 404)
     {

@@ -79,6 +79,14 @@ const Provider providers[] =
         {
             "https://image.kungal.iloveren.link/"
         }
+    },
+    {
+        MetadataSource("ymgal", "月幕 Galgame", "35584"), PositiveId<std::int64_t>, sources::LookupYmGal,
+        20, 20, 20,
+        {
+            "https://cdn.ymgal.games/archive/main/",
+            "https://store.ymgal.games/archive/main/"
+        }
     }
 };
 // clang-format on

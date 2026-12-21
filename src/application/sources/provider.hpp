@@ -9,7 +9,8 @@ namespace atri::sources
 {
 using Json = nlohmann::json;
 
-Json Request(const std::string& url, const Json& body = nullptr);
+Json Request(const std::string& url, const Json& body = nullptr,
+             const std::vector<std::string>& headers = std::vector<std::string>());
 const Json& Field(const Json& item, const char* key);
 std::string Text(const Json& item, const char* key);
 void AppendLine(std::string& text, const std::string& line);
@@ -22,4 +23,5 @@ Subjects LookupVndb(const std::string& query, bool exact);
 Subjects LookupSteam(const std::string& query, bool exact);
 Subjects LookupCnGal(const std::string& query, bool exact);
 Subjects LookupNextMoe(const std::string& query, bool exact);
+Subjects LookupYmGal(const std::string& query, bool exact);
 } // namespace atri::sources

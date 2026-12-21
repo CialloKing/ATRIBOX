@@ -2,9 +2,9 @@
 
 namespace atri::sources
 {
-Json Request(const std::string& url, const Json& body)
+Json Request(const std::string& url, const Json& body, const std::vector<std::string>& headers)
 {
-    auto result = PublicRequest(url, body.is_null() ? "" : body.dump());
+    auto result = PublicRequest(url, body.is_null() ? "" : body.dump(), headers);
     if (auto* error = std::get_if<Error>(&result))
     {
         throw *error;
