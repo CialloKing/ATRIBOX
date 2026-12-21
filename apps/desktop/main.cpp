@@ -21,6 +21,8 @@ int main(int argc, char** argv)
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addOption(QCommandLineOption("data-dir", "本地数据目录", "directory"));
+    parser.addOption(QCommandLineOption("import", "预填扫描路径，等待用户确认", "path"));
+    parser.addOption(QCommandLineOption("show", "直接显示主窗口"));
     parser.process(app);
 
     std::optional<std::filesystem::path> requested;
@@ -45,9 +47,13 @@ int main(int argc, char** argv)
         return error->exit_code;
     }
     LibraryWindow window(folder);
-    if (!window.property("startInTray").toBool())
+    if (!window.property("startInTray").toBool() || parser.isSet("show") || parser.isSet("import"))
     {
         window.show();
+    }
+    if (parser.isSet("import"))
+    {
+        window.Scan(parser.value("import"));
     }
     return app.exec();
 }

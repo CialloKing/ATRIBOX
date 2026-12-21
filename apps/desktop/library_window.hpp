@@ -18,6 +18,7 @@ class LibraryWindow : public QWidget
 {
   public:
     explicit LibraryWindow(const std::filesystem::path& directory);
+    void Scan(const QString& root);
 
     ~LibraryWindow() override;
 
@@ -57,7 +58,6 @@ class LibraryWindow : public QWidget
     void EditMetadata();
     void ShowSessions();
     void ShowSaves();
-    void Scan(const QString& root);
     void PreviewCover();
     void StartGame();
     void RelocateProgram();
