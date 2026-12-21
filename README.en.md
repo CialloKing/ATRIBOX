@@ -6,7 +6,9 @@ A local-first visual novel manager. Each title can have several editions and dev
 
 The desktop app and CLI share one offline catalog. Scan a selected folder or Steam library, review candidates, and register editions and installations. You can relocate programs without losing installation IDs. On Windows the background process tracks playtime, watches selected folders and backs up confirmed save locations on exit. Use `daemon start` to track games launched outside AtriBox. Review changes before restoring a snapshot. You can resume or roll back an interrupted restore.
 
-Choose **Add game** and select a program, or drop one `.exe` or Windows `.lnk` onto the library. AtriBox detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** in **Add game** before selecting or dropping the program. The profile remembers the source. You can also use **Add manually** without a program.
+Drop one game folder, `.exe` or Windows `.lnk` onto the library or the **Add game** window. You can also browse for a folder or program. If the folder contains several programs, choose the game executable by its relative path. For a folder containing several games, choose **Batch import…**.
+
+AtriBox detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** in **Add game** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
 Review the candidate and cover, then choose **Add and link**. Change the search term or source to retry. You can edit the title and edition independently or choose **Add locally** while the search is running. Use **Link program** on an existing game to register another installation.
 
