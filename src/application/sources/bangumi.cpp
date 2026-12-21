@@ -4,6 +4,24 @@ namespace atri::sources
 {
 namespace
 {
+Json BangumiRequest(const std::string& url, const Json& body = nullptr)
+{
+    // 代理隧道建立后偶尔收不到首字节。仅这两个只读接口允许超时后重连一次，
+    // 不为通用 POST、限流或授权失败自动重发请求。
+    try
+    {
+        return Request(url, body);
+    }
+    catch (const Error& error)
+    {
+        if (error.code != "SOURCE_TIMEOUT")
+        {
+            throw;
+        }
+    }
+    return Request(url, body);
+}
+
 Subject Bangumi(const Json& data)
 {
     Subject result;
@@ -41,13 +59,13 @@ Subjects LookupBangumi(const std::string& query, bool exact)
     Subjects matches;
     if (exact)
     {
-        matches.push_back(Bangumi(Request("https://api.bgm.tv/v0/subjects/" + query)));
+        matches.push_back(Bangumi(BangumiRequest("https://api.bgm.tv/v0/subjects/" + query)));
         return matches;
     }
     Json body;
     body["keyword"] = query;
     body["filter"]["type"].push_back(4);
-    const auto result = Request("https://api.bgm.tv/v0/search/subjects?limit=8", body);
+    const auto result = BangumiRequest("https://api.bgm.tv/v0/search/subjects?limit=8", body);
     for (const auto& item : result.at("data"))
     {
         matches.push_back(Bangumi(item));
