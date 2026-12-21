@@ -31,5 +31,6 @@ Subjects LookupErogameScape(const std::string& query, bool exact);
 Subjects LookupHikarinagi(const std::string& query, bool exact);
 Subjects LookupDlsite(const std::string& query, bool exact);
 Subjects LookupTwoDFan(const std::string& query, bool exact);
+bool HasTouchGalToken();
 Subjects LookupTouchGal(const std::string& query, bool exact);
 } // namespace atri::sources

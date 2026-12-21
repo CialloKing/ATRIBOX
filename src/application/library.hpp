@@ -92,8 +92,8 @@ class Library
                      const std::string& steamAppId, const Subjects& confirmedSubjects) const;
     Result<Game> Install(const std::string& id, const std::string& edition,
                          const std::filesystem::path& executable,
-                         std::optional<std::int64_t> expected_revision,
-                         const std::string& steamAppId = "") const;
+                         std::optional<std::int64_t> expected_revision, const std::string& steamAppId = "",
+                         const Subjects& confirmedSubjects = Subjects()) const;
     Result<Game> Relocate(const std::string& id, const std::string& installationId,
                           const std::filesystem::path& executable, std::int64_t expected_revision,
                           bool preview, bool confirmed) const;

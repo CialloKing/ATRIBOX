@@ -33,7 +33,7 @@ Subject TouchGal(const Json& game)
 }
 } // namespace
 
-Subjects LookupTouchGal(const std::string& query, bool exact)
+static std::string TouchGalToken()
 {
     const auto token = ReadCredential("AtriBox/metadata/touchgal", "ATRIBOX_TOUCHGAL_TOKEN");
     if (token.empty())
@@ -46,6 +46,29 @@ Subjects LookupTouchGal(const std::string& query, bool exact)
         throw Error(5, "SOURCE_TOKEN_REQUIRED", "缺少 TouchGal API 令牌，请配置 ATRIBOX_TOUCHGAL_TOKEN");
 #endif
     }
+    if (!token.starts_with("tgal_live_") || token.size() > 4096 ||
+        token.find_first_of(" \r\n\t") != token.npos || token.find('\0') != token.npos)
+    {
+        throw Error(5, "INVALID_CREDENTIAL", "请检查 TouchGal API 令牌的格式");
+    }
+    return token;
+}
+
+bool HasTouchGalToken()
+{
+    try
+    {
+        return !TouchGalToken().empty();
+    }
+    catch (const Error&)
+    {
+        return false;
+    }
+}
+
+Subjects LookupTouchGal(const std::string& query, bool exact)
+{
+    const auto token = TouchGalToken();
     if (!exact)
     {
         // 接口限制按 Unicode 字符数计算，UTF-8 的续字节不另计。
@@ -58,11 +81,6 @@ Subjects LookupTouchGal(const std::string& query, bool exact)
         {
             throw Error(2, "INVALID_QUERY", "TouchGal 检索词需要 3 至 100 个字符");
         }
-    }
-    if (!token.starts_with("tgal_live_") || token.size() > 4096 ||
-        token.find_first_of(" \r\n\t") != token.npos || token.find('\0') != token.npos)
-    {
-        throw Error(5, "INVALID_CREDENTIAL", "请检查 TouchGal API 令牌的格式");
     }
     std::vector<std::string> headers;
     headers.push_back("Authorization: Bearer " + token);

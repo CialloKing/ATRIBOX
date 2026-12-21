@@ -207,9 +207,13 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
 }
 
 Result<Game> Library::Install(const std::string& id, const std::string& edition, const fs::path& executable,
-                              std::optional<std::int64_t> expected_revision,
-                              const std::string& steamAppId) const
+                              std::optional<std::int64_t> expected_revision, const std::string& steamAppId,
+                              const Subjects& confirmedSubjects) const
 {
+    if (const auto error = ValidateSubjects(confirmedSubjects))
+    {
+        return *error;
+    }
     return Invoke(file_, Access::Write,
                   [&](Database& db)
                   {
@@ -222,6 +226,10 @@ Result<Game> Library::Install(const std::string& id, const std::string& edition,
                       const auto editionId =
                           found == game.editions.end() ? AddEdition(db, game.id, name) : found->id;
                       RegisterProgram(db, editionId, program, steamAppId);
+                      for (const auto& subject : confirmedSubjects)
+                      {
+                          StoreSubject(db, game.id, subject);
+                      }
                       Touch(db, game.id);
                       auto result = Find(db, game.id);
                       transaction.Commit();

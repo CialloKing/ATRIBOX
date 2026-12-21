@@ -1,6 +1,7 @@
 #include "application/library.hpp"
 #include "application/backups.hpp"
 #include "application/batch_edit.hpp"
+#include "application/batch_metadata.hpp"
 #include "application/collections.hpp"
 #include "application/discovery.hpp"
 #include "application/journal.hpp"
@@ -259,6 +260,20 @@ void CheckMetadata(const fs::path& root)
             "profile priority");
     Value(SaveSourceOrder(file, DefaultSourceOrder()));
     Require(Value(library.GetMetadata(game.id)).fields.at("original").source == "vndb", "reset priority");
+    auto suggestion = sites.front();
+    suggestion.fields["english"] = "English";
+    const std::set<std::string> fields(FillFields().begin(), FillFields().end());
+    const auto patch = SelectFill(current, Subjects(1, suggestion), fields, true);
+    Require(patch.size() == 1 && patch.front().fields.size() == 1 &&
+                patch.front().fields.contains("english") &&
+                !SelectFill(current, Subjects(1, suggestion), fields, false)
+                     .front()
+                     .fields.contains("description"),
+            "fill overwrote protected fields");
+    Value(library.ApplySubjects(game.id, patch, current.revision, true));
+    Require(std::get<Error>(library.ApplySubjects(game.id, patch, current.revision, true)).code ==
+                "REVISION_CONFLICT",
+            "stale fill");
     sites.front() = Subject("steam", "123");
     const auto other = Value(library.Add("另一个"));
     Require(std::get<Error>(library.ApplySubjects(other.id, sites, 1, true)).code == "BINDING_CONFLICT" &&
@@ -266,6 +281,11 @@ void CheckMetadata(const fs::path& root)
                 std::get<Error>(library.Add("回滚", "原版", "", "", sites)).code == "BINDING_CONFLICT" &&
                 Value(library.List("回滚")).empty(),
             "partial bindings after conflict");
+    Require(
+        std::get<Error>(library.Install(other.id, "新版本", root / u8"星空 游戏.exe", 1, "", sites)).code ==
+                "BINDING_CONFLICT" &&
+            Value(library.Show(other.id)).editions.size() == 1,
+        "partial scan install");
     sites.back().external_id = "v43";
     Require(Value(library.ApplySubjects(other.id, sites, 1, true)).revision == 2 &&
                 Value(library.ApplySubjects(other.id, sites, 2, true)).revision == 2,
@@ -485,6 +505,22 @@ void CheckSessions(const fs::path& root)
         std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()))
             .year());
     Require(Value(library.Developers()).empty(), "hidden developer");
+    MetadataRequests offline;
+    offline.search = [](const auto&, const auto&) -> Result<Subjects>
+    {
+        throw std::runtime_error("unexpected batch disclosure");
+    };
+    BatchQuery query;
+    query.site = "ymgal";
+    query.title = game.title;
+    Require(std::holds_alternative<Error>(BatchLookup(library, query, offline)), "batch source restriction");
+    query.site = "bangumi";
+    query.title = Utf8(root / "other.exe");
+    Require(std::holds_alternative<Error>(BatchLookup(library, query, offline)), "path in search");
+    query.title = game.title;
+    query.game = game.id;
+    query.revision = request.revision;
+    Require(std::holds_alternative<Error>(BatchLookup(library, query, offline)), "hidden work in batch");
     Require(Value(EditSelection(library, selected, tag, true)).empty() &&
                 Value(EditSelection(library, selected, tag, false)).empty(),
             "hidden batch items");
