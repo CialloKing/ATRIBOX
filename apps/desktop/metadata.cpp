@@ -95,6 +95,20 @@ void LibraryWindow::EditMetadata()
     {
         source.addItem(provider.name, provider.key);
     }
+    const auto sourceName = [&](const std::string& key)
+    {
+        if (key == "manual")
+        {
+            return QString(Ui("手工", "Manual", "手動"));
+        }
+        if (key == "merged")
+        {
+            return QString(Ui("合并标签", "Merged tags", "統合タグ"));
+        }
+        // 旧档案中可能有当前版本已不再提供的来源，保留原标识供核对。
+        const auto index = source.findData(Text(key));
+        return index < 0 ? Text(key) : source.itemText(index);
+    };
     QLineEdit query(Text(Current()->title));
     QPushButton search(Ui("联网搜索", "Search online", "オンライン検索"));
     search.setDefault(true);
@@ -127,18 +141,17 @@ void LibraryWindow::EditMetadata()
         const auto key = field.currentData().toString().toStdString();
         const auto current = info.fields.contains(key) ? info.fields.at(key) : MetadataValue();
         editor.setPlainText(Text(current.value));
-        origin.setText(current.locked ? Ui("手工锁定", "Locked", "ロック中")
-                       : current.source.empty()
-                           ? Ui("未填写", "Empty", "未入力")
-                           : Ui("当前来源 · ", "Current source · ", "取得元 · ") + Text(current.source));
+        origin.setText(current.locked           ? Ui("手工锁定", "Locked", "ロック中")
+                       : current.source.empty() ? Ui("未填写", "Empty", "未入力")
+                                                : Ui("当前来源 · ", "Current source · ", "取得元 · ") +
+                                                      sourceName(current.source));
         unlock.setEnabled(current.locked);
         alternatives.clear();
         if (info.alternatives.contains(key))
         {
             for (const auto& [from, value] : info.alternatives.at(key))
             {
-                alternatives.appendPlainText((from == "manual" ? Ui("手工", "Manual", "手動") : Text(from)) +
-                                             "\n" + Text(value) + "\n");
+                alternatives.appendPlainText(sourceName(from) + "\n" + Text(value) + "\n");
             }
         }
         cover.setVisible(key == "cover" && !current.value.empty());
