@@ -35,6 +35,19 @@ Json BangumiRequest(const std::string& query, bool exact)
                    "?type=4&responseGroup=medium&max_results=8");
 }
 
+void ReadTitle(Fields& fields, const std::string& label, const std::string& title)
+{
+    // 未标语言的别名可能是简称或罗马音，只参与匹配，不用来填写正式标题。
+    if ((label == "中文名" || label == "中文") && fields["name_cn"].empty())
+    {
+        fields["name_cn"] = title;
+    }
+    else if ((label == "英文名" || label == "英文" || label == "英语") && fields["english"].empty())
+    {
+        fields["english"] = title;
+    }
+}
+
 Subject Bangumi(const Json& data)
 {
     Subject result;
@@ -62,9 +75,22 @@ Subject Bangumi(const Json& data)
     for (const auto& pair : Field(data, "infobox"))
     {
         const auto key = Text(pair, "key");
-        if (key == "开发" || key == "开发商" || key == "别名")
+        const auto& value = Field(pair, "value");
+        if (key == "开发" || key == "开发商")
         {
-            f[key == "别名" ? "aliases" : "developer"] = Lines(Field(pair, "value"), "v");
+            f["developer"] = Lines(value, "v");
+        }
+        else if (key == "别名")
+        {
+            f["aliases"] = Lines(value, "v");
+            for (const auto& alias : value)
+            {
+                ReadTitle(f, Text(alias, "k"), Text(alias, "v"));
+            }
+        }
+        else if (value.is_string())
+        {
+            ReadTitle(f, key, Text(value));
         }
     }
     return result;

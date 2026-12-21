@@ -183,7 +183,8 @@ Result<Subjects> Lookup(const Provider& provider, const std::string& query, bool
                       [&](const Subject& item)
                       {
                           return !provider.valid(item.external_id) || (exact && query != item.external_id) ||
-                                 (!item.fields.contains("original") && !item.fields.contains("name_cn"));
+                                 (!item.fields.contains("name_cn") && !item.fields.contains("english") &&
+                                  !item.fields.contains("original"));
                       });
         return matches;
     }

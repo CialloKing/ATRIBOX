@@ -23,6 +23,17 @@ std::string Localized(const Json& item, const char* language)
     return Text(Field(Field(item, "localized"), language), "value");
 }
 
+void ReadTitles(Fields& fields, const Json& item)
+{
+    fields["original"] = Text(item, "display_name");
+    fields["name_cn"] = Localized(item, "zh-Hans");
+    if (fields["name_cn"].empty())
+    {
+        fields["name_cn"] = Localized(item, "zh-Hant");
+    }
+    fields["english"] = Localized(item, "en");
+}
+
 std::string Description(const Json& item)
 {
     std::string fallback;
@@ -85,13 +96,7 @@ Subject NextMoe(const Json& item)
     }
     result.external_id = Text(item, "id");
     auto& f = result.fields;
-    f["original"] = Text(item, "display_name");
-    f["name_cn"] = Localized(item, "zh-Hans");
-    if (f["name_cn"].empty())
-    {
-        f["name_cn"] = Localized(item, "zh-Hant");
-    }
-    f["english"] = Localized(item, "en");
+    ReadTitles(f, item);
     f["released"] = Text(item, "release_date");
     f["cover"] = Cover(item);
     f["description"] = Description(item);
@@ -164,7 +169,7 @@ Subjects LookupErogameScape(const std::string& query, bool exact)
 {
     const auto filter =
         exact ? "refs=erogamescape:" + query : "q=" + EncodeQuery(query) + "&medium=galgame&limit=24";
-    const auto result = Request(works + "?" + filter + "&include=refs,ratings");
+    const auto result = Request(works + "?" + filter + "&include=refs,ratings,titles");
     Subjects matches;
     for (const auto& item : result.at("items"))
     {
@@ -191,7 +196,7 @@ Subjects LookupErogameScape(const std::string& query, bool exact)
         {
             auto& match = matches.emplace_back();
             match.external_id = id;
-            match.fields["original"] = Text(item, "display_name");
+            ReadTitles(match.fields, item);
             match.fields["rating"] = score;
             if (matches.size() == 8)
             {

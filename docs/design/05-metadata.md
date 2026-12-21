@@ -14,13 +14,13 @@
 
 | 来源 | 标识 | ID 示例 | 可补充的资料 |
 |---|---|---|---|
-| [Bangumi](https://bangumi.github.io/api/) | `bangumi` | `297264` | 游戏条目的原名、中文名、简介、标签和站点评分 |
+| [Bangumi](https://bangumi.github.io/api/) | `bangumi` | `297264` | 游戏条目的原名、中文名、资料栏中标明的英文名、简介、标签和站点评分 |
 | [VNDB](https://api.vndb.org/kana) | `vndb` | `v27448` | 多语言标题、开发商、标签和站点评分 |
 | [Steam](https://store.steampowered.com/) | `steam` | `1230140` | 商店简介、开发商、发售日和背景图 |
 | [CnGal](https://github.com/CnGal/CnGalWebSite) | `cngal` | `91` | 国产作品、制作组、正式发售日、角色和声优 |
 | [鲲 Galgame / NextMoe](https://developer.nextmoe.dev/docs/quickstart) | `nextmoe` | `12` | 多语言标题、开发商、标签、角色、声优、关联游戏和本站评分。简中机翻简介会注明来源，封面优先选非重绘竖图 |
 | [月幕 Galgame](https://www.ymgal.games/developer) | `ymgal` | `35584` | 中外文标题、简介、发售日、角色和声优 |
-| [ErogameScape 批评空间（经 NextMoe）](https://developer.nextmoe.dev/docs/quickstart) | `erogamescape` | `29089` | 用目录标题辨认作品，单独保存目录收录的批评空间评分 |
+| [ErogameScape 批评空间（经 NextMoe）](https://developer.nextmoe.dev/docs/quickstart) | `erogamescape` | `29089` | 目录中的多语言标题和批评空间评分 |
 | [Hikarinagi](https://www.hikarinagi.org/) | `hikarinagi` | `38` | 中外文标题、简介、开发商、发售日、非剧透标签、角色、声优、关联游戏和评分 |
 | [DLsite](https://www.dlsite.com/soft/) | `dlsite` | `VJ014002` | 商业和同人游戏的名称、品牌、简介、商店上架日、标签和评分 |
 | [2DFan](https://github.com/2dfan/domains) | `2dfan` | `8641` | 游戏名称、品牌、发售日、简介、声优、标签和评分 |
