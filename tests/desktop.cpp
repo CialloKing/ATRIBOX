@@ -1,10 +1,13 @@
 #include "application/privacy.hpp"
+#include "import.hpp"
 #include "library_window.hpp"
 #include "subject.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
+#include <QBuffer>
 #include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QLabel>
@@ -12,8 +15,125 @@
 #include <QListWidget>
 #include <QProcess>
 #include <QPushButton>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <atomic>
+
+namespace
+{
+bool CheckImport(const QString& directory)
+{
+    const auto program = directory + "/Starry Sky.exe";
+    QFile fixture(program);
+    if (!fixture.open(QIODevice::WriteOnly))
+    {
+        return false;
+    }
+    fixture.write("fixture");
+    fixture.close();
+    QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
+    settings.setValue("import/source", "offline");
+    settings.setValue("import/sites", QStringList() << "bangumi" << "steam" << "vndb");
+    const atri::Library library(FilePath(directory + "/atri.db"));
+    const auto slow = std::make_shared<QSemaphore>();
+    auto requests = std::make_shared<std::atomic<int>>(0);
+    ImportSources sources;
+    sources.search = [slow, requests](const std::string& site,
+                                      const std::string&) -> atri::Result<atri::Subjects>
+    {
+        ++*requests;
+        if (site == "steam")
+        {
+            return atri::Error(15, "SOURCE_TIMEOUT", "timeout");
+        }
+        atri::Subjects hits;
+        if (site == "vndb")
+        {
+            slow->tryAcquire(1, 3000);
+            hits.emplace_back(site, "v42").fields["original"] = "Sky";
+        }
+        else
+        {
+            hits.emplace_back(site, "1").fields["original"] = "Star";
+            hits.emplace_back(site, "2").fields["original"] = "Sky";
+        }
+        return hits;
+    };
+    sources.fetch = [](const std::string& site, const std::string& id)
+    {
+        atri::Subject item(site, id);
+        item.fields["original"] = id == "1" ? "Star" : "Sky";
+        item.fields["cover"] = id;
+        return item;
+    };
+    sources.cover = [](const std::string& id)
+    {
+        QImage image(id == "1" ? QSize(120, 60) : QSize(60, 120), QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QBuffer bytes;
+        bytes.open(QIODevice::WriteOnly);
+        image.save(&bytes, "PNG");
+        return bytes.data().toStdString();
+    };
+    int step = 0;
+    QTimer check;
+    QObject::connect(
+        &check, &QTimer::timeout,
+        [&]
+        {
+            auto* dialog = QApplication::activeModalWidget();
+            if (!dialog)
+            {
+                return;
+            }
+            auto* source = dialog->findChild<QComboBox*>("importSource");
+            auto* title = dialog->findChild<QLineEdit*>("importTitle");
+            auto* list = dialog->findChild<QListWidget*>("importMatches");
+            auto* progress = dialog->findChild<QLabel*>("importProgress");
+            if (step == 0 && title->isVisible() && source->currentData() == "offline" && !requests->load())
+            {
+                ++step;
+                source->setCurrentIndex(source->findData("mixed"));
+                dialog->findChild<QPushButton*>("importSearch")->click();
+            }
+            for (auto* label : dialog->findChildren<QLabel*>())
+            {
+                if (!label->property("candidateCover").toBool() || label->pixmap().isNull())
+                {
+                    continue;
+                }
+                if (step == 1 && list->currentRow() == 0 && label->pixmap().size() == QSize(120, 60))
+                {
+                    ++step;
+                    title->setText("手填");
+                    title->setModified(true);
+                    list->setCurrentRow(1);
+                    slow->release();
+                }
+                else if (step == 2 && list->count() == 3 && list->currentRow() == 1 &&
+                         title->text() == "手填" && progress->text().contains("timeout") &&
+                         label->pixmap().size() == QSize(60, 120))
+                {
+                    ++step;
+                    dialog->close();
+                }
+            }
+        });
+    check.start(10);
+    QTimer::singleShot(4500, &check,
+                       []
+                       {
+                           if (auto* active = QApplication::activeModalWidget())
+                           {
+                               active->close();
+                           }
+                       });
+    const auto result = ImportGame(nullptr, library, settings, program, sources);
+    return step == 3 && result.id.empty() && requests->load() == 3 &&
+           !QFileInfo::exists(directory + "/atri.db");
+}
+} // namespace
 
 int main(int argc, char** argv)
 {
@@ -22,6 +142,10 @@ int main(int argc, char** argv)
     if (!profile.isValid() || argc != 2)
     {
         return 1;
+    }
+    if (!CheckImport(profile.path()))
+    {
+        return 19;
     }
     const auto cli = app.arguments().at(1);
     QProcess add;

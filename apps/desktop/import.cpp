@@ -1,3 +1,4 @@
+#include "import.hpp"
 #include "application/discovery.hpp"
 #include "application/recognition.hpp"
 #include "application/sources.hpp"
@@ -14,6 +15,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
@@ -57,7 +59,7 @@ class CoverPreview : public QLabel
 class ImportDialog : public QDialog
 {
   public:
-    ImportDialog(QWidget* parent, const Library& library, QSettings& settings);
+    ImportDialog(QWidget* parent, const Library& library, QSettings& settings, const ImportSources& sources);
     void Select(const QString& path, const QString& program = {});
     static constexpr int Batch = 2;
     QString folderPath;
@@ -75,6 +77,9 @@ class ImportDialog : public QDialog
     void ResetPreview(const Subject* match = nullptr);
     void ResetSearch();
     void Search();
+    bool Mixed() const;
+    QStringList SelectedSites() const;
+    void ShowProgress();
     void ShowResults();
     void Preview(int row);
     void ShowSummary(const Subject& item, const Subject* match = nullptr);
@@ -82,14 +87,21 @@ class ImportDialog : public QDialog
     void Save(bool link);
 
     const Library& library_;
-    // 切换程序、检索词、站点或候选后，旧请求即使晚到也不能参与本次登记。
+    ImportSources sources_;
+    // 切换候选只作废详情和封面，同批其他站点的检索结果仍可追加。
+    unsigned batchId_ = 0;
+    QMap<QString, QString> progressBySite_;
+    QMenu sites_;
+    QLabel progress_;
     unsigned request_ = 0;
     bool autoSearch_ = false;
     QString program_, localTitle_;
     Subjects hits_;
     std::optional<Subject> subject_;
     QImage image_;
+    // 子控件成员须先于所属容器析构，避免 Qt 重复释放。
     QWidget lookup_, results_, details_, fields_;
+    QPushButton selectSites_;
     QLabel heading_, hint_, status_, warning_;
     CoverPreview art_;
     QBoxLayout* detailLayout_;
@@ -100,8 +112,9 @@ class ImportDialog : public QDialog
     QPlainTextEdit preview_;
 };
 
-ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& settings)
-    : QDialog(parent), library_(library)
+ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& settings,
+                           const ImportSources& sources)
+    : QDialog(parent), library_(library), sources_(sources)
 {
     setProperty("libraryReport", true);
     setWindowTitle(Ui("添加作品", "Add game", "作品追加"));
@@ -143,9 +156,33 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     {
         source_.addItem(provider.name, provider.key);
     }
+    source_.setObjectName("importSource");
+    source_.addItem(Ui("混合搜索", "Mixed search", "複数サイト検索"), "mixed");
     source_.addItem(Ui("离线添加", "Offline", "オフライン"), "offline");
     source_.setCurrentIndex(std::max(0, source_.findData(settings.value("import/source", "bangumi"))));
     lookup->addWidget(&source_, 1);
+    selectSites_.setMenu(&sites_);
+    selectSites_.setObjectName("importSites");
+    const auto selected = settings.value("import/sites", QStringList() << "bangumi" << "vndb").toStringList();
+    for (const auto& provider : MetadataSources())
+    {
+        auto* site = sites_.addAction(provider.name);
+        site->setCheckable(true);
+        site->setData(provider.key);
+        site->setChecked(selected.contains(provider.key));
+        connect(site, &QAction::toggled, this,
+                [this, &settings]
+                {
+                    settings.setValue("import/sites", SelectedSites());
+                    ResetSearch();
+                });
+    }
+    lookup->addWidget(&selectSites_);
+    query_.setObjectName("importQuery");
+    title_.setObjectName("importTitle");
+    matches_.setObjectName("importMatches");
+    art_.setProperty("candidateCover", true);
+    search_.setObjectName("importSearch");
     query_.setEditable(true);
     query_.setInsertPolicy(QComboBox::NoInsert);
     query_.setCompleter(nullptr);
@@ -155,6 +192,10 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     lookup->addWidget(&query_, 2);
     lookup->addWidget(&search_);
     page->addWidget(&lookup_);
+    progress_.setTextFormat(Qt::PlainText);
+    progress_.setWordWrap(true);
+    progress_.setObjectName("importProgress");
+    page->addWidget(&progress_);
     page->addWidget(&status_);
 
     auto* row = new QHBoxLayout(&results_);
@@ -246,6 +287,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
             {
                 // 批量窗口运行期间本对话框仍存活，阻止旧检索继续加载详情。
                 ++request_;
+                ++batchId_;
                 done(Batch);
             });
     connect(&manual_, &QPushButton::clicked, this,
@@ -257,8 +299,12 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     connect(&source_, &QComboBox::currentIndexChanged, this,
             [this, &settings]
             {
-                settings.setValue("import/source", source_.currentData());
-                if (autoSearch_)
+                // 记住勾选范围，但下一次添加仍需主动选择混合模式。
+                if (!Mixed())
+                {
+                    settings.setValue("import/source", source_.currentData());
+                }
+                if (autoSearch_ && !Mixed())
                 {
                     Search();
                 }
@@ -316,6 +362,7 @@ void ImportDialog::SetChoosingEnabled(bool enabled)
     folder_.setEnabled(enabled);
     programs_.setEnabled(enabled);
     source_.setEnabled(enabled);
+    selectSites_.setEnabled(enabled);
 }
 
 void ImportDialog::Select(const QString& path, const QString& program)
@@ -542,8 +589,50 @@ void ImportDialog::ResetPreview(const Subject* match)
     }
 }
 
+bool ImportDialog::Mixed() const
+{
+    return source_.currentData() == "mixed";
+}
+
+QStringList ImportDialog::SelectedSites() const
+{
+    QStringList selected;
+    for (const auto* site : sites_.actions())
+    {
+        if (site->isChecked())
+        {
+            selected << site->data().toString();
+        }
+    }
+    return selected;
+}
+
+void ImportDialog::ShowProgress()
+{
+    const auto sites = SelectedSites();
+    selectSites_.setVisible(Mixed());
+    selectSites_.setText(QString(Ui("站点 (%1)", "Sites (%1)", "サイト (%1)")).arg(sites.size()));
+    QStringList lines;
+    for (const auto& site : sites)
+    {
+        auto line = SourceName(site.toStdString());
+        if (progressBySite_.contains(site))
+        {
+            line += " · " + progressBySite_[site];
+        }
+        lines << line;
+    }
+    progress_.setVisible(Mixed() && !lookup_.isHidden());
+    progress_.setText(lines.isEmpty()
+                          ? Ui("请先勾选站点。", "Select sites first.", "サイトを選択してください。")
+                          : lines.join("     "));
+}
+
 void ImportDialog::ResetSearch()
 {
+    ++batchId_;
+    progressBySite_.clear();
+    ShowProgress();
     ResetPreview();
     matches_.clear();
     hits_.clear();
@@ -553,7 +642,8 @@ void ImportDialog::ResetSearch()
     const bool ready = online && !program_.isEmpty();
     query_.setVisible(ready);
     search_.setVisible(ready);
-    search_.setEnabled(ready && !query_.currentText().trimmed().isEmpty());
+    search_.setEnabled(ready && !query_.currentText().trimmed().isEmpty() &&
+                       (!Mixed() || !SelectedSites().isEmpty()));
     const bool localOnly = !online || program_.isEmpty();
     if (localOnly != (local_.objectName() == "primary"))
     {
@@ -563,6 +653,13 @@ void ImportDialog::ResetSearch()
     if (localOnly && isVisible())
     {
         adjustSize();
+    }
+    if (Mixed() && ready)
+    {
+        status_.setText(Ui("核对勾选的站点后点击搜索。只发送检索词。",
+                           "Check sites, then search. Only the term is sent.",
+                           "サイトを確認して検索してください。検索語のみ送信します。"));
+        return;
     }
     status_.setText(!online ? Ui("只读取本地信息，不联网。", "Local detection only. No network requests.",
                                  "ローカル検出のみ。通信しません。")
@@ -585,45 +682,73 @@ void ImportDialog::Search()
                        "検索中… ローカルのみ追加もできます。"));
     search_.setEnabled(false);
     const auto term = query_.currentText().trimmed().toStdString();
-    RunAsync(
-        *this,
-        [site = source_.currentData().toString().toStdString(), term]
-        {
-            return SearchSubjects(site, term);
-        },
-        [this, token = request_, term](Result<Subjects> result)
-        {
-            if (token != request_)
+    const auto sites = Mixed() ? SelectedSites() : QStringList(source_.currentData().toString());
+    // 单核环境也允许各站独立完成，详情与图片继续用默认线程池。
+    static QThreadPool searches;
+    searches.setMaxThreadCount(static_cast<int>(MetadataSources().size()));
+    for (const auto& site : sites)
+    {
+        progressBySite_[site] = Ui("搜索中", "Searching", "検索中");
+        RunAsync(
+            *this,
+            [search = sources_.search, source = site.toStdString(), term]
             {
-                return;
-            }
-            search_.setEnabled(true);
-            if (const auto* error = std::get_if<Error>(&result))
+                return search(source, term);
+            },
+            [this, token = batchId_, site, term](Result<Subjects> result)
             {
-                status_.setText(Text(error->message));
-                return;
-            }
-            hits_ = std::get<Subjects>(std::move(result));
-            if (hits_.empty())
-            {
-                status_.setText(Ui("没有匹配的作品。可换个名称或来源重试，也可仅本地添加。",
-                                   "No results. Try another name or source, or add locally.",
-                                   "該当なし。名前や情報源を変更するか、ローカルのみ追加できます。"));
-                return;
-            }
-            const auto exact = UniqueTitleMatch(hits_, term);
-            for (std::size_t i = 0; i < hits_.size(); ++i)
-            {
-                auto label = SubjectLabel(hits_[i]);
-                if (exact == i)
+                if (token != batchId_)
                 {
-                    label += Ui("  ·  名称匹配", "  ·  Title match", "  ·  タイトル一致");
+                    return;
                 }
-                auto* hit = new QListWidgetItem(label, &matches_);
-                hit->setToolTip(label.toHtmlEscaped());
-            }
-            ShowResults();
-        });
+                search_.setEnabled(true);
+                if (const auto* error = std::get_if<Error>(&result))
+                {
+                    progressBySite_[site] =
+                        error->code == "SOURCE_TOKEN_REQUIRED"
+                            ? Ui("缺少令牌，已跳过", "Skipped, token required", "トークンなし、スキップ")
+                            : Text(error->message);
+                    if (!Mixed())
+                    {
+                        status_.setText(Text(error->message));
+                    }
+                }
+                else
+                {
+                    auto& hits = std::get<Subjects>(result);
+                    progressBySite_[site] = QString::number(hits.size());
+                    const auto exact = UniqueTitleMatch(hits, term);
+                    for (std::size_t i = 0; i < hits.size(); ++i)
+                    {
+                        auto label = SubjectLabel(hits[i]);
+                        if (Mixed())
+                        {
+                            label.prepend(SourceName(hits[i].source) + "  ·  ");
+                        }
+                        if (exact == i)
+                        {
+                            label += Ui("  ·  名称匹配", "  ·  Title match", "  ·  タイトル一致");
+                        }
+                        hits_.push_back(std::move(hits[i]));
+                        auto* hit = new QListWidgetItem(label, &matches_);
+                        hit->setToolTip(label.toHtmlEscaped());
+                    }
+                }
+                ShowProgress();
+                if (!hits_.empty() && results_.isHidden())
+                {
+                    ShowResults();
+                }
+                else if (hits_.empty() && (Mixed() || std::holds_alternative<Subjects>(result)))
+                {
+                    status_.setText(Ui("暂无结果。可更换检索词或仅在本地添加。",
+                                       "No results yet. Try another term or add locally.",
+                                       "候補なし。検索語を変えるかローカルのみ追加できます。"));
+                }
+            },
+            &searches);
+    }
+    ShowProgress();
 }
 
 void ImportDialog::ShowResults()
@@ -641,7 +766,10 @@ void ImportDialog::ShowResults()
         setGeometry(area);
     }
     // 保留站点排序。首项与手选条目走同一条预览路径，关联仍要单独确认。
-    matches_.setCurrentRow(0);
+    if (matches_.currentRow() < 0)
+    {
+        matches_.setCurrentRow(0);
+    }
 }
 
 void ImportDialog::Preview(int row)
@@ -655,9 +783,9 @@ void ImportDialog::Preview(int row)
     status_.setText(Ui("正在获取条目详情…", "Loading details…", "詳細を取得中…"));
     RunAsync(
         *this,
-        [site = match->source, id = match->external_id]
+        [fetch = sources_.fetch, site = match->source, id = match->external_id]
         {
-            return FetchSubject(site, id);
+            return fetch(site, id);
         },
         [this, token = request_, row](Result<Subject> result)
         {
@@ -677,7 +805,7 @@ void ImportDialog::Preview(int row)
                 status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
                                            "Review the edition and entry before linking %1  ·  %2.",
                                            "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
-                                    .arg(source_.currentText(), Text(subject_->external_id)));
+                                    .arg(SourceName(subject_->source), Text(subject_->external_id)));
                 link_.show();
             }
             // 详情可能提供更清晰的封面。搜索图只作预览后备，不把搜索结果当作已核对的详情。
@@ -721,9 +849,9 @@ void ImportDialog::LoadCover(const std::string& url)
     skipCover_.setVisible(subject_.has_value());
     RunAsync(
         *this,
-        [url]
+        [cover = sources_.cover, url]
         {
-            const auto bytes = FetchCover(url);
+            const auto bytes = cover(url);
             const auto* data = std::get_if<std::string>(&bytes);
             return data ? DecodeCover(*data) : QImage();
         },
@@ -783,24 +911,41 @@ void ImportDialog::Save(bool link)
 }
 } // namespace
 
-void LibraryWindow::AddGame(const QString& path)
+ImportResult ImportGame(QWidget* parent, const Library& library, QSettings& settings, const QString& path,
+                        const ImportSources& sources)
 {
-    ImportDialog dialog(this, library_, settings_);
+    ImportDialog dialog(parent, library, settings, sources);
     if (!path.isEmpty())
     {
         dialog.Select(path);
     }
-    const auto result = dialog.exec();
-    if (result == ImportDialog::Batch)
+    ImportResult result;
+    const auto action = dialog.exec();
+    if (action == ImportDialog::Batch)
     {
-        Scan(QDir::toNativeSeparators(dialog.folderPath));
+        result.batchFolder = QDir::toNativeSeparators(dialog.folderPath);
+    }
+    else if (action == QDialog::Accepted)
+    {
+        result.id = dialog.savedId;
+        result.cover = dialog.savedCover;
+    }
+    return result;
+}
+
+void LibraryWindow::AddGame(const QString& path)
+{
+    const auto result = ImportGame(this, library_, settings_, path);
+    if (!result.batchFolder.isEmpty())
+    {
+        Scan(result.batchFolder);
         return;
     }
-    if (result != QDialog::Accepted)
+    if (result.id.empty())
     {
         return;
     }
-    if (!dialog.savedCover.isNull() && !SaveCover(directory_, Text(dialog.savedId), dialog.savedCover))
+    if (!result.cover.isNull() && !SaveCover(directory_, Text(result.id), result.cover))
     {
         Report(Error(9, "COVER_FAILED",
                      Ui("作品已添加，封面未保存。请检查档案目录。",
@@ -810,5 +955,5 @@ void LibraryWindow::AddGame(const QString& path)
     collection_.clear();
     developer_.clear();
     ClearFilters();
-    Refresh(dialog.savedId);
+    Refresh(result.id);
 }
