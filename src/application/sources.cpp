@@ -62,9 +62,28 @@ const Provider providers[] =
             "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/",
             "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/"
         }
+    },
+    {
+        MetadataSource("cngal", "CnGal", "91"), PositiveId<std::int64_t>, sources::LookupCnGal,
+        30, 30, 30,
+        {
+            "https://image.cngal.org/images/",
+            "https://image.cngal.org/upload/",
+            "https://image.cngal.org/ume_upload/",
+            "https://media.st.dl.eccdnx.com/steam/apps/"
+        }
     }
 };
 // clang-format on
+
+bool AllowsCover(const Provider& provider, const std::string& url)
+{
+    return std::ranges::any_of(provider.covers,
+                               [&](const auto prefix)
+                               {
+                                   return url.starts_with(prefix);
+                               });
+}
 
 const Provider* FindProvider(const std::string& key)
 {
@@ -87,9 +106,10 @@ Result<Subjects> Lookup(const Provider& provider, const std::string& query, bool
         {
             item.source = provider.info.key;
             std::erase_if(item.fields,
-                          [](const auto& entry)
+                          [&](const auto& entry)
                           {
-                              return entry.second.find_first_not_of(" \t\r\n") == std::string::npos;
+                              return (entry.first == "cover" && !AllowsCover(provider, entry.second)) ||
+                                     entry.second.find_first_not_of(" \t\r\n") == std::string::npos;
                           });
         }
         // 不用远端返回的其他 ID 代替用户指定的条目，也不展示无法再次预览的候选。
@@ -163,12 +183,9 @@ Result<std::string> FetchCover(const std::string& url)
     // 即使是手工字段，也只能下载已登记的站点图片。
     for (const auto& provider : providers)
     {
-        for (const auto prefix : provider.covers)
+        if (AllowsCover(provider, url))
         {
-            if (url.starts_with(prefix))
-            {
-                return PublicRequest(url);
-            }
+            return PublicRequest(url);
         }
     }
     return Error(5, "UNSUPPORTED_IMAGE_SOURCE", "仅支持从已知的资料站点下载封面");

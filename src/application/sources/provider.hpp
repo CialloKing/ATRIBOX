@@ -12,10 +12,13 @@ using Json = nlohmann::json;
 Json Request(const std::string& url, const Json& body = nullptr);
 const Json& Field(const Json& item, const char* key);
 std::string Text(const Json& item, const char* key);
+void AppendLine(std::string& text, const std::string& line);
+void AddCharacter(Fields& fields, const std::string& name, const std::string& voice);
 std::string Lines(const Json& values, const char* key = "name");
 
 // 适配器只填条目 ID 和字段。来源标识、ID 复核和统一报错由注册表负责。
 Subjects LookupBangumi(const std::string& query, bool exact);
 Subjects LookupVndb(const std::string& query, bool exact);
 Subjects LookupSteam(const std::string& query, bool exact);
+Subjects LookupCnGal(const std::string& query, bool exact);
 } // namespace atri::sources

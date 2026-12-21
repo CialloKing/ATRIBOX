@@ -50,6 +50,7 @@ add_library(atribox-core STATIC
     src/application/sources/bangumi.cpp
     src/application/sources/vndb.cpp
     src/application/sources/steam.cpp
+    src/application/sources/cngal.cpp
     src/application/store.cpp
     src/application/sync.cpp
     src/application/standard.cpp
