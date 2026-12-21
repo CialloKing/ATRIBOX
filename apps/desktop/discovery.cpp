@@ -1,6 +1,7 @@
 #include "application/discovery.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "ui.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -52,21 +53,18 @@ void LibraryWindow::Scan(const QString& root)
         return;
     }
     QDialog dialog(this);
-    dialog.setStyleSheet("QDialog { background: #f5f8fc; } "
-                         "QTableWidget { border: 1px solid #dce5f0; border-radius: 7px; "
-                         "background: white; alternate-background-color: #f8faff; } "
-                         "QHeaderView::section { padding: 8px; background: #edf3fb; "
-                         "color: #526e90; border: 0; } "
-                         "QTableWidget::item:selected { background: #dcecff; color: #165aab; }");
-    dialog.setWindowTitle("扫描与导入");
+    dialog.setWindowTitle(Ui("扫描与导入", "Scan and import", "スキャンと登録"));
     dialog.resize(920, 552);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(14);
     auto* location = new QHBoxLayout;
     QLineEdit path(root);
-    path.setPlaceholderText("选择目录，或拖入 .exe、.lnk、文件夹");
-    QPushButton folder("目录…"), file("文件…"), scan("扫描");
+    path.setPlaceholderText(Ui("选择目录，或拖入 .exe、.lnk、文件夹",
+                               "Choose a folder or drop .exe, .lnk or folders",
+                               "フォルダーを選択するか .exe、.lnk をドロップ"));
+    QPushButton folder(Ui("目录…", "Folder…", "フォルダー…")), file(Ui("文件…", "File…", "ファイル…")),
+        scan(Ui("扫描", "Scan", "スキャン"));
     location->addWidget(&path, 1);
     location->addWidget(&folder);
     location->addWidget(&file);
@@ -77,10 +75,12 @@ void LibraryWindow::Scan(const QString& root)
     QSpinBox depth;
     depth.setRange(0, 32);
     depth.setValue(3);
-    QCheckBox steam("读取 Steam 清单");
+    QCheckBox steam(Ui("读取 Steam 清单", "Steam manifests", "Steam 情報"));
     QLineEdit ignore;
-    ignore.setPlaceholderText("忽略文件名或目录名，用分号分隔");
-    options->addWidget(new QLabel("子目录深度"));
+    ignore.setPlaceholderText(Ui("忽略文件名或目录名，用分号分隔",
+                                 "Ignore file or folder names separated by semicolons",
+                                 "除外するファイル名やフォルダー名をセミコロンで区切る"));
+    options->addWidget(new QLabel(Ui("子目录深度", "Depth", "深さ")));
     options->addWidget(&depth);
     options->addSpacing(12);
     options->addWidget(&ignore, 1);
@@ -90,16 +90,21 @@ void LibraryWindow::Scan(const QString& root)
     auto* monitors = new QHBoxLayout;
     QComboBox saved;
     saved.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    saved.setPlaceholderText("选择监听目录查看待确认的程序");
-    QPushButton watch("监听当前目录"), unwatch("取消监听");
+    saved.setPlaceholderText(Ui("选择监听目录查看待确认的程序", "Choose a watched folder to review programs",
+                                "監視フォルダーを選択して確認"));
+    QPushButton watch(Ui("监听当前目录", "Watch this folder", "監視する")),
+        unwatch(Ui("取消监听", "Stop watching", "監視解除"));
     monitors->addWidget(&saved, 1);
     monitors->addWidget(&watch);
     monitors->addWidget(&unwatch);
     layout->addLayout(monitors);
 
     QTableWidget table(0, 5);
-    table.setHorizontalHeaderLabels(QStringList()
-                                    << "作品标题" << "版本" << "识别结果" << "程序路径" << "登记结果");
+    table.setHorizontalHeaderLabels(QStringList() << Ui("作品标题", "Title", "タイトル")
+                                                  << Ui("版本", "Edition", "バージョン")
+                                                  << Ui("识别结果", "Detection", "判定")
+                                                  << Ui("程序路径", "Program path", "プログラムのパス")
+                                                  << Ui("登记结果", "Result", "結果"));
     table.horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
     table.verticalHeader()->hide();
     table.verticalHeader()->setDefaultSectionSize(38);
@@ -112,23 +117,28 @@ void LibraryWindow::Scan(const QString& root)
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
     table.setAlternatingRowColors(true);
     layout->addWidget(&table, 1);
-    QLabel status("仅扫描指定位置。双击修改标题和版本，按住 Ctrl 或 Shift 选择多行。");
+    QLabel status(
+        Ui("仅扫描指定位置。双击修改标题和版本，按住 Ctrl 或 Shift 选择多行。",
+           "Only the selected location is scanned. Double-click to edit. Use Ctrl or Shift to select rows.",
+           "指定場所のみ検索。ダブルクリックで編集、Ctrl または Shift で複数選択。"));
     status.setTextFormat(Qt::PlainText);
     status.setWordWrap(true);
     layout->addWidget(&status);
     auto* actions = new QHBoxLayout;
     QComboBox target;
     target.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    target.addItem("为每个选中程序新建作品");
+    target.addItem(
+        Ui("为每个选中程序新建作品", "New game for each program", "各プログラムを新規作品として登録"));
     for (const auto& game : std::get<Games>(games))
     {
         target.addItem(QString::fromStdString(game.title + "  ·  " + game.id),
                        QString::fromStdString(game.id));
         target.setItemData(target.count() - 1, static_cast<qlonglong>(game.revision), Qt::UserRole + 1);
     }
-    QPushButton apply("确认导入所选"), done("关闭");
+    QPushButton apply(Ui("确认导入所选", "Import selection", "選択項目を登録")),
+        done(Ui("关闭", "Close", "閉じる"));
     apply.setObjectName("primary");
-    actions->addWidget(new QLabel("登记到"));
+    actions->addWidget(new QLabel(Ui("登记到", "Link to", "登録先")));
     actions->addWidget(&target, 1);
     actions->addWidget(&apply);
     actions->addWidget(&done);
@@ -151,21 +161,27 @@ void LibraryWindow::Scan(const QString& root)
     connect(&folder, &QPushButton::clicked, &dialog,
             [&]
             {
-                browse(QFileDialog::getExistingDirectory(&dialog, "选择要扫描的目录"));
+                browse(QFileDialog::getExistingDirectory(
+                    &dialog, Ui("选择要扫描的目录", "Choose folder to scan", "対象フォルダーを選択")));
             });
     connect(&file, &QPushButton::clicked, &dialog,
             [&]
             {
-                browse(QFileDialog::getOpenFileName(&dialog, "选择程序或快捷方式", QString(),
-                                                    "启动程序 (*.exe *.lnk)", nullptr,
-                                                    QFileDialog::DontResolveSymlinks));
+                browse(QFileDialog::getOpenFileName(
+                    &dialog,
+                    Ui("选择程序或快捷方式", "Choose program or shortcut",
+                       "プログラムまたはショートカットを選択"),
+                    QString(),
+                    Ui("启动程序 (*.exe *.lnk)", "Programs (*.exe *.lnk)", "プログラム (*.exe *.lnk)"),
+                    nullptr, QFileDialog::DontResolveSymlinks));
             });
     connect(&table, &QTableWidget::itemSelectionChanged, &dialog, updateAction);
     connect(&target, &QComboBox::currentIndexChanged, &dialog, updateAction);
     const auto invalidate = [&]
     {
         table.setRowCount(0);
-        status.setText("扫描条件已变更，请重新扫描。");
+        status.setText(Ui("扫描条件已变更，请重新扫描。", "Options changed. Scan again.",
+                          "条件が変わりました。再スキャンしてください。"));
     };
     connect(&path, &QLineEdit::textChanged, &dialog, invalidate);
     connect(&ignore, &QLineEdit::textChanged, &dialog, invalidate);
@@ -209,9 +225,11 @@ void LibraryWindow::Scan(const QString& root)
         roots = std::get<WatchedRoots>(std::move(result));
         for (const auto& item : roots)
         {
-            const auto summary = item.state == "ready"     ? QString("%1 项待确认").arg(item.pending.size())
-                                 : item.state == "pending" ? QString("等待扫描")
-                                                           : QString("目录不可用");
+            const auto summary =
+                item.state == "ready"
+                    ? QString(Ui("%1 项待确认", "%1 pending", "%1 件確認待ち")).arg(item.pending.size())
+                : item.state == "pending" ? QString(Ui("等待扫描", "Waiting", "待機中"))
+                                          : QString(Ui("目录不可用", "Folder unavailable", "利用不可"));
             saved.addItem(summary + "  ·  " + QString::fromStdWString(item.options.root.wstring()),
                           QString::fromStdString(item.id));
         }
@@ -253,7 +271,9 @@ void LibraryWindow::Scan(const QString& root)
                             return;
                         }
                         reload();
-                        status.setText("已开始持续监听，发现的新程序需手动确认。");
+                        status.setText(Ui("已开始持续监听，发现的新程序需手动确认。",
+                                          "Monitoring started. Confirm new programs before adding.",
+                                          "監視を開始しました。新しいプログラムの登録には確認が必要です。"));
                     });
             });
     connect(&unwatch, &QPushButton::clicked, &dialog,
@@ -268,7 +288,9 @@ void LibraryWindow::Scan(const QString& root)
                         return;
                     }
                     reload();
-                    status.setText("已取消该目录的监听，已登记的作品将保留。");
+                    status.setText(Ui("已取消该目录的监听，已登记的作品将保留。",
+                                      "Monitoring stopped. Existing games are kept.",
+                                      "監視を停止しました。登録済みの作品は保持されます。"));
                 }
             });
     reload();
@@ -279,7 +301,7 @@ void LibraryWindow::Scan(const QString& root)
                 const auto request = readOptions();
                 table.setRowCount(0);
                 setControls(false);
-                status.setText("正在读取目录…");
+                status.setText(Ui("正在读取目录…", "Reading folder…", "読み込み中…"));
                 RunAsync(
                     dialog,
                     [library = library_, request]
@@ -304,13 +326,14 @@ void LibraryWindow::Scan(const QString& root)
                             const auto reason = c.steam_app_id.empty()
                                                     ? c.reason + "  " + c.engine
                                                     : "Steam " + c.steam_app_id + "  " + c.reason;
-                            const auto values = QStringList() << QString::fromStdString(c.title)
-                                                              << QString::fromStdString(c.edition)
-                                                              << QString::fromStdString(reason)
-                                                              << QString::fromStdString(c.executable)
-                                                              << (used                       ? "已登记"
-                                                                  : c.matching_games.empty() ? "待确认"
-                                                                                             : "有同名作品");
+                            const auto values =
+                                QStringList()
+                                << QString::fromStdString(c.title) << QString::fromStdString(c.edition)
+                                << QString::fromStdString(reason) << QString::fromStdString(c.executable)
+                                << (used ? Ui("已登记", "Registered", "登録済み")
+                                    : c.matching_games.empty()
+                                        ? Ui("待确认", "Pending", "確認待ち")
+                                        : Ui("有同名作品", "Matching title", "同名の作品あり"));
                             for (int col = 0; col < values.size(); ++col)
                             {
                                 auto* cell = new QTableWidgetItem(values.at(col));
@@ -327,7 +350,12 @@ void LibraryWindow::Scan(const QString& root)
                             }
                         }
                         status.setText(
-                            QString("发现 %1 个程序，跳过 %2 项。可编辑标题、版本，关联已有作品时请单选。")
+                            QString(Ui("发现 %1 个程序，跳过 %2 项。可编辑标题、版本，关联已有作品时请单选。",
+                                       "%1 programs, %2 skipped. Edit titles or editions. Select one to link "
+                                       "to an existing game.",
+                                       "%1 件検出、%2 "
+                                       "件スキップ。タイトルとバージョンを編集できます。既存作品への登録は単"
+                                       "一選択してください。"))
                                 .arg(candidates.size())
                                 .arg(found.skipped.size()));
                         if (!found.steam_libraries.empty())
@@ -337,7 +365,10 @@ void LibraryWindow::Scan(const QString& root)
                             {
                                 roots << QString::fromStdString(name);
                             }
-                            status.setText(status.text() + "\n清单中的库 · " + roots.join("   "));
+                            status.setText(
+                                status.text() +
+                                Ui("\n清单中的库 · ", "\nManifest libraries · ", "\nライブラリ · ") +
+                                roots.join("   "));
                         }
                         updateAction();
                     });
@@ -377,7 +408,8 @@ void LibraryWindow::Scan(const QString& root)
                     target.setItemData(target.currentIndex(), static_cast<qlonglong>(game.revision),
                                        Qt::UserRole + 1);
                 }
-                cell->setText(target.currentIndex() == 0 ? "已新建" : "已关联");
+                cell->setText(target.currentIndex() == 0 ? Ui("已新建", "Added", "追加済み")
+                                                         : Ui("已关联", "Linked", "登録済み"));
                 ++success;
                 for (int col = 0; col < table.columnCount(); ++col)
                 {
@@ -385,7 +417,10 @@ void LibraryWindow::Scan(const QString& root)
                 }
             }
             table.clearSelection();
-            status.setText(QString("已登记 %1 项，未登记 %2 项。").arg(success).arg(rows.size() - success));
+            status.setText(QString(Ui("已登记 %1 项，未登记 %2 项。", "%1 registered, %2 skipped.",
+                                      "%1 件登録、%2 件スキップ。"))
+                               .arg(success)
+                               .arg(rows.size() - success));
         });
     updateAction();
     dialog.exec();

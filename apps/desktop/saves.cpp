@@ -1,4 +1,5 @@
 #include "library_window.hpp"
+#include "ui.hpp"
 
 #include "async.hpp"
 #include "history.hpp"
@@ -36,28 +37,31 @@ QString Summary(const Json& info)
     const auto& rules = info.at("rules");
     if (rules.is_null())
     {
-        return "请先确认存档位置，再创建第一份快照。";
+        return Ui("请先确认存档位置，再创建第一份快照。",
+                  "Confirm save locations before creating a snapshot.",
+                  "最初のスナップショットの前に保存先を確認してください。");
     }
     const auto state = info.value("last_result", "");
     QStringList labels;
-    labels << QString("%1 个位置").arg(info.at("resolved").size());
+    labels << QString(Ui("%1 个位置", "%1 locations", "%1 か所")).arg(info.at("resolved").size());
     if (rules.at("auto_exit"))
     {
-        labels << "退出后备份";
+        labels << Ui("退出后备份", "Back up on exit", "終了後に保存");
     }
     if (info.at("steam_backup_only"))
     {
-        labels << "Steam 默认仅备份";
+        labels << Ui("Steam 默认仅备份", "Steam backup only by default", "Steam は既定でバックアップのみ");
     }
     if (info.at("activity") == "pending")
     {
-        labels << "等待写入稳定";
+        labels << Ui("等待写入稳定", "Waiting for stable files", "書き込み待ち");
     }
     else if (!state.empty())
     {
-        labels << (state == "saved"       ? "自动备份已完成"
-                   : state == "unchanged" ? "存档未变"
-                                          : "自动备份 · " + QString::fromStdString(state));
+        labels << (state == "saved" ? Ui("自动备份已完成", "Auto backup complete", "自動保存完了")
+                   : state == "unchanged"
+                       ? Ui("存档未变", "No changes", "変更なし")
+                       : Ui("自动备份 · ", "Auto backup · ", "自動保存 · ") + QString::fromStdString(state));
     }
     return labels.join("    ·    ");
 }
@@ -67,11 +71,12 @@ bool Difference(QWidget& parent, const Json& result, const QString& action)
     const bool restore = !action.isEmpty();
     const auto& changes = restore ? result.at("changes") : result;
     QDialog dialog(&parent);
-    dialog.setWindowTitle(restore ? "核对恢复计划" : "与本机进度比较");
+    dialog.setWindowTitle(restore ? Ui("核对恢复计划", "Review restore plan", "復元計画の確認")
+                                  : Ui("与本机进度比较", "Compare with local saves", "現在のデータと比較"));
     dialog.resize(670, 420);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(18, 18, 18, 18);
-    QLabel summary(QString("%1 项变化").arg(changes.size()));
+    QLabel summary(QString(Ui("%1 项变化", "%1 changes", "%1 件の変更")).arg(changes.size()));
     summary.setObjectName("title");
     layout->addWidget(&summary);
     QPlainTextEdit details;
@@ -84,20 +89,28 @@ bool Difference(QWidget& parent, const Json& result, const QString& action)
     for (const auto& change : changes)
     {
         const auto& op = change.at("action");
-        const QString type = op == "create" ? "新增" : op == "remove" ? "移除" : "替换";
+        const QString type = op == "create"   ? Ui("新增", "Add", "追加")
+                             : op == "remove" ? Ui("移除", "Remove", "削除")
+                                              : Ui("替换", "Replace", "置換");
         lines << type + "    " + Text(change, "path");
     }
-    details.setPlainText(changes.empty() ? "内容一致，无需替换。" : lines.join("\n"));
+    details.setPlainText(
+        changes.empty()
+            ? Ui("内容一致，无需替换。", "Identical contents. No replacement needed.", "内容は同一です。")
+            : lines.join("\n"));
     layout->addWidget(&details);
     const bool steam = restore && result.at("steam_backup_only") && result.at("recovery") == "";
-    QCheckBox cloud("已核对 Steam Cloud 状态，允许覆盖本机存档");
+    QCheckBox cloud(Ui("已核对 Steam Cloud 状态，允许覆盖本机存档",
+                       "I checked Steam Cloud and allow local saves to be overwritten",
+                       "Steam Cloud を確認し、上書きを許可します"));
     if (steam)
     {
         layout->addWidget(&cloud);
     }
     auto* bar = new QHBoxLayout;
     bar->addStretch();
-    QPushButton cancel(restore ? "取消" : "关闭"), ok(action);
+    QPushButton cancel(restore ? Ui("取消", "Cancel", "キャンセル") : Ui("关闭", "Close", "閉じる")),
+        ok(action);
     bar->addWidget(&cancel);
     if (restore)
     {
@@ -115,17 +128,17 @@ bool Difference(QWidget& parent, const Json& result, const QString& action)
 Json EditDetails(QWidget& parent, const Json& row)
 {
     QDialog dialog(&parent);
-    dialog.setWindowTitle("快照信息");
+    dialog.setWindowTitle(Ui("快照信息", "Snapshot details", "スナップショット情報"));
     dialog.resize(450, 290);
     auto* layout = new QFormLayout(&dialog);
     QLineEdit name(Text(row, "name"));
     QPlainTextEdit note(Text(row, "note"));
-    QCheckBox locked("锁定，自动清理时保留");
+    QCheckBox locked(Ui("锁定，自动清理时保留", "Lock to prevent automatic removal", "自動削除を防止"));
     locked.setChecked(row.at("locked"));
-    layout->addRow("名称", &name);
-    layout->addRow("备注", &note);
+    layout->addRow(Ui("名称", "Name", "名前"), &name);
+    layout->addRow(Ui("备注", "Note", "メモ"), &note);
     layout->addRow(&locked);
-    QPushButton submit("保存");
+    QPushButton submit(Ui("保存", "Save", "保存"));
     submit.setObjectName("primary");
     layout->addRow(&submit);
     QObject::connect(&submit, &QPushButton::clicked, &dialog, &QDialog::accept);
@@ -145,19 +158,17 @@ void LibraryWindow::ShowSaves()
     const auto installation = programs_->currentData().toString().toStdString();
     if (!Current() || installation.empty())
     {
-        QMessageBox::information(this, "存档与快照", "请先选择要管理的安装实例。");
+        QMessageBox::information(this, Ui("存档与快照", "Saves", "セーブ"),
+                                 Ui("请先选择要管理的安装实例。", "Choose an installation first.",
+                                    "インストール先を選択してください。"));
         return;
     }
     const auto game = *Current();
     const auto executable = programs_->currentData(Qt::ToolTipRole).toString();
     Saves saves(library_.File());
     TaskDialog dialog(this);
-    dialog.setWindowTitle("存档与快照 · " + QString::fromStdString(game.title));
+    dialog.setWindowTitle(Ui("存档与快照 · ", "Saves · ", "セーブ · ") + QString::fromStdString(game.title));
     dialog.resize(900, 550);
-    dialog.setStyleSheet(
-        "QDialog {background:#f5f8fc;} QTableWidget {background:white; border:1px solid #dce5f0;}"
-        "QHeaderView::section {background:#edf3fb; padding:8px; border:none; color:#526e90;}"
-        "QTableWidget::item:selected {background:#dcecff; color:#165aab;}");
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
@@ -168,8 +179,10 @@ void LibraryWindow::ShowSaves()
     title.setToolTip(executable);
     title.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     header->addWidget(&title, 1);
-    QPushButton rules("存档规则"), refresh("刷新"), backup("立即备份"), resume("继续恢复"), rollback("回滚");
-    QPushButton syncButton("同步目标");
+    QPushButton rules(Ui("存档规则", "Save rules", "保存ルール")), refresh(Ui("刷新", "Refresh", "更新")),
+        backup(Ui("立即备份", "Back up now", "今すぐ保存")), resume(Ui("继续恢复", "Resume", "再開")),
+        rollback(Ui("回滚", "Roll back", "ロールバック"));
+    QPushButton syncButton(Ui("同步目标", "Sync targets", "同期先"));
     backup.setObjectName("primary");
     header->addWidget(&rules);
     header->addWidget(&syncButton);
@@ -183,8 +196,10 @@ void LibraryWindow::ShowSaves()
     summary.setWordWrap(true);
     layout->addWidget(&summary);
     QTableWidget table(0, 6);
-    table.setHorizontalHeaderLabels(QStringList()
-                                    << "创建时间" << "快照名称" << "来源" << "游玩时长" << "大小" << "设备");
+    table.setHorizontalHeaderLabels(
+        QStringList() << Ui("创建时间", "Created", "作成日時") << Ui("快照名称", "Snapshot", "名前")
+                      << Ui("来源", "Source", "種類") << Ui("游玩时长", "Playtime", "プレイ時間")
+                      << Ui("大小", "Size", "サイズ") << Ui("设备", "Device", "デバイス"));
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
     table.setSelectionMode(QAbstractItemView::SingleSelection);
     table.setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -202,7 +217,9 @@ void LibraryWindow::ShowSaves()
     note.setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(&note);
     auto* bar = new QHBoxLayout;
-    QPushButton edit("名称与备注"), compare("比较"), output("导出"), restore("恢复…"), close("关闭");
+    QPushButton edit(Ui("名称与备注", "Name and note", "名前とメモ")), compare(Ui("比较", "Compare", "比較")),
+        output(Ui("导出", "Export", "書き出し")), restore(Ui("恢复…", "Restore…", "復元…")),
+        close(Ui("关闭", "Close", "閉じる"));
     bar->addWidget(&edit);
     bar->addWidget(&compare);
     bar->addWidget(&output);
@@ -248,9 +265,12 @@ void LibraryWindow::ShowSaves()
         backup.setEnabled(!info.at("rules").is_null());
         resume.setVisible(pending == installation);
         rollback.setVisible(pending == installation);
-        summary.setText(clear                     ? Summary(info)
-                        : pending == installation ? "上次恢复未完成，请续办或回滚。"
-                                                  : "请切换到开始恢复的安装实例。");
+        summary.setText(clear ? Summary(info)
+                        : pending == installation
+                            ? Ui("上次恢复未完成，请续办或回滚。", "Restore incomplete. Resume or roll back.",
+                                 "復元未完了。再開またはロールバックしてください。")
+                            : Ui("请切换到开始恢复的安装实例。", "Switch to the original installation.",
+                                 "復元を開始したインストール先を選択してください。"));
         summary.setToolTip(SaveLocations(info));
         table.setRowCount(static_cast<int>(rows.size()));
         int chosen = 0;
@@ -264,21 +284,21 @@ void LibraryWindow::ShowSaves()
             auto name = Text(row, "name");
             if (name.isEmpty())
             {
-                name = "未命名";
+                name = Ui("未命名", "Unnamed", "名称未設定");
             }
             if (row.at("locked"))
             {
-                name.prepend("锁定 · ");
+                name.prepend(Ui("锁定 · ", "Locked · ", "ロック · "));
             }
             if (row.at("current"))
             {
-                name.prepend("当前 · ");
+                name.prepend(Ui("当前 · ", "Current · ", "現在 · "));
             }
             const auto& kind = row.at("kind");
             auto values = QStringList() << history::Time(row.at("created_at")) << name
-                                        << (kind == "automatic" ? "自动"
-                                            : kind == "manual"  ? "手动"
-                                                                : "恢复前")
+                                        << (kind == "automatic" ? Ui("自动", "Auto", "自動")
+                                            : kind == "manual"  ? Ui("手动", "Manual", "手動")
+                                                                : Ui("恢复前", "Pre-restore", "復元前"))
                                         << history::Duration(row.at("seconds"))
                                         << QLocale().formattedDataSize(row.at("size").get<qint64>())
                                         << Text(row, "device_id").left(8);
@@ -339,7 +359,7 @@ void LibraryWindow::ShowSaves()
             [&]
             {
                 run(
-                    "正在核对并备份存档…",
+                    Ui("正在核对并备份存档…", "Checking and backing up…", "確認とバックアップ中…"),
                     [=]
                     {
                         return saves.Backup(installation);
@@ -347,7 +367,11 @@ void LibraryWindow::ShowSaves()
                     [&](const Json& item)
                     {
                         reload(item.at("id"));
-                        summary.setText(item.at("unchanged") ? "存档内容未变，已选中原快照。" : "备份完成。");
+                        summary.setText(item.at("unchanged")
+                                            ? Ui("存档内容未变，已选中原快照。",
+                                                 "Unchanged. Original snapshot selected.",
+                                                 "変更なし。元の記録を選択しました。")
+                                            : Ui("备份完成。", "Backup complete.", "バックアップ完了。"));
                     });
             });
     connect(&edit, &QPushButton::clicked, &dialog,
@@ -365,7 +389,7 @@ void LibraryWindow::ShowSaves()
             [&]
             {
                 run(
-                    "正在比较本机存档…",
+                    Ui("正在比较本机存档…", "Comparing local saves…", "比較中…"),
                     [=, id = selected()]
                     {
                         return saves.Compare(installation, "", id);
@@ -378,21 +402,24 @@ void LibraryWindow::ShowSaves()
     connect(&output, &QPushButton::clicked, &dialog,
             [&]
             {
-                const auto folder =
-                    QFileDialog::getExistingDirectory(&dialog, "选择导出目录，快照将写入新子目录");
+                const auto folder = QFileDialog::getExistingDirectory(
+                    &dialog,
+                    Ui("选择导出目录，快照将写入新子目录", "Choose a folder for the new snapshot directory",
+                       "新しい保存用フォルダーの作成先"));
                 if (!folder.isEmpty())
                 {
                     const auto id = selected();
                     const auto path = std::filesystem::path(folder.toStdWString()) / id;
                     run(
-                        "正在导出并校验快照…",
+                        Ui("正在导出并校验快照…", "Exporting and verifying…", "書き出しと検証中…"),
                         [=]
                         {
                             return saves.Export(id, path);
                         },
                         [&](const Json& item)
                         {
-                            summary.setText("已导出到 " + Text(item, "directory"));
+                            summary.setText(Ui("已导出到 ", "Exported to ", "書き出し先 ") +
+                                            Text(item, "directory"));
                         });
                 }
             });
@@ -407,7 +434,8 @@ void LibraryWindow::ShowSaves()
             request.snapshot = selected();
         }
         run(
-            "正在检查进程、存档和空间…",
+            Ui("正在检查进程、存档和空间…", "Checking processes, saves and disk space…",
+               "プロセスと空き容量を確認中…"),
             [=]
             {
                 return saves.Restore(request);
@@ -425,7 +453,8 @@ void LibraryWindow::ShowSaves()
                 apply.plan = plan.at("plan");
                 apply.allowSteam = plan.at("steam_backup_only");
                 run(
-                    "正在写入并复核存档，请勿启动游戏…",
+                    Ui("正在写入并复核存档，请勿启动游戏…", "Writing and verifying. Do not start the game…",
+                       "書き込みと検証中。ゲームを起動しないでください…"),
                     [=]
                     {
                         return saves.Restore(apply);
@@ -433,7 +462,8 @@ void LibraryWindow::ShowSaves()
                     [&](const Json& item)
                     {
                         reload(item.at("snapshot_id"));
-                        summary.setText("恢复完成，已经逐项校验。");
+                        summary.setText(Ui("恢复完成，已经逐项校验。", "Restore complete and verified.",
+                                           "復元と検証が完了しました。"));
                     });
             });
     };
@@ -446,17 +476,17 @@ void LibraryWindow::ShowSaves()
     connect(&restore, &QPushButton::clicked, &dialog,
             [&]
             {
-                preview("", "保留当前进度并恢复");
+                preview("", Ui("保留当前进度并恢复", "Back up and restore", "保存して復元"));
             });
     connect(&resume, &QPushButton::clicked, &dialog,
             [&]
             {
-                preview("resume", "继续恢复");
+                preview("resume", Ui("继续恢复", "Resume", "再開"));
             });
     connect(&rollback, &QPushButton::clicked, &dialog,
             [&]
             {
-                preview("rollback", "回滚到恢复前");
+                preview("rollback", Ui("回滚到恢复前", "Roll back to previous saves", "復元前に戻す"));
             });
     if (reload())
     {

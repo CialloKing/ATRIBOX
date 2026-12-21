@@ -61,6 +61,9 @@ const auto libraryStyle = R"qss(
     QPushButton#primary:hover { background: #1d6dc9; border-color: #1d6dc9; }
     QPushButton#primary:disabled { background: #edf2f8; border-color: #edf2f8; color: #7287a0; }
     QComboBox QAbstractItemView { background: white; selection-background-color: #e1f0ff; selection-color: #1666bf; }
+    QTableWidget, QPlainTextEdit { background: palette(base); border: 1px solid #dce5f0; padding: 4px; }
+    QTableWidget::item:selected, QListWidget::item:selected { background: #e1f0ff; color: #1666bf; }
+    QHeaderView::section { padding: 7px; background: palette(base); color: #607894; border: none; }
     QScrollBar:vertical { width: 9px; background: transparent; }
     QScrollBar::handle:vertical { background: #cdd9e8; border-radius: 4px; min-height: 28px; }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }

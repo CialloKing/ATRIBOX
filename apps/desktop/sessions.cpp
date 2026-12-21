@@ -1,4 +1,5 @@
 #include "library_window.hpp"
+#include "ui.hpp"
 
 #include "application/sessions.hpp"
 #include "application/worker.hpp"
@@ -23,7 +24,9 @@ namespace
 {
 QString State(const Session& session)
 {
-    return session.state == "interrupted" ? "中断" : session.state == "running" ? "计时中" : "已结束";
+    return session.state == "interrupted" ? Ui("中断", "Interrupted", "中断")
+           : session.state == "running"   ? Ui("计时中", "Running", "計測中")
+                                          : Ui("已结束", "Ended", "終了");
 }
 } // namespace
 
@@ -40,18 +43,16 @@ void LibraryWindow::ShowSessions()
     Sessions rows;
 
     QDialog dialog(this);
-    dialog.setWindowTitle("游玩记录 · " + QString::fromStdString(game.title));
+    dialog.setWindowTitle(Ui("游玩记录 · ", "Play history · ", "プレイ履歴 · ") +
+                          QString::fromStdString(game.title));
     dialog.resize(836, 520);
-    dialog.setStyleSheet(
-        "QDialog {background:#f5f8fc;} QTableWidget {background:white; border:1px solid #dce5f0;}"
-        "QHeaderView::section {background:#edf3fb; padding:8px; border:none; color:#526e90;}"
-        "QTableWidget::item:selected {background:#dcecff; color:#165aab;}");
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
     auto* controls = new QHBoxLayout;
     QLabel status;
-    QPushButton start("持续监听"), stop("停止后台"), refresh("刷新计时");
+    QPushButton start(Ui("持续监听", "Monitor", "常時監視")),
+        stop(Ui("停止后台", "Stop monitor", "監視を停止")), refresh(Ui("刷新计时", "Refresh", "更新"));
     controls->addWidget(&status, 1);
     controls->addWidget(&start);
     controls->addWidget(&stop);
@@ -63,7 +64,8 @@ void LibraryWindow::ShowSessions()
     programs.setWordWrap(true);
     layout->addWidget(&programs);
     auto* tracking = new QHBoxLayout;
-    QPushButton select("选择实际游戏程序…"), reset("恢复默认");
+    QPushButton select(Ui("选择实际游戏程序…", "Choose game processes…", "ゲーム本体を指定…")),
+        reset(Ui("恢复默认", "Reset", "初期化"));
     tracking->addWidget(&select);
     tracking->addWidget(&reset);
     tracking->addStretch();
@@ -75,7 +77,9 @@ void LibraryWindow::ShowSessions()
     layout->addWidget(&summary);
     QTableWidget table(0, 5);
     table.setHorizontalHeaderLabels(QStringList()
-                                    << "版本" << "开始" << "最近计时点" << "游玩时长" << "状态");
+                                    << Ui("版本", "Edition", "バージョン") << Ui("开始", "Start", "開始")
+                                    << Ui("最近计时点", "Last checkpoint", "最終記録")
+                                    << Ui("游玩时长", "Playtime", "時間") << Ui("状态", "Status", "状態"));
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
     table.setSelectionMode(QAbstractItemView::SingleSelection);
     table.setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -86,7 +90,8 @@ void LibraryWindow::ShowSessions()
     table.setColumnWidth(2, 192);
     layout->addWidget(&table, 1);
     auto* actions = new QHBoxLayout;
-    QPushButton edit("修正时长"), remove("移除会话"), close("关闭");
+    QPushButton edit(Ui("修正时长", "Edit time", "時間の訂正")),
+        remove(Ui("移除会话", "Remove session", "記録を削除")), close(Ui("关闭", "Close", "閉じる"));
     actions->addWidget(&edit);
     actions->addWidget(&remove);
     actions->addStretch();
@@ -125,7 +130,9 @@ void LibraryWindow::ShowSessions()
                 table.setItem(index, col, new QTableWidgetItem(values[col]));
             }
         }
-        summary.setText(QString("%1 次游玩   ·   %2").arg(rows.size()).arg(history::Duration(total)));
+        summary.setText(QString(Ui("%1 次游玩   ·   %2", "%1 sessions   ·   %2", "%1 回   ·   %2"))
+                            .arg(rows.size())
+                            .arg(history::Duration(total)));
         selection();
     };
     const auto showPrograms = [&](const Result<Targets>& result)
@@ -143,7 +150,10 @@ void LibraryWindow::ShowSessions()
                 names << QString::fromStdString(target.executable);
             }
         }
-        programs.setText(names.empty() ? "请先选择一个安装实例" : "计时程序\n" + names.join("\n"));
+        programs.setText(names.empty()
+                             ? Ui("请先选择一个安装实例", "Select an installation first",
+                                  "インストール先を選択してください")
+                             : Ui("计时程序\n", "Tracked programs\n", "計測プログラム\n") + names.join("\n"));
     };
     const auto change = [&](const std::vector<std::filesystem::path>& paths)
     {
@@ -159,7 +169,7 @@ void LibraryWindow::ShowSessions()
         start.setEnabled(false);
         stop.setEnabled(false);
         refresh.setEnabled(false);
-        status.setText("正在检查后台…");
+        status.setText(Ui("正在检查后台…", "Checking service…", "確認中…"));
         RunAsync(
             dialog,
             [file = library_.File(), action]
@@ -177,9 +187,10 @@ void LibraryWindow::ShowSessions()
                 }
                 const auto& worker = std::get<WorkerStatus>(result);
                 const auto active = worker.pid != 0 && action != WorkerAction::Stop;
-                status.setText(!active             ? "后台未运行"
-                               : worker.persistent ? "持续监听中"
-                                                   : "本次启动期间监听");
+                status.setText(!active ? Ui("后台未运行", "Not running", "停止中")
+                               : worker.persistent
+                                   ? Ui("持续监听中", "Monitoring", "常時監視中")
+                                   : Ui("本次启动期间监听", "Monitoring this launch", "今回のみ監視"));
                 start.setEnabled(!active || !worker.persistent);
                 stop.setEnabled(active);
                 reload();
@@ -194,7 +205,10 @@ void LibraryWindow::ShowSessions()
             [&]
             {
                 if (QMessageBox::question(
-                        &dialog, "停止后台", "结束本档案所有计时并停止监听？游戏会继续运行。",
+                        &dialog, Ui("停止后台", "Stop monitor", "監視を停止"),
+                        Ui("结束本档案所有计时并停止监听？游戏会继续运行。",
+                           "Stop tracking all sessions for this profile? Games will keep running.",
+                           "このプロファイルの計測と監視を停止しますか？ゲームは終了しません。"),
                         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
                 {
                     control(WorkerAction::Stop);
@@ -209,7 +223,11 @@ void LibraryWindow::ShowSessions()
             [&]
             {
                 const auto files = QFileDialog::getOpenFileNames(
-                    &dialog, "选择实际运行的程序，替代启动器计时", QString(), "程序 (*.exe)");
+                    &dialog,
+                    Ui("选择实际运行的程序，替代启动器计时",
+                       "Select the actual game executables instead of the launcher",
+                       "ランチャーに代わる計測プログラムを選択"),
+                    QString(), Ui("程序 (*.exe)", "Programs (*.exe)", "プログラム (*.exe)"));
                 std::vector<std::filesystem::path> paths;
                 for (const auto& path : files)
                 {
@@ -233,14 +251,17 @@ void LibraryWindow::ShowSessions()
         std::int64_t seconds = 0;
         if (erase)
         {
-            ok = QMessageBox::question(&dialog, "移除会话", "移除选中的游玩记录？",
+            ok = QMessageBox::question(&dialog, Ui("移除会话", "Remove session", "記録を削除"),
+                                       Ui("移除选中的游玩记录？", "Remove the selected session?",
+                                          "選択した記録を削除しますか？"),
                                        QMessageBox::Yes | QMessageBox::Cancel,
                                        QMessageBox::Cancel) == QMessageBox::Yes;
         }
         else
         {
-            seconds = QInputDialog::getInt(&dialog, "修正游玩时长", "总秒数", static_cast<int>(row.seconds),
-                                           0, INT_MAX, 1, &ok);
+            seconds = QInputDialog::getInt(&dialog, Ui("修正游玩时长", "Edit playtime", "時間の訂正"),
+                                           Ui("总秒数", "Total seconds", "合計秒数"),
+                                           static_cast<int>(row.seconds), 0, INT_MAX, 1, &ok);
         }
         if (ok)
         {

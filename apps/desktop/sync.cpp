@@ -1,4 +1,5 @@
 #include "sync.hpp"
+#include "ui.hpp"
 
 #include "application/sync.hpp"
 #include "async.hpp"
@@ -31,7 +32,8 @@ bool Read(QWidget& parent, Result<Json> result, Json& data)
 {
     if (const auto* error = std::get_if<Error>(&result))
     {
-        QMessageBox::warning(&parent, "同步目标", QString::fromStdString(error->message));
+        QMessageBox::warning(&parent, Ui("同步目标", "Sync targets", "同期先"),
+                             QString::fromStdString(error->message));
         return false;
     }
     data = std::get<Json>(std::move(result));
@@ -41,61 +43,67 @@ bool Read(QWidget& parent, Result<Json> result, Json& data)
 QString Add(QWidget& parent, const Sync& service)
 {
     QDialog dialog(&parent);
-    dialog.setWindowTitle("添加私人同步目标");
+    dialog.setWindowTitle(Ui("添加私人同步目标", "Add private target", "専用の同期先を追加"));
     dialog.resize(600, 240);
     auto* layout = new QFormLayout(&dialog);
     QLineEdit name, url;
-    url.setPlaceholderText("HTTPS、SSH 地址或本地裸仓库绝对路径");
+    url.setPlaceholderText(Ui("HTTPS、SSH 地址或本地裸仓库绝对路径",
+                              "HTTPS, SSH or absolute path to a bare repository",
+                              "HTTPS、SSH またはベアリポジトリの絶対パス"));
     QSpinBox keep;
     keep.setRange(1, 10000);
     keep.setValue(3);
     auto* path = new QHBoxLayout;
-    QPushButton choose("选择目录");
+    QPushButton choose(Ui("选择目录", "Choose folder", "フォルダー選択"));
     path->addWidget(&url);
     path->addWidget(&choose);
     QComboBox kind, direction, scope, encrypt;
     kind.addItem("Git", "git");
-    kind.addItem("本地目录", "local");
-    kind.addItem("SMB 共享目录", "smb");
+    kind.addItem(Ui("本地目录", "Local folder", "ローカル"), "local");
+    kind.addItem(Ui("SMB 共享目录", "SMB share", "SMB 共有"), "smb");
     kind.addItem("WebDAV", "webdav");
     kind.addItem("S3", "s3");
     kind.addItem("SFTP", "sftp");
-    direction.addItem("双向", "both");
-    direction.addItem("仅上传", "upload");
-    direction.addItem("仅下载", "download");
-    scope.addItem("会话和存档", "both");
-    scope.addItem("仅会话", "sessions");
-    scope.addItem("仅存档", "saves");
-    encrypt.addItem("不加密", "none");
-    encrypt.addItem("全部", "all");
-    encrypt.addItem("存档和本体", "files");
-    encrypt.addItem("仅存档", "saves");
-    encrypt.addItem("仅本体", "game");
-    encrypt.addItem("仅会话", "sessions");
+    direction.addItem(Ui("双向", "Both ways", "双方向"), "both");
+    direction.addItem(Ui("仅上传", "Upload only", "送信のみ"), "upload");
+    direction.addItem(Ui("仅下载", "Download only", "受信のみ"), "download");
+    scope.addItem(Ui("会话和存档", "Sessions and saves", "履歴とセーブ"), "both");
+    scope.addItem(Ui("仅会话", "Sessions only", "履歴のみ"), "sessions");
+    scope.addItem(Ui("仅存档", "Saves only", "セーブのみ"), "saves");
+    encrypt.addItem(Ui("不加密", "None", "なし"), "none");
+    encrypt.addItem(Ui("全部", "All", "すべて"), "all");
+    encrypt.addItem(Ui("存档和本体", "Saves and game", "セーブと本体"), "files");
+    encrypt.addItem(Ui("仅存档", "Saves only", "セーブのみ"), "saves");
+    encrypt.addItem(Ui("仅本体", "Game only", "本体のみ"), "game");
+    encrypt.addItem(Ui("仅会话", "Sessions only", "履歴のみ"), "sessions");
     QLineEdit region("us-east-1"), pin, credential, key;
-    credential.setPlaceholderText("系统凭据名或环境变量前缀，不要填写密码");
-    pin.setPlaceholderText("SHA256 指纹的 Base64 部分");
-    key.setPlaceholderText("选择 remote keygen 创建的密钥文件");
-    QPushButton pick("选择文件");
+    credential.setPlaceholderText(Ui("系统凭据名或环境变量前缀，不要填写密码",
+                                     "Credential name or environment prefix. Never enter passwords.",
+                                     "資格情報名または環境変数の接頭辞。パスワードは入力しないでください。"));
+    pin.setPlaceholderText(
+        Ui("SHA256 指纹的 Base64 部分", "Base64 portion of SHA256 fingerprint", "SHA256 指紋の Base64 部分"));
+    key.setPlaceholderText(Ui("选择 remote keygen 创建的密钥文件", "Key file created by remote keygen",
+                              "remote keygen で作成した鍵"));
+    QPushButton pick(Ui("选择文件", "Choose file", "ファイル選択"));
     auto* keyRow = new QHBoxLayout;
     keyRow->addWidget(&key);
     keyRow->addWidget(&pick);
     QSpinBox rate;
     rate.setRange(0, 10000000);
-    rate.setSpecialValueText("不限速");
+    rate.setSpecialValueText(Ui("不限速", "Unlimited", "制限なし"));
     rate.setSuffix(" KiB/s");
-    layout->addRow("类型", &kind);
-    layout->addRow("目标名称", &name);
-    layout->addRow("地址", path);
-    layout->addRow("每个版本保留的普通快照", &keep);
-    layout->addRow("传输方向", &direction);
-    layout->addRow("常规同步", &scope);
-    layout->addRow("传输速度", &rate);
-    layout->addRow("S3 区域", &region);
-    layout->addRow("主机指纹", &pin);
-    layout->addRow("凭据名", &credential);
-    layout->addRow("客户端加密", &encrypt);
-    layout->addRow("本机密钥", keyRow);
+    layout->addRow(Ui("类型", "Type", "種類"), &kind);
+    layout->addRow(Ui("目标名称", "Target name", "名前"), &name);
+    layout->addRow(Ui("地址", "Address", "アドレス"), path);
+    layout->addRow(Ui("每个版本保留的普通快照", "Snapshots per edition", "各版の保持数"), &keep);
+    layout->addRow(Ui("传输方向", "Direction", "方向"), &direction);
+    layout->addRow(Ui("常规同步", "Regular sync", "通常同期"), &scope);
+    layout->addRow(Ui("传输速度", "Rate", "転送速度"), &rate);
+    layout->addRow(Ui("S3 区域", "S3 region", "S3 リージョン"), &region);
+    layout->addRow(Ui("主机指纹", "Host key", "ホスト鍵"), &pin);
+    layout->addRow(Ui("凭据名", "Credential", "資格情報名"), &credential);
+    layout->addRow(Ui("客户端加密", "Encryption", "暗号化"), &encrypt);
+    layout->addRow(Ui("本机密钥", "Local key", "ローカル鍵"), keyRow);
     QLabel hint;
     hint.setWordWrap(true);
     layout->addRow(&hint);
@@ -113,14 +121,23 @@ QString Add(QWidget& parent, const Sync& service)
         layout->setRowVisible(&encrypt, !git);
         layout->setRowVisible(keyRow, encrypted);
         choose.setVisible(!network);
-        url.setPlaceholderText(git              ? "HTTPS、SSH 或本地裸仓库"
-                               : type == "sftp" ? "sftp://主机/目录/"
-                               : type == "s3"   ? "https://主机/桶/前缀/"
-                               : network        ? "https://主机/目录/"
-                                                : "已存在的独立目录");
-        hint.setText(git ? "请使用独立的私人仓库。凭据交由系统 Git 管理。"
-                         : "请使用独立目录。凭据名对应 Windows 通用凭据 AtriBox/名称，密钥密码对应 "
-                           "AtriBox/名称/key。");
+        url.setPlaceholderText(
+            git              ? Ui("HTTPS、SSH 或本地裸仓库", "HTTPS, SSH or local bare repository",
+                                  "HTTPS、SSH またはベアリポジトリ")
+            : type == "sftp" ? Ui("sftp://主机/目录/", "sftp://host/path/", "sftp://host/path/")
+            : type == "s3"
+                ? Ui("https://主机/桶/前缀/", "https://host/bucket/prefix/", "https://host/bucket/prefix/")
+            : network ? Ui("https://主机/目录/", "https://host/path/", "https://host/path/")
+                      : Ui("已存在的独立目录", "Existing dedicated folder", "既存の専用フォルダー"));
+        hint.setText(git ? Ui("请使用独立的私人仓库。凭据交由系统 Git 管理。",
+                              "Use a dedicated private repository. Git manages credentials.",
+                              "専用の非公開リポジトリを使用してください。資格情報は Git が管理します。")
+                         : Ui("请使用独立目录。凭据名对应 Windows 通用凭据 AtriBox/名称，密钥密码对应 "
+                              "AtriBox/名称/key。",
+                              "Use a dedicated folder. Windows credentials use AtriBox/name and "
+                              "AtriBox/name/key for the key passphrase.",
+                              "専用フォルダーを使用してください。Windows 資格情報は "
+                              "AtriBox/名前、鍵のパスワードは AtriBox/名前/key です。"));
     };
     QObject::connect(&kind, &QComboBox::currentIndexChanged, &dialog,
                      [&]
@@ -132,21 +149,23 @@ QString Add(QWidget& parent, const Sync& service)
     QObject::connect(&pick, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         const auto selected = QFileDialog::getOpenFileName(&dialog, "选择本地密钥文件");
+                         const auto selected = QFileDialog::getOpenFileName(
+                             &dialog, Ui("选择本地密钥文件", "Choose local key", "鍵を選択"));
                          if (!selected.isEmpty())
                          {
                              key.setText(selected);
                          }
                      });
     fields();
-    QPushButton submit("确认添加");
+    QPushButton submit(Ui("确认添加", "Confirm", "追加"));
     submit.setObjectName("primary");
     layout->addRow(&submit);
     QObject::connect(&choose, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         const auto selected =
-                             QFileDialog::getExistingDirectory(&dialog, "选择独立的同步目录");
+                         const auto selected = QFileDialog::getExistingDirectory(
+                             &dialog,
+                             Ui("选择独立的同步目录", "Choose dedicated folder", "専用フォルダー選択"));
                          if (!selected.isEmpty())
                          {
                              url.setText(selected);
@@ -201,17 +220,21 @@ QString Description(const Json& stats, const QString& edition)
     };
     if (stats.contains("batches"))
     {
-        lines << QString("已发布 %1 个批次    存档合计 %2    去重后 %3")
+        lines << QString(Ui("已发布 %1 个批次    存档合计 %2    去重后 %3",
+                            "%1 batches    Saves %2    Unique %3", "%1 バッチ    セーブ %2    重複除外 %3"))
                      .arg(stats.at("batches").get<int>())
                      .arg(bytes("logical_bytes"), bytes("unique_bytes"));
     }
     else
     {
-        lines << QString("存档合计 %1    去重后 %2    可达对象 %3    本地缓存 %4")
+        lines << QString(Ui("存档合计 %1    去重后 %2    可达对象 %3    本地缓存 %4",
+                            "Saves %1    Unique %2    Reachable %3    Local cache %4",
+                            "セーブ %1    重複除外 %2    到達可能 %3    キャッシュ %4"))
                      .arg(bytes("logical_bytes"), bytes("unique_bytes"), bytes("reachable_bytes"),
                           bytes("cache_bytes"));
     }
-    lines << QString("目标内共 %1 条会话，%2 份快照，已淘汰 %3 份。")
+    lines << QString(Ui("目标内共 %1 条会话，%2 份快照，已淘汰 %3 份。",
+                        "%1 sessions, %2 snapshots, %3 expired.", "履歴 %1 件、保存 %2 件、期限切れ %3 件。"))
                  .arg(stats.at("sessions").get<int>())
                  .arg(stats.at("snapshots").size())
                  .arg(stats.at("expired").size());
@@ -219,12 +242,14 @@ QString Description(const Json& stats, const QString& edition)
     {
         lines << Text(anomaly, "reason") + "    " + Text(anomaly, "ref");
     }
-    lines << "" << "所选版本的快照";
+    lines << "" << Ui("所选版本的快照", "Edition snapshots", "選択した版の保存データ");
     for (const auto& row : stats.at("snapshots"))
     {
         if (Text(row, "edition_id") == edition)
         {
-            const QString state = row.at("conflict") ? "分叉" : row.at("locked") ? "锁定" : "普通";
+            const QString state = row.at("conflict") ? Ui("分叉", "Fork", "分岐")
+                                  : row.at("locked") ? Ui("锁定", "Locked", "ロック")
+                                                     : Ui("普通", "Regular", "通常");
             lines << state + "    " + history::Time(row.at("created_at")) + "    " + Text(row, "id");
         }
     }
@@ -233,7 +258,9 @@ QString Description(const Json& stats, const QString& edition)
 
 bool Approve(QWidget& parent, const Json& preview)
 {
-    QMessageBox confirm(QMessageBox::Question, "确认同步", "按目标设置传输所选版本吗？",
+    QMessageBox confirm(QMessageBox::Question, Ui("确认同步", "Confirm sync", "同期の確認"),
+                        Ui("按目标设置传输所选版本吗？", "Transfer this edition using target settings?",
+                           "設定どおりに転送しますか？"),
                         QMessageBox::Yes | QMessageBox::Cancel, &parent);
     confirm.setTextFormat(Qt::PlainText);
     QStringList changes;
@@ -249,18 +276,25 @@ bool Approve(QWidget& parent, const Json& preview)
         const auto& t = preview.at("transfer");
         const auto mode = Text(preview, "direction");
         confirm.setInformativeText(
-            QString("目标  %1    %2\n将上传 %3 个新块，复用 %4 个块。\n下载的存档仅进入时间线。")
-                .arg(Text(preview, "remote"), mode == "both"     ? "双向"
-                                              : mode == "upload" ? "仅上传"
-                                                                 : "仅下载")
+            QString(
+                Ui("目标  %1    %2\n将上传 %3 个新块，复用 %4 个块。\n下载的存档仅进入时间线。",
+                   "Target  %1    %2\nUpload %3 new chunks and reuse %4.\nDownloads go to the timeline only.",
+                   "同期先  %1    %2\n新規 %3 ブロック、再利用 %4。\n受信先はタイムラインのみです。"))
+                .arg(Text(preview, "remote"), mode == "both"     ? Ui("双向", "Both ways", "双方向")
+                                              : mode == "upload" ? Ui("仅上传", "Upload only", "送信のみ")
+                                                                 : Ui("仅下载", "Download only", "受信のみ"))
                 .arg(t.at("uploaded_chunks").get<int>())
                 .arg(t.at("reused_chunks").get<int>()));
     }
     else
     {
         confirm.setInformativeText(
-            QString("目标  %1\n远端版本  %2\n合并后 %3 条会话，更新 %4 个引用，其中移除 "
-                    "%5 个过期标签。\n下载到时间线，不覆盖本机存档。")
+            QString(Ui("目标  %1\n远端版本  %2\n合并后 %3 条会话，更新 %4 个引用，其中移除 %5 "
+                       "个过期标签。\n下载到时间线，不覆盖本机存档。",
+                       "Target  %1\nRemote edition  %2\n%3 merged sessions, %4 ref changes, removing %5 "
+                       "expired tags.\nDownloads do not replace local saves.",
+                       "同期先  %1\nリモート版  %2\n統合後 %3 件、参照更新 %4 件、うち %5 "
+                       "件の期限切れタグを削除。\n手元のセーブは保持されます。"))
                 .arg(Text(preview, "remote"), Text(preview, "remote_edition"))
                 .arg(preview.at("sessions").get<int>())
                 .arg(changes.size())
@@ -276,14 +310,15 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 const std::string& edition)
 {
     TaskDialog dialog(&parent);
-    dialog.setWindowTitle("同步目标");
+    dialog.setWindowTitle(Ui("同步目标", "Sync targets", "同期先"));
     dialog.resize(795, 520);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
     auto* header = new QHBoxLayout;
     QComboBox target, versions, tags;
-    QPushButton add("添加目标"), remove("解除关联"), inspect("检查目标");
+    QPushButton add(Ui("添加目标", "Add target", "同期先追加")), remove(Ui("解除关联", "Unlink", "連携解除")),
+        inspect(Ui("检查目标", "Inspect", "確認"));
     header->addWidget(&target, 1);
     header->addWidget(&add);
     header->addWidget(&remove);
@@ -301,15 +336,17 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     auto* gameBar = new QHBoxLayout(&games);
     gameBar->setContentsMargins(0, 0, 0, 0);
     QComboBox batches;
-    batches.setPlaceholderText("此版本暂无本体批次");
-    tags.setPlaceholderText("此版本暂无快照");
-    QPushButton push("预览本体上传"), pull("导出本体");
+    batches.setPlaceholderText(Ui("此版本暂无本体批次", "No game batches", "本体バッチなし"));
+    tags.setPlaceholderText(Ui("此版本暂无快照", "No snapshots", "保存なし"));
+    QPushButton push(Ui("预览本体上传", "Preview upload", "送信プレビュー")),
+        pull(Ui("导出本体", "Export game", "本体書き出し"));
     gameBar->addWidget(&batches, 1);
     gameBar->addWidget(&pull);
     gameBar->addWidget(&push);
     layout->addWidget(&games);
     auto* bar = new QHBoxLayout;
-    QPushButton run("预览同步"), download("取回此快照"), close("关闭");
+    QPushButton run(Ui("预览同步", "Preview sync", "同期プレビュー")),
+        download(Ui("取回此快照", "Get snapshot", "取得")), close(Ui("关闭", "Close", "閉じる"));
     run.setObjectName("primary");
     bar->addWidget(&tags, 1);
     bar->addWidget(&download);
@@ -332,11 +369,20 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         const auto index = target.currentIndex();
         remove.setEnabled(index >= 0);
         inspect.setEnabled(index >= 0);
-        status.setText(index >= 0 ? Text(targets.at(index), "url") : "先添加一个独立的私人同步目标。");
+        status.setText(index >= 0
+                           ? Text(targets.at(index), "url")
+                           : Ui("先添加一个独立的私人同步目标。", "Add a dedicated private target first.",
+                                "専用の同期先を追加してください。"));
         details.setPlainText(
-            "先检查目标，再选择同一发行版本。其他设备上的版本需要手动关联。\n\n常规同步仅传输版本标识、已结束"
-            "会话"
-            "与已备份的存档内容。\n作品名称、快照备注和本机路径留在本机。游戏本体须另行确认。");
+            Ui("先检查目标，再选择同一发行版本。其他设备上的版本需要手动关联。\n\n常规同步仅传输版本标识、已"
+               "结束会话与已备份的存档内容。\n作品名称、快照备注和本机路径留在本机。游戏本体须另行确认。",
+               "Inspect the target, then select the same edition. Link other devices manually.\n\nRegular "
+               "sync transfers edition IDs, finished sessions and backed-up saves.\nTitles, notes and local "
+               "paths stay here. Game files require separate confirmation.",
+               "同期先を確認し、同じ版を選択してください。他のデバイスの版は手動で連携します。\n\n通常の同期"
+               "では版 "
+               "ID、終了したセッションと保存済みデータを転送します。\n作品名、メモ、パスは手元に残ります。本"
+               "体は別途確認します。"));
     };
     auto reload = [&](const QString& selected = QString())
     {
@@ -404,7 +450,8 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 {
                     if (Text(row, "edition_id") == chosen)
                     {
-                        batches.addItem(QString("批次 %1   ·   %2 个文件")
+                        batches.addItem(QString(Ui("批次 %1   ·   %2 个文件", "Batch %1   ·   %2 files",
+                                                   "バッチ %1   ·   %2 ファイル"))
                                             .arg(Text(row, "batch").left(12))
                                             .arg(row.at("files").get<int>()),
                                         Text(row, "batch"));
@@ -428,26 +475,30 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                              reload(name);
                          }
                      });
-    QObject::connect(
-        &remove, &QPushButton::clicked, &dialog,
-        [&]
-        {
-            if (QMessageBox::question(
-                    &dialog, "解除本机关联", "解除此目标的全部本机版本关联？远端仓库和本机快照都会保留。",
-                    QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
-            {
-                Json ignored;
-                Read(dialog, service.Remove(target.currentText().toStdString(), true), ignored);
-                reload();
-            }
-        });
+    QObject::connect(&remove, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         if (QMessageBox::question(
+                                 &dialog, Ui("解除本机关联", "Unlink target", "連携解除"),
+                                 Ui("解除此目标的全部本机版本关联？远端仓库和本机快照都会保留。",
+                                    "Unlink all local editions from this target? Remote data and local "
+                                    "snapshots will be kept.",
+                                    "この同期先の連携をすべて解除しますか？双方のデータは保持されます。"),
+                                 QMessageBox::Yes | QMessageBox::Cancel,
+                                 QMessageBox::Cancel) == QMessageBox::Yes)
+                         {
+                             Json ignored;
+                             Read(dialog, service.Remove(target.currentText().toStdString(), true), ignored);
+                             reload();
+                         }
+                     });
     QObject::connect(
         &inspect, &QPushButton::clicked, &dialog,
         [&]
         {
             reset();
             execute(
-                "正在核对远端引用和快照…",
+                Ui("正在核对远端引用和快照…", "Checking refs and snapshots…", "確認中…"),
                 [=, name = target.currentText().toStdString()]
                 {
                     return service.Inspect(name);
@@ -461,24 +512,31 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                     if (bindings.contains(edition))
                     {
                         const auto id = QString::fromStdString(bindings.at(edition).get<std::string>());
-                        versions.addItem("已关联    " + id, id);
+                        versions.addItem(Ui("已关联    ", "Linked    ", "連携済み    ") + id, id);
                     }
                     else
                     {
                         versions.setEnabled(true);
-                        versions.addItem(stats.at("editions").contains(edition) ? "同一版本    " + local
-                                                                                : "新建远端版本    " + local,
-                                         local);
+                        versions.addItem(
+                            stats.at("editions").contains(edition)
+                                ? Ui("同一版本    ", "Same edition    ", "同じ版    ") + local
+                                : Ui("新建远端版本    ", "New remote edition    ", "新規作成    ") + local,
+                            local);
                         for (const auto& [id, game] : stats.at("editions").items())
                         {
                             if (id != edition)
                             {
                                 const auto name = QString::fromStdString(id);
-                                versions.addItem("关联现有版本    " + name, name);
+                                versions.addItem(Ui("关联现有版本    ", "Link existing edition    ",
+                                                    "既存の版に連携    ") +
+                                                     name,
+                                                 name);
                             }
                         }
                     }
-                    status.setText(QString("本机版本  %1    ·    每个版本保留 %2 份普通快照")
+                    status.setText(QString(Ui("本机版本  %1    ·    每个版本保留 %2 份普通快照",
+                                              "Local edition  %1    ·    Keep %2 snapshots per edition",
+                                              "ローカル版  %1    ·    各版 %2 件保持"))
                                        .arg(local)
                                        .arg(remote.at("keep").get<int>()));
                 });
@@ -495,7 +553,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         }
         request.preview = true;
         execute(
-            "正在预览传输…",
+            Ui("正在预览传输…", "Previewing…", "プレビュー中…"),
             [=]
             {
                 return service.Run(request);
@@ -503,20 +561,26 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             [&, request, single](const Json& preview)
             {
                 const bool accepted =
-                    single ? QMessageBox::question(&dialog, "取回快照", "将所选快照下载到本机时间线并锁定？",
-                                                   QMessageBox::Yes | QMessageBox::Cancel,
-                                                   QMessageBox::Cancel) == QMessageBox::Yes
-                           : Approve(dialog, preview);
+                    single
+                        ? QMessageBox::question(&dialog, Ui("取回快照", "Get snapshot", "取得"),
+                                                Ui("将所选快照下载到本机时间线并锁定？",
+                                                   "Download and lock the selected snapshot on the timeline?",
+                                                   "取得してタイムラインにロックしますか？"),
+                                                QMessageBox::Yes | QMessageBox::Cancel,
+                                                QMessageBox::Cancel) == QMessageBox::Yes
+                        : Approve(dialog, preview);
                 if (!accepted)
                 {
-                    status.setText("已取消，没有发布或导入数据。");
+                    status.setText(Ui("已取消，没有发布或导入数据。",
+                                      "Cancelled. Nothing published or imported.",
+                                      "中止しました。データは変更されません。"));
                     return;
                 }
                 auto apply = request;
                 apply.preview = false;
                 apply.confirmed = true;
                 execute(
-                    "正在传输并复核…",
+                    Ui("正在传输并复核…", "Transferring and verifying…", "転送と確認中…"),
                     [=]
                     {
                         return service.Run(apply);
@@ -533,9 +597,14 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                 ++conflicts;
                             }
                         }
-                        status.setText(
-                            conflicts ? QString("已保留 %1 份分叉快照，请返回时间线核对。").arg(conflicts)
-                                      : "已完成。请返回时间线查看，游戏目录中的存档保持原样。");
+                        status.setText(conflicts
+                                           ? QString(Ui("已保留 %1 份分叉快照，请返回时间线核对。",
+                                                        "%1 forked snapshots preserved. Check the timeline.",
+                                                        "分岐 %1 件を保存。タイムラインを確認してください。"))
+                                                 .arg(conflicts)
+                                           : Ui("已完成。请返回时间线查看，游戏目录中的存档保持原样。",
+                                                "Done. Check the timeline. Local saves are unchanged.",
+                                                "完了しました。手元のセーブは変更されていません。"));
                     });
             });
     };
@@ -549,7 +618,8 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         if (!send)
         {
             request.gameBatch = batches.currentData().toString().toStdString();
-            const auto folder = QFileDialog::getSaveFileName(&dialog, "指定新建目录的名称");
+            const auto folder = QFileDialog::getSaveFileName(
+                &dialog, Ui("指定新建目录的名称", "Name the new folder", "新しいフォルダー名"));
             if (folder.isEmpty())
             {
                 return;
@@ -558,18 +628,23 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         }
         request.preview = true;
         execute(
-            "正在核对游戏本体…",
+            Ui("正在核对游戏本体…", "Checking game files…", "本体を確認中…"),
             [=]
             {
                 return service.Run(request);
             },
             [&, request, send](const Json& plan)
             {
-                QMessageBox prompt(QMessageBox::Question, "单独传输游戏本体",
-                                   QString(send ? "确认上传所列的 %1 个文件？请展开详情核对私有文件。"
-                                                : "确认将 %1 个文件导出到新目录？程序不会自动启动。")
-                                       .arg(plan.at("files").get<int>()),
-                                   QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+                QMessageBox prompt(
+                    QMessageBox::Question, Ui("单独传输游戏本体", "Separate game transfer", "本体の個別転送"),
+                    QString(send ? Ui("确认上传所列的 %1 个文件？请展开详情核对私有文件。",
+                                      "Upload %1 files? Expand details and review private files.",
+                                      "%1 ファイルを送信しますか？詳細を開いて確認してください。")
+                                 : Ui("确认将 %1 个文件导出到新目录？程序不会自动启动。",
+                                      "Export %1 files to a new folder? No program will be launched.",
+                                      "新しいフォルダーに %1 ファイルを書き出しますか？自動起動はしません。"))
+                        .arg(plan.at("files").get<int>()),
+                    QMessageBox::Yes | QMessageBox::Cancel, &dialog);
                 prompt.setDefaultButton(QMessageBox::Cancel);
                 if (send)
                 {
@@ -582,14 +657,15 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 }
                 if (prompt.exec() != QMessageBox::Yes)
                 {
-                    status.setText("已取消传输。");
+                    status.setText(Ui("已取消传输。", "Transfer cancelled.", "転送中止。"));
                     return;
                 }
                 auto apply = request;
                 apply.preview = false;
                 apply.confirmed = true;
                 execute(
-                    "正在传输并复核游戏文件…",
+                    Ui("正在传输并复核游戏文件…", "Transferring and verifying game files…",
+                       "ゲームファイルを転送・検証中…"),
                     [=]
                     {
                         return service.Run(apply);
@@ -597,7 +673,9 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                     [&](const Json& data)
                     {
                         reload(target.currentText());
-                        status.setText(QString("本体传输完成，批次 %1").arg(Text(data, "batch").left(12)));
+                        status.setText(QString(Ui("本体传输完成，批次 %1", "Game transfer complete, batch %1",
+                                                  "転送完了、バッチ %1"))
+                                           .arg(Text(data, "batch").left(12)));
                     });
             });
     };

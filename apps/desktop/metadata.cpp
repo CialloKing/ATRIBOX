@@ -1,6 +1,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "ui.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -21,9 +22,6 @@ QString Text(const std::string& value)
     return QString::fromStdString(value);
 }
 
-const QStringList labels = QStringList() << "中文名" << "原名" << "英文名" << "别名" << "简介" << "厂商"
-                                         << "发售日" << "发行版本" << "封面" << "背景图" << "标签" << "角色"
-                                         << "声优" << "相关作品" << "评分";
 } // namespace
 
 void LibraryWindow::EditMetadata()
@@ -32,6 +30,15 @@ void LibraryWindow::EditMetadata()
     {
         return;
     }
+    const QStringList labels =
+        QStringList() << Ui("中文名", "Chinese title", "中国語名") << Ui("原名", "Original title", "原題")
+                      << Ui("英文名", "English title", "英語名") << Ui("别名", "Aliases", "別名")
+                      << Ui("简介", "Description", "概要") << Ui("厂商", "Developer", "メーカー")
+                      << Ui("发售日", "Release date", "発売日") << Ui("发行版本", "Edition", "バージョン")
+                      << Ui("封面", "Cover", "表紙") << Ui("背景图", "Background", "背景")
+                      << Ui("标签", "Tags", "タグ") << Ui("角色", "Characters", "キャラクター")
+                      << Ui("声优", "Cast", "声優") << Ui("相关作品", "Related games", "関連作品")
+                      << Ui("评分", "Rating", "評価");
     const auto id = Current()->id;
     auto initial = library_.GetMetadata(id);
     if (const auto* error = std::get_if<Error>(&initial))
@@ -41,12 +48,7 @@ void LibraryWindow::EditMetadata()
     }
     auto info = std::get<Metadata>(std::move(initial));
     QDialog dialog(this);
-    dialog.setStyleSheet("QDialog { background: #f5f8fc; } "
-                         "QPlainTextEdit, QListWidget { border: 1px solid #dce5f0; border-radius: 7px; "
-                         "background: white; padding: 5px; } "
-                         "QListWidget::item { padding: 6px; } "
-                         "QListWidget::item:selected { background: #e1f0ff; color: #1666bf; }");
-    dialog.setWindowTitle("资料与来源 · " + Text(Current()->title));
+    dialog.setWindowTitle(Ui("资料与来源 · ", "Metadata · ", "作品情報 · ") + Text(Current()->title));
     dialog.resize(828, 536);
     auto* layout = new QHBoxLayout(&dialog);
     layout->setContentsMargins(22, 22, 22, 22);
@@ -55,7 +57,7 @@ void LibraryWindow::EditMetadata()
     auto* remote = new QVBoxLayout;
     layout->addLayout(local, 4);
     layout->addLayout(remote, 5);
-    local->addWidget(new QLabel("本地资料"));
+    local->addWidget(new QLabel(Ui("本地资料", "Local data", "ローカル情報")));
     QComboBox field;
     for (const auto& name : MetadataFields())
     {
@@ -66,19 +68,23 @@ void LibraryWindow::EditMetadata()
     QLabel origin;
     local->addWidget(&origin);
     QPlainTextEdit editor;
-    editor.setPlaceholderText("填写内容并锁定后，刷新将保留你的修改。");
+    editor.setPlaceholderText(Ui("填写内容并锁定后，刷新将保留你的修改。",
+                                 "Lock a field to keep your edits when refreshing.",
+                                 "更新時に変更を保持するには項目をロックします。"));
     local->addWidget(&editor, 2);
     auto* actions = new QHBoxLayout;
-    QPushButton save("保存并锁定"), unlock("解除锁定");
+    QPushButton save(Ui("保存并锁定", "Save and lock", "保存してロック")),
+        unlock(Ui("解除锁定", "Unlock", "ロック解除"));
     actions->addWidget(&save);
     actions->addWidget(&unlock);
     local->addLayout(actions);
     QPlainTextEdit alternatives;
     alternatives.setReadOnly(true);
-    alternatives.setPlaceholderText("关联后可在这里比较各站资料。");
-    local->addWidget(new QLabel("各来源的内容"));
+    alternatives.setPlaceholderText(Ui("关联后可在这里比较各站资料。", "Link a source to compare its data.",
+                                       "連携するとデータを比較できます。"));
+    local->addWidget(new QLabel(Ui("各来源的内容", "Source values", "取得元別の情報")));
     local->addWidget(&alternatives, 1);
-    QPushButton cover("下载并替换展示封面");
+    QPushButton cover(Ui("下载并替换展示封面", "Download and replace cover", "表紙を取得して変更"));
     local->addWidget(&cover);
 
     auto* top = new QHBoxLayout;
@@ -87,7 +93,7 @@ void LibraryWindow::EditMetadata()
     source.addItem("VNDB", "vndb");
     source.addItem("Steam", "steam");
     QLineEdit query(Text(Current()->title));
-    QPushButton search("联网搜索");
+    QPushButton search(Ui("联网搜索", "Search online", "オンライン検索"));
     search.setDefault(true);
     top->addWidget(&source);
     top->addWidget(&query, 1);
@@ -97,16 +103,19 @@ void LibraryWindow::EditMetadata()
     remote->addWidget(&matches, 1);
     auto* row = new QHBoxLayout;
     QLineEdit external;
-    external.setPlaceholderText("外部 ID，例如 15912");
-    QPushButton fetch("预览条目");
+    external.setPlaceholderText(Ui("外部 ID，例如 15912", "External ID, e.g. 15912", "外部 ID（例 15912）"));
+    QPushButton fetch(Ui("预览条目", "Preview", "プレビュー"));
     row->addWidget(&external, 1);
     row->addWidget(&fetch);
     remote->addLayout(row);
     QPlainTextEdit preview;
-    preview.setPlaceholderText("请选择候选或输入外部 ID，再预览。只会向所选站点发送搜索词或 ID。");
+    preview.setPlaceholderText(
+        Ui("请选择候选或输入外部 ID，再预览。只会向所选站点发送搜索词或 ID。",
+           "Select a result or enter an ID. Only the chosen provider receives your search or ID.",
+           "候補を選択するか ID を入力してください。検索語または ID は選択したサイトにのみ送信されます。"));
     preview.setReadOnly(true);
     remote->addWidget(&preview, 2);
-    QPushButton bind("确认关联并更新资料");
+    QPushButton bind(Ui("确认关联并更新资料", "Confirm link and update", "連携して更新"));
     bind.setObjectName("primary");
     bind.setEnabled(false);
     remote->addWidget(&bind);
@@ -116,17 +125,18 @@ void LibraryWindow::EditMetadata()
         const auto key = field.currentData().toString().toStdString();
         const auto current = info.fields.contains(key) ? info.fields.at(key) : MetadataValue();
         editor.setPlainText(Text(current.value));
-        origin.setText(current.locked           ? "手工锁定"
-                       : current.source.empty() ? "未填写"
-                                                : "当前来源 · " + Text(current.source));
+        origin.setText(current.locked ? Ui("手工锁定", "Locked", "ロック中")
+                       : current.source.empty()
+                           ? Ui("未填写", "Empty", "未入力")
+                           : Ui("当前来源 · ", "Current source · ", "取得元 · ") + Text(current.source));
         unlock.setEnabled(current.locked);
         alternatives.clear();
         if (info.alternatives.contains(key))
         {
             for (const auto& [from, value] : info.alternatives.at(key))
             {
-                alternatives.appendPlainText((from == "manual" ? "手工" : Text(from)) + "\n" + Text(value) +
-                                             "\n");
+                alternatives.appendPlainText((from == "manual" ? Ui("手工", "Manual", "手動") : Text(from)) +
+                                             "\n" + Text(value) + "\n");
             }
         }
         cover.setVisible(key == "cover" && !current.value.empty());
@@ -204,7 +214,10 @@ void LibraryWindow::EditMetadata()
                             file.write(bytes.data(), bytes.size()) != static_cast<qint64>(bytes.size()) ||
                             !file.flush() || !SaveCover(directory_, Text(id), file.fileName()))
                         {
-                            Report(Error(9, "COVER_FAILED", "封面未保存，请检查图片格式和档案目录"));
+                            Report(Error(9, "COVER_FAILED",
+                                         Ui("封面未保存，请检查图片格式和档案目录",
+                                            "Cover not saved. Check image format and profile folder.",
+                                            "保存できません。画像形式とフォルダーを確認してください。")));
                             return;
                         }
                         dialog.accept();
@@ -215,7 +228,7 @@ void LibraryWindow::EditMetadata()
             {
                 reset();
                 busy(true);
-                preview.setPlainText("正在检索…");
+                preview.setPlainText(Ui("正在检索…", "Searching…", "検索中…"));
                 RunAsync(
                     dialog,
                     [site = source.currentData().toString().toStdString(), term = query.text().toStdString()]
@@ -239,8 +252,11 @@ void LibraryWindow::EditMetadata()
                                                             &matches);
                             hit->setData(Qt::UserRole, Text(item.external_id));
                         }
-                        preview.setPlainText(matches.count() ? "选择候选后点击「预览条目」。"
-                                                             : "没有匹配的条目");
+                        preview.setPlainText(matches.count()
+                                                 ? Ui("选择候选后点击「预览条目」。",
+                                                      "Choose a result and click Preview.",
+                                                      "候補を選んでプレビューしてください。")
+                                                 : Ui("没有匹配的条目", "No matches", "該当なし"));
                     });
             });
     connect(&matches, &QListWidget::currentItemChanged, &dialog,
@@ -263,7 +279,7 @@ void LibraryWindow::EditMetadata()
             {
                 candidate.reset();
                 busy(true);
-                preview.setPlainText("正在读取…");
+                preview.setPlainText(Ui("正在读取…", "Loading…", "読み込み中…"));
                 RunAsync(
                     dialog,
                     [site = source.currentData().toString().toStdString(),
