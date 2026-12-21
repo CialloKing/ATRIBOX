@@ -74,7 +74,7 @@ const Provider providers[] =
         }
     },
     {
-        MetadataSource("nextmoe", "NextMoe", "12"), PositiveId<std::int64_t>, sources::LookupNextMoe,
+        MetadataSource("nextmoe", "鲲 Galgame / NextMoe", "12"), PositiveId<std::int64_t>, sources::LookupNextMoe,
         10, 10, 10,
         {
             "https://image.kungal.iloveren.link/"
@@ -86,6 +86,12 @@ const Provider providers[] =
         {
             "https://cdn.ymgal.games/archive/main/",
             "https://store.ymgal.games/archive/main/"
+        }
+    },
+    {
+        MetadataSource("erogamescape", "批评空间（经 NextMoe）", "29089"), PositiveId<std::int64_t>, sources::LookupErogameScape,
+        1, 1, 1,
+        {
         }
     }
 };

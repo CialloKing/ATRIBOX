@@ -4,6 +4,20 @@ namespace atri::sources
 {
 namespace
 {
+const std::string works = "https://api.nextmoe.dev/v2/catalog/works";
+
+std::string Rating(const Json& item, const char* source)
+{
+    for (const auto& rating : Field(item, "ratings"))
+    {
+        if (Text(rating, "source") == source && Field(rating, "vote_count") > 0)
+        {
+            return Text(rating, "score");
+        }
+    }
+    return "";
+}
+
 std::string Localized(const Json& item, const char* language)
 {
     return Text(Field(Field(item, "localized"), language), "value");
@@ -81,6 +95,15 @@ Subject NextMoe(const Json& item)
     f["released"] = Text(item, "release_date");
     f["cover"] = Cover(item);
     f["description"] = Description(item);
+    f["rating"] = Rating(item, "nextmoe");
+    for (const auto& relation : Field(item, "relations"))
+    {
+        const auto& work = Field(relation, "work");
+        if (Text(work, "medium") == "galgame")
+        {
+            AppendLine(f["related"], Text(work, "display_name"));
+        }
+    }
     for (const auto& title : Field(item, "titles"))
     {
         if (Text(title, "title_kind") == "alias")
@@ -117,20 +140,63 @@ Subject NextMoe(const Json& item)
 
 Subjects LookupNextMoe(const std::string& query, bool exact)
 {
-    const std::string works = "https://api.nextmoe.dev/v2/catalog/works";
     Subjects matches;
     if (exact)
     {
         const auto item =
-            Request(works + "/" + query + "?include=titles,intros,companies,tags,characters,covers");
+            Request(works + "/" + query +
+                    "?include=titles,intros,companies,tags,characters,covers,relations,ratings");
         matches.push_back(NextMoe(item));
     }
     else
     {
-        const auto result = Request(works + "?q=" + EncodeQuery(query) + "&limit=8&include=titles,companies");
+        const auto result =
+            Request(works + "?q=" + EncodeQuery(query) + "&medium=galgame&limit=8&include=titles,companies");
         for (const auto& item : result.at("items"))
         {
             matches.push_back(NextMoe(item));
+        }
+    }
+    return matches;
+}
+
+Subjects LookupErogameScape(const std::string& query, bool exact)
+{
+    const auto filter =
+        exact ? "refs=erogamescape:" + query : "q=" + EncodeQuery(query) + "&medium=galgame&limit=24";
+    const auto result = Request(works + "?" + filter + "&include=refs,ratings");
+    Subjects matches;
+    for (const auto& item : result.at("items"))
+    {
+        if (Text(item, "medium") != "galgame")
+        {
+            continue;
+        }
+        // 目录中的评分属于作品，不能把一个汇总分分配给多个批评空间版本。
+        std::string id;
+        for (const auto& ref : Field(item, "refs"))
+        {
+            if (Text(ref, "source") == "erogamescape")
+            {
+                if (!id.empty())
+                {
+                    id.clear();
+                    break;
+                }
+                id = Text(ref, "external_id");
+            }
+        }
+        const auto score = Rating(item, "erogamescape");
+        if (!id.empty() && !score.empty())
+        {
+            auto& match = matches.emplace_back();
+            match.external_id = id;
+            match.fields["original"] = Text(item, "display_name");
+            match.fields["rating"] = score;
+            if (matches.size() == 8)
+            {
+                break;
+            }
         }
     }
     return matches;
