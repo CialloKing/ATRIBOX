@@ -4,6 +4,9 @@
 #include "platform/http.hpp"
 #include "sync/repository.hpp"
 
+#ifdef _WIN32
+#include "platform/windows.hpp"
+#endif
 #include <curl/curl.h>
 #include <pugixml.hpp>
 #include <sodium.h>
