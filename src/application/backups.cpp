@@ -301,7 +301,7 @@ Result<DatabaseBackups::Json> DatabaseBackups::Restore(const std::string& id, co
                        {
                            throw Error(7, "DESTINATION_UNAVAILABLE", "恢复目标已存在");
                        }
-                       fs::rename(stage, target);
+                       PublishDirectory(stage, target);
                    }
                    catch (...)
                    {

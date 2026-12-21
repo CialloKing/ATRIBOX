@@ -8,11 +8,15 @@
 #include <algorithm>
 #include <array>
 #include <fstream>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#elif defined(__linux__)
+#include <fcntl.h>
+#include <stdio.h>
 #endif
 
 namespace atri
@@ -161,6 +165,42 @@ void CheckPath(const fs::path& path)
             UnsafePath();
         }
     }
+}
+
+void PublishDirectory(const fs::path& stage, const fs::path& target)
+{
+    // 先检查再 rename 仍可能覆盖并发创建的空目录。发布时由系统原子拒绝重名。
+    CheckPath(stage);
+    CheckPath(target);
+#ifdef _WIN32
+    for (int delay = 10;; delay *= 2)
+    {
+        if (MoveFileExW(stage.c_str(), target.c_str(), 0))
+        {
+            return;
+        }
+        const auto code = GetLastError();
+        // Windows 上新写入的 EXE 可能被短暂占用，只重试最后的目录改名。
+        if (delay > 160 || (code != ERROR_SHARING_VIOLATION && code != ERROR_ACCESS_DENIED))
+        {
+            throw fs::filesystem_error("MoveFileExW", stage, target,
+                                       std::error_code(code, std::system_category()));
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+    }
+#elif defined(__linux__)
+    if (renameat2(AT_FDCWD, stage.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE) != 0)
+    {
+        throw fs::filesystem_error("renameat2", stage, target,
+                                   std::error_code(errno, std::generic_category()));
+    }
+#else
+    if (fs::exists(target))
+    {
+        throw Error(7, "DESTINATION_EXISTS", "目标目录已存在");
+    }
+    fs::rename(stage, target);
+#endif
 }
 
 fs::path Below(const fs::path& base, const std::string& relative)

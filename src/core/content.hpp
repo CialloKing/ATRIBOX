@@ -21,6 +21,7 @@ Content HashFile(const std::filesystem::path& path,
 bool ValidDigest(const std::string& digest);
 bool Redirected(const std::filesystem::path& path);
 void CheckPath(const std::filesystem::path& path);
+void PublishDirectory(const std::filesystem::path& stage, const std::filesystem::path& target);
 void RequireComponent(const std::string& name);
 std::filesystem::path Below(const std::filesystem::path& base, const std::string& relative);
 } // namespace atri

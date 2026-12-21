@@ -137,7 +137,7 @@ Json ExportGame(TransferStore& store, const Catalog& catalog, const fs::path& pr
             }
             CheckPath(output);
             Require(!fs::exists(output));
-            fs::rename(staging, output);
+            PublishDirectory(staging, output);
         }
         catch (...)
         {
