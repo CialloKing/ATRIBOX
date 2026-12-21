@@ -10,7 +10,9 @@ Drop one game folder, `.exe` or Windows `.lnk` onto the library or the **Add gam
 
 AtriBox detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** in **Add game** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
-Review the candidate and cover, then choose **Add and link**. The preview keeps English originals. For Japanese originals, it prefers a Chinese translation, then an English title, then the original. You can edit the title and edition independently. Changing the search term or source preserves your title edits. You can choose **Add locally** while the search is running. Use **Link program** on an existing game to register another installation.
+The first result’s cover and description load automatically. Select another result to change the preview. Review the entry, then choose **Add and link**. You can choose **Add locally** while the search is running. Use **Link program** on an existing game to register another installation.
+
+The preview keeps English originals. For Japanese originals, it prefers a Chinese translation, then an English title, then the original. You can edit the title and edition independently. Changing the result, search term or source preserves your title edits.
 
 In Metadata, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. Select Cover to download a replacement.
 

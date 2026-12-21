@@ -16,8 +16,10 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -31,6 +33,26 @@ QString Text(const std::string& value)
 {
     return QString::fromStdString(value);
 }
+
+class CoverPreview : public QLabel
+{
+  protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        const auto cover = pixmap();
+        if (cover.isNull())
+        {
+            QLabel::paintEvent(event);
+            return;
+        }
+        // 始终从原图等比绘制，窗口缩放后也保留完整的封面和边缘文字。
+        const auto area = contentsRect();
+        const auto size = cover.size().scaled(area.size(), Qt::KeepAspectRatio);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.drawPixmap(QStyle::alignedRect(layoutDirection(), Qt::AlignCenter, size, area), cover);
+    }
+};
 
 class ImportDialog : public QDialog
 {
@@ -53,6 +75,7 @@ class ImportDialog : public QDialog
     void ResetPreview(const Subject* match = nullptr);
     void ResetSearch();
     void Search();
+    void ShowResults();
     void Preview(int row);
     void ShowSummary(const Subject& item, const Subject* match = nullptr);
     void LoadCover(const std::string& url);
@@ -67,7 +90,9 @@ class ImportDialog : public QDialog
     std::optional<Subject> subject_;
     QImage image_;
     QWidget lookup_, results_, details_, fields_;
-    QLabel heading_, hint_, status_, art_, warning_;
+    QLabel heading_, hint_, status_, warning_;
+    CoverPreview art_;
+    QBoxLayout* detailLayout_;
     QPushButton choose_, folder_, manual_, batch_, search_, local_, link_, skipCover_;
     QComboBox programs_, source_, query_;
     QLineEdit title_, edition_;
@@ -84,8 +109,8 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     setMinimumWidth(630);
     auto* page = new QVBoxLayout(this);
     page->setContentsMargins(24, 22, 24, 22);
-    page->setSpacing(14);
-    for (auto* label : {&heading_, &hint_, &status_, &art_, &warning_})
+    page->setSpacing(12);
+    for (auto* label : {&heading_, &hint_, &status_, &warning_})
     {
         label->setTextFormat(Qt::PlainText);
         label->setObjectName("caption");
@@ -94,21 +119,21 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     heading_.setObjectName("heading");
     heading_.setText(
         Ui("选择游戏程序或文件夹", "Choose a program or folder", "プログラムかフォルダーを選択"));
-    page->addWidget(&heading_);
     hint_.setText(Ui("也可直接拖入游戏文件夹、.exe 程序或 .lnk 快捷方式，自动识别标题和版本。",
                      "Drop a game folder, .exe or .lnk here to detect the title and edition.",
                      "ゲームフォルダー、.exe、.lnk をドロップしてタイトルとバージョンを検出できます。"));
-    page->addWidget(&hint_);
     auto* top = new QHBoxLayout;
     choose_.setText(Ui("选择游戏程序…", "Choose game program…", "ゲームプログラムを選択…"));
     choose_.setObjectName("primary");
     folder_.setText(Ui("选择文件夹…", "Choose folder…", "フォルダーを選択…"));
     manual_.setText(Ui("手动建档", "Add manually", "手動で追加"));
     manual_.setObjectName("link");
+    top->addWidget(&heading_, 1);
     top->addWidget(&choose_);
     top->addWidget(&folder_);
     top->addWidget(&manual_);
     page->addLayout(top);
+    page->addWidget(&hint_);
     programs_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     programs_.hide();
     page->addWidget(&programs_);
@@ -140,16 +165,19 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     matches_.setTextElideMode(Qt::ElideRight);
     matches_.setSpacing(3);
     matches_.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    matches_.setMinimumHeight(174);
-    row->addWidget(&matches_, 4);
-    auto* detail = new QHBoxLayout(&details_);
-    detail->setContentsMargins(0, 0, 0, 0);
-    art_.setFixedSize(120, 160);
+    matches_.setMinimumHeight(190);
+    row->addWidget(&matches_, 1);
+    detailLayout_ = new QVBoxLayout(&details_);
+    detailLayout_->setContentsMargins(0, 0, 0, 0);
+    detailLayout_->setSpacing(12);
+    art_.setObjectName("caption");
     art_.setAlignment(Qt::AlignCenter);
-    detail->addWidget(&art_);
+    detailLayout_->addWidget(&art_);
     preview_.setReadOnly(true);
-    detail->addWidget(&preview_, 1);
-    row->addWidget(&details_, 5);
+    // 小窗口里横幅下方仍要放得下标题、发行信息和简介首行。
+    preview_.setMinimumHeight(4 * preview_.fontMetrics().lineSpacing() + 22);
+    detailLayout_->addWidget(&preview_, 5);
+    row->addWidget(&details_, 2);
     page->addWidget(&results_, 1);
 
     auto* fields = new QHBoxLayout(&fields_);
@@ -596,16 +624,31 @@ void ImportDialog::Search()
                 auto label = SubjectLabel(hits_[i]);
                 if (exact == i)
                 {
-                    label.prepend(Ui("名称匹配 · ", "Title match · ", "タイトル一致 · "));
+                    label += Ui("  ·  名称匹配", "  ·  Title match", "  ·  タイトル一致");
                 }
                 auto* hit = new QListWidgetItem(label, &matches_);
                 hit->setToolTip(label.toHtmlEscaped());
             }
-            results_.show();
-            resize(std::max(width(), 820), std::max(height(), 492));
-            // 保留站点排序。首项与手选条目走同一条预览路径，关联仍要单独确认。
-            matches_.setCurrentRow(0);
+            ShowResults();
         });
+}
+
+void ImportDialog::ShowResults()
+{
+    results_.show();
+    // 从紧凑的选择窗口展开，给标题栏和任务栏留出空间。
+    const auto bounds = screen()->availableGeometry().adjusted(12, 40, -12, -12);
+    const auto target = size().expandedTo(QSize(1080, 720)).boundedTo(bounds.size());
+    if (!isMaximized() && target != size())
+    {
+        QRect area(QPoint(), target);
+        area.moveCenter(geometry().center());
+        area.moveLeft(std::clamp(area.left(), bounds.left(), bounds.right() - target.width() + 1));
+        area.moveTop(std::clamp(area.top(), bounds.top(), bounds.bottom() - target.height() + 1));
+        setGeometry(area);
+    }
+    // 保留站点排序。首项与手选条目走同一条预览路径，关联仍要单独确认。
+    matches_.setCurrentRow(0);
 }
 
 void ImportDialog::Preview(int row)
@@ -665,17 +708,24 @@ void ImportDialog::ShowSummary(const Subject& item, const Subject* match)
     {
         description = SubjectField(*match, "description");
     }
-    preview_.setPlainText((titles.join("  ·  ") + "\n" +
-                           SubjectSummary(item, {"developer", "released", "edition"}) + "\n\n" + description)
-                              .trimmed());
+    auto text = titles.join("  ·  ");
+    const auto info = SubjectSummary(item, {"developer", "released", "edition"});
+    if (!info.isEmpty())
+    {
+        text += "\n" + info;
+    }
+    preview_.setPlainText((text + "\n\n" + description).trimmed());
     details_.show();
 }
 
 void ImportDialog::LoadCover(const std::string& url)
 {
+    detailLayout_->setDirection(QBoxLayout::TopToBottom);
+    detailLayout_->setStretch(0, 0);
+    art_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    art_.setText(Ui("正在获取封面…", "Loading cover…", "表紙を取得中…"));
     art_.show();
     skipCover_.setVisible(subject_.has_value());
-    art_.setText(Ui("正在获取封面…", "Loading cover…", "表紙を取得中…"));
     RunAsync(
         *this,
         [url]
@@ -699,8 +749,11 @@ void ImportDialog::LoadCover(const std::string& url)
                 return;
             }
             image_ = image;
-            art_.setPixmap(
-                QPixmap::fromImage(image).scaled(art_.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+            const bool wide = image.width() > image.height();
+            detailLayout_->setDirection(wide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+            detailLayout_->setStretch(0, wide ? 10 : 4);
+            art_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+            art_.setPixmap(QPixmap::fromImage(image));
         });
 }
 
