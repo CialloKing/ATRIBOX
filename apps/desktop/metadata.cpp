@@ -7,9 +7,11 @@
 
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
@@ -23,6 +25,120 @@ QString Text(const std::string& value)
     return QString::fromStdString(value);
 }
 
+bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
+{
+    QDialog dialog(&parent);
+    dialog.setWindowTitle(Ui("字段来源顺序 · 当前档案", "Source priority · This profile",
+                             "情報源の優先順位 · このプロファイル"));
+    dialog.resize(780, 510);
+    auto* page = new QVBoxLayout(&dialog);
+    page->addWidget(
+        new QLabel(Ui("按从上到下的顺序取第一个有值的来源。仅预览已保存的资料，不联网或替换展示封面。",
+                      "First available source wins. Uses saved data only. Keeps local artwork.",
+                      "上から最初に値のある情報源を使用します。通信せず、保存済みの表紙も保持します。")));
+    auto* columns = new QHBoxLayout;
+    auto* left = new QVBoxLayout;
+    columns->addLayout(left, 2);
+    page->addLayout(columns, 1);
+    QComboBox field;
+    auto order = ReadSourceOrder(library.File());
+    const auto labels = FieldLabels();
+    int index = 0;
+    for (const auto& key : MetadataFields())
+    {
+        if (order.contains(key))
+        {
+            field.addItem(labels.at(index), Text(key));
+        }
+        ++index;
+    }
+    QListWidget sites;
+    left->addWidget(&field);
+    left->addWidget(&sites, 1);
+    auto* controls = new QHBoxLayout;
+    QPushButton up(Ui("上移", "Move up", "上へ")), down(Ui("下移", "Move down", "下へ"));
+    controls->addWidget(&up);
+    controls->addWidget(&down);
+    left->addLayout(controls);
+    auto* right = new QVBoxLayout;
+    columns->addLayout(right, 3);
+    right->addWidget(new QLabel(Ui("当前作品 · 合并预览", "Preview for this game", "この作品のプレビュー")));
+    QPlainTextEdit preview;
+    preview.setReadOnly(true);
+    right->addWidget(&preview);
+    QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel |
+                             QDialogButtonBox::RestoreDefaults);
+    page->addWidget(&buttons);
+    const auto key = [&]
+    {
+        return field.currentData().toString().toStdString();
+    };
+    const auto show = [&](int row)
+    {
+        sites.clear();
+        const auto merged = MergeMetadata(info, order);
+        const auto it = merged.fields.find(key());
+        for (const auto& source : order.at(key()))
+        {
+            const auto adopted = it != merged.fields.end() && it->second.source == source;
+            sites.addItem((adopted ? "✓  " : "    ") + SourceName(source));
+        }
+        sites.setCurrentRow(row);
+        preview.setPlainText(MetadataPreview(merged));
+        if (it != merged.fields.end())
+        {
+            preview.find(field.currentText() + "  ·  " + SourceName(it->second.source));
+        }
+    };
+    const auto move = [&](int offset)
+    {
+        const int row = sites.currentRow();
+        auto& list = order.at(key());
+        std::swap(list.at(row), list.at(row + offset));
+        show(row + offset);
+    };
+    QObject::connect(&sites, &QListWidget::currentRowChanged, &dialog,
+                     [&](int row)
+                     {
+                         up.setEnabled(row > 0);
+                         down.setEnabled(row >= 0 && row + 1 < sites.count());
+                     });
+    QObject::connect(&field, &QComboBox::currentIndexChanged, &dialog,
+                     [&]
+                     {
+                         show(0);
+                     });
+    QObject::connect(&up, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         move(-1);
+                     });
+    QObject::connect(&down, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         move(1);
+                     });
+    QObject::connect(buttons.button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         order = DefaultSourceOrder();
+                         show(0);
+                     });
+    QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog,
+                     [&]
+                     {
+                         const auto result = SaveSourceOrder(library.File(), order);
+                         if (const auto* error = std::get_if<Error>(&result))
+                         {
+                             QMessageBox::warning(&dialog, "AtriBox", Text(error->message));
+                             return;
+                         }
+                         dialog.accept();
+                     });
+    show(0);
+    return dialog.exec() == QDialog::Accepted;
+}
 } // namespace
 
 void LibraryWindow::EditMetadata()
@@ -31,15 +147,7 @@ void LibraryWindow::EditMetadata()
     {
         return;
     }
-    const QStringList labels =
-        QStringList() << Ui("中文名", "Chinese title", "中国語名") << Ui("原名", "Original title", "原題")
-                      << Ui("英文名", "English title", "英語名") << Ui("别名", "Aliases", "別名")
-                      << Ui("简介", "Description", "概要") << Ui("厂商", "Developer", "メーカー")
-                      << Ui("发售日", "Release date", "発売日") << Ui("发行版本", "Edition", "バージョン")
-                      << Ui("封面", "Cover", "表紙") << Ui("背景图", "Background", "背景")
-                      << Ui("标签", "Tags", "タグ") << Ui("角色", "Characters", "キャラクター")
-                      << Ui("声优", "Cast", "声優") << Ui("相关作品", "Related games", "関連作品")
-                      << Ui("评分", "Rating", "評価");
+    const auto labels = FieldLabels();
     const auto id = Current()->id;
     auto initial = library_.GetMetadata(id);
     if (const auto* error = std::get_if<Error>(&initial))
@@ -87,6 +195,9 @@ void LibraryWindow::EditMetadata()
     local->addWidget(&alternatives, 1);
     QPushButton cover(Ui("下载并替换展示封面", "Download and replace cover", "表紙を取得して変更"));
     local->addWidget(&cover);
+    QPushButton priority(Ui("档案字段来源顺序…", "Profile source priority…", "情報源の優先順位…"));
+    priority.setObjectName("sourcePriority");
+    local->addWidget(&priority);
 
     auto* top = new QHBoxLayout;
     QComboBox source;
@@ -95,20 +206,6 @@ void LibraryWindow::EditMetadata()
     {
         source.addItem(provider.name, provider.key);
     }
-    const auto sourceName = [&](const std::string& key)
-    {
-        if (key == "manual")
-        {
-            return QString(Ui("手工", "Manual", "手動"));
-        }
-        if (key == "merged")
-        {
-            return QString(Ui("合并标签", "Merged tags", "統合タグ"));
-        }
-        // 旧档案中可能有当前版本已不再提供的来源，保留原标识供核对。
-        const auto index = source.findData(Text(key));
-        return index < 0 ? Text(key) : source.itemText(index);
-    };
     QLineEdit query(Text(Current()->title));
     QPushButton search(Ui("联网搜索", "Search online", "オンライン検索"));
     search.setDefault(true);
@@ -144,14 +241,14 @@ void LibraryWindow::EditMetadata()
         origin.setText(current.locked           ? Ui("手工锁定", "Locked", "ロック中")
                        : current.source.empty() ? Ui("未填写", "Empty", "未入力")
                                                 : Ui("当前来源 · ", "Current source · ", "取得元 · ") +
-                                                      sourceName(current.source));
+                                                      SourceName(current.source));
         unlock.setEnabled(current.locked);
         alternatives.clear();
         if (info.alternatives.contains(key))
         {
             for (const auto& [from, value] : info.alternatives.at(key))
             {
-                alternatives.appendPlainText(sourceName(from) + "\n" + Text(value) + "\n");
+                alternatives.appendPlainText(SourceName(from) + "\n" + Text(value) + "\n");
             }
         }
         cover.setVisible(key == "cover" && !current.value.empty());
@@ -190,6 +287,14 @@ void LibraryWindow::EditMetadata()
     };
     connect(&field, &QComboBox::currentIndexChanged, &dialog, showField);
     connect(&source, &QComboBox::currentIndexChanged, &dialog, reset);
+    connect(&priority, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                if (EditOrder(dialog, library_, info))
+                {
+                    apply(library_.GetMetadata(id));
+                }
+            });
     connect(&save, &QPushButton::clicked, &dialog,
             [&]
             {

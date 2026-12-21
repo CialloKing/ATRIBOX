@@ -1,6 +1,7 @@
 #pragma once
 
-#include "application/metadata.hpp"
+#include "application/sources.hpp"
+#include "ui.hpp"
 
 #include <QStringList>
 
@@ -77,4 +78,71 @@ inline QString SubjectLabel(const atri::Subject& item)
 {
     return SubjectTitles(item).join("  ·  ") + "\n" + QString::fromStdString(item.external_id) + "   " +
            SubjectSummary(item, {"released", "developer"});
+}
+
+inline QStringList FieldLabels()
+{
+    return QStringList() << Ui("中文名", "Chinese title", "中国語名") << Ui("原名", "Original title", "原題")
+                         << Ui("英文名", "English title", "英語名") << Ui("别名", "Aliases", "別名")
+                         << Ui("简介", "Description", "概要") << Ui("厂商", "Developer", "メーカー")
+                         << Ui("发售日", "Release date", "発売日") << Ui("发行版本", "Edition", "バージョン")
+                         << Ui("封面", "Cover", "表紙") << Ui("背景图", "Background", "背景")
+                         << Ui("标签", "Tags", "タグ") << Ui("角色", "Characters", "キャラクター")
+                         << Ui("声优", "Cast", "声優") << Ui("相关作品", "Related games", "関連作品")
+                         << Ui("评分", "Rating", "評価");
+}
+
+inline QString SourceName(const std::string& key)
+{
+    if (key == "manual")
+    {
+        return Ui("手工", "Manual", "手動");
+    }
+    if (key == "merged")
+    {
+        return Ui("合并标签", "Merged tags", "統合タグ");
+    }
+    for (const auto& provider : atri::MetadataSources())
+    {
+        if (key == provider.key)
+        {
+            return provider.name;
+        }
+    }
+    return QString::fromStdString(key);
+}
+
+inline QString MetadataPreview(const atri::Metadata& data)
+{
+    QStringList lines;
+    for (const auto& [site, id] : data.external_ids)
+    {
+        lines << SourceName(site) + "  ·  " + QString::fromStdString(id);
+    }
+    const auto labels = FieldLabels();
+    int index = 0;
+    for (const auto& field : atri::MetadataFields())
+    {
+        const auto label = labels.at(index++);
+        const auto append = [&](const std::string& site, const std::string& value)
+        {
+            lines << "" << label + "  ·  " + SourceName(site) << QString::fromStdString(value);
+        };
+        if (data.fields.contains(field))
+        {
+            const auto& entry = data.fields.at(field);
+            append(entry.source, entry.value);
+        }
+        if (field == "rating" && data.alternatives.contains(field))
+        {
+            for (const auto& [site, value] : data.alternatives.at(field))
+            {
+                if (site != "manual")
+                {
+                    append(site, value);
+                }
+            }
+        }
+    }
+    return lines.join("\n");
 }
