@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
-option(ATRIBOX_DESKTOP "Build the Windows desktop library" OFF)
+option(ATRIBOX_DESKTOP "Build the Qt desktop application" OFF)
 
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(blake3 CONFIG REQUIRED)
@@ -115,9 +115,6 @@ foreach(dependency IN ITEMS blake3 cli11 curl libsodium libssh2 nlohmann-json op
 endforeach()
 
 if(ATRIBOX_DESKTOP)
-    if(NOT WIN32)
-        message(FATAL_ERROR "The desktop client currently requires Windows")
-    endif()
     add_subdirectory(apps/desktop)
 endif()
 
