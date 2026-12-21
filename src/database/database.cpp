@@ -460,6 +460,12 @@ bool Statement::Step()
     return rc == SQLITE_ROW;
 }
 
+void Statement::Reset()
+{
+    // SQLite 保留参数绑定，调用者只需重新绑定发生变化的参数。
+    Check(sqlite3_reset(stmt_.get()));
+}
+
 std::string Statement::Text(int column) const
 {
     const auto* value = sqlite3_column_text(stmt_.get(), column);

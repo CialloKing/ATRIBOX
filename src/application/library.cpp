@@ -5,8 +5,6 @@
 #include "core/path.hpp"
 
 #include <algorithm>
-#include <charconv>
-#include <chrono>
 #include <unordered_map>
 #include <utility>
 
@@ -273,54 +271,6 @@ Result<Game> Library::Relocate(const std::string& id, const std::string& install
 
 namespace
 {
-// 部分站点只有年份或年月，缺失的部分排在同一时期的具体日期之前。
-int ReleaseDay(std::string_view date)
-{
-    using namespace std::chrono;
-    int yearValue = 0, monthValue = 0, dayValue = 0;
-    const auto number = [&](int& value)
-    {
-        const auto part = std::from_chars(date.data(), date.data() + date.size(), value);
-        date.remove_prefix(part.ptr - date.data());
-        return part.ec == std::errc();
-    };
-    const auto separator = [&](std::string_view suffix)
-    {
-        if (date.starts_with(suffix))
-        {
-            date.remove_prefix(suffix.size());
-            return true;
-        }
-        if (!date.empty() && (date.front() == '-' || date.front() == '/' || date.front() == '.'))
-        {
-            date.remove_prefix(1);
-            return true;
-        }
-        return false;
-    };
-    if (!number(yearValue) || yearValue < 1000 || yearValue > 9999)
-    {
-        return 0;
-    }
-    if (!date.empty() && date != "年")
-    {
-        if (!separator("年") || !number(monthValue) || monthValue < 1 || monthValue > 12)
-        {
-            return 0;
-        }
-        if (!date.empty() && date != "月")
-        {
-            if (!separator("月") || !number(dayValue) || dayValue < 1 || dayValue > 31 ||
-                !(year(yearValue) / monthValue / dayValue).ok() ||
-                (!date.empty() && date != "日" && !date.starts_with('T') && !date.starts_with(' ')))
-            {
-                return 0;
-            }
-        }
-    }
-    return yearValue * 10000 + monthValue * 100 + dayValue;
-}
-
 void ReadActivity(Database& db, Games& games, const std::string& scope)
 {
     // 先按作品聚合再关联安装实例，避免同一会话被多个程序重复累计。
@@ -418,25 +368,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                       }
                       if (!primary.empty() || !secondary.empty() || byRelease)
                       {
-                          for (auto& game : games)
-                          {
-                              // 只改变展示标题，编辑时仍保留玩家登记的原文和各来源优先级。
-                              const auto metadata = ReadMetadata(db, game);
-                              if (byRelease && metadata.fields.contains("released"))
-                              {
-                                  game.release_day = ReleaseDay(metadata.fields.at("released").value);
-                              }
-                              auto text = [&](const std::string& field)
-                              {
-                                  const auto it = metadata.fields.find(field);
-                                  return it == metadata.fields.end() ? game.title : it->second.value;
-                              };
-                              game.display_title = text(primary);
-                              if (!secondary.empty() && text(secondary) != game.display_title)
-                              {
-                                  game.subtitle = text(secondary);
-                              }
-                          }
+                          ReadDisplayFields(db, games, primary, secondary, byRelease);
                       }
                       if (view.sort != "title")
                       {

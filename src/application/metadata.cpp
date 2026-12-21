@@ -2,6 +2,8 @@
 #include "application/store.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <chrono>
 #include <set>
 #include <sstream>
 
@@ -21,19 +23,58 @@ const std::vector<std::string>& MetadataFields()
     return names;
 }
 
-Metadata storage::ReadMetadata(Database& db, const Game& game)
+namespace
 {
-    Metadata result;
-    result.game_id = game.id;
-    result.revision = game.revision;
-    auto ids = db.Prepare("SELECT source,external_id FROM external_ids WHERE game_id=?");
-    ids.Bind(1, game.id);
-    while (ids.Step())
+// 部分站点只有年份或年月，缺失的部分排在同一时期的具体日期之前。
+int ReleaseDay(std::string_view date)
+{
+    using namespace std::chrono;
+    int yearValue = 0, monthValue = 0, dayValue = 0;
+    const auto number = [&](int& value)
     {
-        result.external_ids.emplace(ids.Text(0), ids.Text(1));
+        const auto part = std::from_chars(date.data(), date.data() + date.size(), value);
+        date.remove_prefix(part.ptr - date.data());
+        return part.ec == std::errc();
+    };
+    const auto separator = [&](std::string_view suffix)
+    {
+        if (date.starts_with(suffix))
+        {
+            date.remove_prefix(suffix.size());
+            return true;
+        }
+        if (!date.empty() && (date.front() == '-' || date.front() == '/' || date.front() == '.'))
+        {
+            date.remove_prefix(1);
+            return true;
+        }
+        return false;
+    };
+    if (!number(yearValue) || yearValue < 1000 || yearValue > 9999)
+    {
+        return 0;
     }
-    auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields WHERE game_id=?");
-    rows.Bind(1, game.id);
+    if (!date.empty() && date != "年")
+    {
+        if (!separator("年") || !number(monthValue) || monthValue < 1 || monthValue > 12)
+        {
+            return 0;
+        }
+        if (!date.empty() && date != "月")
+        {
+            if (!separator("月") || !number(dayValue) || dayValue < 1 || dayValue > 31 ||
+                !(year(yearValue) / monthValue / dayValue).ok() ||
+                (!date.empty() && date != "日" && !date.starts_with('T') && !date.starts_with(' ')))
+            {
+                return 0;
+            }
+        }
+    }
+    return yearValue * 10000 + monthValue * 100 + dayValue;
+}
+
+void MergeFields(Statement& rows, Metadata& result)
+{
     std::set<std::string> tags;
     while (rows.Step())
     {
@@ -73,7 +114,59 @@ Metadata storage::ReadMetadata(Database& db, const Game& game)
             merged.value += (merged.value.empty() ? "" : "\n") + tag;
         }
     }
+}
+} // namespace
+
+Metadata storage::ReadMetadata(Database& db, const Game& game)
+{
+    Metadata result;
+    result.game_id = game.id;
+    result.revision = game.revision;
+    auto ids = db.Prepare("SELECT source,external_id FROM external_ids WHERE game_id=?");
+    ids.Bind(1, game.id);
+    while (ids.Step())
+    {
+        result.external_ids.emplace(ids.Text(0), ids.Text(1));
+    }
+    auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields WHERE game_id=?");
+    rows.Bind(1, game.id);
+    MergeFields(rows, result);
     return result;
+}
+
+void storage::ReadDisplayFields(Database& db, Games& games, const std::string& primary,
+                                const std::string& secondary, bool release)
+{
+    // 列表只读展示和排序依赖的字段。复用同一条语句，避免逐部加载简介、角色和站点 ID。
+    auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields "
+                           "WHERE game_id=?1 AND field IN (?2,?3,?4)");
+    rows.Bind(2, primary);
+    rows.Bind(3, secondary);
+    rows.Bind(4, release ? "released" : "");
+    for (auto& game : games)
+    {
+        rows.Bind(1, game.id);
+        Metadata metadata;
+        MergeFields(rows, metadata);
+        rows.Reset();
+        const auto text = [&](const std::string& field) -> const std::string&
+        {
+            const auto it = metadata.fields.find(field);
+            return it == metadata.fields.end() ? game.title : it->second.value;
+        };
+        if (release && metadata.fields.contains("released"))
+        {
+            game.release_day = ReleaseDay(text("released"));
+        }
+        if (!primary.empty() || !secondary.empty())
+        {
+            game.display_title = text(primary);
+            if (!secondary.empty() && text(secondary) != game.display_title)
+            {
+                game.subtitle = text(secondary);
+            }
+        }
+    }
 }
 
 namespace

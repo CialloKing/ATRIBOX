@@ -56,6 +56,8 @@ auto Invoke(const std::filesystem::path& file, Access access, Operation operatio
 std::string RequireText(const std::string& value);
 std::string PathKey(const std::filesystem::path& path);
 Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected = std::nullopt);
+void ReadDisplayFields(Database& db, Games& games, const std::string& primary, const std::string& secondary,
+                       bool release);
 Metadata ReadMetadata(Database& db, const Game& game);
 void StoreSubject(Database& db, const std::string& game, const Subject& subject);
 void Touch(Database& db, const std::string& id);

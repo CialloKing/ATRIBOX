@@ -26,6 +26,7 @@ class Statement
     void Bind(int index, const std::string& value);
     void Bind(int index, std::int64_t value);
     bool Step();
+    void Reset();
     std::string Text(int column) const;
     std::int64_t Number(int column) const;
 

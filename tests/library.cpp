@@ -294,6 +294,11 @@ void CheckSessions(const fs::path& root)
     const Library library(file);
     const auto other = Value(library.Add(game.title));
     Value(library.EditField(other.id, "released", "2020年2月1日", other.revision));
+    Value(library.EditField(other.id, "english", "Second", 2));
+    const auto sortedTitles = Value(library.List("", "", "english", "title", LibraryView("-released")));
+    Require(sortedTitles.front().display_title == "Second" && sortedTitles.front().subtitle == game.title &&
+                sortedTitles.back().display_title == game.title && sortedTitles.back().subtitle.empty(),
+            "display field order or fallback");
     const auto ordered = [&](const std::string& field)
     {
         return Value(library.List("", "", "", "", LibraryView(field)));
