@@ -185,9 +185,15 @@ void LibraryWindow::Unlock()
     connect(&remotes, &QComboBox::currentIndexChanged, &dialog, selectRemote);
     auto submit = [&](const std::string& action)
     {
-        if (QMessageBox::question(&dialog, "AtriBox",
-                                  Ui("确认执行所选操作？", "Confirm this action?", "実行しますか？"),
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        const auto message =
+            action == "sync"
+                ? Ui("确认同步此隐藏作品？目标将收到标题、资料标识和程序摘要等身份信息。",
+                     "Sync this hidden work? The target will receive its title, external IDs and program "
+                     "digest.",
+                     "非表示の作品を同期しますか？作品名、外部 ID、プログラムの要約値が送信されます。")
+                : Ui("确认执行所选操作？", "Confirm this action?", "実行しますか？");
+        if (QMessageBox::question(&dialog, "AtriBox", message, QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No) != QMessageBox::Yes)
         {
             return;
         }
