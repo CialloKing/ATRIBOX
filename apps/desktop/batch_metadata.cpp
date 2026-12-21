@@ -59,6 +59,7 @@ class BatchDialog final : public QDialog
 
   private:
     void Inspect(int index);
+    void InspectPage(int first);
     void Start(bool retry);
     void Next();
     void Finish(int index);
@@ -183,7 +184,6 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
         title->setToolTip(item.context.toHtmlEscaped());
         table_.setItem(i, 0, title);
         table_.setItem(i, 1, new QTableWidgetItem);
-        Inspect(i);
     }
     body->addWidget(&table_, 3);
     auto* detail = new QVBoxLayout;
@@ -225,6 +225,34 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     connect(closeButton, &QPushButton::clicked, this, &QDialog::reject);
     Busy(false);
     table_.setCurrentCell(0, 0);
+    InspectPage(0);
+}
+
+void BatchDialog::InspectPage(int first)
+{
+    // 全库初检分段进行，让窗口能及时绘制、关闭并处理权限变动。
+    const int end = std::min(first + 8, table_.rowCount());
+    for (int i = first; i < end; ++i)
+    {
+        Inspect(i);
+        if (table_.currentRow() == i)
+        {
+            Preview();
+        }
+    }
+    const bool ready = end == table_.rowCount();
+    sitesButton_.setEnabled(ready);
+    progress_.setText(QString(Ui("本地检查 %1 / %2", "Local check %1 / %2", "ローカル確認 %1 / %2"))
+                          .arg(end)
+                          .arg(table_.rowCount()));
+    if (!ready)
+    {
+        QTimer::singleShot(0, this,
+                           [this, end]
+                           {
+                               InspectPage(end);
+                           });
+    }
 }
 
 void BatchDialog::ResultText(int i, const QString& text)
@@ -297,6 +325,7 @@ void BatchDialog::Busy(bool busy)
 {
     const bool started = !sites_.empty();
     stop_.setEnabled(busy);
+    table_.setEnabled(!writing_);
     retry_.setEnabled(!busy && started && std::ranges::any_of(rows_, &Row::failed));
     apply_.setEnabled(!busy && started);
     if (started)
@@ -353,7 +382,10 @@ void BatchDialog::Start(bool retry)
         {
             table_.removeCellWidget(i, j);
         }
-        Inspect(i);
+        if (retry)
+        {
+            Inspect(i);
+        }
         if (row.failed)
         {
             continue;
@@ -417,13 +449,24 @@ void BatchDialog::Next()
     {
         const auto failed = std::ranges::count_if(rows_, &Row::failed);
         const auto completed = std::ranges::count_if(rows_, &Row::done);
-        progress_.setText(QString(Ui("已写入 %1 · 失败或已取消 %2", "Saved %1 · failed/cancelled %2",
-                                     "保存 %1・失敗/中止 %2"))
-                              .arg(completed)
-                              .arg(failed));
+        const auto pending = std::ranges::count_if(rows_,
+                                                   [](const Row& row)
+                                                   {
+                                                       return !row.done && !row.failed && !row.patch.empty();
+                                                   });
+        progress_.setText(
+            QString(Ui("待确认 %1 · 已写入 %2 · 失败或已取消 %3",
+                       "Pending %1 · saved %2 · failed/cancelled %3", "要確認 %1・保存 %2・失敗/中止 %3"))
+                .arg(pending)
+                .arg(completed)
+                .arg(failed));
+        // 请求完成的行已刷新过预览，任务收尾时不再重复下载封面。
+        if (writing_ || !total_)
+        {
+            Preview();
+        }
         writing_ = false;
         Busy(false);
-        Preview();
         return;
     }
     const auto [i, j] = queue_.front();
@@ -721,14 +764,19 @@ void BatchDialog::Cancel()
 {
     // 已发出的请求允许自然结束。丢弃迟到的结果，不再分派下一站或写入下一部作品。
     ++generation_;
-    ++imageRequest_;
     for (const auto& [i, j] : queue_)
     {
         auto& row = rows_[i];
         row.failed = true;
         row.patch.clear();
-        table_.item(i, 0)->setCheckState(Qt::Unchecked);
+        auto* title = table_.item(i, 0);
+        title->setCheckState(Qt::Unchecked);
+        title->setFlags(title->flags() & ~Qt::ItemIsUserCheckable);
         ResultText(i, Ui("已取消", "Cancelled", "中止"));
+    }
+    if (table_.currentRow() >= 0 && rows_[table_.currentRow()].patch.empty())
+    {
+        Preview();
     }
     queue_.clear();
     writing_ = false;
