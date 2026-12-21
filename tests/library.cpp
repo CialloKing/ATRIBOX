@@ -1,4 +1,5 @@
 #include "application/library.hpp"
+#include "application/backups.hpp"
 #include "application/journal.hpp"
 #include "application/launch.hpp"
 #include "application/privacy.hpp"
@@ -148,6 +149,30 @@ void CheckSaves(const fs::path& root)
 #endif
 }
 
+void CheckDatabaseRecovery(const fs::path& root)
+{
+    const auto file = root / "recovery" / "atri.db";
+    const auto original = Value(Library(file).Add("备份时的标题"));
+    DatabaseBackups backups(file);
+    const auto backup = Value(backups.Create());
+    const auto id = backup.at("id").get<std::string>();
+    Value(Library(file).Add("后来登记的作品"));
+    Require(Value(backups.List()).size() == 3, "manual and scheduled backups");
+    const auto target = root / "restored";
+    std::ofstream(file, std::ios::binary) << "broken";
+    Value(backups.Restore(id, target, true, false));
+    Require(!fs::exists(target), "restore preview wrote data");
+    Value(backups.Restore(id, target, false, true));
+    const auto games = Value(Library(target / "atri.db").List());
+    Require(games.size() == 1 && games.front().id == original.id && fs::file_size(file) == 6,
+            "restore must preserve both identities and damaged source");
+    Require(std::get<Error>(backups.Restore(id, target, false, true)).exit_code == 7, "replace profile");
+    std::ofstream(file.parent_path() / "atri.db.backups" / (id + ".db"), std::ios::app) << "bad";
+    Require(std::get<Error>(backups.Restore(id, root / "bad", false, true)).code == "DAMAGED_BACKUP" &&
+                !fs::exists(root / "bad"),
+            "damaged backup published");
+}
+
 void CheckSessions(const fs::path& root)
 {
     const auto file = root / "playtime.db";
@@ -221,6 +246,7 @@ int main()
         CheckLibrary(root);
         CheckSessions(root);
         CheckSaves(root);
+        CheckDatabaseRecovery(root);
         fs::remove_all(root);
         return 0;
     }

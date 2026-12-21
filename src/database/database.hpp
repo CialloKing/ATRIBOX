@@ -43,6 +43,8 @@ class Database
     Statement Prepare(const char* sql);
     void Execute(const char* sql);
     std::int64_t Changes() const;
+    void BackupTo(const std::filesystem::path& destination);
+    void Verify(bool full);
 
   private:
     std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> db_;

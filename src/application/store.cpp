@@ -1,5 +1,6 @@
 #include "application/store.hpp"
 
+#include "application/backups.hpp"
 #include "core/path.hpp"
 
 #include <chrono>
@@ -70,7 +71,12 @@ Database OpenLibrary(const fs::path& file, Access access)
     {
         try
         {
+            const bool protect = access == Access::Write || (access == Access::Create && fs::exists(file));
             Database db(file, access);
+            if (protect)
+            {
+                MaintainBackups(file, db);
+            }
             if (!file.empty() && localFile == file)
             {
                 db.Execute("CREATE TEMP VIEW accessible_games AS SELECT * FROM main.games");

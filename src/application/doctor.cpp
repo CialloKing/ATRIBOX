@@ -31,9 +31,16 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
         issues.push_back(std::move(item));
     };
     auto db = storage::OpenLibrary(file, Access::Read);
-    auto check = db.Prepare(full ? "PRAGMA integrity_check" : "PRAGMA quick_check");
-    if (!check.Step() || check.Text(0) != "ok" || db.Prepare("PRAGMA foreign_key_check").Step())
+    try
     {
+        db.Verify(full);
+    }
+    catch (const Error& error)
+    {
+        if (error.code != "INVALID_DATABASE")
+        {
+            throw;
+        }
         report["database"] = "damaged";
         issue("INVALID_DATABASE", "", "preserve_and_restore_backup");
         return report;

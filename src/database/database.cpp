@@ -463,7 +463,7 @@ bool Database::CheckIdentity()
     }
     if (info.Number(1) != schema_version)
     {
-        throw Error(11, "UNSUPPORTED_SCHEMA", "数据库版本不匹配，请用 --data-dir 指定新的开发档案");
+        throw Error(11, "UNSUPPORTED_SCHEMA", "数据库版本不匹配，请使用匹配版本或恢复兼容备份到新档案");
     }
     return true;
 }
@@ -481,6 +481,51 @@ void Database::Execute(const char* sql)
 std::int64_t Database::Changes() const
 {
     return sqlite3_total_changes64(db_.get());
+}
+
+void Database::Verify(bool full)
+{
+    auto check = Prepare(full ? "PRAGMA integrity_check" : "PRAGMA quick_check");
+    if (!CheckIdentity() || !check.Step() || check.Text(0) != "ok" ||
+        Prepare("PRAGMA foreign_key_check").Step() || !Prepare("SELECT 1 FROM devices LIMIT 1").Step())
+    {
+        throw Error(11, "INVALID_DATABASE", "数据库未通过完整性检查");
+    }
+}
+
+void Database::BackupTo(const std::filesystem::path& destination)
+{
+    sqlite3* raw = nullptr;
+    const auto rc =
+        sqlite3_open_v2(Utf8(destination).c_str(), &raw,
+                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW, nullptr);
+    std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> target(raw, sqlite3_close_v2);
+    Check(rc);
+    // 固定 WAL 读视图，分批复制期间其他连接仍可提交，持续写入也不会反复重启备份。
+    Transaction view(*this, Access::Read);
+    if (!CheckIdentity())
+    {
+        throw Error(11, "INVALID_DATABASE", "不能备份空数据库");
+    }
+    std::unique_ptr<sqlite3_backup, decltype(&sqlite3_backup_finish)> copy(
+        sqlite3_backup_init(raw, "main", db_.get(), "main"), sqlite3_backup_finish);
+    if (!copy)
+    {
+        Check(sqlite3_errcode(raw));
+    }
+    int step;
+    do
+    {
+        step = sqlite3_backup_step(copy.get(), 256);
+    } while (step == SQLITE_OK);
+    if (step != SQLITE_DONE)
+    {
+        Check(step);
+    }
+    Check(sqlite3_backup_finish(copy.release()));
+    view.Commit();
+    // 备份必须能作为单个文件离线校验和携带。
+    Check(sqlite3_exec(raw, "PRAGMA journal_mode=DELETE", nullptr, nullptr, nullptr));
 }
 
 Transaction::Transaction(Database& database, Access mode) : database_(database)
