@@ -17,7 +17,6 @@
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDateTime>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
@@ -45,8 +44,8 @@ const auto libraryStyle = R"qss(
     #caption { color: #607894; font-size: 13px; }
     #small { color: #607894; font: 12px "Consolas"; }
     #empty { color: #5a7697; font-size: 16px; }
-    #link { color: #1e6cc4; border: none; padding: 0 4px; min-height: 26px; }
-    #link:hover { background: #ebf4ff; }
+    #link, #editCover { color: #1e6cc4; border: none; padding: 0 4px; min-height: 26px; }
+    #link:hover, #editCover:hover { background: #ebf4ff; }
     QMenu { background: white; border: 1px solid #dce5f0; padding: 4px; }
     QMenu::item { padding: 7px 18px; }
     QMenu::item:selected { background: #e6f2ff; }
@@ -413,7 +412,8 @@ QWidget* LibraryWindow::Details()
     auto* more = Button("•••", "link");
     more->setAccessibleName(Ui("更多作品操作", "More actions", "その他の操作"));
     actions->addWidget(edit);
-    auto* cover = Button(Ui("换封面", "Cover", "表紙変更"), "link");
+    auto* cover = Button(Ui("封面…", "Cover…", "表紙…"), "editCover");
+    cover->setAccessibleName(Ui("更换或裁剪封面", "Change or crop cover", "表紙の変更・切り抜き"));
     actions->addWidget(cover);
     connect(cover, &QPushButton::clicked, this, &LibraryWindow::ChooseCover);
     actions->addWidget(more);
@@ -424,7 +424,8 @@ QWidget* LibraryWindow::Details()
     menu->addAction(Ui("重新定位所选程序…", "Locate program…", "プログラムの再指定…"), this,
                     &LibraryWindow::RelocateProgram);
     menu->addAction(Ui("预览封面", "Preview cover", "表紙のプレビュー"), this, &LibraryWindow::PreviewCover);
-    menu->addAction(Ui("更换封面…", "Change cover…", "表紙の変更…"), this, &LibraryWindow::ChooseCover);
+    menu->addAction(Ui("更换或裁剪封面…", "Change or crop cover…", "表紙の変更・切り抜き…"), this,
+                    &LibraryWindow::ChooseCover);
     menu->addAction(Ui("编辑作品", "Edit game", "作品の編集"), this,
                     [this]()
                     {
@@ -770,7 +771,8 @@ void LibraryWindow::ShowDetails()
             }
         }
     }
-    PaintCover(painter, art_->rect(), backdrop.isNull() ? Cover(directory_, Text(game->id)) : backdrop);
+    PaintCover(painter, art_->rect(), backdrop.isNull() ? Cover(directory_, Text(game->id)) : backdrop,
+               !backdrop.isNull());
     painter.end();
     art_->setPixmap(banner);
     if (isVisible() && settings_.value("animation", true).toBool() &&
@@ -828,40 +830,6 @@ void LibraryWindow::ShowProgram()
 #ifdef Q_OS_WIN
     UpdateLaunch();
 #endif
-}
-
-void LibraryWindow::ChooseCover()
-{
-    const auto* game = Current();
-    if (!game)
-    {
-        return;
-    }
-    const auto source = QFileDialog::getOpenFileName(
-        this, Ui("更换封面", "Change cover", "表紙を変更"), QString(),
-        Ui("图片 (*.png *.jpg *.jpeg *.webp)", "Images (*.png *.jpg *.jpeg *.webp)",
-           "画像 (*.png *.jpg *.jpeg *.webp)"));
-    if (source.isEmpty())
-    {
-        return;
-    }
-    const auto current = library_.Show(game->id, game->revision);
-    if (const auto* error = std::get_if<Error>(&current))
-    {
-        Report(*error);
-        Refresh();
-        return;
-    }
-    if (!SaveCover(directory_, Text(game->id), source))
-    {
-        QMessageBox::warning(this, Ui("无法更换封面", "Cannot change cover", "表紙を変更できません"),
-                             Ui("请检查图片格式、大小和档案目录的写入权限。",
-                                "Check the image and profile write permissions.",
-                                "画像と書き込み権限を確認してください。"));
-        return;
-    }
-    items_->viewport()->update();
-    ShowDetails();
 }
 
 void LibraryWindow::PreviewCover()

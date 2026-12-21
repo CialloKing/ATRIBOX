@@ -1,4 +1,5 @@
 #include "application/privacy.hpp"
+#include "artwork.hpp"
 #include "batch_metadata.hpp"
 #include "import.hpp"
 #include "library_window.hpp"
@@ -20,6 +21,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QSemaphore>
+#include <QSlider>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -28,6 +30,48 @@
 
 namespace
 {
+bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& id)
+{
+    QImage original(320, 180, QImage::Format_RGB32);
+    original.fill(Qt::blue);
+    original.setPixelColor(230, 90, Qt::red);
+    QFile file(CoverPath(directory, id));
+    if (!SaveCover(directory, id, original) || !file.open(QIODevice::ReadOnly))
+    {
+        return false;
+    }
+    const auto bytes = file.readAll();
+    file.close();
+    for (int step = 0; step < 2; ++step)
+    {
+        QTimer::singleShot(0, &window,
+                           [step]
+                           {
+                               auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                               if (step == 0)
+                               {
+                                   dialog->findChild<QComboBox*>("aspect")->setCurrentText("1:1");
+                                   dialog->findChild<QSlider*>("zoom")->setValue(200);
+                                   dialog->findChild<QSlider*>("x")->setValue(100);
+                                   dialog->findChild<QSlider*>("y")->setValue(100);
+                               }
+                               else
+                               {
+                                   dialog->findChild<QPushButton*>("resetCrop")->click();
+                               }
+                               dialog->accept();
+                           });
+        window.findChild<QPushButton*>("editCover")->click();
+        const auto image = Cover(directory, id).toImage();
+        if (step == 0 && (image.size() != QSize(90, 90) || image.pixelColor(0, 0) != Qt::red))
+        {
+            return false;
+        }
+    }
+    return Cover(directory, id).size() == original.size() && file.open(QIODevice::ReadOnly) &&
+           file.readAll() == bytes;
+}
+
 bool CheckBatch(const QString& directory)
 {
     using namespace atri;
@@ -285,6 +329,10 @@ int main(int argc, char** argv)
     if (items->count() != 1 || items->viewMode() != QListView::IconMode || title->text() != "星空")
     {
         return 3;
+    }
+    if (!CheckCrop(window, profile.path(), items->currentItem()->data(Qt::UserRole).toString()))
+    {
+        return 23;
     }
     for (auto* button : window.findChildren<QPushButton*>())
     {
