@@ -19,7 +19,7 @@ Targets ReadPrograms(Database& db, const std::string& installation = "")
     auto rows = db.Prepare(R"sql(
         SELECT e.game_id,i.edition_id,i.id,coalesce(p.executable,i.executable)
           FROM installations i JOIN editions e ON e.id=i.edition_id
-          JOIN games g ON g.id=e.game_id
+          JOIN accessible_games g ON g.id=e.game_id
           LEFT JOIN tracked_programs p ON p.installation_id=i.id
          WHERE g.deleted_at IS NULL AND (?1='' OR i.id=?1)
          ORDER BY i.id,p.path_key
@@ -37,7 +37,7 @@ Sessions ReadSessions(Database& db, const std::string& game, const std::string& 
 {
     auto query = db.Prepare(R"sql(
         SELECT s.id,e.game_id,s.edition_id,s.device_id,s.started_at,s.checked_at,s.elapsed_ms/1000,s.state,s.revision
-          FROM sessions s JOIN editions e ON e.id=s.edition_id JOIN games g ON g.id=e.game_id
+          FROM sessions s JOIN editions e ON e.id=s.edition_id JOIN accessible_games g ON g.id=e.game_id
          WHERE g.deleted_at IS NULL AND (?1='' OR e.game_id=?1)
            AND ((?2='' AND s.state<>'deleted') OR s.id=?2)
          ORDER BY s.started_at DESC,s.id
@@ -123,7 +123,7 @@ void Checkpoint(Database& db, ProcessGroups pending, std::int64_t tick, bool rec
         auto insert = db.Prepare(R"sql(
             INSERT INTO sessions(id,edition_id,device_id,tick_ms,processes)
             SELECT ?1,e.id,(SELECT id FROM devices LIMIT 1),?3,?4 FROM editions e
-              JOIN games g ON g.id=e.game_id WHERE e.id=?2 AND g.deleted_at IS NULL
+              JOIN accessible_games g ON g.id=e.game_id WHERE e.id=?2 AND g.deleted_at IS NULL
         )sql");
         insert.Bind(1, NewId());
         insert.Bind(2, edition);

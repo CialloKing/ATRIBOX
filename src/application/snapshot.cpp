@@ -18,9 +18,10 @@ void Guard(Database& db, const std::string& edition)
 
 Json Snapshot(Database& db, const std::string& id)
 {
-    auto row =
-        db.Prepare("SELECT edition_id,manifest,name,note,locked,revision,"
-                   "EXISTS(SELECT 1 FROM save_heads WHERE snapshot_id=s.id) FROM snapshots s WHERE s.id=?");
+    auto row = db.Prepare(
+        "SELECT edition_id,manifest,name,note,locked,revision,"
+        "EXISTS(SELECT 1 FROM save_heads WHERE snapshot_id=s.id) FROM snapshots s WHERE s.id=? "
+        "AND s.edition_id IN (SELECT e.id FROM editions e JOIN accessible_games g ON g.id=e.game_id)");
     row.Bind(1, id);
     if (!row.Step())
     {

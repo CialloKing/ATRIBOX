@@ -6,6 +6,7 @@
 
 namespace atri::sync
 {
+Json VisibleArchive(Database& db, Json summary, const std::string& edition);
 std::string ReviewState(Database& db, const save::Scope& scope, const Json& target,
                         const SyncRequest& request, const Json& remote);
 Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request);

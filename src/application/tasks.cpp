@@ -31,7 +31,18 @@ Json Describe(Database& db, const Identity& user, const std::string& id, bool de
         auto& results = result["results"] = Json::array();
         while (items.Step())
         {
-            results.push_back(Json::parse(items.Text(0)));
+            const auto document = items.Text(0);
+            if (storage::ContainsPrivateData(db, document))
+            {
+                Json blocked;
+                blocked["ok"] = false;
+                blocked["error"]["code"] = "PERMISSION_DENIED";
+                blocked["error"]["message"] = "结果已受隐私保护";
+                blocked["error"]["retryable"] = false;
+                results.push_back(std::move(blocked));
+                continue;
+            }
+            results.push_back(Json::parse(document));
         }
     }
     return result;

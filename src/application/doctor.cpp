@@ -39,9 +39,10 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
         return report;
     }
     report["database"] = "ok";
-    auto installs = db.Prepare("SELECT i.id,i.executable,j.installation_id FROM installations i "
-                               "JOIN editions e ON e.id=i.edition_id LEFT JOIN restore_journal j "
-                               "ON j.installation_id=i.id WHERE ?1='' OR e.game_id=?1");
+    auto installs = db.Prepare(
+        "SELECT i.id,i.executable,j.installation_id FROM installations i "
+        "JOIN editions e ON e.id=i.edition_id LEFT JOIN restore_journal j "
+        "ON j.installation_id=i.id JOIN accessible_games g ON g.id=e.game_id WHERE ?1='' OR e.game_id=?1");
     installs.Bind(1, game);
     while (installs.Step())
     {
@@ -58,7 +59,7 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
     const save::Objects objects(file);
     std::set<std::string> verified;
     auto snaps = db.Prepare("SELECT s.id FROM snapshots s JOIN editions e ON e.id=s.edition_id "
-                            "WHERE ?1='' OR e.game_id=?1");
+                            "JOIN accessible_games g ON g.id=e.game_id WHERE ?1='' OR e.game_id=?1");
     snaps.Bind(1, game);
     while (snaps.Step())
     {

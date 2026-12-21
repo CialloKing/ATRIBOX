@@ -25,7 +25,7 @@ Games ReadGames(Database& db, const std::string& id, const std::string& query, c
     auto rows = db.Prepare(R"sql(
         SELECT g.id,g.title,g.status,g.revision,g.created_at,g.updated_at,
                e.id,e.name,i.id,i.device_id,i.executable,s.app_id
-          FROM games g
+          FROM accessible_games g
           LEFT JOIN editions e ON e.game_id = g.id
           LEFT JOIN installations i ON i.edition_id = e.id
           LEFT JOIN steam_apps s ON s.installation_id = i.id

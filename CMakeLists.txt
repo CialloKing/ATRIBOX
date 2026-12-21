@@ -34,6 +34,7 @@ add_library(atribox-core STATIC
     src/application/game_transfer.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
+    src/application/privacy.cpp
     src/application/remotes.cpp
     src/application/save_rules.cpp
     src/application/snapshot.cpp

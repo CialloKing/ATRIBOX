@@ -23,6 +23,10 @@ Json Reserve(Database& db, const Identity& user, const Request& request)
         }
         if (old.Text(1) == "done")
         {
+            if (storage::ContainsPrivateData(db, old.Text(2)))
+            {
+                Deny();
+            }
             return Json::parse(old.Text(2));
         }
         if (old.Text(1) == "running")
@@ -82,8 +86,8 @@ Json Execute(const Library& library, const Identity& user, const Json& spec, con
         {
             Deny();
         }
-        if (keyed && (op.starts_with("agent.") || op.starts_with("remote.") || op.starts_with("task.") ||
-                      op == "sync.batch" || op == "sync.retry"))
+        if (keyed && (op.starts_with("privacy.") || op.starts_with("agent.") || op.starts_with("remote.") ||
+                      op.starts_with("task.") || op == "sync.batch" || op == "sync.retry"))
         {
             throw Error(2, "INVALID_ARGUMENT", "该操作不保存幂等回执，请对单项业务请求使用幂等键");
         }

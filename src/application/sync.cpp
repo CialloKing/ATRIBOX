@@ -9,6 +9,25 @@ namespace atri
 namespace sync
 {
 
+Json VisibleArchive(Database& db, Json summary, const std::string& edition)
+{
+    if (!storage::ContainsPrivateData(db, summary.dump()))
+    {
+        return summary;
+    }
+    // 混合目标只返回本次版本，整库统计和历史淘汰列表无法安全归到单个作品。
+    Json result;
+    auto& rows = result["snapshots"] = Json::array();
+    for (const auto& row : summary.at("snapshots"))
+    {
+        if (row.at("edition_id") == edition)
+        {
+            rows.push_back(row);
+        }
+    }
+    return result;
+}
+
 std::string ReviewState(Database& db, const save::Scope& scope, const Json& target,
                         const SyncRequest& request, const Json& remote)
 {
@@ -172,7 +191,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         entry["action"] = id.empty() ? "remove" : refs.contains(ref) ? "update" : "create";
         result["changes"].push_back(entry);
     }
-    result["archive"] = Statistics(archive);
+    result["archive"] = VisibleArchive(db, Statistics(archive), mapping.remoteEdition);
     result["sessions"] =
         std::count_if(main.sessions.begin(), main.sessions.end(),
                       [&](const auto& pair)
@@ -221,6 +240,37 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 {
                     throw Error(7, "REMOTE_CHANGED", "目标配置已变化，请重试", true);
                 }
+                // 在任何远端访问前复核安装实例和授权。混合目标的全库检查会暴露历史快照。
+                {
+                    auto masked = db.Prepare(
+                        "SELECT 1 FROM sync_bindings WHERE remote_id=? AND edition_id IN private_ids");
+                    masked.Bind(1, id);
+                    const bool mixed = masked.Step();
+                    if (inspect || !request.gameBatch.empty())
+                    {
+                        if (mixed)
+                        {
+                            throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品，无法读取整库索引");
+                        }
+                    }
+                    else
+                    {
+                        const auto scope = save::Load(db, file, request.installation, false);
+                        auto permission =
+                            db.Prepare("SELECT hidden, EXISTS(SELECT 1 FROM private_sync "
+                                       "WHERE game_id=?1 AND remote_id=?2) FROM games WHERE id=?1");
+                        permission.Bind(1, scope.game);
+                        permission.Bind(2, id);
+                        if (!permission.Step() ||
+                            (permission.Number(0) &&
+                             (!permission.Number(1) || request.privateRevision != scope.gameRevision)) ||
+                            (!permission.Number(0) && request.privateRevision) ||
+                            storage::ContainsPrivateData(db, request.remoteEdition))
+                        {
+                            throw Error(5, "PERMISSION_DENIED", "隐私同步需要独立授权");
+                        }
+                    }
+                }
                 if (target.at("kind") != "git")
                 {
                     return StandardTarget(db, file, target, request, inspect);
@@ -254,6 +304,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     }
                     result["cache_bytes"] = bytes;
                     result["remote_physical_bytes"] = nullptr;
+                    if (storage::ContainsPrivateData(db, result.dump()))
+                    {
+                        throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
+                    }
                     return result;
                 }
                 for (int attempt = 1;; ++attempt)

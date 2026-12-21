@@ -31,6 +31,7 @@ struct SyncRequest
     std::string gameBatch;
     std::string expectedState;
     std::string expectedTarget;
+    std::int64_t privateRevision = 0;
     std::vector<std::string> exclude;
     std::filesystem::path output;
 };

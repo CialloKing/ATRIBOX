@@ -221,6 +221,13 @@ class Monitor
         if (version != version_)
         {
             targets_ = Value(time_.Programs());
+            hidden_.clear();
+            auto hidden =
+                db_.Prepare("SELECT id FROM editions WHERE game_id IN (SELECT id FROM games WHERE hidden=1)");
+            while (hidden.Step())
+            {
+                hidden_.insert(hidden.Text(0));
+            }
         }
         std::set<std::string> installations;
         const auto running = Value(RunningPrograms(targets_, false, &installations));
@@ -233,6 +240,11 @@ class Monitor
             version_ = version;
         }
         active = running.size();
+        visible_ = 0;
+        for (const auto& group : running)
+        {
+            visible_ += !hidden_.contains(group.first);
+        }
         if (active)
         {
             expires_ = now + 5000;
@@ -282,7 +294,7 @@ class Monitor
                 return;
             }
             auto reply = Envelope(address);
-            reply["active"] = active;
+            reply["active"] = stopped ? 0 : visible_;
             reply["persistent"] = persistent;
             if (Send(pipe, reply))
             {
@@ -311,6 +323,8 @@ class Monitor
     bool persistent;
     bool stopped = false;
     std::size_t active = 0;
+    std::size_t visible_ = 0;
+    std::set<std::string> hidden_;
 };
 } // namespace
 
@@ -369,6 +383,7 @@ Result<bool> RunWorker(const fs::path& file, bool persistent)
     try
     {
         CheckLocalDatabase(file);
+        storage::LocalProcessing local(file);
         auto db = OpenLibrary(file, Access::Create);
         const auto address = Address(file, db);
         auto pipe = Listen(address);

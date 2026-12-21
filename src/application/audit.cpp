@@ -154,10 +154,11 @@ void Audit(Database& db, const Identity& user, const Request& request, const std
 Json History(Database& db, const Identity& user)
 {
     auto rows = Json::array();
-    auto query = db.Prepare("SELECT a.id,created_at,actor,source,request_id,task_id,operation,object_id,"
-                            "fields,outcome,EXISTS(SELECT 1 FROM undo u JOIN games g ON g.id=u.game_id "
-                            "WHERE u.audit_id=a.id AND u.revision=g.revision AND g.deleted_at IS NULL) "
-                            "FROM audit a WHERE ?1='owner' OR actor=?1 ORDER BY rowid DESC");
+    auto query = db.Prepare(
+        "SELECT a.id,created_at,actor,source,request_id,task_id,operation,object_id,"
+        "fields,outcome,EXISTS(SELECT 1 FROM undo u JOIN games g ON g.id=u.game_id "
+        "WHERE u.audit_id=a.id AND u.revision=g.revision AND g.deleted_at IS NULL) "
+        "FROM audit a WHERE (?1='owner' OR actor=?1) AND object_id NOT IN private_ids ORDER BY rowid DESC");
     query.Bind(1, user.actor);
     while (query.Step())
     {
@@ -184,7 +185,8 @@ Json Events(const Library& library, const Identity& user, std::int64_t after, co
         return rows;
     }
     auto db = storage::OpenLibrary(library.File(), Access::Read);
-    auto events = db.Prepare("SELECT sequence,created_at,kind,object_id FROM events WHERE sequence>?1 "
+    auto events = db.Prepare("SELECT sequence,created_at,kind,object_id FROM events WHERE sequence>?1 AND "
+                             "game_id NOT IN private_ids AND object_id NOT IN private_ids "
                              "AND (?2='' OR kind=?2) AND (?3='owner' OR actor=?3 OR "
                              "(actor='' AND game_id<>'' AND (?4='' OR game_id=?4))) "
                              "ORDER BY sequence LIMIT 500");

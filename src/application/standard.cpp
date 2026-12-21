@@ -55,6 +55,10 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     if (inspect)
     {
         auto result = Summary(catalog);
+        if (storage::ContainsPrivateData(db, result.dump()))
+        {
+            throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
+        }
         result["kind"] = target.at("kind");
         result["batches"] = store.markers.size();
         result["empty"] = store.fresh;
@@ -67,6 +71,11 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     }
     if (!request.gameBatch.empty())
     {
+        if (catalog.games.contains(request.gameBatch) &&
+            storage::ContainsPrivateData(db, catalog.games.at(request.gameBatch).at("edition_id")))
+        {
+            throw Error(5, "PERMISSION_DENIED", "无法取回隐藏作品");
+        }
         return ExportGame(store, catalog, profile, target, request);
     }
 
@@ -197,7 +206,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         }
     }
     result["transfer"] = store.Counts();
-    result["archive"] = Statistics(archive);
+    result["archive"] = VisibleArchive(db, Statistics(archive), mapping.remoteEdition);
     result["sessions"] = std::count_if(main.sessions.begin(), main.sessions.end(),
                                        [&](const auto& entry)
                                        {

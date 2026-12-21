@@ -34,7 +34,8 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     }
     result["pending"] = Sync::Json::array();
     auto queued =
-        db.Prepare("SELECT installation_id,attempts,retry_after,error FROM transfers WHERE remote_id=?");
+        db.Prepare("SELECT installation_id,attempts,retry_after,error FROM transfers WHERE remote_id=? "
+                   "AND installation_id NOT IN private_ids");
     queued.Bind(1, row.Text(0));
     while (queued.Step())
     {
@@ -45,7 +46,9 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
         item["error"] = queued.Text(3);
         result["pending"].push_back(item);
     }
-    auto bindings = db.Prepare("SELECT edition_id,remote_edition FROM sync_bindings WHERE remote_id=?");
+    auto bindings = db.Prepare(
+        "SELECT edition_id,remote_edition FROM sync_bindings WHERE remote_id=? "
+        "AND edition_id IN (SELECT e.id FROM editions e JOIN accessible_games g ON g.id=e.game_id)");
     bindings.Bind(1, row.Text(0));
     result["bindings"] = Sync::Json::object();
     while (bindings.Step())

@@ -7,6 +7,20 @@
 
 namespace atri::storage
 {
+// 仅计时与自动备份线程需要持续访问隐藏作品。权限不传给新线程或其他档案。
+class LocalProcessing
+{
+  public:
+    explicit LocalProcessing(const std::filesystem::path& file);
+    ~LocalProcessing();
+    LocalProcessing(const LocalProcessing&) = delete;
+    LocalProcessing& operator=(const LocalProcessing&) = delete;
+
+  private:
+    std::filesystem::path previous_;
+};
+
+bool ContainsPrivateData(Database& db, const std::string& document);
 void CheckLocalDatabase(const std::filesystem::path& file);
 Database OpenLibrary(const std::filesystem::path& file, Access access);
 

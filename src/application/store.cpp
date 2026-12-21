@@ -14,6 +14,33 @@ namespace atri::storage
 {
 namespace fs = std::filesystem;
 
+namespace
+{
+thread_local fs::path localFile;
+}
+
+LocalProcessing::LocalProcessing(const fs::path& file) : previous_(std::move(localFile))
+{
+    localFile = file;
+}
+
+LocalProcessing::~LocalProcessing()
+{
+    localFile = std::move(previous_);
+}
+
+// 已经完成的批量任务和幂等回执可能保留隐藏前的结果，在读取时复查。
+bool ContainsPrivateData(Database& db, const std::string& document)
+{
+    if (document.empty() || !db.Prepare("SELECT 1 FROM games WHERE hidden=1 LIMIT 1").Step())
+    {
+        return false;
+    }
+    auto q = db.Prepare("SELECT 1 FROM private_ids WHERE instr(?1,id)>0 LIMIT 1");
+    q.Bind(1, document);
+    return q.Step();
+}
+
 void CheckLocalDatabase(const fs::path& file)
 {
     if (file.empty() || file.filename().empty())
@@ -43,7 +70,12 @@ Database OpenLibrary(const fs::path& file, Access access)
     {
         try
         {
-            return Database(file, access);
+            Database db(file, access);
+            if (!file.empty() && localFile == file)
+            {
+                db.Execute("CREATE TEMP VIEW accessible_games AS SELECT * FROM main.games");
+            }
+            return db;
         }
         catch (const Error& error)
         {

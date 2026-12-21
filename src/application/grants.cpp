@@ -170,6 +170,10 @@ Json Manage(const Library& library, const Identity& user, const Json& catalog, c
                 Json row;
                 row["id"] = grants.Text(0);
                 row["scope"] = Json::parse(grants.Text(1));
+                if (storage::ContainsPrivateData(db, grants.Text(1)))
+                {
+                    row["scope"] = nullptr;
+                }
                 row["expires"] = grants.Number(2);
                 row["revoked"] = grants.Number(3) != 0;
                 rows.push_back(std::move(row));
@@ -184,6 +188,10 @@ Json Manage(const Library& library, const Identity& user, const Json& catalog, c
                            "ORDER BY rowid DESC");
             while (plans.Step())
             {
+                if (storage::ContainsPrivateData(db, plans.Text(3)))
+                {
+                    continue;
+                }
                 auto row = Json::parse(plans.Text(3));
                 row["plan_id"] = plans.Text(0);
                 row["actor"] = plans.Text(1);

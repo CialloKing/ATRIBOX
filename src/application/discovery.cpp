@@ -163,8 +163,19 @@ bool Auxiliary(const std::string& name)
 class Scanner
 {
   public:
-    Scanner(const ScanOptions& options, const Games& games) : options_(options)
+    Scanner(const ScanOptions& options, const Games& games, const fs::path& file) : options_(options)
     {
+        if (fs::exists(file))
+        {
+            auto db = storage::OpenLibrary(file, Access::Read);
+            auto paths =
+                db.Prepare("SELECT path_key FROM installations WHERE id IN private_ids UNION ALL "
+                           "SELECT path_key FROM tracked_programs WHERE installation_id IN private_ids");
+            while (paths.Step())
+            {
+                seen_.insert(paths.Text(0));
+            }
+        }
         for (const auto& game : games)
         {
             titles_[Fold(game.title)].push_back(game.id);
@@ -351,7 +362,7 @@ Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
     }
     try
     {
-        return Scanner(options, std::get<Games>(games)).Run();
+        return Scanner(options, std::get<Games>(games), library.File()).Run();
     }
     catch (const Error& error)
     {

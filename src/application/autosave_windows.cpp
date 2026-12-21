@@ -201,6 +201,7 @@ void WatchSaves(std::stop_token stop, const std::filesystem::path& file)
     {
         try
         {
+            storage::LocalProcessing local(file);
             auto db = storage::OpenLibrary(file, Access::Write);
             Jobs jobs;
             Shortcut shortcut;
