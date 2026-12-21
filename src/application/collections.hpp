@@ -10,7 +10,7 @@ struct Collection
     std::string name;
     std::vector<std::string> games;
     bool Contains(const std::string& game) const;
-    Games Select(Games visible) const;
+    Games Select(Games visible, bool keepSearchOrder = false) const;
 };
 
 using CollectionList = std::vector<Collection>;

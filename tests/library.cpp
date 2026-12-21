@@ -157,6 +157,10 @@ void CheckLibrary(const fs::path& root)
     Require(std::get<Error>(library.Add("冲突", "原版", scan.root, "", subject)).code == "BINDING_CONFLICT" &&
                 Value(library.List("冲突")).empty(),
             "partial import");
+    Require(Value(library.List("xingkong")).size() == 2 && Value(library.List("ＸＫ")).size() == 2 &&
+                Value(library.List("ＳＴＡＲＳ")).at(0).id == second.id &&
+                Value(library.List("42")).at(0).id == second.id,
+            "offline title and ID queries");
     Subject steam("steam", "1230140");
     steam.fields["original"] = game.title;
     const auto imported = Value(library.Add("自定标题", game.edition, scan.root, "", steam));

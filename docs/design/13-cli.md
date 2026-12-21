@@ -71,7 +71,7 @@
 | collection remove | --id、--yes，只删除普通分类和成员关系 |
 | game developers | 离线列出有效开发商，返回 name、count、game_ids。只统计当前可见作品 |
 | game list | 列出有效作品，允许 --status 和 --developer 开发商全名筛选。与 game search 共用 --sort，可取 title、created_at、last_played、play_seconds、released，前缀 - 表示降序，如 --sort=-last_played |
-| game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找，可叠加 --status 和 --developer 筛选 |
+| game search | --query 离线检索原文、标题拼音或首字母，支持按空格分隔的有序标题片段。完整命中优先，同一等级沿用作品排序。可叠加 --status 和 --developer 筛选 |
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |

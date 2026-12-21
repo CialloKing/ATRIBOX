@@ -44,6 +44,11 @@ int main(int argc, char** argv)
             button->click();
         }
     }
+    search->setText("ｘＫ");
+    if (items->count() != 1 || title->text() != "星空")
+    {
+        return 17;
+    }
     search->setText("无匹配");
     if (items->count() != 0 || title->isVisible())
     {

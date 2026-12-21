@@ -179,7 +179,7 @@ struct Options : std::enable_shared_from_this<Options>
         auto* list = game->add_subcommand("list", "列出作品");
         list->add_option("--developer", view.developer, "按开发商全名筛选");
         list->add_option("--status", status);
-        auto* search = game->add_subcommand("search", "搜索标题、别名、来源 ID 及相关资料");
+        auto* search = game->add_subcommand("search", "离线搜索标题、别名、拼音、来源 ID 及相关资料");
         search->add_option("--query", query)->required();
         search->add_option("--status", status);
         search->add_option("--developer", view.developer, "按开发商全名筛选");

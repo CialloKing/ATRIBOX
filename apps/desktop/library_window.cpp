@@ -202,9 +202,9 @@ QWidget* LibraryWindow::Header()
     row->addWidget(Label("AtriBox", "brand"));
     row->addSpacing(28);
     search_ = new QLineEdit;
-    search_->setPlaceholderText(Ui("搜索标题、别名或标签    Ctrl+F",
-                                   "Search games, aliases or tags    Ctrl+F",
-                                   "タイトル・別名・タグを検索    Ctrl+F"));
+    search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",
+                                   "Titles, pinyin, aliases or tags    Ctrl+F",
+                                   "タイトル・ピンイン・別名・タグ    Ctrl+F"));
     search_->setAcceptDrops(false);
     search_->setClearButtonEnabled(true);
     search_->setMaximumWidth(400);
@@ -620,7 +620,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
     auto games = std::get<Games>(std::move(result));
     if (const auto* folder = SelectedCollection())
     {
-        games = folder->Select(std::move(games));
+        games = folder->Select(std::move(games), !search_->text().isEmpty());
     }
     items_->SetGames(std::move(games), id);
     count_->setText(QString(Ui("%1 部作品", "%1 games", "%1 作品")).arg(items_->count()));

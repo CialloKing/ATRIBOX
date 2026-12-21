@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace atri
 {
@@ -28,8 +29,18 @@ bool Collection::Contains(const std::string& game) const
     return std::ranges::find(games, game) != games.end();
 }
 
-Games Collection::Select(Games visible) const
+Games Collection::Select(Games visible, bool keepSearchOrder) const
 {
+    if (keepSearchOrder)
+    {
+        const std::unordered_set<std::string> members(games.begin(), games.end());
+        std::erase_if(visible,
+                      [&](const Game& game)
+                      {
+                          return !members.contains(game.id);
+                      });
+        return visible;
+    }
     std::unordered_map<std::string, Game*> byId;
     for (auto& game : visible)
     {

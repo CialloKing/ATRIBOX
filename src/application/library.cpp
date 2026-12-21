@@ -20,7 +20,7 @@ bool ValidStatus(const std::string& status)
            status == "paused" || status == "dropped";
 }
 
-Games ReadGames(Database& db, const std::string& id, const std::string& query, const std::string& status)
+Games ReadGames(Database& db, const std::string& id, const std::string& status)
 {
     // 一次查询同时读取安装关系，避免在遍历时看到其他进程提交的中间版本。
     auto rows = db.Prepare(R"sql(
@@ -31,17 +31,11 @@ Games ReadGames(Database& db, const std::string& id, const std::string& query, c
           LEFT JOIN installations i ON i.edition_id = e.id
           LEFT JOIN steam_apps s ON s.installation_id = i.id
          WHERE g.deleted_at IS NULL AND (?1='' OR g.id=?1)
-           AND (?2='' OR instr(lower(g.title),lower(?2)) > 0 OR g.id=?2
-                OR EXISTS (SELECT 1 FROM external_ids WHERE game_id=g.id AND external_id=?2)
-                OR EXISTS (SELECT 1 FROM metadata_fields WHERE game_id=g.id AND
-                    field IN ('name_cn','original','english','aliases','developer','tags','characters','cast')
-                    AND instr(lower(value),lower(?2)) > 0))
-           AND (?3='' OR g.status=?3)
+           AND (?2='' OR g.status=?2)
          ORDER BY g.title COLLATE NOCASE,g.id,e.id,i.id
     )sql");
     rows.Bind(1, id);
-    rows.Bind(2, query);
-    rows.Bind(3, status);
+    rows.Bind(2, status);
     Games games;
     while (rows.Step())
     {
@@ -78,7 +72,7 @@ Games ReadGames(Database& db, const std::string& id, const std::string& query, c
 
 Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected)
 {
-    auto matches = ReadGames(db, RequireText(id), "", "");
+    auto matches = ReadGames(db, RequireText(id), "");
     if (matches.empty())
     {
         throw Error(3, "GAME_NOT_FOUND", "找不到该作品");
@@ -360,7 +354,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                   [&](Database& db)
                   {
                       Transaction read(db, Access::Read);
-                      auto games = ReadGames(db, view.game, query, status);
+                      auto games = ReadGames(db, view.game, status);
                       if (!view.developer.empty())
                       {
                           const auto groups = ReadDevelopers(db, view.game);
@@ -387,6 +381,10 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                       if (view.sort != "title")
                       {
                           OrderGames(games, view.sort);
+                      }
+                      if (!query.empty())
+                      {
+                          SearchGames(db, games, query);
                       }
                       return games;
                   });

@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
@@ -210,8 +211,9 @@ void LibraryWindow::UpdateCollections()
     batchCollection_->setCurrentIndex(qMax(0, batchCollection_->findData(selected)));
     sort_->setVisible(!manual);
     direction_->setVisible(!manual);
-    manualOrder_->setVisible(manual);
-    if (manual)
+    const bool reorder = manual && search_->text().isEmpty();
+    manualOrder_->setVisible(reorder);
+    if (reorder)
     {
         items_->EnableOrder(
             [this, id = collection_](const std::string& game, const std::string& before)
