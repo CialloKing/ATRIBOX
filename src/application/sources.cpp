@@ -37,6 +37,13 @@ bool VndbId(std::string_view id)
     return id.starts_with("v") && PositiveId<std::uint32_t>(id.substr(1));
 }
 
+bool DlsiteId(std::string_view id)
+{
+    // 旧作品使用六位编号，新作品使用八位。保留商品编号中的前导零。
+    return (id.size() == 8 || id.size() == 10) && (id.starts_with("RJ") || id.starts_with("VJ")) &&
+           id.find_first_not_of("0123456789", 2) == id.npos && id.find_first_not_of('0', 2) != id.npos;
+}
+
 // 顺序决定桌面列表，三个权重分别用于常规字段、英文名与发行资料、背景。权重越大越优先。
 // clang-format off
 const Provider providers[] =
@@ -100,6 +107,13 @@ const Provider providers[] =
         {
             "https://imagesp.yurari.moe/galgame/",
             "https://imagesp.yurari.moe/images/"
+        }
+    },
+    {
+        MetadataSource("dlsite", "DLsite", "VJ014002"), DlsiteId, sources::LookupDlsite,
+        7, 7, 7,
+        {
+            "https://img.dlsite.jp/modpub/images2/work/"
         }
     }
 };

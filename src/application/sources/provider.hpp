@@ -29,4 +29,5 @@ Subjects LookupNextMoe(const std::string& query, bool exact);
 Subjects LookupYmGal(const std::string& query, bool exact);
 Subjects LookupErogameScape(const std::string& query, bool exact);
 Subjects LookupHikarinagi(const std::string& query, bool exact);
+Subjects LookupDlsite(const std::string& query, bool exact);
 } // namespace atri::sources

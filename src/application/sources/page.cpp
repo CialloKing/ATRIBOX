@@ -14,6 +14,24 @@ std::string_view Between(std::string_view page, std::string_view start, std::str
     return stop == page.npos ? "" : page.substr(0, stop);
 }
 
+// 只提取已知的独立片段。外层 HTML 可能含有非 XML 标签或脚本。
+std::string_view TakeElement(std::string_view& page, std::string_view start, std::string_view end)
+{
+    const auto pos = page.find(start);
+    if (pos == page.npos)
+    {
+        return "";
+    }
+    const auto stop = page.find(end, pos + start.size());
+    if (stop == page.npos)
+    {
+        throw Error(11, "INVALID_RESPONSE", "资料页面不完整");
+    }
+    const auto element = page.substr(pos, stop + end.size() - pos);
+    page.remove_prefix(stop + end.size());
+    return element;
+}
+
 NuxtData::NuxtData(std::string_view page)
 {
     const auto payload = Between(page, "id=\"__NUXT_DATA__\"", "</script>");

@@ -8,6 +8,8 @@ namespace atri::sources
 {
 std::string_view Between(std::string_view page, std::string_view start, std::string_view end);
 
+std::string_view TakeElement(std::string_view& page, std::string_view start, std::string_view end);
+
 // Nuxt 的服务端渲染数据是一张引用表，可能有环。仅沿已知字段取值，不执行页面脚本。
 class NuxtData
 {

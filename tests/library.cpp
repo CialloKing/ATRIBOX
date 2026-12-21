@@ -107,6 +107,7 @@ void CheckLibrary(const fs::path& root)
                 "provider ID contract");
     }
     Require(!ValidExternalId("vndb", "42") && !ValidExternalId("steam", "042") &&
+                ValidExternalId("dlsite", "RJ01114656") && !ValidExternalId("dlsite", "VJ00/042") &&
                 !ValidExternalId("unknown", "42") &&
                 std::get<Error>(FetchCover("https://lain.bgm.tv.invalid/pic/cover/a")).code ==
                     "UNSUPPORTED_IMAGE_SOURCE",
