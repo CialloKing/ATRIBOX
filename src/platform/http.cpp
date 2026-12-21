@@ -1,5 +1,10 @@
 #include "platform/http.hpp"
 
+#ifdef _WIN32
+#include "core/path.hpp"
+#include "platform/windows.hpp"
+#include <winhttp.h>
+#endif
 #include <curl/curl.h>
 
 #include <memory>
@@ -23,6 +28,54 @@ class CurlRuntime
     }
     const bool ready;
 };
+
+#ifdef _WIN32
+bool ConfigureProxy(CURL* handle, const std::string& url)
+{
+    // 显式代理优先交给 libcurl。保留它对 NO_PROXY 的处理，包括只设置了例外的情况。
+    if (GetEnvironmentVariableW(L"HTTPS_PROXY", nullptr, 0) > 1 ||
+        GetEnvironmentVariableW(L"ALL_PROXY", nullptr, 0) > 1)
+    {
+        return true;
+    }
+
+    using Session = std::unique_ptr<void, decltype(&WinHttpCloseHandle)>;
+    Session session(WinHttpOpen(L"AtriBox", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0),
+                    WinHttpCloseHandle);
+    if (!session)
+    {
+        return false;
+    }
+
+    // 让 Windows 按站点处理自动配置、手动代理和例外。不给代理脚本传搜索词或条目 ID。
+    const auto origin = FromUtf8(url.substr(0, url.find_first_of("/?#", 8)) + "/");
+    auto options = WINHTTP_AUTOPROXY_OPTIONS();
+    options.dwFlags =
+        WINHTTP_AUTOPROXY_ALLOW_AUTOCONFIG | WINHTTP_AUTOPROXY_ALLOW_STATIC | WINHTTP_AUTOPROXY_ALLOW_CM;
+    auto info = WINHTTP_PROXY_INFO();
+    if (!WinHttpGetProxyForUrl(session.get(), origin.c_str(), &options, &info))
+    {
+        const auto error = GetLastError();
+        return error == ERROR_NOT_FOUND || error == ERROR_WINHTTP_AUTODETECTION_FAILED;
+    }
+    using Buffer = std::unique_ptr<void, decltype(&GlobalFree)>;
+    Buffer proxy(info.lpszProxy, GlobalFree);
+    Buffer bypass(info.lpszProxyBypass, GlobalFree);
+    if (info.dwAccessType == WINHTTP_ACCESS_TYPE_NO_PROXY)
+    {
+        return true;
+    }
+    if (!info.lpszProxy || !*info.lpszProxy)
+    {
+        return false;
+    }
+
+    // PAC 可返回一组候选，单次 libcurl 请求使用首选代理。
+    const auto servers = Utf8(info.lpszProxy);
+    const auto first = servers.substr(0, servers.find_first_of("; \t"));
+    return curl_easy_setopt(handle, CURLOPT_PROXY, first.c_str()) == CURLE_OK;
+}
+#endif
 
 struct Response
 {
@@ -96,6 +149,10 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     curl_easy_setopt(handle, CURLOPT_URL, url.c_str());
 #ifdef _WIN32
     curl_easy_setopt(handle, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+    if (!ConfigureProxy(handle, url))
+    {
+        return Error(8, "NETWORK_UNAVAILABLE", "无法读取系统代理，请检查 Windows 代理设置", true);
+    }
 #endif
     curl_easy_setopt(handle, CURLOPT_USERAGENT,
                      "CialloKing/AtriBox/" ATRIBOX_VERSION " (https://github.com/CialloKing/AtriBox)");
