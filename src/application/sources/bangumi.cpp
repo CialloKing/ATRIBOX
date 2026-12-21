@@ -4,10 +4,16 @@ namespace atri::sources
 {
 namespace
 {
-Json BangumiRequest(const std::string& url, const Json& body = nullptr)
+Json BangumiRequest(const std::string& query, bool exact)
 {
-    // 代理隧道建立后偶尔收不到首字节。仅这两个只读接口允许超时后重连一次，
-    // 不为通用 POST、限流或授权失败自动重发请求。
+    const std::string url =
+        exact ? "https://api.bgm.tv/v0/subjects/" + query : "https://api.bgm.tv/v0/search/subjects?limit=8";
+    Json body;
+    if (!exact)
+    {
+        body["keyword"] = query;
+        body["filter"]["type"].push_back(4);
+    }
     try
     {
         return Request(url, body);
@@ -19,7 +25,14 @@ Json BangumiRequest(const std::string& url, const Json& body = nullptr)
             throw;
         }
     }
-    return Request(url, body);
+    if (exact)
+    {
+        return Request(url);
+    }
+
+    // 同一个 POST 检索接口可能连续超时。只在超时后尝试一次同站 GET，详情仍按 ID 读取。
+    return Request("https://api.bgm.tv/search/subject/" + EncodeQuery(query) +
+                   "?type=4&responseGroup=medium&max_results=8");
 }
 
 Subject Bangumi(const Json& data)
@@ -35,6 +48,10 @@ Subject Bangumi(const Json& data)
     f["name_cn"] = Text(data, "name_cn");
     f["description"] = Text(data, "summary");
     f["released"] = Text(data, "date");
+    if (f["released"].empty())
+    {
+        f["released"] = Text(data, "air_date");
+    }
     f["cover"] = Text(Field(data, "images"), "large");
     if (f["cover"].empty())
     {
@@ -56,17 +73,19 @@ Subject Bangumi(const Json& data)
 
 Subjects LookupBangumi(const std::string& query, bool exact)
 {
+    const auto result = BangumiRequest(query, exact);
     Subjects matches;
     if (exact)
     {
-        matches.push_back(Bangumi(BangumiRequest("https://api.bgm.tv/v0/subjects/" + query)));
+        matches.push_back(Bangumi(result));
         return matches;
     }
-    Json body;
-    body["keyword"] = query;
-    body["filter"]["type"].push_back(4);
-    const auto result = BangumiRequest("https://api.bgm.tv/v0/search/subjects?limit=8", body);
-    for (const auto& item : result.at("data"))
+    // 旧搜索在无匹配时可能只给出结果数，省略 list。
+    if (Field(result, "results") == 0)
+    {
+        return matches;
+    }
+    for (const auto& item : result.at(result.contains("list") ? "list" : "data"))
     {
         matches.push_back(Bangumi(item));
     }
