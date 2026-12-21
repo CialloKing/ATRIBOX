@@ -10,6 +10,7 @@
 #include "application/sources.hpp"
 #include "application/statistics.hpp"
 #include "core/content.hpp"
+#include "core/path.hpp"
 #include "database/database.hpp"
 
 #include <chrono>
@@ -62,8 +63,11 @@ void CheckLibrary(const fs::path& root)
     std::ofstream(folder / "unins000.exe") << "fixture";
     const auto choices = Value(DiscoverGame(library, folder)).candidates;
     Require(choices.size() == 2 && choices.front().suggested_titles.empty(), "ambiguous game folder");
+    Require(std::get<Error>(DiscoverGame(library, folder, program)).code == "INVALID_SCAN_ROOT",
+            "executable outside game folder");
     const auto chosen = Value(DiscoverGame(library, folder, bin / "start.exe")).candidates.at(0);
-    Require(chosen.title == game.title && chosen.edition == game.edition && !chosen.suggested_titles.empty(),
+    Require(chosen.executable == Utf8(fs::canonical(bin / "start.exe")) && chosen.title == game.title &&
+                chosen.edition == game.edition && !chosen.suggested_titles.empty(),
             "nested game folder");
     Subjects matches(2);
     matches[0].fields["original"] = "星空 2";

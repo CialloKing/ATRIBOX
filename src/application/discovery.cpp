@@ -199,19 +199,25 @@ class Scanner
         }
         if (!program.empty())
         {
-            // 候选列表显示期间文件可能已被替换，不跟随新出现的重解析点。
-            const auto relative = program.lexically_relative(root);
-            if (gameFolder_.empty() || relative.empty() || *relative.begin() == ".." ||
-                Fold(Utf8(program.extension())) != ".exe")
+            const auto inside = [](const fs::path& file, const fs::path& folder)
+            {
+                const auto relative = file.lexically_relative(folder);
+                return !relative.empty() && *relative.begin() != "..";
+            };
+            // 先限定在原目录或扫描返回的规范目录内，避免探测无关路径。
+            if (gameFolder_.empty() || Fold(Utf8(program.extension())) != ".exe" ||
+                (!inside(program, root) && !inside(program, options_.root)))
             {
                 throw Error(2, "INVALID_SCAN_ROOT", "请选择目录内的启动程序");
             }
+            // 先拒绝候选展示期间新增的重解析点，再统一 Windows 短路径和大小写。
             CheckPath(program);
-            if (!fs::is_regular_file(program))
+            const auto path = fs::canonical(program);
+            if (!inside(path, root) || !fs::is_regular_file(path))
             {
                 throw Error(9, "SCAN_FAILED", "无法读取选中的启动程序");
             }
-            Inspect(program, "", "", program);
+            Inspect(path, "", "", path);
         }
         else if (options_.steam)
         {
