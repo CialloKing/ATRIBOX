@@ -72,6 +72,13 @@ const Provider providers[] =
             "https://image.cngal.org/ume_upload/",
             "https://media.st.dl.eccdnx.com/steam/apps/"
         }
+    },
+    {
+        MetadataSource("nextmoe", "NextMoe", "12"), PositiveId<std::int64_t>, sources::LookupNextMoe,
+        10, 10, 10,
+        {
+            "https://image.kungal.iloveren.link/"
+        }
     }
 };
 // clang-format on

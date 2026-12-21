@@ -21,4 +21,5 @@ Subjects LookupBangumi(const std::string& query, bool exact);
 Subjects LookupVndb(const std::string& query, bool exact);
 Subjects LookupSteam(const std::string& query, bool exact);
 Subjects LookupCnGal(const std::string& query, bool exact);
+Subjects LookupNextMoe(const std::string& query, bool exact);
 } // namespace atri::sources
