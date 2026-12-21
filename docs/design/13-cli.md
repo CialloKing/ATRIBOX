@@ -17,7 +17,7 @@
 | daemon stop | --yes 确认后收尾运行中的会话并停止后台，不关闭游戏 |
 | session programs | 列出实际计时的程序，可选 --game 作品 ID |
 | session track | --game、--installation、--if-revision，使用一个或多个 --executable 指定实际程序，或 --reset 恢复跟踪启动程序 |
-| session list | 查看最近持久化的会话，可选 --game。运行中时长以最近计时点为准 |
+| session list | installation_id 只在本机能确认实际安装实例时提供，否则为 null。查看最近持久化的会话，可选 --game。运行中时长以最近计时点为准 |
 | session update | --id、--if-revision、--seconds，手工修正已结束会话 |
 | session remove | --id、--if-revision、--yes，逻辑移除已结束会话 |
 | route list | --game。默认只返回剧透占位，本机所有者可用 --reveal 展开 |
@@ -97,6 +97,8 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 game add 和 game install 登记本机程序时可指定 --steam-app-id。确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。仅绑定 Steam 商店资料不会改变启动方式。
 
 启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
+
+按 last_played 或 play_seconds 排序的列表另附这两个字段，未游玩时分别为 null 和 0。
 
 启动预览的 `run_state` 为 `idle`、`starting` 或 `running`。发出启动请求后返回 `starting`。重复启动返回 `GAME_STARTING` 或 `GAME_RUNNING`，并发操作也可能返回 `SAVE_BUSY`。CLI 和 MCP 不切换窗口。
 

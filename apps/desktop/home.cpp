@@ -1,0 +1,268 @@
+#include "library_window.hpp"
+
+#include "application/sessions.hpp"
+#include "artwork.hpp"
+#include "game_list.hpp"
+#include "ui.hpp"
+
+#include <QButtonGroup>
+#include <QComboBox>
+#include <QDateTime>
+#include <QFileInfo>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QScrollArea>
+#include <QTextDocument>
+#include <QVBoxLayout>
+
+namespace
+{
+using namespace atri;
+
+QString Title(const Game& game)
+{
+    return QString::fromStdString(game.display_title.empty() ? game.title : game.display_title);
+}
+
+QLabel* Heading(const QString& text)
+{
+    auto* label = new QLabel(text);
+    label->setTextFormat(Qt::PlainText);
+    label->setObjectName("heading");
+    return label;
+}
+} // namespace
+
+QWidget* LibraryWindow::Navigation()
+{
+    auto* sidebar = new QWidget;
+    sidebar->setFixedWidth(156);
+    auto* column = new QVBoxLayout(sidebar);
+    column->setContentsMargins(12, 18, 8, 12);
+    auto* pages = new QButtonGroup(sidebar);
+    homeButton_ = new QPushButton(Ui("首页", "Home", "ホーム"));
+    homeButton_->setObjectName("openHome");
+    libraryButton_ = new QPushButton(Ui("全部作品", "All games", "すべての作品"));
+    libraryButton_->setObjectName("openLibrary");
+    QList<QPushButton*> buttons;
+    buttons << homeButton_ << libraryButton_;
+    for (auto* button : buttons)
+    {
+        pages->addButton(button);
+        button->setCheckable(true);
+        column->addWidget(button);
+        connect(button, &QPushButton::clicked, this,
+                [this]
+                {
+                    ClearFilters();
+                    Refresh();
+                });
+    }
+    libraryButton_->setChecked(true);
+    column->addStretch();
+    return sidebar;
+}
+
+void LibraryWindow::ShowHome()
+{
+    homeStamp_.clear();
+    const auto stamp = library_.ActivityStamp();
+    if (const auto* current = std::get_if<std::string>(&stamp))
+    {
+        homeStamp_ = *current;
+    }
+    auto* page = new QWidget;
+    home_->setWidget(page);
+    auto* column = new QVBoxLayout(page);
+    column->setContentsMargins(24, 22, 24, 24);
+    column->setSpacing(18);
+    auto* bar = new QHBoxLayout;
+    bar->addWidget(Heading(Ui("首页", "Home", "ホーム")));
+    bar->addStretch();
+    column->addLayout(bar);
+    const auto list = [this](const std::string& sort)
+    {
+        return library_.List("", "", settings_.value("primary").toString().toStdString(), "",
+                             LibraryView(sort));
+    };
+    const auto played = list("-last_played");
+    const auto added = list("-created_at");
+    QList<const Result<Games>*> results;
+    results << &played << &added;
+    for (const auto* result : results)
+    {
+        if (const auto* error = std::get_if<Error>(result))
+        {
+            Report(*error);
+            return;
+        }
+    }
+    const auto& games = std::get<Games>(played);
+    if (games.empty())
+    {
+        auto* add = new QPushButton(Ui("＋ 添加第一部作品", "＋ Add your first game", "＋ 最初の作品を追加"));
+        add->setObjectName("primary");
+        connect(add, &QPushButton::clicked, this,
+                [this]
+                {
+                    AddGame();
+                });
+        column->addStretch();
+        column->addWidget(add, 0, Qt::AlignCenter);
+        column->addStretch();
+        return;
+    }
+    auto* random = new QPushButton(Ui("随机挑选", "Pick a game", "ランダムに選ぶ"));
+    random->setObjectName("randomGame");
+    connect(random, &QPushButton::clicked, this,
+            [this]
+            {
+                const auto result = library_.List();
+                if (const auto* error = std::get_if<Error>(&result))
+                {
+                    Report(*error);
+                    return;
+                }
+                const auto& visible = std::get<Games>(result);
+                if (!visible.empty())
+                {
+                    const auto index =
+                        QRandomGenerator::global()->bounded(static_cast<quint32>(visible.size()));
+                    OpenGame(visible[index].id, false);
+                }
+                else
+                {
+                    Refresh();
+                }
+            });
+    bar->addWidget(random);
+
+    const auto& latest = games.front();
+    if (!latest.last_played.empty())
+    {
+        auto* hero = new QWidget;
+        hero->setObjectName("header");
+        auto* row = new QHBoxLayout(hero);
+        row->setContentsMargins(18, 16, 24, 16);
+        row->setSpacing(20);
+        auto* art = new QLabel;
+        art->setPixmap(Cover(directory_, QString::fromStdString(latest.id))
+                           .scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        row->addWidget(art);
+        auto* info = new QVBoxLayout;
+        auto* name = Heading(Title(latest));
+        name->setWordWrap(true);
+        name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        info->addWidget(name);
+        const auto date = QDateTime::fromString(QString::fromStdString(latest.last_played), Qt::ISODateWithMs)
+                              .toLocalTime();
+        auto* time = new QLabel(date.toString("yyyy-MM-dd  hh:mm"));
+        time->setObjectName("caption");
+        info->addWidget(time);
+        auto* resume = new QPushButton(Ui("继续游玩", "Continue playing", "続きをプレイ"));
+        resume->setObjectName("primary");
+        resume->setMinimumWidth(146);
+        connect(resume, &QPushButton::clicked, this,
+                [this, id = latest.id]
+                {
+                    OpenGame(id, true);
+                });
+        info->addWidget(resume, 0, Qt::AlignLeft);
+        row->addLayout(info, 1);
+        column->addWidget(hero);
+    }
+
+    auto* sections = new QHBoxLayout;
+    sections->setSpacing(22);
+    const auto section = [&](const char* title, const Games& entries, bool recent)
+    {
+        auto* group = new QVBoxLayout;
+        group->setSpacing(9);
+        group->addWidget(Heading(title));
+        for (const auto& game : entries)
+        {
+            if (group->count() > 5 || (recent && game.last_played.empty()))
+            {
+                break;
+            }
+            auto* open = new QPushButton;
+            open->setObjectName("homeGame");
+            open->setStyleSheet("text-align: left; padding: 6px 12px;");
+            open->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            open->setIcon(QIcon(Cover(directory_, QString::fromStdString(game.id))));
+            open->setIconSize(QSize(40, 52));
+            open->setText(Title(game).replace("&", "&&"));
+            open->setToolTip(Qt::convertFromPlainText(Title(game)));
+            connect(open, &QPushButton::clicked, this,
+                    [this, id = game.id]
+                    {
+                        OpenGame(id, false);
+                    });
+            group->addWidget(open);
+        }
+        if (group->count() == 1)
+        {
+            group->addWidget(
+                new QLabel(Ui("还没有游玩记录", "No play history yet", "プレイ履歴はありません")));
+        }
+        group->addStretch();
+        sections->addLayout(group, 1);
+    };
+    section(Ui("最近游玩", "Recently played", "最近プレイ"), games, true);
+    section(Ui("最近添加", "Recently added", "最近追加"), std::get<Games>(added), false);
+    column->addLayout(sections);
+    column->addStretch();
+}
+
+void LibraryWindow::OpenGame(const std::string& id, bool resume)
+{
+    ClearFilters();
+    Refresh(id);
+    // 展示期间作品可能已被移除或隐藏，不能继续启动刷新后自动选中的另一部作品。
+    if (!resume || !Current() || Current()->id != id)
+    {
+        return;
+    }
+    const auto history = Playtime(library_.File()).List(id);
+    if (const auto* error = std::get_if<Error>(&history))
+    {
+        Report(*error);
+        return;
+    }
+    const auto& sessions = std::get<Sessions>(history);
+    if (sessions.empty())
+    {
+        return;
+    }
+    const auto& last = sessions.front();
+    if (programs_->count() > 1)
+    {
+        programs_->setCurrentIndex(programs_->findData(QString::fromStdString(last.installation_id)));
+        if (programs_->currentIndex() < 0)
+        {
+            programs_->showPopup();
+            return;
+        }
+    }
+    if (!programs_->currentData().isValid())
+    {
+        EditGame(Action::Install);
+        return;
+    }
+    if (last.installation_id.empty() && Current()->editions.size() > 1)
+    {
+        QMessageBox::information(this, "AtriBox",
+                                 Ui("上次游玩的版本无法确定安装实例，请核对后启动。",
+                                    "Check the installation before launching this edition.",
+                                    "インストール先を確認してから起動してください。"));
+        return;
+    }
+    if (!QFileInfo(programs_->currentData(Qt::ToolTipRole).toString()).isFile())
+    {
+        RelocateProgram();
+        return;
+    }
+    StartGame();
+}

@@ -22,6 +22,7 @@ struct Session
     std::int64_t seconds;
     std::string state;
     std::int64_t revision;
+    std::string installation_id;
 };
 
 struct TrackTarget
@@ -35,6 +36,7 @@ struct TrackTarget
 using Sessions = std::vector<Session>;
 using Targets = std::vector<TrackTarget>;
 // 一个版本可以同时运行多个进程。进程标识由 PID 与系统记录的创建时刻组成。
+using ActiveInstallations = std::map<std::string, std::string>;
 using ProcessGroups = std::map<std::string, std::set<std::string>>;
 
 class Database;
@@ -56,7 +58,8 @@ class Playtime
                          bool remove = false) const;
 
     // 仅由持有当前档案监控权的后台调用。时间参数必须排除系统休眠。
-    Result<bool> Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush = false);
+    Result<bool> Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush = false,
+                        const ActiveInstallations& active = ActiveInstallations());
 
   private:
     std::filesystem::path file_;

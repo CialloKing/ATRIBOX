@@ -264,10 +264,13 @@ void CheckSessions(const fs::path& root)
     ProcessGroups active;
     auto& processes = active[version.id];
     processes.insert("27:100");
-    Value(monitor.Sample(active, 1000));
+    ActiveInstallations current;
+    current[version.id] = version.installations.front().id;
+    Value(monitor.Sample(active, 1000, false, current));
     Require(!Value(monitor.Sample(active, 30999)) && Value(monitor.Sample(active, 31000)), "checkpoint");
     auto session = Value(monitor.List(game.id)).front();
-    Require(session.seconds == 30 && std::get<Error>(monitor.Edit(session.id, 1, 0)).exit_code == 10,
+    Require(session.installation_id == current.at(version.id) && session.seconds == 30 &&
+                std::get<Error>(monitor.Edit(session.id, 1, 0)).exit_code == 10,
             "live edit");
     processes.insert("28:200");
     Value(monitor.Sample(active, 32000));

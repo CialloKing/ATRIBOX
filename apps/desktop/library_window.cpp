@@ -123,6 +123,14 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 const auto* revision = std::get_if<std::int64_t>(&result);
                 if (!revision || *revision == privacyGeneration_)
                 {
+                    if (homeButton_->isChecked() && !QApplication::activeModalWidget())
+                    {
+                        const auto stamp = library_.ActivityStamp();
+                        if (const auto* next = std::get_if<std::string>(&stamp); next && *next != homeStamp_)
+                        {
+                            Refresh();
+                        }
+                    }
                     return;
                 }
                 if (auto* dialog = QApplication::activeModalWidget())
@@ -164,7 +172,13 @@ void LibraryWindow::Rebuild()
     layout->addWidget(Header());
     auto* body = new QHBoxLayout;
     body->setSpacing(0);
-    body->addWidget(Browser(), 1);
+    browser_ = Browser();
+    body->addWidget(Navigation());
+    home_ = new QScrollArea;
+    home_->setWidgetResizable(true);
+    home_->setObjectName("home");
+    body->addWidget(home_, 1);
+    body->addWidget(browser_, 1);
     details_ = Details();
     body->addWidget(details_);
     layout->addLayout(body, 1);
@@ -239,6 +253,10 @@ QWidget* LibraryWindow::Header()
     connect(search_, &QLineEdit::textChanged, this,
             [this]()
             {
+                if (homeButton_->isChecked())
+                {
+                    libraryButton_->setChecked(true);
+                }
                 Refresh();
             });
     return header;
@@ -506,6 +524,25 @@ void LibraryWindow::Refresh(const std::string& selectId)
             QPixmapCache::clear();
         }
         privacyGeneration_ = *revision;
+    }
+    if (!selectId.empty())
+    {
+        libraryButton_->setChecked(true);
+    }
+    const bool home = homeButton_->isChecked();
+    home_->setVisible(home);
+    browser_->setVisible(!home);
+    if (auto* page = home_->takeWidget())
+    {
+        page->hide();
+        page->deleteLater();
+    }
+    if (home)
+    {
+        items_->SetGames(Games(), "");
+        ShowDetails();
+        ShowHome();
+        return;
     }
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
     direction_->setText(direction_->isChecked() ? Ui("↓ 降序", "↓ Desc", "↓ 降順")

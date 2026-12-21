@@ -252,7 +252,13 @@ struct Options : std::enable_shared_from_this<Options>
             auto rows = Json::array();
             for (const auto& entry : Unwrap(library.List(query, status, "", "", view)))
             {
-                rows.push_back(Describe(entry));
+                auto item = Describe(entry);
+                if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds"))
+                {
+                    item["last_played"] = entry.last_played.empty() ? Json(nullptr) : Json(entry.last_played);
+                    item["play_seconds"] = entry.play_seconds;
+                }
+                rows.push_back(std::move(item));
             }
             return rows;
         }

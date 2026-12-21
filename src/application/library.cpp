@@ -446,6 +446,22 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                   });
 }
 
+Result<std::string> Library::ActivityStamp() const
+{
+    return Invoke(file_, Access::Read,
+                  [](Database& db)
+                  {
+                      auto row = db.Prepare(R"sql(
+            SELECT count(*) || '/' || coalesce(max(updated_at),'') || '/' ||
+                coalesce((SELECT max(sequence) FROM events WHERE kind IN ('session.started','session.stopped')
+                          AND game_id IN (SELECT id FROM accessible_games WHERE deleted_at IS NULL)),0)
+            FROM accessible_games WHERE deleted_at IS NULL
+        )sql");
+                      row.Step();
+                      return row.Text(0);
+                  });
+}
+
 Result<Game> Library::Show(const std::string& id, std::optional<std::int64_t> expected_revision) const
 {
     return Invoke(file_, Access::Read,

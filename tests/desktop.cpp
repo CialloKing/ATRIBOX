@@ -65,6 +65,18 @@ int main(int argc, char** argv)
     {
         return 10;
     }
+    window.findChild<QPushButton*>("openHome")->click();
+    app.processEvents();
+    auto* random = window.findChild<QPushButton*>("randomGame");
+    if (!random || !random->isVisible() || title->isVisible())
+    {
+        return 11;
+    }
+    random->click();
+    if (!title->isVisible() || title->text() != "星空")
+    {
+        return 12;
+    }
     atri::Subject detail("vndb", "v1");
     detail.fields["original"] = "Starry Sky -星の空-";
     detail.fields["english"] = "Starry Sky";

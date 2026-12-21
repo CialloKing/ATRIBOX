@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class QComboBox;
+class QScrollArea;
 class QLabel;
 class QLineEdit;
 class GameList;
@@ -50,6 +51,14 @@ class LibraryWindow : public QWidget
     void RegisterCapture();
     QWidget* Header();
     QWidget* Browser();
+    QWidget* Navigation();
+    void ShowHome();
+    void OpenGame(const std::string& id, bool resume);
+    std::string homeStamp_;
+    QPushButton* homeButton_;
+    QPushButton* libraryButton_;
+    QScrollArea* home_;
+    QWidget* browser_;
     QWidget* Details();
     void Refresh(const std::string& selectId = "");
     void ShowDetails();

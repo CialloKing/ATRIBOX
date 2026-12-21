@@ -93,6 +93,7 @@ CREATE TABLE watched_roots (
 
 CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
+    installation_id TEXT REFERENCES installations(id) ON DELETE SET NULL,
     edition_id TEXT NOT NULL REFERENCES editions(id),
     device_id TEXT NOT NULL,
     started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),

@@ -13,6 +13,8 @@ Json Describe(const Session& session)
     value["game_id"] = session.game_id;
     value["edition_id"] = session.edition_id;
     value["device_id"] = session.device_id;
+    value["installation_id"] =
+        session.installation_id.empty() ? Json(nullptr) : Json(session.installation_id);
     value["started_at"] = session.started_at;
     value["checked_at"] = session.checked_at;
     value["seconds"] = session.seconds;

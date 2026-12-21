@@ -76,6 +76,7 @@ class Library
     Result<Games> List(const std::string& query = "", const std::string& status = "",
                        const std::string& primary = "", const std::string& secondary = "",
                        const LibraryView& view = LibraryView()) const;
+    Result<std::string> ActivityStamp() const;
     Result<Game> Show(const std::string& id,
                       std::optional<std::int64_t> expected_revision = std::nullopt) const;
     Result<Game> Update(const std::string& id, const GameChanges& changes) const;

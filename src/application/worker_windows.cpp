@@ -232,7 +232,22 @@ class Monitor
         std::set<std::string> installations;
         const auto running = Value(RunningPrograms(targets_, false, &installations));
         const auto now = AwakeMilliseconds();
-        Value(time_.Sample(running, now, flush));
+        ActiveInstallations activeByEdition;
+        if (!installations.empty())
+        {
+            for (const auto& target : targets_)
+            {
+                if (installations.contains(target.installation_id))
+                {
+                    auto [it, first] = activeByEdition.emplace(target.edition_id, target.installation_id);
+                    if (!first && it->second != target.installation_id)
+                    {
+                        it->second.clear();
+                    }
+                }
+            }
+        }
+        Value(time_.Sample(running, now, flush || installations != installations_, activeByEdition));
         if (version != version_ || installations != installations_)
         {
             for (const auto& id : installations)

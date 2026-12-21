@@ -36,7 +36,7 @@ namespace
 Sessions ReadSessions(Database& db, const std::string& game, const std::string& id = "")
 {
     auto query = db.Prepare(R"sql(
-        SELECT s.id,e.game_id,s.edition_id,s.device_id,s.started_at,s.checked_at,s.elapsed_ms/1000,s.state,s.revision
+        SELECT s.id,e.game_id,s.edition_id,s.device_id,s.started_at,s.checked_at,s.elapsed_ms/1000,s.state,s.revision,s.installation_id
           FROM sessions s JOIN editions e ON e.id=s.edition_id JOIN accessible_games g ON g.id=e.game_id
          WHERE g.deleted_at IS NULL AND (?1='' OR e.game_id=?1)
            AND ((?2='' AND s.state<>'deleted') OR s.id=?2)
@@ -48,7 +48,7 @@ Sessions ReadSessions(Database& db, const std::string& game, const std::string& 
     while (query.Step())
     {
         result.emplace_back(query.Text(0), query.Text(1), query.Text(2), query.Text(3), query.Text(4),
-                            query.Text(5), query.Number(6), query.Text(7), query.Number(8));
+                            query.Text(5), query.Number(6), query.Text(7), query.Number(8), query.Text(9));
     }
     return result;
 }
@@ -259,7 +259,8 @@ Result<Session> Playtime::Edit(const std::string& id, std::int64_t revision, std
                   });
 }
 
-Result<bool> Playtime::Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush)
+Result<bool> Playtime::Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush,
+                              const ActiveInstallations& active)
 {
     if (!flush && last_ >= 0 && awakeMs >= last_ && (groups.empty() || awakeMs - last_ < 30000) &&
         groups == previous_)
@@ -271,6 +272,19 @@ Result<bool> Playtime::Sample(const ProcessGroups& groups, std::int64_t awakeMs,
                          {
                              Transaction transaction(db);
                              Checkpoint(db, groups, awakeMs, last_ < 0);
+                             // 会话仍按版本合并，仅保存本机能确定的实例。多实例重叠时清空提示。
+                             for (const auto& [edition, installation] : active)
+                             {
+                                 auto link = db.Prepare(R"sql(
+                                     UPDATE sessions SET installation_id=(
+                                         SELECT id FROM installations WHERE id=?1 AND edition_id=?2)
+                                     WHERE edition_id=?2 AND state='running'
+                                       AND device_id=(SELECT id FROM devices LIMIT 1)
+                                 )sql");
+                                 link.Bind(1, installation);
+                                 link.Bind(2, edition);
+                                 link.Step();
+                             }
                              transaction.Commit();
                              return true;
                          });
