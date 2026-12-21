@@ -469,6 +469,12 @@ QWidget* LibraryWindow::Details()
             });
     connect(membership, &QPushButton::clicked, this, &LibraryWindow::Membership);
     layout->addLayout(organize);
+    review_ = Button("", "link");
+    personal_ = Label("");
+    personal_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(review_, 0, Qt::AlignLeft);
+    layout->addWidget(personal_);
+    connect(review_, &QPushButton::clicked, this, &LibraryWindow::EditReview);
     layout->addSpacing(4);
     auto* plans = new QHBoxLayout;
     plans->addWidget(Label(Ui("启动方案", "Launch", "起動設定")));
@@ -629,6 +635,9 @@ void LibraryWindow::ShowDetails()
 {
     const auto* game = Current();
     details_->setVisible(game != nullptr);
+    personal_->clear();
+    personal_->hide();
+    review_->setText(Ui("个人评价与笔记…", "My review and notes…", "個人評価とメモ…"));
     if (!game)
     {
         title_->clear();
@@ -667,6 +676,24 @@ void LibraryWindow::ShowDetails()
     painter.setRenderHint(QPainter::Antialiasing);
     QPixmap backdrop;
     const Journal journal(library_.File());
+    const auto personal = journal.Personal(game->id);
+    if (const auto* record = std::get_if<Journal::Json>(&personal))
+    {
+        const auto rating = record->at("rating").get<int>();
+        review_->setText(review_->text() + "   " +
+                         (rating ? QString("%1 / 10").arg(rating) : Ui("未评分", "Unrated", "未評価")));
+        QStringList lines;
+        for (const auto& tag : record->at("tags"))
+        {
+            lines << "#" + Text(tag.get<std::string>());
+        }
+        if (record->at("note") != "")
+        {
+            lines << Text(record->at("note").get<std::string>()).simplified();
+        }
+        personal_->setText(personal_->fontMetrics().elidedText(lines.join("   "), Qt::ElideRight, 256));
+        personal_->setVisible(!lines.isEmpty());
+    }
     const auto gallery = journal.Gallery(game->id);
     if (const auto* result = std::get_if<Journal::Json>(&gallery))
     {

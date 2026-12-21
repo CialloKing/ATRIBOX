@@ -45,6 +45,9 @@ class LibraryWindow : public QWidget
     void UpdateTray();
     void AfterLaunch(const std::string& game);
     void ShowJournal();
+    void EditReview();
+    QPushButton* review_;
+    QLabel* personal_;
     void ShowGallery();
     void ShowStatistics();
     void HideGame();

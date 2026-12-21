@@ -303,6 +303,27 @@ void CheckSessions(const fs::path& root)
                 ordered("-released").front().id == other.id &&
                 ordered("-title").front().id == std::min(game.id, other.id),
             "library order or missing keys");
+    Journal personal(file);
+    Review review;
+    review.rating = 9;
+    review.tags.emplace_back("珍藏");
+    review.tags.emplace_back(" 珍藏 ");
+    review.note = "个人笔记";
+    auto saved = Value(personal.SetPersonal(game.id, Value(library.Show(game.id)).revision, review));
+    Subject site("bangumi", "123");
+    site.fields["tags"] = "来源标签";
+    site.fields["rating"] = "8.3";
+    const auto metadata = Value(library.ApplySubject(game.id, site, saved.at("revision"), true));
+    const auto reread = Value(Journal(file).Personal(game.id));
+    Require(reread.at("rating") == 9 && reread.at("note") == review.note && reread.at("tags").size() == 1 &&
+                Value(personal.Personal(other.id)).at("rating") == 0 &&
+                std::get<Error>(personal.SetPersonal(game.id, saved.at("revision"), Review())).code ==
+                    "REVISION_CONFLICT",
+            "personal review isolation");
+    Value(personal.SetPersonal(game.id, metadata.revision, Review()));
+    Require(Value(personal.Personal(game.id)).at("tags").empty() &&
+                Value(library.GetMetadata(game.id)).fields.at("tags").value == "来源标签",
+            "source tags modified");
     Collections folders(file);
     const auto custom = Value(folders.Save("", "准备玩"));
     Value(folders.SetMember(custom, game.id, true));
@@ -335,6 +356,7 @@ void CheckSessions(const fs::path& root)
     Require(Value(library.List()).empty() && Value(monitor.List()).empty() &&
                 Value(folders.List()).front().games.empty() &&
                 Value(Statistics(library, filter)).at("seconds") == 0 &&
+                std::holds_alternative<Error>(personal.Personal(game.id)) &&
                 std::holds_alternative<Error>(journal.Routes(game.id, true)),
             "private records exposed");
 }

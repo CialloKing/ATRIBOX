@@ -4,6 +4,13 @@
 
 namespace atri
 {
+struct Review
+{
+    int rating = 0;
+    std::vector<std::string> tags;
+    std::string note;
+};
+
 struct Route
 {
     std::string id;
@@ -23,6 +30,8 @@ class Journal
     explicit Journal(std::filesystem::path file) : file_(std::move(file))
     {
     }
+    Result<Json> Personal(const std::string& game) const;
+    Result<Json> SetPersonal(const std::string& game, std::int64_t revision, const Review& review) const;
     Result<Json> Routes(const std::string& game, bool reveal = false) const;
     Result<Json> Edit(const std::string& game, std::int64_t revision, const Route& route, bool remove,
                       bool confirmed) const;

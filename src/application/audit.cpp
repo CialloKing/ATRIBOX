@@ -91,7 +91,7 @@ void Audit(Database& db, const Identity& user, const Request& request, const std
     static constexpr const char* tracked[] =
     {
         "title", "status", "executable", "name", "note", "lock", "unlock", "value", "seconds",
-        "file", "remote", "installation", "dry_run"
+        "file", "remote", "installation", "dry_run", "tag", "rating", "clear"
     };
     // clang-format on
     for (const auto key : tracked)

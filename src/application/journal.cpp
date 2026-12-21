@@ -3,6 +3,7 @@
 #include "core/content.hpp"
 
 #include <fstream>
+#include <set>
 
 namespace atri
 {
@@ -17,6 +18,26 @@ Json Changed(Database& db, const Game& game, const std::string& id)
     result["game_id"] = game.id;
     result["id"] = id;
     result["revision"] = game.revision + 1;
+    return result;
+}
+
+Json ReadPersonal(Database& db, const Game& game)
+{
+    Json result;
+    result["game_id"] = game.id;
+    result["revision"] = game.revision;
+    auto review = db.Prepare("SELECT rating,note FROM reviews WHERE game_id=?");
+    review.Bind(1, game.id);
+    const bool saved = review.Step();
+    result["rating"] = saved ? review.Number(0) : 0;
+    result["note"] = saved ? review.Text(1) : "";
+    auto rows = db.Prepare("SELECT tag FROM personal_tags WHERE game_id=? ORDER BY tag");
+    rows.Bind(1, game.id);
+    auto& tags = result["tags"] = Json::array();
+    while (rows.Step())
+    {
+        tags.push_back(rows.Text(0));
+    }
     return result;
 }
 
@@ -60,6 +81,70 @@ Json Entries(Database& db, const std::string& game, bool reveal, bool pictures)
     return result;
 }
 } // namespace
+
+Result<Journal::Json> Journal::Personal(const std::string& game) const
+{
+    return storage::Invoke(file_, Access::Read,
+                           [&](Database& db)
+                           {
+                               Transaction tx(db, Access::Read);
+                               return ReadPersonal(db, storage::Find(db, game));
+                           });
+}
+
+Result<Journal::Json> Journal::SetPersonal(const std::string& game, std::int64_t revision,
+                                           const Review& review) const
+{
+    return storage::Invoke(
+        file_, Access::Write,
+        [&](Database& db)
+        {
+            if (review.rating < 0 || review.rating > 10 || review.note.size() > 1024 * 1024 ||
+                review.note.find('\0') != std::string::npos)
+            {
+                throw Error(2, "INVALID_REVIEW", "请核对个人评分和笔记长度");
+            }
+            std::set<std::string> tags;
+            for (const auto& value : review.tags)
+            {
+                auto tag = storage::RequireText(value);
+                if (tag.find_first_of("\r\n") != std::string::npos)
+                {
+                    throw Error(2, "INVALID_TAG", "每行只允许一个个人标签");
+                }
+                tags.insert(std::move(tag));
+            }
+            Transaction tx(db);
+            auto current = storage::Find(db, game, revision);
+            const auto previous = ReadPersonal(db, current);
+            if (previous.at("rating") == review.rating && previous.at("note") == review.note &&
+                previous.at("tags") == Json(tags))
+            {
+                return previous;
+            }
+            auto save = db.Prepare("INSERT INTO reviews VALUES(?,?,?) ON CONFLICT(game_id) DO UPDATE SET "
+                                   "rating=excluded.rating,note=excluded.note");
+            save.Bind(1, current.id);
+            save.Bind(2, review.rating);
+            save.Bind(3, review.note);
+            save.Step();
+            auto clear = db.Prepare("DELETE FROM personal_tags WHERE game_id=?");
+            clear.Bind(1, current.id);
+            clear.Step();
+            for (const auto& tag : tags)
+            {
+                auto add = db.Prepare("INSERT INTO personal_tags VALUES(?,?)");
+                add.Bind(1, current.id);
+                add.Bind(2, tag);
+                add.Step();
+            }
+            storage::Touch(db, current.id);
+            ++current.revision;
+            auto result = ReadPersonal(db, current);
+            tx.Commit();
+            return result;
+        });
+}
 
 Result<Journal::Json> Journal::Routes(const std::string& game, bool reveal) const
 {

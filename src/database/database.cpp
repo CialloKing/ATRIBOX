@@ -196,6 +196,16 @@ CREATE TABLE private_sync (
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
     PRIMARY KEY(game_id,remote_id)
 ) STRICT;
+CREATE TABLE reviews (
+    game_id TEXT PRIMARY KEY REFERENCES games(id),
+    rating INTEGER NOT NULL CHECK(rating BETWEEN 0 AND 10),
+    note TEXT NOT NULL
+) STRICT;
+CREATE TABLE personal_tags (
+    game_id TEXT NOT NULL REFERENCES games(id),
+    tag TEXT NOT NULL CHECK(length(trim(tag))>0),
+    PRIMARY KEY(game_id,tag)
+) STRICT;
 CREATE TABLE routes (
     id TEXT PRIMARY KEY,
     game_id TEXT NOT NULL REFERENCES games(id),

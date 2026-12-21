@@ -7,6 +7,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QLabel>
@@ -27,6 +28,75 @@ QString Text(const Json& value)
     return QString::fromStdString(value.get<std::string>());
 }
 } // namespace
+
+void LibraryWindow::EditReview()
+{
+    if (!Current())
+    {
+        return;
+    }
+    const auto id = Current()->id;
+    const Journal journal(library_.File());
+    const auto result = journal.Personal(id);
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        Report(*error);
+        Refresh();
+        return;
+    }
+    const auto& record = std::get<Json>(result);
+    QDialog dialog(this);
+    dialog.setWindowTitle(Ui("个人评价与笔记", "My review and notes", "個人評価とメモ"));
+    dialog.resize(520, 400);
+    QFormLayout form(&dialog);
+    form.setContentsMargins(22, 22, 22, 22);
+    form.setSpacing(14);
+    QSpinBox rating;
+    rating.setRange(0, 10);
+    rating.setSpecialValueText(Ui("未评分", "Unrated", "未評価"));
+    rating.setValue(record.at("rating"));
+    form.addRow(Ui("个人评分", "My rating", "個人評価"), &rating);
+    QStringList values;
+    for (const auto& tag : record.at("tags"))
+    {
+        values << Text(tag);
+    }
+    QPlainTextEdit tags(values.join("\n"));
+    tags.setPlaceholderText(Ui("每行一个个人标签", "One tag per line", "タグは1行に1つ"));
+    tags.setMaximumHeight(100);
+    form.addRow(Ui("个人标签", "My tags", "個人タグ"), &tags);
+    QPlainTextEdit note(Text(record.at("note")));
+    form.addRow(Ui("作品笔记", "Notes", "作品メモ"), &note);
+    QDialogButtonBox buttons;
+    auto* save = buttons.addButton(Ui("保存", "Save", "保存"), QDialogButtonBox::AcceptRole);
+    buttons.addButton(Ui("取消", "Cancel", "キャンセル"), QDialogButtonBox::RejectRole);
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(save, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                Review review;
+                review.rating = rating.value();
+                review.note = note.toPlainText().toStdString();
+                for (const auto& tag : tags.toPlainText().split('\n'))
+                {
+                    if (!tag.trimmed().isEmpty())
+                    {
+                        review.tags.push_back(tag.trimmed().toStdString());
+                    }
+                }
+                const auto saved = journal.SetPersonal(id, record.at("revision"), review);
+                if (const auto* error = std::get_if<Error>(&saved))
+                {
+                    // 冲突时保留表单内容，玩家可复制未保存的笔记。
+                    Report(*error);
+                    return;
+                }
+                dialog.accept();
+            });
+    dialog.exec();
+    Refresh(id);
+}
 
 void LibraryWindow::ShowJournal()
 {
@@ -71,7 +141,7 @@ void LibraryWindow::ShowJournal()
     QSpinBox rating;
     rating.setRange(0, 10);
     rating.setSpecialValueText(Ui("未评分", "Unrated", "未評価"));
-    form->addRow(Ui("评分", "Rating", "評価"), &rating);
+    form->addRow(Ui("路线评分", "Route rating", "ルート評価"), &rating);
     snapshots.addItem(Ui("不关联", "None", "なし"), "");
     for (const auto& edition : game.editions)
     {
