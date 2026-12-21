@@ -34,6 +34,9 @@ struct ScanResult
 };
 
 Result<ScanResult> Discover(const Library& library, const ScanOptions& options);
+// 单作品导入只对唯一或已挑选的程序做完整识别。多候选时用原目录和选中的路径再次调用。
+Result<ScanResult> DiscoverGame(const Library& library, const std::filesystem::path& root,
+                                const std::filesystem::path& program = {});
 #ifdef _WIN32
 struct WatchedRoot
 {

@@ -142,7 +142,8 @@ bool Matches(const Subject& subject, const std::string& key)
 } // namespace
 
 std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
-                                       const std::filesystem::path& selected)
+                                       const std::filesystem::path& selected,
+                                       const std::filesystem::path& folder)
 {
     std::vector<std::string> names;
     if (!selected.empty() && selected != program)
@@ -169,6 +170,17 @@ std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
         "rpgmaker", "newproject", "application", "ゲーム", "吉里吉里", "吉里吉里2"
     };
     // clang-format on
+    // bin、x64 等目录不提供作品名。只向上查找到用户选定的游戏文件夹。
+    if (!folder.empty())
+    {
+        auto parent = program.parent_path();
+        while (parent != folder && parent.has_relative_path() &&
+               std::ranges::find(generic, TitleKey(Clean(names.back()))) != std::end(generic))
+        {
+            parent = parent.parent_path();
+            names.back() = Utf8(parent.filename());
+        }
+    }
     for (std::size_t i = 0; i < names.size(); ++i)
     {
         auto title = Clean(std::move(names[i]));

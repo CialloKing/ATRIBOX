@@ -56,6 +56,15 @@ void CheckLibrary(const fs::path& root)
     scan.root = folder / "game.exe";
     const auto game = Value(Discover(library, scan)).candidates.at(0);
     Require(game.title == "星空 2 FD" && game.edition == "汉化版" && !fs::exists(file), "local detection");
+    const auto bin = folder / "bin";
+    fs::create_directory(bin);
+    std::ofstream(bin / "start.exe") << "fixture";
+    std::ofstream(folder / "unins000.exe") << "fixture";
+    const auto choices = Value(DiscoverGame(library, folder)).candidates;
+    Require(choices.size() == 2 && choices.front().suggested_titles.empty(), "ambiguous game folder");
+    const auto chosen = Value(DiscoverGame(library, folder, bin / "start.exe")).candidates.at(0);
+    Require(chosen.title == game.title && chosen.edition == game.edition && !chosen.suggested_titles.empty(),
+            "nested game folder");
     Subjects matches(2);
     matches[0].fields["original"] = "星空 2";
     matches[1].fields["aliases"] = "星空\n星空2-fd";
@@ -148,6 +157,9 @@ void CheckLibrary(const fs::path& root)
                 imported.editions.front().installations.front().steam_app_id.empty() &&
                 Value(library.GetMetadata(imported.id)).fields.at("original").value == game.title,
             "linked import changed local identity or launch permissions");
+    const auto remaining = Value(DiscoverGame(library, folder)).candidates;
+    Require(remaining.size() == 1 && remaining.front().suggested_titles == chosen.suggested_titles,
+            "ignore registered programs and maintenance tools");
     Value(library.EditField(second.id, "description", "自己的简介", 4));
     subject.fields["description"] = "新简介";
     subject.fields["aliases"] = "";

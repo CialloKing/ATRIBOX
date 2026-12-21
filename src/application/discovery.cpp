@@ -190,16 +190,42 @@ class Scanner
         }
     }
 
-    ScanResult Run()
+    ScanResult Run(bool single, const fs::path& program)
     {
         const auto root = fs::canonical(options_.root);
-        if (options_.steam)
+        if (single && fs::is_directory(root))
+        {
+            gameFolder_ = root;
+        }
+        if (!program.empty())
+        {
+            // 候选列表显示期间文件可能已被替换，不跟随新出现的重解析点。
+            const auto relative = program.lexically_relative(root);
+            if (gameFolder_.empty() || relative.empty() || *relative.begin() == ".." ||
+                Fold(Utf8(program.extension())) != ".exe")
+            {
+                throw Error(2, "INVALID_SCAN_ROOT", "请选择目录内的启动程序");
+            }
+            CheckPath(program);
+            if (!fs::is_regular_file(program))
+            {
+                throw Error(9, "SCAN_FAILED", "无法读取选中的启动程序");
+            }
+            Inspect(program, "", "", program);
+        }
+        else if (options_.steam)
         {
             Steam(Fold(Utf8(root.filename())) == "steamapps" ? root : root / "steamapps");
         }
         else if (fs::is_directory(root))
         {
             Walk(root, options_.depth, "", "");
+            if (single && result_.candidates.size() == 1)
+            {
+                auto& item = result_.candidates.front();
+                const auto path = FromUtf8(item.executable);
+                Recognize(item, path, path);
+            }
         }
         else
         {
@@ -219,6 +245,32 @@ class Scanner
     }
 
   private:
+    void Recognize(Candidate& item, const fs::path& path, const fs::path& selected)
+    {
+        auto titles = SuggestTitles(path, selected, gameFolder_);
+        if (!titles.empty())
+        {
+            item.title = titles.front();
+            if (!selected.empty())
+            {
+                item.suggested_titles = std::move(titles);
+            }
+        }
+        if (!gameFolder_.empty() && item.edition == "默认版")
+        {
+            item.edition = EditionName(Fold(Utf8(gameFolder_.filename())));
+        }
+        Match(item);
+    }
+
+    void Match(Candidate& item)
+    {
+        if (const auto found = titles_.find(Fold(item.title)); found != titles_.end())
+        {
+            item.matching_games = found->second;
+        }
+    }
+
     void Inspect(const fs::path& path, const std::string& title, const std::string& app,
                  const fs::path& selected = {})
     {
@@ -230,22 +282,14 @@ class Scanner
         const auto name = Utf8(path.stem());
         const auto folder = Utf8(path.parent_path().filename());
         const auto stem = Fold(name);
+        const bool auxiliary = Auxiliary(stem);
+        if (!gameFolder_.empty() && (auxiliary || installed_.contains(key)))
+        {
+            return;
+        }
         auto& item = result_.candidates.emplace_back();
         item.executable = Utf8(path);
-        const bool auxiliary = Auxiliary(stem);
         item.title = title.empty() ? name : title;
-        if (title.empty() && !auxiliary)
-        {
-            auto titles = SuggestTitles(path, installed_.contains(key) ? fs::path() : selected);
-            if (!titles.empty())
-            {
-                item.title = titles.front();
-                if (!selected.empty())
-                {
-                    item.suggested_titles = std::move(titles);
-                }
-            }
-        }
         item.edition = app.empty() ? EditionName(Fold(folder + " " + name)) : "Steam";
         if (item.edition == "默认版" && (fs::exists(path.parent_path() / "steam_api.dll") ||
                                          fs::exists(path.parent_path() / "steam_api64.dll")))
@@ -266,9 +310,18 @@ class Scanner
         {
             item.installation_id = installed_.at(key);
         }
-        if (const auto found = titles_.find(Fold(item.title)); found != titles_.end())
+        // 先列出目录中的启动候选，确定具体程序后才读取版本资源和匹配作品。
+        if (!gameFolder_.empty() && selected.empty())
         {
-            item.matching_games = found->second;
+            return;
+        }
+        if (title.empty() && !auxiliary)
+        {
+            Recognize(item, path, item.installation_id.empty() ? selected : fs::path());
+        }
+        else
+        {
+            Match(item);
         }
     }
 
@@ -362,13 +415,14 @@ class Scanner
 
     const ScanOptions& options_;
     ScanResult result_;
+    fs::path gameFolder_;
     std::map<std::string, std::string> installed_;
     std::map<std::string, std::vector<std::string>> titles_;
     std::set<std::string> seen_;
 };
-} // namespace
 
-Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
+Result<ScanResult> Scan(const Library& library, const ScanOptions& options, bool single,
+                        const fs::path& program)
 {
     if (options.root.empty() || options.depth < 0 || options.depth > 32)
     {
@@ -381,7 +435,7 @@ Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
     }
     try
     {
-        return Scanner(options, std::get<Games>(games), library.File()).Run();
+        return Scanner(options, std::get<Games>(games), library.File()).Run(single, program);
     }
     catch (const Error& error)
     {
@@ -391,5 +445,18 @@ Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
     {
         return Error(9, "SCAN_FAILED", "无法访问指定位置，请检查目录、磁盘和读取权限");
     }
+}
+} // namespace
+
+Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
+{
+    return Scan(library, options, false, {});
+}
+
+Result<ScanResult> DiscoverGame(const Library& library, const fs::path& root, const fs::path& program)
+{
+    ScanOptions options;
+    options.root = root;
+    return Scan(library, options, true, program);
 }
 } // namespace atri
