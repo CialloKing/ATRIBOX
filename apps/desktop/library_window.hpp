@@ -25,11 +25,15 @@ class LibraryWindow : public QWidget
     explicit LibraryWindow(const std::filesystem::path& directory);
     void Scan(const QString& root);
 
+#ifdef Q_OS_WIN
     ~LibraryWindow() override;
+#endif
 
   protected:
     void closeEvent(QCloseEvent* event) override;
+#ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
+#endif
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
@@ -44,7 +48,6 @@ class LibraryWindow : public QWidget
     void Appearance();
     void Preferences();
     void UpdateTray();
-    void AfterLaunch(const std::string& game);
     void ShowJournal();
     void EditReview();
     QPushButton* review_;
@@ -53,8 +56,6 @@ class LibraryWindow : public QWidget
     void ShowStatistics();
     void HideGame();
     void Unlock();
-    void CaptureWindow();
-    void RegisterCapture();
     QWidget* Header();
     QWidget* Browser();
     QWidget* Navigation();
@@ -75,7 +76,7 @@ class LibraryWindow : public QWidget
     QPushButton* favorite_;
     QLabel* manualOrder_;
     void ShowHome();
-    void OpenGame(const std::string& id, bool resume);
+    void OpenGame(const std::string& id);
     std::string homeStamp_;
     QPushButton* homeButton_;
     QPushButton* libraryButton_;
@@ -98,10 +99,20 @@ class LibraryWindow : public QWidget
     void ShowSessions();
     void ShowSaves();
     void PreviewCover();
+#ifdef Q_OS_WIN
+    void RegisterCapture();
+    void CaptureWindow();
+    bool hotkey_ = false;
+    bool capturing_ = false;
+
+    QPushButton* launch_;
+    void AfterLaunch(const std::string& game);
+    void ResumeGame(const std::string& id);
     void StartGame();
     void UpdateLaunch();
     std::set<std::string> launching_;
     atri::RunState state_ = atri::RunState::Idle;
+#endif
     void RelocateProgram();
     void AddGame(const QString& path = QString());
     void EditGame(Action action);
@@ -115,8 +126,6 @@ class LibraryWindow : public QWidget
     QSettings settings_;
     QSystemTrayIcon tray_;
     QWidget* content_ = nullptr;
-    bool hotkey_ = false;
-    bool capturing_ = false;
     std::int64_t privacyGeneration_ = 0;
     QLineEdit* search_;
     QComboBox* filter_;
@@ -134,7 +143,6 @@ class LibraryWindow : public QWidget
     QLabel* status_;
     QComboBox* programs_;
     QLabel* path_;
-    QPushButton* launch_;
     QLabel* added_;
     QLabel* identity_;
 };

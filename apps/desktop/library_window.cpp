@@ -152,7 +152,9 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 }
                 Refresh();
             });
+#ifdef Q_OS_WIN
     connect(privacy, &QTimer::timeout, this, &LibraryWindow::UpdateLaunch);
+#endif
     privacy->start(1000);
     setProperty("startInTray", tray_.isVisible() && settings_.value("startInTray", false).toBool());
 }
@@ -188,7 +190,9 @@ void LibraryWindow::Rebuild()
     body->addWidget(batch_);
     layout->addLayout(body, 1);
     UpdateTray();
+#ifdef Q_OS_WIN
     RegisterCapture();
+#endif
     Refresh();
 }
 
@@ -369,6 +373,7 @@ QWidget* LibraryWindow::Browser()
                 Refresh();
             });
     connect(games, &QListWidget::itemSelectionChanged, this, &LibraryWindow::ShowDetails);
+#ifdef Q_OS_WIN
     connect(games, &QListWidget::itemActivated, this,
             [this]
             {
@@ -377,6 +382,7 @@ QWidget* LibraryWindow::Browser()
                     StartGame();
                 }
             });
+#endif
     auto* preview = new QShortcut(QKeySequence(Qt::Key_Space), games);
     preview->setContext(Qt::WidgetShortcut);
     connect(preview, &QShortcut::activated, this, &LibraryWindow::PreviewCover);
@@ -512,9 +518,12 @@ QWidget* LibraryWindow::Details()
     path_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     path_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(path_);
+#ifdef Q_OS_WIN
     launch_ = Button(Ui("启动游戏", "Play", "ゲームを起動"), "primary");
     launch_->setFixedHeight(42);
     layout->addWidget(launch_);
+    connect(launch_, &QPushButton::clicked, this, &LibraryWindow::StartGame);
+#endif
     auto* history = new QHBoxLayout;
     auto* sessions = Button(Ui("游玩记录与计时", "Play history", "プレイ履歴"), "link");
     auto* saves = Button(Ui("存档与快照", "Saves", "セーブ"), "link");
@@ -541,7 +550,6 @@ QWidget* LibraryWindow::Details()
     layout->addWidget(identity_);
     layout->addStretch();
     connect(programs_, &QComboBox::currentIndexChanged, this, &LibraryWindow::ShowProgram);
-    connect(launch_, &QPushButton::clicked, this, &LibraryWindow::StartGame);
     return scroll;
 }
 
@@ -796,7 +804,9 @@ void LibraryWindow::ShowProgram()
     path_->setText(path_->fontMetrics().elidedText(path, Qt::ElideMiddle, 256));
     path_->setVisible(!path.isEmpty());
     programs_->setEnabled(programs_->count() > 1);
+#ifdef Q_OS_WIN
     UpdateLaunch();
+#endif
 }
 
 void LibraryWindow::ChooseCover()
@@ -855,6 +865,7 @@ void LibraryWindow::Report(const Error& error)
     QMessageBox::warning(this, Text(error.code), Text(error.message));
 }
 
+#ifdef Q_OS_WIN
 void LibraryWindow::UpdateLaunch()
 {
     const auto id = programs_->currentData().toString().toStdString();
@@ -931,6 +942,7 @@ void LibraryWindow::StartGame()
             }
         });
 }
+#endif
 
 void LibraryWindow::Appearance()
 {

@@ -44,10 +44,12 @@ QString Summary(const Json& info)
     const auto state = info.value("last_result", "");
     QStringList labels;
     labels << QString(Ui("%1 个位置", "%1 locations", "%1 か所")).arg(info.at("resolved").size());
+#ifdef Q_OS_WIN
     if (rules.at("auto_exit"))
     {
         labels << Ui("退出后备份", "Back up on exit", "終了後に保存");
     }
+#endif
     if (info.at("steam_backup_only"))
     {
         labels << Ui("Steam 默认仅备份", "Steam backup only by default", "Steam は既定でバックアップのみ");
@@ -224,6 +226,12 @@ void LibraryWindow::ShowSaves()
     bar->addWidget(&compare);
     bar->addWidget(&output);
     bar->addWidget(&restore);
+#ifndef Q_OS_WIN
+    // 核心仅在能核实进程已退出时允许覆盖，其他平台仍可导出到新目录。
+    restore.hide();
+    resume.hide();
+    rollback.hide();
+#endif
     bar->addStretch();
     bar->addWidget(&close);
     layout->addLayout(bar);
@@ -263,8 +271,10 @@ void LibraryWindow::ShowSaves()
         syncButton.setEnabled(clear);
         backup.setVisible(clear);
         backup.setEnabled(!info.at("rules").is_null());
+#ifdef Q_OS_WIN
         resume.setVisible(pending == installation);
         rollback.setVisible(pending == installation);
+#endif
         summary.setText(clear ? Summary(info)
                         : pending == installation
                             ? Ui("上次恢复未完成，请续办或回滚。", "Restore incomplete. Resume or roll back.",

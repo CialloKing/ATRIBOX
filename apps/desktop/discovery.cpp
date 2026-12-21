@@ -98,6 +98,7 @@ void LibraryWindow::Scan(const QString& root)
     options->addWidget(&steam);
     layout->addLayout(options);
 
+#ifdef Q_OS_WIN
     auto* monitors = new QHBoxLayout;
     QComboBox saved;
     saved.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
@@ -109,6 +110,7 @@ void LibraryWindow::Scan(const QString& root)
     monitors->addWidget(&watch);
     monitors->addWidget(&unwatch);
     layout->addLayout(monitors);
+#endif
 
     QTableWidget table(0, 5);
     table.setHorizontalHeaderLabels(QStringList() << Ui("作品标题", "Title", "タイトル")
@@ -207,7 +209,9 @@ void LibraryWindow::Scan(const QString& root)
                 control->setEnabled(enabled);
             }
         }
+#ifdef Q_OS_WIN
         unwatch.setEnabled(enabled && saved.currentIndex() >= 0);
+#endif
         updateAction();
     };
     const auto readOptions = [&]
@@ -223,6 +227,7 @@ void LibraryWindow::Scan(const QString& root)
 
         return request;
     };
+#ifdef Q_OS_WIN
     WatchedRoots roots;
     const auto reload = [&]
     {
@@ -304,6 +309,7 @@ void LibraryWindow::Scan(const QString& root)
                 }
             });
     reload();
+#endif
     connect(&done, &QPushButton::clicked, &dialog, &QDialog::accept);
     connect(&scan, &QPushButton::clicked, &dialog,
             [&]

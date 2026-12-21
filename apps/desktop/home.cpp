@@ -133,7 +133,7 @@ void LibraryWindow::ShowHome()
                 {
                     const auto index =
                         QRandomGenerator::global()->bounded(static_cast<quint32>(visible.size()));
-                    OpenGame(visible[index].id, false);
+                    OpenGame(visible[index].id);
                 }
                 else
                 {
@@ -164,15 +164,17 @@ void LibraryWindow::ShowHome()
         auto* time = new QLabel(date.toString("yyyy-MM-dd  hh:mm"));
         time->setObjectName("caption");
         info->addWidget(time);
+#ifdef Q_OS_WIN
         auto* resume = new QPushButton(Ui("继续游玩", "Continue playing", "続きをプレイ"));
         resume->setObjectName("primary");
         resume->setMinimumWidth(146);
         connect(resume, &QPushButton::clicked, this,
                 [this, id = latest.id]
                 {
-                    OpenGame(id, true);
+                    ResumeGame(id);
                 });
         info->addWidget(resume, 0, Qt::AlignLeft);
+#endif
         row->addLayout(info, 1);
         column->addWidget(hero);
     }
@@ -201,7 +203,7 @@ void LibraryWindow::ShowHome()
             connect(open, &QPushButton::clicked, this,
                     [this, id = game.id]
                     {
-                        OpenGame(id, false);
+                        OpenGame(id);
                     });
             group->addWidget(open);
         }
@@ -219,14 +221,20 @@ void LibraryWindow::ShowHome()
     column->addStretch();
 }
 
-void LibraryWindow::OpenGame(const std::string& id, bool resume)
+void LibraryWindow::OpenGame(const std::string& id)
 {
     collection_.clear();
     developer_.clear();
     ClearFilters();
     Refresh(id);
+}
+
+#ifdef Q_OS_WIN
+void LibraryWindow::ResumeGame(const std::string& id)
+{
+    OpenGame(id);
     // 展示期间作品可能已被移除或隐藏，不能继续启动刷新后自动选中的另一部作品。
-    if (!resume || !Current() || Current()->id != id)
+    if (!Current() || Current()->id != id)
     {
         return;
     }
@@ -271,3 +279,4 @@ void LibraryWindow::OpenGame(const std::string& id, bool resume)
     }
     StartGame();
 }
+#endif

@@ -37,8 +37,6 @@ void LibraryWindow::ShowSessions()
         return;
     }
     const auto game = *Current();
-    auto revision = game.revision;
-    const auto installation = programs_->currentData().toString().toStdString();
     Playtime time(library_.File());
     Sessions rows;
 
@@ -49,6 +47,9 @@ void LibraryWindow::ShowSessions()
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
+#ifdef Q_OS_WIN
+    auto revision = game.revision;
+    const auto installation = programs_->currentData().toString().toStdString();
     auto* controls = new QHBoxLayout;
     QLabel status;
     QPushButton start(Ui("持续监听", "Monitor", "常時監視")),
@@ -72,6 +73,7 @@ void LibraryWindow::ShowSessions()
     layout->addLayout(tracking);
     reset.setEnabled(!installation.empty());
     select.setEnabled(!installation.empty());
+#endif
     QLabel summary;
     summary.setObjectName("title");
     layout->addWidget(&summary);
@@ -135,6 +137,7 @@ void LibraryWindow::ShowSessions()
                             .arg(history::Duration(total)));
         selection();
     };
+#ifdef Q_OS_WIN
     const auto showPrograms = [&](const Result<Targets>& result)
     {
         if (const auto* error = std::get_if<Error>(&result))
@@ -243,6 +246,9 @@ void LibraryWindow::ShowSessions()
             {
                 change(std::vector<std::filesystem::path>());
             });
+    showPrograms(time.Programs());
+    control(WorkerAction::Status);
+#endif
     connect(&table, &QTableWidget::currentCellChanged, &dialog, selection);
     const auto modify = [&](bool erase)
     {
@@ -284,9 +290,7 @@ void LibraryWindow::ShowSessions()
                 modify(true);
             });
     connect(&close, &QPushButton::clicked, &dialog, &QDialog::accept);
-    showPrograms(time.Programs());
     reload();
-    control(WorkerAction::Status);
     dialog.exec();
     Refresh(game.id);
 }

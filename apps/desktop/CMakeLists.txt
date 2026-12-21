@@ -2,8 +2,11 @@
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Concurrent)
 
 add_library(atribox-desktop STATIC artwork.cpp batch_edit.cpp collections.cpp discovery.cpp editor.cpp import.cpp game_list.cpp home.cpp library_window.cpp
-                                   preferences.cpp backups.cpp capture.cpp journal.cpp privacy.cpp statistics.cpp
+                                   preferences.cpp backups.cpp journal.cpp privacy.cpp statistics.cpp
                                    metadata.cpp sessions.cpp saves.cpp save_rules.cpp sync.cpp)
+if(WIN32)
+    target_sources(atribox-desktop PRIVATE capture.cpp)
+endif()
 target_include_directories(atribox-desktop PUBLIC .)
 target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent)
 qt_add_executable(AtriBox WIN32 main.cpp)
