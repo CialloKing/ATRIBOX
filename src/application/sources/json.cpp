@@ -2,14 +2,20 @@
 
 namespace atri::sources
 {
-Json Request(const std::string& url, const Json& body, const std::vector<std::string>& headers)
+std::string RequestText(const std::string& url, const std::string& body,
+                        const std::vector<std::string>& headers)
 {
-    auto result = PublicRequest(url, body.is_null() ? "" : body.dump(), headers);
+    auto result = PublicRequest(url, body, headers);
     if (auto* error = std::get_if<Error>(&result))
     {
         throw *error;
     }
-    return Json::parse(std::get<std::string>(result));
+    return std::move(std::get<std::string>(result));
+}
+
+Json Request(const std::string& url, const Json& body, const std::vector<std::string>& headers)
+{
+    return Json::parse(RequestText(url, body.is_null() ? "" : body.dump(), headers));
 }
 
 // 公开接口存在空值和可选字段，避免将 JSON 的 null 字面量当成资料。
@@ -22,7 +28,11 @@ const Json& Field(const Json& item, const char* key)
 
 std::string Text(const Json& item, const char* key)
 {
-    const auto& value = Field(item, key);
+    return Text(Field(item, key));
+}
+
+std::string Text(const Json& value)
+{
     return value.is_number() ? value.dump() : value.is_string() ? value.get<std::string>() : "";
 }
 

@@ -9,9 +9,12 @@ namespace atri::sources
 {
 using Json = nlohmann::json;
 
+std::string RequestText(const std::string& url, const std::string& body = "",
+                        const std::vector<std::string>& headers = std::vector<std::string>());
 Json Request(const std::string& url, const Json& body = nullptr,
              const std::vector<std::string>& headers = std::vector<std::string>());
 const Json& Field(const Json& item, const char* key);
+std::string Text(const Json& value);
 std::string Text(const Json& item, const char* key);
 void AppendLine(std::string& text, const std::string& line);
 void AddCharacter(Fields& fields, const std::string& name, const std::string& voice);
