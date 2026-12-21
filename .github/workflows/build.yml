@@ -1,4 +1,4 @@
-name: Core, CLI and Windows desktop
+name: Core, CLI and Qt desktop
 
 on: [push, pull_request, workflow_dispatch]
 
@@ -12,9 +12,11 @@ jobs:
       matrix:
         include:
           - os: windows-2022
-            preset: windows-release
+            platform: windows
           - os: ubuntu-24.04
-            preset: linux-release
+            platform: linux
+          - os: macos-26
+            platform: macos
     runs-on: ${{ matrix.os }}
     steps:
       # AtriBox 使用 SHA-256，vcpkg 使用 SHA-1，需按各自的提交 ID 初始化仓库。
@@ -34,24 +36,32 @@ jobs:
           ref: ${{ steps.version.outputs.revision }}
           path: build/tools/vcpkg
           persist-credentials: false
-      - name: Install Linux build tools for libsodium
+      - name: Install Linux build tools and Qt dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends autoconf autoconf-archive automake libtool
+          sudo apt-get install -y --no-install-recommends autoconf autoconf-archive automake libtool \
+            libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-xkb1 libfontconfig1 fonts-noto-cjk
+      - name: Install macOS build tools
+        if: runner.os == 'macOS'
+        run: |
+          for tool in autoconf autoconf-archive automake libtool ninja; do
+            brew list --versions "$tool" >/dev/null || brew install "$tool"
+          done
       - uses: actions/cache@v6
         with:
           path: build/vcpkg-cache
           key: vcpkg-${{ matrix.os }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json') }}
+          restore-keys: vcpkg-${{ matrix.os }}-
       - uses: actions/cache@v6
-        if: runner.os == 'Windows'
         with:
           path: build/qt-6.12.0/*.7z
-          key: qtbase-msvc-${{ hashFiles('cmake/prepare-qt.cmake') }}
+          key: qt-${{ matrix.os }}-${{ hashFiles('cmake/prepare-qt.cmake') }}
       - name: Build and verify
         shell: pwsh
         env:
-          PRESET: ${{ matrix.preset }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -67,22 +77,31 @@ jobs:
           } else {
             & "$env:VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
           }
-          cmake --preset $env:PRESET
-          cmake --build --preset $env:PRESET
-          ctest --preset $env:PRESET
-          cmake --install "build/$env:PRESET" --prefix build/stage
+          $release = "$env:PLATFORM-release"
+          cmake --preset $release
+          cmake --build --preset $release
+          ctest --preset $release
+          cmake --install "build/$release" --prefix build/stage
           & "./build/stage/atribox-cli" agent capabilities --json
-          if ($IsWindows) {
-            cmake -P cmake/prepare-qt.cmake
-            $env:QTDIR = (Resolve-Path build/qt-6.12.0).Path
-            cmake --preset windows-desktop
-            cmake --build --preset windows-desktop
-            ctest --preset windows-desktop
-            cmake --install build/windows-desktop --prefix build/stage-desktop
+
+          cmake -P cmake/prepare-qt.cmake
+          $env:QTDIR = (Resolve-Path build/qt-6.12.0).Path
+          $desktop = "$env:PLATFORM-desktop"
+          cmake --preset $desktop
+          cmake --build --preset $desktop
+          ctest --preset $desktop
+          cmake --install "build/$desktop" --prefix build/stage-desktop
+          if (Get-ChildItem build/stage-desktop -File -Recurse -Include '*-test','*-test.exe') {
+            throw 'Test executable installed'
+          }
+          if (!$IsWindows) {
+            $env:QT_QPA_PLATFORM = 'offscreen'
+            $app = if ($IsMacOS) { 'AtriBox.app/Contents/MacOS/AtriBox' } else { 'AtriBox' }
+            & "./build/stage-desktop/$app" --help
+          } else {
             foreach ($file in 'AtriBox.exe','atribox-cli.exe','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
               if (!(Test-Path "build/stage-desktop/$file")) { throw "Missing $file" }
             }
-            if (Get-ChildItem build/stage-desktop -Filter '*-test.exe' -Recurse) { throw 'Test executable installed' }
             if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
               $url = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
               Invoke-WebRequest -Uri $url -OutFile build/inno.exe
