@@ -54,7 +54,8 @@ class ImportDialog : public QDialog
     void ResetSearch();
     void Search();
     void Preview(int row);
-    void ShowSubject(Subject item, const Subject& match);
+    void ShowSummary(const Subject& item, const Subject* match = nullptr);
+    void LoadCover(const std::string& url);
     void Save(bool link);
 
     const Library& library_;
@@ -504,13 +505,20 @@ void ImportDialog::ResetPreview(const Subject* match)
     ++request_;
     subject_.reset();
     image_ = QImage();
-    details_.hide();
     art_.clear();
-    preview_.clear();
+    art_.hide();
     link_.hide();
     skipCover_.hide();
-    // 部分条目可搜索但详情不可用，仍允许用候选标题仅本地添加。
-    FillTitle(match ? SubjectTitles(*match) : QStringList());
+    if (match)
+    {
+        ShowSummary(*match);
+    }
+    else
+    {
+        details_.hide();
+        preview_.clear();
+        FillTitle(QStringList());
+    }
 }
 
 void ImportDialog::ResetSearch()
@@ -582,21 +590,21 @@ void ImportDialog::Search()
                                    "該当なし。名前や情報源を変更するか、ローカルのみ追加できます。"));
                 return;
             }
-            for (const auto& item : hits_)
+            const auto exact = UniqueTitleMatch(hits_, term);
+            for (std::size_t i = 0; i < hits_.size(); ++i)
             {
-                const auto label = SubjectLabel(item);
+                auto label = SubjectLabel(hits_[i]);
+                if (exact == i)
+                {
+                    label.prepend(Ui("名称匹配 · ", "Title match · ", "タイトル一致 · "));
+                }
                 auto* hit = new QListWidgetItem(label, &matches_);
                 hit->setToolTip(label.toHtmlEscaped());
             }
             results_.show();
             resize(std::max(width(), 820), std::max(height(), 492));
-            status_.setText(Ui("请选择要关联的条目，或仅本地添加。",
-                               "Select a result to preview, or add locally.",
-                               "連携する作品を選択するか、ローカルのみ追加します。"));
-            if (const auto exact = UniqueTitleMatch(hits_, term))
-            {
-                matches_.setCurrentRow(static_cast<int>(*exact));
-            }
+            // 保留站点排序。首项与手选条目走同一条预览路径，关联仍要单独确认。
+            matches_.setCurrentRow(0);
         });
 }
 
@@ -621,43 +629,56 @@ void ImportDialog::Preview(int row)
             {
                 return;
             }
+            const auto& hit = hits_[row];
             if (const auto* error = std::get_if<Error>(&result))
             {
                 status_.setText(Text(error->message));
-                return;
             }
-            ShowSubject(std::get<Subject>(std::move(result)), hits_[row]);
+            else
+            {
+                subject_ = std::get<Subject>(std::move(result));
+                ShowSummary(*subject_, &hit);
+                status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
+                                           "Review the edition and entry before linking %1  ·  %2.",
+                                           "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
+                                    .arg(source_.currentText(), Text(subject_->external_id)));
+                link_.show();
+            }
+            // 详情可能提供更清晰的封面。搜索图只作预览后备，不把搜索结果当作已核对的详情。
+            const auto& fields =
+                subject_ && subject_->fields.contains("cover") ? subject_->fields : hit.fields;
+            const auto cover = fields.find("cover");
+            link_.setEnabled(cover == fields.end());
+            if (cover != fields.end())
+            {
+                LoadCover(cover->second);
+            }
         });
 }
 
-void ImportDialog::ShowSubject(Subject item, const Subject& match)
+void ImportDialog::ShowSummary(const Subject& item, const Subject* match)
 {
-    subject_ = std::move(item);
-    const auto& subject = *subject_;
-    const auto titles = SubjectTitles(subject, &match);
+    const auto titles = SubjectTitles(item, match);
     FillTitle(titles);
-    status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
-                               "Review the edition and entry before linking %1  ·  %2.",
-                               "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
-                        .arg(source_.currentText(), Text(subject.external_id)));
+    auto description = SubjectField(item, "description");
+    if (description.isEmpty() && match)
+    {
+        description = SubjectField(*match, "description");
+    }
     preview_.setPlainText((titles.join("  ·  ") + "\n" +
-                           SubjectSummary(subject, {"developer", "released", "edition"}) + "\n\n" +
-                           SubjectField(subject, "description"))
+                           SubjectSummary(item, {"developer", "released", "edition"}) + "\n\n" + description)
                               .trimmed());
     details_.show();
-    link_.show();
-    const bool cover = subject.fields.contains("cover");
-    link_.setEnabled(!cover);
-    art_.setVisible(cover);
-    skipCover_.setVisible(cover);
-    if (!cover)
-    {
-        return;
-    }
+}
+
+void ImportDialog::LoadCover(const std::string& url)
+{
+    art_.show();
+    skipCover_.setVisible(subject_.has_value());
     art_.setText(Ui("正在获取封面…", "Loading cover…", "表紙を取得中…"));
     RunAsync(
         *this,
-        [url = subject.fields.at("cover")]
+        [url]
         {
             const auto bytes = FetchCover(url);
             const auto* data = std::get_if<std::string>(&bytes);
