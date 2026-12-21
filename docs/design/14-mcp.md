@@ -18,6 +18,8 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 
 工具在 `structuredContent` 返回与 CLI 相同的版本化结果，另带兼容用的文本副本。业务失败时 `isError=true`，请读取 `error.code`、`exit_code` 和 `retryable`。未知方法、未知工具或非法协议结构返回 JSON-RPC 错误。使用 `async=true` 提交已开放的业务操作，需同时授权 `task.get`。用 `task_get` 查询已提交任务。当前未协商 MCP 原生 Tasks 扩展。
 
+只有 Windows 能核实游戏进程已退出。Linux 不提供 `save_restore` 和 `save_recover` 工具，仍可按授权列出、比较和备份快照。
+
 ## 按需资源
 
 | URI | 需要的操作 | 内容 |

@@ -128,10 +128,15 @@ void RegisterSaves(CLI::App& app, Command& command)
     edit->add_option("--note", args->note);
     auto* locked = edit->add_flag("--lock", args->lock);
     edit->add_flag("--unlock", args->unlock)->excludes(locked);
-    auto* restore = save->add_subcommand("restore", "按快照预览和恢复本机进度");
+    CLI::App* restore = nullptr;
+    CLI::App* recover = nullptr;
+#ifdef _WIN32
+    // 恢复和续办都需确认游戏进程已经退出，当前只有 Windows 能核实。
+    restore = save->add_subcommand("restore", "按快照预览和恢复本机进度");
     restore->add_flag("--allow-steam", args->request.allowSteam, "核对云存档后允许手动恢复");
-    auto* recover = save->add_subcommand("recover", "续办或回滚中断的恢复");
+    recover = save->add_subcommand("recover", "续办或回滚中断的恢复");
     recover->add_option("--mode", args->request.recovery, "resume / rollback")->required();
+#endif
     for (auto* sub : save->get_subcommands(nullptr))
     {
         if (sub != edit && sub != output)
