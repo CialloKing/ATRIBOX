@@ -17,6 +17,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 导入时先用 `library.scan` 检查授权范围内的指定目录。助手不能直接扫描程序或快捷方式。扫描只做本地识别，`title` 是建议标题。跳过已登记的路径，单列同名、疑似工具和无法确认的候选。用户选定后，新作品用 `game.add` 传入核对后的标题，已有作品用 `game.install` 和当前作品修订。不要根据标题自动合并。
 - 个人评价独立于站点和路线。获授权后先用 `review.show` 读回完整记录，再用 `review.set` 和 if_revision 完整替换，保留未修改的字段。把返回的 tags 数组作为 tag 传入，空数组省略。整条清除使用 clear。
 - 按授权用 `collection.list` 核对分类 ID，收藏夹使用 `favorites`。用 `collection.add` 或 `collection.drop` 调整单部作品的成员关系，限定作品时查询也要传 game。批量整理前按作品 ID 预览差异，确认后逐项带上 if_revision。冲突时只重新读取和确认失败项。
+- 开发商自动分类只读。在授权范围内用 `game.developers` 获取开发商全名，用 `game.list` 或 `game.search` 的 developer 参数精确筛选。
 - 对 `game.list` 和 `game.search` 使用 `sort` 指定 title、created_at、last_played、play_seconds 或 released。降序在字段名前加 `-`，翻页保持相同条件。
 - 启动前检查 `game.launch` 预览的 `run_state`。若已启动或正在交接，不重复发起启动。切换游戏窗口由玩家在桌面操作。继续游玩时用 `session.list` 的 installation_id 核对本机实例。缺失或有歧义时让玩家选择。
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。不要按同名自动关联其他站点。

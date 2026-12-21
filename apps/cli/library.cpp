@@ -175,11 +175,14 @@ struct Options : std::enable_shared_from_this<Options>
         auto* checkPath = relocate->add_flag("--dry-run", preview);
         relocate->add_flag("--yes", confirmed)->excludes(checkPath);
         install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
+        game->add_subcommand("developers", "按本地有效资料列出开发商和可见作品");
         auto* list = game->add_subcommand("list", "列出作品");
+        list->add_option("--developer", view.developer, "按开发商全名筛选");
         list->add_option("--status", status);
         auto* search = game->add_subcommand("search", "搜索标题、别名、来源 ID 及相关资料");
         search->add_option("--query", query)->required();
         search->add_option("--status", status);
+        search->add_option("--developer", view.developer, "按开发商全名筛选");
         auto* show = game->add_subcommand("show", "读取作品详情");
         show->add_option("--id", id)->required();
         auto* update = game->add_subcommand("update", "修改标题或游玩状态");
@@ -326,6 +329,19 @@ struct Options : std::enable_shared_from_this<Options>
                                                            *changes.expected_revision, preview, confirmed)));
             result["dry_run"] = preview;
             return result;
+        }
+        if (action == "developers")
+        {
+            auto rows = Json::array();
+            for (const auto& [name, members] : Unwrap(library.Developers(view.game)))
+            {
+                Json row;
+                row["name"] = name;
+                row["count"] = members.size();
+                row["game_ids"] = members;
+                rows.push_back(std::move(row));
+            }
+            return rows;
         }
         if (action == "list" || action == "search")
         {

@@ -146,6 +146,7 @@ void CheckLibrary(const fs::path& root)
     Subject subject("bangumi", "42");
     subject.fields["description"] = "原简介";
     subject.fields["aliases"] = "STARS";
+    subject.fields["developer"] = "A\nB\n A";
     const auto more = Value(library.Add(first.title));
     Require(std::get<Error>(library.ApplySubject(second.id, subject, 3, false)).exit_code == 6,
             "unconfirmed link");
@@ -177,7 +178,15 @@ void CheckLibrary(const fs::path& root)
     Subject supplement("cngal", "91");
     supplement.fields["description"] = "补充简介";
     supplement.fields["characters"] = "角色";
+    supplement.fields["developer"] = "A\nB\n A";
     const auto linked = Value(library.ApplySubject(second.id, supplement, 6, true));
+    LibraryView byDeveloper;
+    byDeveloper.developer = "A";
+    const auto groups = Value(library.Developers());
+    Require(groups.size() == 2 && groups.at("A").size() == 1 && groups.at("B").contains(second.id) &&
+                Value(library.List("stars", "", "", "", byDeveloper)).size() == 1 &&
+                Value(library.Developers(more.id)).empty(),
+            "developer grouping or scope");
     Require(linked.fields.at("description").locked && linked.fields.at("characters").source == "cngal" &&
                 linked.external_ids.size() == 2,
             "source fallback or lock");
@@ -318,6 +327,7 @@ void CheckSessions(const fs::path& root)
     auto saved = Value(personal.SetPersonal(game.id, Value(library.Show(game.id)).revision, review));
     Subject site("bangumi", "123");
     site.fields["tags"] = "来源标签";
+    site.fields["developer"] = "应隐藏的开发商";
     site.fields["rating"] = "8.3";
     const auto metadata = Value(library.ApplySubject(game.id, site, saved.at("revision"), true));
     const auto reread = Value(Journal(file).Personal(game.id));
@@ -378,6 +388,7 @@ void CheckSessions(const fs::path& root)
     filter.year = int(
         std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()))
             .year());
+    Require(Value(library.Developers()).empty(), "hidden developer");
     Require(Value(EditSelection(library, selected, tag, true)).empty() &&
                 Value(EditSelection(library, selected, tag, false)).empty(),
             "hidden batch items");

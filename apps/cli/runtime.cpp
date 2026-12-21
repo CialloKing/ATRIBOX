@@ -262,9 +262,9 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
         }
         LibraryView view;
         auto output = input;
+        view.game = user.scope.value("game", "");
         if (name == "game.list" || name == "game.search")
         {
-            view.game = user.scope.value("game", "");
             const auto sort = input.value("sort", "title");
             if (Library::SupportsSort(sort))
             {

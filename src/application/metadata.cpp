@@ -73,6 +73,16 @@ int ReleaseDay(std::string_view date)
     return yearValue * 10000 + monthValue * 100 + dayValue;
 }
 
+void PreferField(MetadataValue& current, const std::string& field, const std::string& source,
+                 const std::string& value, bool locked)
+{
+    if (locked || current.source.empty() ||
+        (!current.locked && SourcePriority(field, source) > SourcePriority(field, current.source)))
+    {
+        current = MetadataValue(value, source, locked);
+    }
+}
+
 void MergeFields(Statement& rows, Metadata& result)
 {
     std::set<std::string> tags;
@@ -98,12 +108,7 @@ void MergeFields(Statement& rows, Metadata& result)
                 }
             }
         }
-        auto& current = result.fields[field];
-        if (rows.Number(3) || current.source.empty() ||
-            (!current.locked && SourcePriority(field, source) > SourcePriority(field, current.source)))
-        {
-            current = MetadataValue(value, source, rows.Number(3) != 0);
-        }
+        PreferField(result.fields[field], field, source, value, rows.Number(3) != 0);
     }
     if (!tags.empty() && !result.fields.at("tags").locked)
     {
@@ -116,6 +121,58 @@ void MergeFields(Statement& rows, Metadata& result)
     }
 }
 } // namespace
+
+DeveloperGroups storage::ReadDevelopers(Database& db, const std::string& game)
+{
+    auto rows = db.Prepare(R"sql(
+        SELECT m.game_id,m.source,m.value,m.locked FROM metadata_fields m
+        JOIN accessible_games g ON m.game_id=g.id
+        WHERE m.field='developer' AND g.deleted_at IS NULL AND (?1='' OR g.id=?1)
+        ORDER BY m.game_id,m.source
+    )sql");
+    rows.Bind(1, game);
+    DeveloperGroups groups;
+    std::string id;
+    MetadataValue developer;
+    const auto group = [&]
+    {
+        // 各站按行保存多个开发商。先选出有效字段，再按作品 ID 去重。
+        std::istringstream lines(developer.value);
+        for (std::string line; std::getline(lines, line);)
+        {
+            if (line.find_first_not_of(" \t\r") != std::string::npos)
+            {
+                groups[RequireText(line)].insert(id);
+            }
+        }
+    };
+    while (rows.Step())
+    {
+        if (id != rows.Text(0))
+        {
+            group();
+            id = rows.Text(0);
+            developer = MetadataValue();
+        }
+        PreferField(developer, "developer", rows.Text(1), rows.Text(2), rows.Number(3) != 0);
+    }
+    group();
+    return groups;
+}
+
+Result<DeveloperGroups> Library::Developers(const std::string& game) const
+{
+    auto result = Invoke(file_, Access::Read,
+                         [&](Database& db)
+                         {
+                             return ReadDevelopers(db, game);
+                         });
+    if (const auto* error = std::get_if<Error>(&result); error && error->code == "GAME_NOT_FOUND")
+    {
+        return DeveloperGroups();
+    }
+    return result;
+}
 
 Metadata storage::ReadMetadata(Database& db, const Game& game)
 {

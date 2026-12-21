@@ -361,6 +361,20 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                   {
                       Transaction read(db, Access::Read);
                       auto games = ReadGames(db, view.game, query, status);
+                      if (!view.developer.empty())
+                      {
+                          const auto groups = ReadDevelopers(db, view.game);
+                          const auto found = groups.find(view.developer);
+                          if (found == groups.end())
+                          {
+                              return Games();
+                          }
+                          std::erase_if(games,
+                                        [&](const Game& game)
+                                        {
+                                            return !found->second.contains(game.id);
+                                        });
+                      }
                       const bool byRelease = view.sort.ends_with("released");
                       if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds"))
                       {

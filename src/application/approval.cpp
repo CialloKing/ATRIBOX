@@ -292,7 +292,7 @@ void Filter(const Identity& user, const std::string& op, Json& data)
         }
         data = std::move(summaries);
     }
-    if (op.starts_with("game.") && op != "game.launch")
+    if (op.starts_with("game.") && op != "game.launch" && op != "game.developers")
     {
         auto strip = [](Json& item)
         {

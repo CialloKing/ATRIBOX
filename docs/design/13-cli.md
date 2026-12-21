@@ -69,8 +69,9 @@
 | collection add / drop | --id 分类 ID、--game 作品 ID，收藏夹使用 favorites。可传 --if-revision 复核作品修订。成员关系独立于作品修订，重复添加或移除不改变顺序 |
 | collection move | --id 移动普通分类，传 --game 时改为移动该分类中的作品。--before 为同级目标 ID，省略则移到末尾 |
 | collection remove | --id、--yes，只删除普通分类和成员关系 |
-| game list | 列出有效作品，允许 --status 筛选。与 game search 共用 --sort，可取 title、created_at、last_played、play_seconds、released，前缀 - 表示降序，如 --sort=-last_played |
-| game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找，可叠加 --status 筛选 |
+| game developers | 离线列出有效开发商，返回 name、count、game_ids。只统计当前可见作品 |
+| game list | 列出有效作品，允许 --status 和 --developer 开发商全名筛选。与 game search 共用 --sort，可取 title、created_at、last_played、play_seconds、released，前缀 - 表示降序，如 --sort=-last_played |
+| game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找，可叠加 --status 和 --developer 筛选 |
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |

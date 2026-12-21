@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,6 +47,7 @@ struct LibraryView
 {
     std::string sort = "title";
     std::string game = "";
+    std::string developer = "";
 };
 
 struct GameChanges
@@ -56,6 +58,7 @@ struct GameChanges
 };
 
 using Games = std::vector<Game>;
+using DeveloperGroups = std::map<std::string, std::set<std::string>>;
 
 class Library
 {
@@ -76,6 +79,7 @@ class Library
     Result<Games> List(const std::string& query = "", const std::string& status = "",
                        const std::string& primary = "", const std::string& secondary = "",
                        const LibraryView& view = LibraryView()) const;
+    Result<DeveloperGroups> Developers(const std::string& game = "") const;
     Result<std::string> ActivityStamp() const;
     Result<Game> Show(const std::string& id,
                       std::optional<std::int64_t> expected_revision = std::nullopt) const;

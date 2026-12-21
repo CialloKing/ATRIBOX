@@ -104,7 +104,7 @@ std::string Permission(const std::string& name)
         "game.list",    "game.search",      "game.show",   "metadata.show", "metadata.search",
         "session.list", "session.programs", "rule.show",   "rule.detect",   "save.list",
         "save.diff",    "library.scan",     "remote.list", "sync.inspect",  "doctor.run",
-        "route.list", "screenshot.list", "stats.year", "collection.list", "review.show",
+        "route.list", "screenshot.list", "stats.year", "collection.list", "review.show", "game.developers",
         "task.list",    "task.get",         "events.list", "agent.audit"
     };
     static const std::set<std::string> write =

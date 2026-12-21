@@ -16,6 +16,8 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 
 个人记录需分别授权 `review.show` 和 `review.set`。使用 game 限定作品，写入时传 if_revision，tag 是字符串数组。默认只读入口不提供个人记录工具。写入是完整替换，须保留玩家未要求修改的其他字段。
 
+授权 `game.developers` 后可用 `game_developers` 列出当前范围的开发商、数量和作品 ID。`game_list` 与 `game_search` 支持用 developer 全名筛选，先限定作品权限再分组和分页。
+
 分类查询和成员增删需分别授权 `collection.list`、`collection.add`、`collection.drop`。限定作品时须传匹配的 game，返回的列表和数量仅包含该作品的关系。增删成员可传 `if_revision` 复核作品修订。新建、改名、排序和删除分类仅向本机所有者开放。
 
 工具名把 CLI 操作名中的点号和连字符换成下划线，如 `game.show` 对应 `game_show`。发现结果带输入输出 Schema、只读及破坏性提示、原始操作名和权限。以实际清单为准。服务端在执行时独立核验。以下为初始化后的查询示例。
