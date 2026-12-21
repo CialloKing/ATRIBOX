@@ -260,8 +260,7 @@ QWidget* LibraryWindow::Browser()
     filter_->setAccessibleName(Ui("游玩状态筛选", "Filter by status", "状態で絞り込み"));
     filter_->addItem(Ui("全部状态", "All statuses", "すべて"));
     AddStatuses(*filter_);
-    row->addWidget(filter_);
-    row->addSpacing(6);
+
     auto* grid = Button(Ui("封面", "Covers", "表紙"));
     auto* list = Button(Ui("列表", "List", "一覧"));
     auto* views = new QButtonGroup(browser);
@@ -274,6 +273,34 @@ QWidget* LibraryWindow::Browser()
     }
     grid->setChecked(true);
     layout->addLayout(row);
+
+    auto* order = new QHBoxLayout;
+    order->addWidget(filter_);
+    order->addStretch();
+    sort_ = new QComboBox;
+    sort_->setObjectName("librarySort");
+    sort_->setAccessibleName(Ui("排序方式", "Sort by", "並び順"));
+    sort_->addItem(Ui("标题", "Title", "タイトル"), "title");
+    sort_->addItem(Ui("添加时间", "Date added", "追加日"), "created_at");
+    sort_->addItem(Ui("最近游玩", "Last played", "最終プレイ"), "last_played");
+    sort_->addItem(Ui("累计时长", "Play time", "プレイ時間"), "play_seconds");
+    sort_->addItem(Ui("发售日期", "Release date", "発売日"), "released");
+    sort_->setCurrentIndex(qMax(0, sort_->findData(settings_.value("sort"))));
+    order->addWidget(sort_);
+    direction_ = Button("");
+    direction_->setObjectName("sortDirection");
+    direction_->setCheckable(true);
+    direction_->setChecked(settings_.value("descending", false).toBool());
+    order->addWidget(direction_);
+    const auto orderChanged = [this]
+    {
+        settings_.setValue("sort", sort_->currentData());
+        settings_.setValue("descending", direction_->isChecked());
+        Refresh();
+    };
+    connect(sort_, &QComboBox::currentIndexChanged, this, orderChanged);
+    connect(direction_, &QPushButton::clicked, this, orderChanged);
+    layout->addLayout(order);
 
     auto* games = new GameList(directory_);
     items_ = games;
@@ -481,10 +508,14 @@ void LibraryWindow::Refresh(const std::string& selectId)
         privacyGeneration_ = *revision;
     }
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
+    direction_->setText(direction_->isChecked() ? Ui("↓ 降序", "↓ Desc", "↓ 降順")
+                                                : Ui("↑ 升序", "↑ Asc", "↑ 昇順"));
+    LibraryView view;
+    view.sort = (direction_->isChecked() ? "-" : "") + sort_->currentData().toString().toStdString();
     auto result =
         library_.List(search_->text().toStdString(), filter_->currentData().toString().toStdString(),
                       settings_.value("primary").toString().toStdString(),
-                      settings_.value("secondary").toString().toStdString());
+                      settings_.value("secondary").toString().toStdString(), view);
     if (const auto* error = std::get_if<Error>(&result))
     {
         // 刷新失败后不能继续操作上一次读到的安装实例。

@@ -5,6 +5,9 @@
 #include "core/path.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <chrono>
+#include <unordered_map>
 #include <utility>
 
 namespace atri
@@ -268,9 +271,137 @@ Result<Game> Library::Relocate(const std::string& id, const std::string& install
                   });
 }
 
-Result<Games> Library::List(const std::string& query, const std::string& status, const std::string& primary,
-                            const std::string& secondary) const
+namespace
 {
+// 部分站点只有年份或年月，缺失的部分排在同一时期的具体日期之前。
+int ReleaseDay(std::string_view date)
+{
+    using namespace std::chrono;
+    int yearValue = 0, monthValue = 0, dayValue = 0;
+    const auto number = [&](int& value)
+    {
+        const auto part = std::from_chars(date.data(), date.data() + date.size(), value);
+        date.remove_prefix(part.ptr - date.data());
+        return part.ec == std::errc();
+    };
+    const auto separator = [&](std::string_view suffix)
+    {
+        if (date.starts_with(suffix))
+        {
+            date.remove_prefix(suffix.size());
+            return true;
+        }
+        if (!date.empty() && (date.front() == '-' || date.front() == '/' || date.front() == '.'))
+        {
+            date.remove_prefix(1);
+            return true;
+        }
+        return false;
+    };
+    if (!number(yearValue) || yearValue < 1000 || yearValue > 9999)
+    {
+        return 0;
+    }
+    if (!date.empty() && date != "年")
+    {
+        if (!separator("年") || !number(monthValue) || monthValue < 1 || monthValue > 12)
+        {
+            return 0;
+        }
+        if (!date.empty() && date != "月")
+        {
+            if (!separator("月") || !number(dayValue) || dayValue < 1 || dayValue > 31 ||
+                !(year(yearValue) / monthValue / dayValue).ok() ||
+                (!date.empty() && date != "日" && !date.starts_with('T') && !date.starts_with(' ')))
+            {
+                return 0;
+            }
+        }
+    }
+    return yearValue * 10000 + monthValue * 100 + dayValue;
+}
+
+void ReadActivity(Database& db, Games& games, const std::string& scope)
+{
+    // 先按作品聚合再关联安装实例，避免同一会话被多个程序重复累计。
+    auto rows = db.Prepare(R"sql(
+        SELECT e.game_id,max(s.started_at),sum(s.elapsed_ms/1000)
+          FROM sessions s JOIN editions e ON e.id=s.edition_id JOIN accessible_games g ON g.id=e.game_id
+         WHERE s.state<>'deleted' AND g.deleted_at IS NULL AND (?1='' OR g.id=?1)
+         GROUP BY e.game_id
+    )sql");
+    rows.Bind(1, scope);
+    std::unordered_map<std::string_view, Game*> byId;
+    for (auto& game : games)
+    {
+        byId.emplace(game.id, &game);
+    }
+    while (rows.Step())
+    {
+        if (auto match = byId.find(rows.Text(0)); match != byId.end())
+        {
+            match->second->last_played = rows.Text(1);
+            match->second->play_seconds = rows.Number(2);
+        }
+    }
+}
+
+void OrderGames(Games& games, std::string_view sort)
+{
+    const bool descending = sort.starts_with('-');
+    sort.remove_prefix(descending);
+    const auto compare = [&](const Game& a, const Game& b)
+    {
+        if (sort == "created_at")
+        {
+            return a.created_at.compare(b.created_at);
+        }
+        if (sort == "released")
+        {
+            return a.release_day - b.release_day;
+        }
+        if (sort == "last_played")
+        {
+            return a.last_played.compare(b.last_played);
+        }
+        if (sort == "play_seconds")
+        {
+            return int(a.play_seconds > b.play_seconds) - int(a.play_seconds < b.play_seconds);
+        }
+        return sqlite3_stricmp(a.title.c_str(), b.title.c_str());
+    };
+    const auto missing = [&](const Game& game)
+    {
+        return (sort == "released" && !game.release_day) ||
+               ((sort == "last_played" || sort == "play_seconds") && game.last_played.empty());
+    };
+    std::ranges::sort(games,
+                      [&](const Game& a, const Game& b)
+                      {
+                          if (missing(a) != missing(b))
+                          {
+                              return missing(b);
+                          }
+                          const int difference = compare(a, b);
+                          return difference == 0 ? a.id < b.id : descending ? difference > 0 : difference < 0;
+                      });
+}
+} // namespace
+
+bool Library::SupportsSort(std::string_view sort)
+{
+    sort.remove_prefix(sort.starts_with('-'));
+    return sort == "title" || sort == "created_at" || sort == "released" || sort == "last_played" ||
+           sort == "play_seconds";
+}
+
+Result<Games> Library::List(const std::string& query, const std::string& status, const std::string& primary,
+                            const std::string& secondary, const LibraryView& view) const
+{
+    if (!SupportsSort(view.sort))
+    {
+        return Error(2, "INVALID_SORT", "未知的作品排序字段");
+    }
     if (!status.empty() && !ValidStatus(status))
     {
         return Error(2, "INVALID_STATUS", "未知的游玩状态");
@@ -279,13 +410,22 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                   [&](Database& db)
                   {
                       Transaction read(db, Access::Read);
-                      auto games = ReadGames(db, "", query, status);
-                      if (!primary.empty() || !secondary.empty())
+                      auto games = ReadGames(db, view.game, query, status);
+                      const bool byRelease = view.sort.ends_with("released");
+                      if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds"))
+                      {
+                          ReadActivity(db, games, view.game);
+                      }
+                      if (!primary.empty() || !secondary.empty() || byRelease)
                       {
                           for (auto& game : games)
                           {
                               // 只改变展示标题，编辑时仍保留玩家登记的原文和各来源优先级。
                               const auto metadata = ReadMetadata(db, game);
+                              if (byRelease && metadata.fields.contains("released"))
+                              {
+                                  game.release_day = ReleaseDay(metadata.fields.at("released").value);
+                              }
                               auto text = [&](const std::string& field)
                               {
                                   const auto it = metadata.fields.find(field);
@@ -297,6 +437,10 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                                   game.subtitle = text(secondary);
                               }
                           }
+                      }
+                      if (view.sort != "title")
+                      {
+                          OrderGames(games, view.sort);
                       }
                       return games;
                   });

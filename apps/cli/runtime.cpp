@@ -256,6 +256,19 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
         {
             Invalid();
         }
+        LibraryView view;
+        auto output = input;
+        if (name == "game.list" || name == "game.search")
+        {
+            view.game = user.scope.value("game", "");
+            const auto sort = input.value("sort", "title");
+            if (Library::SupportsSort(sort))
+            {
+                // 业务排序在权限范围内完成。通用输出层只负责其余字段和分页。
+                view.sort = sort;
+                output.erase("sort");
+            }
+        }
         auto result = automation::Execute(
             library, user, spec, request,
             [&](const Json& args) -> Json
@@ -301,9 +314,9 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
                     return automation::Events(library, user, args.value("after", std::int64_t(0)),
                                               args.value("kind", ""));
                 }
-                return Dispatch(library, spec, args);
+                return Dispatch(library, spec, args, view);
             });
-        return Success(std::move(result), input);
+        return Success(std::move(result), output);
     };
     Reply reply;
     try

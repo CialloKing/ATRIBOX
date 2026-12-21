@@ -130,9 +130,9 @@ std::string Permission(const std::string& name)
 }
 } // namespace
 
-void RegisterOperations(CLI::App& app, Command& command)
+void RegisterOperations(CLI::App& app, Command& command, const LibraryView& view)
 {
-    RegisterLibrary(app, command);
+    RegisterLibrary(app, command, view);
     RegisterMetadata(app, command);
     RegisterSessions(app, command);
     RegisterSaves(app, command);
@@ -217,7 +217,7 @@ Json Arguments(const CLI::App& sub)
     return args;
 }
 
-Json Dispatch(const Library& library, const Json& spec, const Json& args)
+Json Dispatch(const Library& library, const Json& spec, const Json& args, const LibraryView& view)
 {
     const auto name = spec.at("operation").get<std::string>();
     const auto& properties = spec.at("input_schema").at("properties");
@@ -277,7 +277,7 @@ Json Dispatch(const Library& library, const Json& spec, const Json& args)
     }
     CLI::App app;
     Command command;
-    RegisterOperations(app, command);
+    RegisterOperations(app, command, view);
     std::ranges::reverse(words);
     try
     {

@@ -56,6 +56,15 @@ int main(int argc, char** argv)
     {
         return 5;
     }
+    auto* sort = window.findChild<QComboBox*>("librarySort");
+    sort->setCurrentIndex(sort->findData("last_played"));
+    window.findChild<QPushButton*>("sortDirection")->click();
+    LibraryWindow reopened(profile.path().toStdWString());
+    if (reopened.findChild<QComboBox*>("librarySort")->currentData() != "last_played" ||
+        !reopened.findChild<QPushButton*>("sortDirection")->isChecked())
+    {
+        return 10;
+    }
     atri::Subject detail("vndb", "v1");
     detail.fields["original"] = "Starry Sky -星の空-";
     detail.fields["english"] = "Starry Sky";

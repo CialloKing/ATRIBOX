@@ -288,6 +288,18 @@ void CheckSessions(const fs::path& root)
             "recovery or stale edit");
 
     const Library library(file);
+    const auto other = Value(library.Add(game.title));
+    Value(library.EditField(other.id, "released", "2020年2月1日", other.revision));
+    const auto ordered = [&](const std::string& field)
+    {
+        return Value(library.List("", "", "", "", LibraryView(field)));
+    };
+    Require(ordered("play_seconds").front().play_seconds == 64 &&
+                ordered("-last_played").front().id == game.id && ordered("released").front().id == other.id &&
+                ordered("-released").front().id == other.id &&
+                ordered("-title").front().id == std::min(game.id, other.id),
+            "library order or missing keys");
+    Value(library.Remove(other.id, std::nullopt, false, true));
     Journal journal(file);
     Route route;
     route.name = "隐藏分支";

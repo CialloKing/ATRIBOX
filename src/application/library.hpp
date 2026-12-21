@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace atri
@@ -36,6 +37,15 @@ struct Game
     std::vector<Edition> editions;
     std::string display_title;
     std::string subtitle;
+    std::string last_played;
+    std::int64_t play_seconds = 0;
+    int release_day = 0;
+};
+
+struct LibraryView
+{
+    std::string sort = "title";
+    std::string game = "";
 };
 
 struct GameChanges
@@ -50,6 +60,7 @@ using Games = std::vector<Game>;
 class Library
 {
   public:
+    static bool SupportsSort(std::string_view sort);
     explicit Library(std::filesystem::path file);
     const std::filesystem::path& File() const;
     Result<Game> Add(std::string title, std::string edition = "默认版",
@@ -63,7 +74,8 @@ class Library
                           const std::filesystem::path& executable, std::int64_t expected_revision,
                           bool preview, bool confirmed) const;
     Result<Games> List(const std::string& query = "", const std::string& status = "",
-                       const std::string& primary = "", const std::string& secondary = "") const;
+                       const std::string& primary = "", const std::string& secondary = "",
+                       const LibraryView& view = LibraryView()) const;
     Result<Game> Show(const std::string& id,
                       std::optional<std::int64_t> expected_revision = std::nullopt) const;
     Result<Game> Update(const std::string& id, const GameChanges& changes) const;

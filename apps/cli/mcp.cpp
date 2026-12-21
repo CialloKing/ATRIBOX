@@ -48,6 +48,11 @@ Json Tools(const Runtime& runtime)
             {
                 properties[key]["type"] = "string";
             }
+            if (name == "game.list" || name == "game.search")
+            {
+                properties["sort"]["description"] =
+                    "title, created_at, last_played, play_seconds, released，前缀 - 降序";
+            }
             properties["limit"]["type"] = "integer";
             properties["limit"]["minimum"] = 1;
             properties["limit"]["maximum"] = 10000;

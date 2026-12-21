@@ -51,6 +51,7 @@ struct Options : std::enable_shared_from_this<Options>
     std::string id, title, query, status, executable, steamAppId, installationId;
     std::string edition = "默认版";
     GameChanges changes;
+    LibraryView view;
 
     LaunchRequest request;
     ScanOptions options;
@@ -249,7 +250,7 @@ struct Options : std::enable_shared_from_this<Options>
         if (action == "list" || action == "search")
         {
             auto rows = Json::array();
-            for (const auto& entry : Unwrap(library.List(query, status)))
+            for (const auto& entry : Unwrap(library.List(query, status, "", "", view)))
             {
                 rows.push_back(Describe(entry));
             }
@@ -299,8 +300,10 @@ struct Options : std::enable_shared_from_this<Options>
     }
 };
 } // namespace
-void RegisterLibrary(CLI::App& app, Command& command)
+void RegisterLibrary(CLI::App& app, Command& command, const LibraryView& view)
 {
-    std::make_shared<Options>()->Register(app, command);
+    auto options = std::make_shared<Options>();
+    options->view = view;
+    options->Register(app, command);
 }
 } // namespace atri::cli

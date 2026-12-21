@@ -81,6 +81,8 @@ class LibraryWindow : public QWidget
     std::int64_t privacyGeneration_ = 0;
     QLineEdit* search_;
     QComboBox* filter_;
+    QComboBox* sort_;
+    QPushButton* direction_;
     QLabel* count_;
     GameList* items_;
     QWidget* empty_;
