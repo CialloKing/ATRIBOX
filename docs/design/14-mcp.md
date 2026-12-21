@@ -8,7 +8,7 @@
 
 未设置令牌时提供本机只读查询，包括作品、离线资料、会话、快照列表和本地基础诊断。作品详情省略程序路径。若只允许读取部分作品，请由宿主配置[限定作品的授权](15-agent.md)。设置 `ATRIBOX_AGENT_TOKEN` 后只提供授权清单中的操作，不叠加默认权限。令牌无效、撤销或到期后拒绝请求。客户端无法通过参数改变身份、档案或权限。授权管理、凭据配置和密钥操作不提供 MCP 工具。
 
-`metadata_show` 仅查询本地资料。联网搜索需要授权 `metadata.search`。从 `tools/list` 中 `metadata_search` 的 `inputSchema.properties.source.enum` 读取可用来源，每次只向所选站点发送查询。关联和刷新分别需要 `metadata.bind` 和 `metadata.refresh` 权限，按敏感操作流程预览和确认。
+`metadata_show` 仅查询本地资料。联网搜索需要授权 `metadata.search`。从 `tools/list` 中 `metadata_search` 的 `inputSchema.properties.source.enum` 读取已注册来源。选择 `erogamescape` 时，查询发送到 NextMoe，返回目录标题和批评空间评分。`touchgal` 需要宿主预先[配置个人令牌](13-cli.md)，不要把凭据作为工具参数。关联和刷新分别需要 `metadata.bind` 和 `metadata.refresh` 权限，按敏感操作流程预览和确认。
 
 P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授予对应的 route.list、screenshot.list 和 stats.year。限定作品的年度查询必须传匹配的 game。助手不能展开剧透、解锁、变更隐私、传输隐藏作品或向文件导出报告。读取范围在分页和计数之前生效。
 

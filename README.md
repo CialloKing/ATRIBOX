@@ -50,7 +50,11 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 
 将目录、程序或快捷方式拖入窗口，或点击“扫描”。可限制深度、忽略指定名称，或读取所选 Steam 库的清单。核对路径、标题和版本后选择要导入的行。关联已有作品时请单选。移动游戏后，在详情的更多操作中选择“重新定位所选程序”。
 
-在“资料与来源”中选择 Bangumi、VNDB、Steam、[CnGal](https://www.cngal.org/)、[NextMoe](https://developer.nextmoe.dev/docs/quickstart) 或[月幕 Galgame](https://www.ymgal.games/developer)，搜索作品或输入外部 ID，预览后确认关联。每次只查询选中的站点。同一作品可分别关联多个来源，在“各来源的内容”中逐字段比较。月幕开放接口仅限非商业用途。
+在“资料与来源”中选择[资料站点](docs/design/05-metadata.md)，搜索作品或输入外部 ID，预览后确认关联。同一作品可分别关联多个来源，在“各来源的内容”中逐字段比较。
+
+- Bangumi、VNDB、Steam、CnGal、鲲 Galgame / NextMoe、月幕 Galgame、Hikarinagi、DLsite 和 2DFan 都可按名称或 ID 查询。月幕开放接口仅限非商业用途。
+- 选择“批评空间（经 NextMoe）”时，检索词或 ErogameScape ID 会发给 NextMoe。可在“评分”中查看该目录收录的批评空间分数。
+- [TouchGal](https://developer.touchgal.com/docs/api) 需要个人 API 令牌。在 Windows 凭据管理器中添加通用凭据，地址填 `AtriBox/metadata/touchgal`，用户名可填 `TouchGal`，密码填令牌。也可为查询进程设置 `ATRIBOX_TOUCHGAL_TOKEN`。
 
 手工编辑并锁定的字段会在刷新时保留。解锁后恢复[默认优先级](docs/design/05-metadata.md#字段合并)。需要换封面时，选择“封面”字段并点击“下载并替换展示封面”。仅刷新资料不会更换本地图片。
 
