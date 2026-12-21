@@ -35,6 +35,7 @@ foreach ($type in 'headless','portable') {
     if ($info.data.version -ne $version) { throw 'Stale application version' }
     $deps = Get-Content "$root/build/$preset/vcpkg_installed/vcpkg/status" -Raw
     $notices = @("AtriBox $version - GPL-3.0 (LICENSE)", "MSVC runtime $($crt[0].Parent.Parent.Name) - Microsoft Visual C++ Redistributable")
+    $notices += 'Unicode Unihan 17.0.0 (kMandarin) - Unicode License v3, see licenses/Unicode-17.0.0.txt'
     foreach ($license in Get-ChildItem "$dir/licenses" -Directory) {
         $match = [regex]::Match($deps, "(?m)^Package: $([regex]::Escape($license.Name))\r?\nVersion: ([^\r\n]+)")
         if (!$match.Success) { throw "Missing version for $license" }
