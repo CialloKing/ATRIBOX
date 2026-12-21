@@ -1,3 +1,4 @@
+#include "application/privacy.hpp"
 #include "library_window.hpp"
 #include "subject.hpp"
 
@@ -9,6 +10,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QTemporaryDir>
+#include <QTimer>
 
 int main(int argc, char** argv)
 {
@@ -133,6 +135,39 @@ int main(int argc, char** argv)
     if (SubjectTitles(detail).value(0) != "ATRI -My Dear Moments-")
     {
         return 9;
+    }
+    window.findChild<QPushButton*>("openLibrary")->click();
+    items->selectAll();
+    auto* panel = window.findChild<QComboBox*>("batchAction")->parentWidget();
+    bool hidden = false;
+    QTimer::singleShot(50, &window,
+                       [&]
+                       {
+                           atri::PrivacyRequest hide;
+                           hide.action = "hide";
+                           hide.game = std::get<atri::Game>(another).id;
+                           hide.revision = 2;
+                           hide.confirmed = true;
+                           hidden = QApplication::activeModalWidget() &&
+                                    !std::holds_alternative<atri::Error>(
+                                        atri::Privacy(library.File(), hide, "test-only"));
+                       });
+    // 旧预览必须由隐私通知关闭。为回归失败保留有界退出时间。
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &window,
+                     []
+                     {
+                         if (auto* active = QApplication::activeModalWidget())
+                         {
+                             active->close();
+                         }
+                     });
+    timeout.start(4500);
+    panel->findChild<QPushButton*>("primary")->click();
+    if (!hidden || !timeout.isActive())
+    {
+        return 18;
     }
     return 0;
 }

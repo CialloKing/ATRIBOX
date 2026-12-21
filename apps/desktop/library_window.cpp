@@ -137,11 +137,14 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 {
                     // 与隐私变更无关的编辑表单仍可保存，不能在用户编辑时替换其作品指针。
                     bool stale = Current() && std::holds_alternative<Error>(library_.Show(Current()->id));
-                    for (auto* parent = dialog; parent && parent != this; parent = parent->parentWidget())
+                    // 模态对话框是独立窗口。跨窗口检查父链，避免关掉另一个档案的对话框。
+                    auto* parent = dialog;
+                    while (parent && parent != this)
                     {
                         stale |= parent->property("libraryReport").toBool();
+                        parent = parent->parentWidget();
                     }
-                    if (stale && dialog->isEnabled() && isAncestorOf(dialog))
+                    if (stale && dialog->isEnabled() && parent == this)
                     {
                         dialog->close();
                     }
