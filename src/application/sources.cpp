@@ -18,6 +18,7 @@ struct Provider
     int publishing;
     int background;
     std::vector<std::string_view> covers;
+    std::vector<std::string> coverHeaders = std::vector<std::string>();
 };
 
 template <class Integer> bool PositiveId(std::string_view id)
@@ -114,6 +115,16 @@ const Provider providers[] =
         7, 7, 7,
         {
             "https://img.dlsite.jp/modpub/images2/work/"
+        }
+    },
+    {
+        MetadataSource("2dfan", "2DFan", "8641"), PositiveId<std::int64_t>, sources::LookupTwoDFan,
+        8, 8, 8,
+        {
+            "https://img.achost.top/uploads/subjects/packages/"
+        },
+        {
+            "Referer: https://acgfan.top/"
         }
     }
 };
@@ -228,7 +239,7 @@ Result<std::string> FetchCover(const std::string& url)
     {
         if (AllowsCover(provider, url))
         {
-            return PublicRequest(url);
+            return PublicRequest(url, "", provider.coverHeaders);
         }
     }
     return Error(5, "UNSUPPORTED_IMAGE_SOURCE", "仅支持从已知的资料站点下载封面");
