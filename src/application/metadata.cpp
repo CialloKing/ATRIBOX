@@ -61,7 +61,9 @@ int Priority(const std::string& field, const std::string& source)
     return source == "bangumi" ? 3 : source == "vndb" ? 2 : 1;
 }
 
-Metadata ReadMetadata(Database& db, const Game& game)
+} // namespace
+
+Metadata storage::ReadMetadata(Database& db, const Game& game)
 {
     Metadata result(game.id, game.revision);
     auto ids = db.Prepare("SELECT source,external_id FROM external_ids WHERE game_id=?");
@@ -114,6 +116,8 @@ Metadata ReadMetadata(Database& db, const Game& game)
     return result;
 }
 
+namespace
+{
 void StoreField(Database& db, const std::string& game, const std::string& field, const std::string& source,
                 const std::string& value)
 {

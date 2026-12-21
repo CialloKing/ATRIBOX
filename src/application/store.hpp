@@ -56,5 +56,6 @@ auto Invoke(const std::filesystem::path& file, Access access, Operation operatio
 std::string RequireText(const std::string& value);
 std::string PathKey(const std::filesystem::path& path);
 Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected = std::nullopt);
+Metadata ReadMetadata(Database& db, const Game& game);
 void Touch(Database& db, const std::string& id);
 } // namespace atri::storage
