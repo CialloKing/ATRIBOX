@@ -60,26 +60,22 @@ void LibraryWindow::RelocateProgram()
 
 void LibraryWindow::EditGame(Action action)
 {
-    const auto* game = action == Action::Add ? nullptr : Current();
-    if (!game && action != Action::Add)
+    const auto* game = Current();
+    if (!game)
     {
         return;
     }
     QDialog dialog(this);
-    dialog.setWindowTitle(action == Action::Add    ? Ui("添加作品", "Add game", "作品追加")
-                          : action == Action::Edit ? Ui("编辑作品", "Edit game", "作品編集")
-                                                   : Ui("关联程序", "Link program", "プログラム登録"));
+    dialog.setWindowTitle(action == Action::Edit ? Ui("编辑作品", "Edit game", "作品編集")
+                                                 : Ui("关联程序", "Link program", "プログラム登録"));
     dialog.setMinimumWidth(460);
     auto* form = new QFormLayout(&dialog);
     form->setContentsMargins(24, 24, 24, 24);
     form->setSpacing(16);
     auto* title = new QLineEdit;
     title->setPlaceholderText(Ui("作品标题", "Game title", "作品タイトル"));
-    if (game)
-    {
-        title->setText(QString::fromStdString(game->title));
-        title->setReadOnly(action == Action::Install);
-    }
+    title->setText(QString::fromStdString(game->title));
+    title->setReadOnly(action == Action::Install);
     form->addRow(Ui("标题", "Title", "タイトル"), title);
 
     QComboBox status;
@@ -95,21 +91,13 @@ void LibraryWindow::EditGame(Action action)
     {
         edition.setEditable(true);
         edition.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        if (game)
+        for (const auto& version : game->editions)
         {
-            for (const auto& version : game->editions)
-            {
-                edition.addItem(QString::fromStdString(version.name));
-            }
-        }
-        else
-        {
-            edition.setEditText(Ui("默认版", "Default", "通常版"));
+            edition.addItem(QString::fromStdString(version.name));
         }
         form->addRow(Ui("版本", "Edition", "バージョン"), &edition);
         program.setPlaceholderText(
-            game ? Ui("选择已安装的 .exe 文件", "Choose an installed .exe", "インストールした .exe を選択")
-                 : Ui("可选，稍后也能关联", "Optional. You can link it later.", "任意。後で登録できます。"));
+            Ui("选择已安装的 .exe 文件", "Choose an installed .exe", "インストールした .exe を選択"));
         auto* choose = new QPushButton(Ui("浏览…", "Browse…", "参照…"));
         choose->setAutoDefault(false);
         auto* row = new QHBoxLayout;
@@ -125,10 +113,6 @@ void LibraryWindow::EditGame(Action action)
                     if (!path.isEmpty())
                     {
                         program.setText(QDir::toNativeSeparators(path));
-                        if (title->text().isEmpty())
-                        {
-                            title->setText(QFileInfo(path).completeBaseName());
-                        }
                     }
                 });
     }
@@ -144,10 +128,6 @@ void LibraryWindow::EditGame(Action action)
         const auto name = title->text().trimmed().toStdString();
         const auto version = edition.currentText().trimmed().toStdString();
         const auto path = program.text().trimmed().toStdWString();
-        if (action == Action::Add)
-        {
-            return library_.Add(name, version, path);
-        }
         if (action == Action::Install)
         {
             return library_.Install(game->id, version, path, game->revision);
@@ -185,10 +165,7 @@ void LibraryWindow::EditGame(Action action)
                 savedId = std::get<Game>(result).id;
                 dialog.accept();
             });
-    if (dialog.exec() == QDialog::Accepted && action == Action::Add)
-    {
-        ClearFilters();
-    }
+    dialog.exec();
     Refresh(savedId);
 }
 

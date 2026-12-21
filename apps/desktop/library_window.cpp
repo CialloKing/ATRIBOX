@@ -221,7 +221,7 @@ QWidget* LibraryWindow::Header()
     connect(add, &QPushButton::clicked, this,
             [this]()
             {
-                EditGame(Action::Add);
+                AddGame();
             });
     connect(reload, &QPushButton::clicked, this,
             [this]()
@@ -294,7 +294,7 @@ QWidget* LibraryWindow::Browser()
             {
                 if (search_->text().isEmpty() && filter_->currentIndex() == 0)
                 {
-                    EditGame(Action::Add);
+                    AddGame();
                 }
                 else
                 {
@@ -504,9 +504,9 @@ void LibraryWindow::Refresh(const std::string& selectId)
     empty_->setVisible(items_->count() == 0);
     const bool filtered = !search_->text().isEmpty() || filter_->currentIndex() != 0;
     emptyMessage_->setText(filtered ? Ui("没有符合条件的作品", "No matches", "該当する作品がありません")
-                                    : Ui("从喜欢的作品开始，稍后也可以关联游戏程序",
-                                         "Start with a game. You can link a program later.",
-                                         "最初の作品を追加しましょう。プログラムは後から登録できます。"));
+                                    : Ui("拖入游戏程序或快捷方式，自动识别第一部作品",
+                                         "Drop a game program or shortcut to identify your first game.",
+                                         "ゲームやショートカットをドロップして最初の作品を検出します。"));
     emptyAction_->setText(filtered ? Ui("清除筛选", "Clear filters", "絞り込みを解除")
                                    : Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
     emptyAction_->show();

@@ -31,7 +31,6 @@ class LibraryWindow : public QWidget
   private:
     enum class Action
     {
-        Add,
         Edit,
         Install
     };
@@ -61,6 +60,7 @@ class LibraryWindow : public QWidget
     void PreviewCover();
     void StartGame();
     void RelocateProgram();
+    void AddGame(const QString& path = QString());
     void EditGame(Action action);
     void RemoveGame();
     void ClearFilters();
