@@ -37,7 +37,7 @@ void LibraryWindow::ShowJournal()
     const auto game = *Current();
     Journal journal(library_.File());
     QDialog dialog(this);
-    dialog.setWindowTitle(Ui("路线与笔记", "Routes & notes", "ルート・メモ"));
+    dialog.setWindowTitle(Ui("路线与笔记", "Routes and notes", "ルート・メモ"));
     dialog.setMinimumWidth(545);
     auto* form = new QFormLayout(&dialog);
     form->setContentsMargins(22, 22, 22, 22);

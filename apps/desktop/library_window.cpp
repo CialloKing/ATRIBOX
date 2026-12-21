@@ -401,7 +401,7 @@ QWidget* LibraryWindow::Details()
     history->addWidget(saves);
     layout->addLayout(history);
     auto* journal = new QHBoxLayout;
-    auto* routes = Button(Ui("路线与笔记", "Routes & notes", "ルート・メモ"), "link");
+    auto* routes = Button(Ui("路线与笔记", "Routes and notes", "ルート・メモ"), "link");
     auto* gallery = Button(Ui("截图", "Screenshots", "スクリーンショット"), "link");
     journal->addWidget(routes);
     journal->addWidget(gallery);

@@ -57,7 +57,7 @@ QImage Card(const Json& stats)
     print(480, 100, 36, QString::number(stats.at("streak_days").get<int>()) + " d", "#ffffff", true);
     print(32, 178, 16,
           QString(Ui("%1 天  ·  %2 次  ·  通关 %3 / %4  (%5%)",
-                     "%1 days  ·  %2 sessions  ·  %3 / %4 completed  (%5%)",
+                     "Days played  %1    ·    Sessions  %2    ·    Completed  %3 / %4  (%5%)",
                      "%1 日  ·  %2 回  ·  クリア %3 / %4  (%5%)"))
               .arg(stats.at("days").size())
               .arg(stats.at("sessions").get<int>())
@@ -84,7 +84,7 @@ QImage Card(const Json& stats)
         p.fillRect(x, 228 + (day.dayOfWeek() - 1) * 12, 10, 10, QColor(color));
     }
     print(32, 340, 13,
-          QString(Ui("最长单次  %1    ·    %2 台设备", "Longest session  %1    ·    %2 devices",
+          QString(Ui("最长单次  %1    ·    %2 台设备", "Longest session  %1    ·    Devices  %2",
                      "最長プレイ  %1    ·    %2 台"))
               .arg(Duration(stats.at("longest_seconds")))
               .arg(stats.at("devices").size()),
