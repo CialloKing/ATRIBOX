@@ -87,7 +87,9 @@ class GameDelegate : public QStyledItemDelegate
                               : QRect(inner.topLeft(), QSize(inner.height() * 3 / 4, inner.height()));
         if (!compact)
         {
-            PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString()));
+            const auto pixels = art.size() * painter->device()->devicePixelRatioF();
+            const bool small = pixels.boundedTo(ThumbnailSize) == pixels;
+            PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small));
         }
         const int x = grid || compact ? inner.left() : art.right() + 16;
         const int y = grid ? art.bottom() + 6 : inner.top() + (inner.height() - (compact ? 22 : 42)) / 2;

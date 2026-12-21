@@ -118,15 +118,20 @@ QPixmap Landscape(const QString& id)
 }
 } // namespace
 
-QPixmap Cover(const QString& directory, const QString& id)
+QPixmap Cover(const QString& directory, const QString& id, bool thumbnail)
 {
     const auto path = CoverPath(directory, id);
     if (path.isEmpty())
     {
         return Landscape(id);
     }
+    const auto key = thumbnail ? path + ":thumb" : path;
     QPixmap image;
-    if (!QPixmapCache::find(path, &image))
+    if (QPixmapCache::find(key, &image))
+    {
+        return image;
+    }
+    if (!thumbnail || !QPixmapCache::find(path, &image))
     {
         const auto source = ReadCover(path);
         if (!source.isNull())
@@ -138,8 +143,14 @@ QPixmap Cover(const QString& directory, const QString& id)
         {
             image = Landscape(id);
         }
-        QPixmapCache::insert(path, image);
     }
+    // 滚动时只缓存可见项需要的尺寸。缩放共用一档缩略图，不为每个窗口宽度保留一份。
+    if (thumbnail && image.size().boundedTo(ThumbnailSize) != image.size())
+    {
+        const auto size = image.size().scaled(ThumbnailSize, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+        image = image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    QPixmapCache::insert(key, image);
     return image;
 }
 
@@ -219,6 +230,7 @@ bool SaveCrop(const QString& directory, const QString& id, const QVariantMap& cr
     }
     settings.sync();
     QPixmapCache::remove(path);
+    QPixmapCache::remove(path + ":thumb");
     return settings.status() == QSettings::NoError;
 }
 

@@ -212,7 +212,7 @@ void LibraryWindow::ShowHome()
         row->setContentsMargins(18, 16, 24, 16);
         row->setSpacing(20);
         auto* art = new QLabel;
-        art->setPixmap(Cover(directory_, QString::fromStdString(latest.id))
+        art->setPixmap(Cover(directory_, QString::fromStdString(latest.id), true)
                            .scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         row->addWidget(art);
         auto* info = new QVBoxLayout;
@@ -257,7 +257,7 @@ void LibraryWindow::ShowHome()
             open->setObjectName("homeGame");
             open->setStyleSheet("text-align: left; padding: 6px 12px;");
             open->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-            open->setIcon(QIcon(Cover(directory_, QString::fromStdString(game.id))));
+            open->setIcon(QIcon(Cover(directory_, QString::fromStdString(game.id), true)));
             open->setIconSize(QSize(40, 52));
             open->setText(Title(game).replace("&", "&&"));
             open->setToolTip(Qt::convertFromPlainText(Title(game)));

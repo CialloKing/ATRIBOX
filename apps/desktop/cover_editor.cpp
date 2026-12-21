@@ -62,6 +62,8 @@ void LibraryWindow::ChooseCover()
     auto* x = slider("x", Ui("左右", "Horizontal", "左右"), 0, 100, 50);
     auto* y = slider("y", Ui("上下", "Vertical", "上下"), 0, 100, 50);
     layout.addLayout(&fields);
+    auto* scale = new QLabel;
+    fields.addRow(Ui("取景尺寸", "Crop size", "切り抜きサイズ"), scale);
     auto render = [&]
     {
         crop["ratio"] = ratio.currentData();
@@ -69,6 +71,8 @@ void LibraryWindow::ChooseCover()
         crop["x"] = x->value();
         crop["y"] = y->value();
         const auto frame = CropCover(image, crop);
+        scale->setText(
+            QString("%1%   ·   %2 × %3 px").arg(zoom->value()).arg(frame.width()).arg(frame.height()));
         x->setEnabled(frame.width() < image.width());
         y->setEnabled(frame.height() < image.height());
         preview.setPixmap(
