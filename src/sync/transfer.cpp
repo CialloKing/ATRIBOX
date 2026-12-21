@@ -2,6 +2,7 @@
 #include "core/content.hpp"
 #include "core/formats.hpp"
 #include "core/path.hpp"
+#include "sync/identity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -101,8 +102,12 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
     {
         if (name.starts_with("a6-root-"))
         {
-            Require(repository.empty() && name.size() == 8 + 36 + 1 + 64);
-            repository = name.substr(8, 36);
+            throw Error(11, "UNSUPPORTED_SYNC_PROTOCOL", "仅支持同步协议 v2，请保留旧目录并登记新目标");
+        }
+        if (name.starts_with("a6-v2-root-"))
+        {
+            Require(repository.empty() && name.size() == 11 + 36 + 1 + 64);
+            repository = name.substr(11, 36);
             Require(Identifier(repository));
             if (name != Root())
             {
@@ -136,7 +141,7 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
 
 std::string TransferStore::Root() const
 {
-    return "a6-root-" + repository + "-" + cipher_.Identity(repository);
+    return "a6-v2-root-" + repository + "-" + cipher_.Identity(repository);
 }
 
 void TransferStore::Initialize()
@@ -148,7 +153,7 @@ void TransferStore::Initialize()
         Require(entries.contains(Root()));
         for (const auto& name : entries)
         {
-            if (name.starts_with("a6-root-") && name != Root())
+            if (name.starts_with("a6-v2-root-") && name != Root())
             {
                 throw Error(7, "REMOTE_CHANGED", "多个设备同时初始化了目标，请检查空目录");
             }
@@ -212,8 +217,8 @@ Json TransferStore::Manifest(const std::string& marker)
     const auto hash = marker.substr(marker.size() - 64);
     const auto body = Fetch("a6-b-" + domain + "-" + hash, hash, false);
     auto document = Json::parse(cipher_.Decode(domain, repository + "/manifest", body));
-    Require(document.at("protocol_version") == sync_protocol_version &&
-            document.at("repository_id") == repository && document.at("type") == domain &&
+    CheckProtocol(document);
+    Require(document.at("repository_id") == repository && document.at("type") == domain &&
             Identifier(document.at("device_id")) && Identifier(document.at("edition_id")) &&
             Identifier(document.at("game_id")));
     return document;

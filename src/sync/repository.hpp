@@ -24,6 +24,8 @@ class Repository
     Index Fetch(const std::string& tag = "") const;
     std::string Blob(std::string_view bytes) const;
     std::string Read(const std::string& oid) const;
+    Index ReadBlobs(const Index& files) const;
+    std::string UpdateTree(const std::string& root, const Index& changes) const;
     Index Files(const std::string& tree) const;
     Index Children(const std::string& tree) const;
     std::string Tree(const Index& files, const Index& children = Index()) const;

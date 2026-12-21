@@ -22,10 +22,14 @@ struct Main
 {
     std::string repository;
     Index editions;
+    Records identities;
+    Records releases;
     Records sessions;
+    Index original;
     std::string root;
 };
 
+bool Timestamp(const std::string& text);
 void ValidateSession(const Json& record);
 Main ReadMain(const Repository& git, const Index& refs);
 void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes);

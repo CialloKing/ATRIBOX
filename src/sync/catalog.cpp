@@ -1,4 +1,5 @@
 #include "sync/catalog.hpp"
+#include "sync/identity.hpp"
 #include <algorithm>
 
 namespace atri::sync
@@ -103,8 +104,12 @@ Catalog ReadCatalog(TransferStore& store)
         const auto batch = store.Manifest(marker);
         const auto edition = batch.at("edition_id").get<std::string>();
         const auto game = batch.at("game_id").get<std::string>();
-        const auto [it, added] = catalog.main.editions.emplace(edition, game);
-        Require(added || it->second == game);
+        const auto& identity = batch.at("identity");
+        const auto& release = batch.at("release");
+        Require(!identity.contains("edition_id") && identity.at("game_id") == game &&
+                release.at("game_id") == game && release.at("edition_id") == edition);
+        AddIdentity(catalog.main, identity);
+        AddIdentity(catalog.main, release);
         if (batch.at("type") == "sessions")
         {
             Require(batch.at("sessions").is_object());
@@ -124,6 +129,7 @@ Catalog ReadCatalog(TransferStore& store)
             ReadGame(store, catalog, marker, batch);
         }
     }
+    ValidateIdentities(catalog.main);
     auto& archive = catalog.archive;
     for (const auto& [id, value] : archive.expired.items())
     {
@@ -152,8 +158,7 @@ Json Summary(const Catalog& catalog)
 {
     auto result = Statistics(catalog.archive);
     result["repository_id"] = catalog.main.repository;
-    result["editions"] = catalog.main.editions;
-    result["sessions"] = catalog.main.sessions.size();
+    DescribeIdentities(catalog.main, result);
     result["games"] = Json::array();
     for (const auto& [id, batch] : catalog.games)
     {

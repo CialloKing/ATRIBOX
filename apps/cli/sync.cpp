@@ -106,7 +106,8 @@ void RegisterSync(CLI::App& app, Command& command)
     auto options = std::make_shared<SyncOptions>();
     auto& request = options->request;
     auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");
-    sync->add_subcommand("run", "同步会话和快照，不覆盖本机进度");
+    auto* run = sync->add_subcommand("run", "按作品同步会话，按版本同步快照");
+    run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
     auto* batch = sync->add_subcommand("batch", "依次同步指定目标，失败互不影响");
     auto* retry = sync->add_subcommand("retry", "重试已到期的普通同步任务");
     auto* push = sync->add_subcommand("push-game", "上传已确认存档规则的安装目录，不适用于 Git");

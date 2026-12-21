@@ -50,9 +50,9 @@
 | remote rekey | --key-file 原密钥或恢复文件、--out 新密钥文件和 --yes。只重新保护数据密钥，保留原文件 |
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
 | remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
-| sync inspect | --remote 目标名，列出版本 ID、快照、过期记录、异常标签、去重容量和缓存占用 |
-| sync run | --remote、--installation，首次连接其他设备的版本须指定 --remote-edition。--dry-run 预览，--yes 合并该版本的已结束会话和快照 |
-| sync download | 参数同 sync run，另传 --id 快照 ID。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
+| sync inspect | --remote 目标名，列出作品 identities、版本 releases、归属 editions、作品时长 playtime、快照、过期记录、异常标签、去重容量和缓存占用 |
+| sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。v2 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
+| sync download | --remote、--installation、--id 快照 ID，可选 --remote-edition、--dry-run 或 --yes。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
 | sync batch | --installation 与一个或多个 --remote，按给定顺序分别执行常规同步。使用 --dry-run 或 --yes |
 | sync retry | 使用 --dry-run 或 --yes 重算到期的标准目标传输。可重复传 --remote 限定目标，省略时处理所有到期项 |
 | sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included，再用 --yes 上传本体 |

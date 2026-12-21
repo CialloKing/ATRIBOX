@@ -24,6 +24,7 @@ struct SyncRequest
     std::string remote;
     std::string installation;
     std::string remoteEdition;
+    std::string remoteGame;
     std::string tag;
     bool preview = false;
     bool confirmed = false;

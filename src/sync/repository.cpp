@@ -5,6 +5,7 @@
 #include "core/result.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <sstream>
 
 namespace atri::sync
@@ -263,6 +264,82 @@ std::string Repository::Read(const std::string& oid) const
 {
     Require(Oid(oid));
     return Checked(ArgsOf("cat-file", "blob", oid));
+}
+
+Index Repository::ReadBlobs(const Index& files) const
+{
+    // 一次读取一批小清单，避免每个作品、版本都启动一个 Git 进程。
+    Index result;
+    for (auto it = files.begin(); it != files.end();)
+    {
+        auto first = it;
+        std::string input;
+        for (int n = 0; it != files.end() && n < 256; ++n, ++it)
+        {
+            Require(Oid(it->second));
+            input += it->second + '\n';
+        }
+        const auto bytes = Checked(ArgsOf("cat-file", "--batch"), input);
+        std::string_view remaining(bytes);
+        for (; first != it; ++first)
+        {
+            const auto prefix = first->second + " blob ";
+            const auto end = remaining.find('\n');
+            Require(remaining.starts_with(prefix) && end != remaining.npos);
+            std::size_t size = 0;
+            auto number = std::from_chars(remaining.data() + prefix.size(), remaining.data() + end, size);
+            Require(number.ec == std::errc() && number.ptr == remaining.data() + end);
+            remaining.remove_prefix(end + 1);
+            Require(size < remaining.size() && remaining[size] == '\n');
+            result.emplace(first->first, remaining.substr(0, size));
+            remaining.remove_prefix(size + 1);
+        }
+        Require(remaining.empty());
+    }
+    return result;
+}
+
+std::string Repository::UpdateTree(const std::string& root, const Index& changes) const
+{
+    // main 只新增或更新文件。沿变化路径重建树，直接复用其他作品和月份的子树。
+    if (changes.empty())
+    {
+        return root;
+    }
+    if (root.empty())
+    {
+        return Tree(changes);
+    }
+    Index files, children;
+    for (const auto& [path, value] : Children(root))
+    {
+        if (path.ends_with('/'))
+        {
+            children.emplace(path.substr(0, path.size() - 1), value);
+        }
+        else
+        {
+            files.emplace(path, value);
+        }
+    }
+    std::map<std::string, Index> nested;
+    for (const auto& [path, id] : changes)
+    {
+        const auto slash = path.find('/');
+        if (slash == path.npos)
+        {
+            files[path] = id;
+        }
+        else
+        {
+            nested[path.substr(0, slash)].emplace(path.substr(slash + 1), id);
+        }
+    }
+    for (const auto& [name, edits] : nested)
+    {
+        children[name] = UpdateTree(Lookup(children, name), edits);
+    }
+    return Tree(files, children);
 }
 
 Index Repository::List(const std::string& tree, bool recursive) const

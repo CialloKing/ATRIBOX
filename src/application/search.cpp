@@ -238,6 +238,11 @@ class Query
 };
 } // namespace
 
+std::u32string TitleKey(std::string_view text)
+{
+    return Fold(text);
+}
+
 void SearchGames(Database& db, Games& games, const std::string& query)
 {
     const Query search(query);

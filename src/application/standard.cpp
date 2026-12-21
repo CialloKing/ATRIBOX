@@ -91,9 +91,9 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     auto mapping = Bind(scope, target, request);
     auto& main = catalog.main;
     auto& archive = catalog.archive;
-    Match(db, target, mapping, main, upload);
+    Json result;
+    const bool changed = Match(db, target, mapping, main, scope, request, upload, result);
     auto& edition = mapping.remoteEdition;
-    const bool create = !main.editions.contains(edition);
     if (single)
     {
         if (!archive.snapshots.contains(request.tag) ||
@@ -104,7 +104,6 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         archive.retained.at(request.tag)["locked"] = true;
     }
 
-    Json result;
     result["remote"] = request.remote;
     result["edition_id"] = mapping.edition;
     result["remote_edition"] = edition;
@@ -122,12 +121,15 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         Require(device.Step());
         origin = device.Text(0);
     }
-    auto publish = [&](const std::string& domain, Json batch)
+    const auto editions = sessions ? SessionEditions(db, target, mapping, main) : Editions();
+    auto publish = [&](const Mapping& item, const std::string& domain, Json batch)
     {
         storage::Find(db, scope.game, scope.gameRevision);
-        batch["edition_id"] = edition;
-        batch["game_id"] = mapping.remoteGame;
+        batch["edition_id"] = item.remoteEdition;
+        batch["game_id"] = item.remoteGame;
         batch["device_id"] = origin;
+        batch["identity"] = main.identities.at(item.remoteGame);
+        batch["release"] = main.releases.at(item.remoteEdition);
         Json change;
         change["ref"] = domain;
         change["action"] = "publish";
@@ -173,13 +175,13 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
             }
             if (!result.contains("batch"))
             {
-                publish("game", std::move(batch));
+                publish(mapping, "game", std::move(batch));
             }
         }
-        if (sessions)
+        for (const auto& item : editions)
         {
             Records delta;
-            const auto local = LocalSessions(db, mapping);
+            const auto local = LocalSessions(db, item);
             for (const auto& [key, row] : local)
             {
                 if (!main.sessions.contains(key) || main.sessions.at(key).at("revision") < row.at("revision"))
@@ -188,30 +190,26 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
                 }
             }
             MergeSessions(main.sessions, local);
-            if (create || !delta.empty())
+            if ((item.remoteEdition == edition && changed) || !delta.empty())
             {
                 Json batch;
                 batch["sessions"] = delta;
-                publish("sessions", std::move(batch));
+                publish(item, "sessions", std::move(batch));
             }
         }
         if (saves)
         {
             const auto local = LocalSnapshots(db, mapping);
             auto delta = MergeSaves(store, catalog, mapping, objects, local, target.at("keep"));
-            if (!delta.at("snapshots").empty() || !delta.at("expired").empty() || (create && !sessions))
+            if (!delta.at("snapshots").empty() || !delta.at("expired").empty() || (changed && !sessions))
             {
-                publish("saves", std::move(delta));
+                publish(mapping, "saves", std::move(delta));
             }
         }
     }
     result["transfer"] = store.Counts();
     result["archive"] = VisibleArchive(db, Statistics(archive), mapping.remoteEdition);
-    result["sessions"] = std::count_if(main.sessions.begin(), main.sessions.end(),
-                                       [&](const auto& entry)
-                                       {
-                                           return sessions && entry.second.at("edition_id") == edition;
-                                       });
+    SessionSummary(main, mapping, result, sessions);
     if (!request.preview)
     {
         Transaction tx(db);
@@ -219,13 +217,16 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         save::Guard(db, scope.edition);
         if (download && sessions)
         {
-            SaveSessions(db, mapping, main.sessions);
+            ImportSessions(db, target, editions, main);
+        }
+        else
+        {
+            Pin(db, target, mapping, main);
         }
         if (download && saves)
         {
             SaveSnapshots(db, mapping, archive, request.tag);
         }
-        Pin(db, target, mapping, main);
         Baseline(db, id, store.markers, true);
         tx.Commit();
     }
@@ -255,7 +256,8 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
     }
     catch (const Error& e)
     {
-        if (e.retryable)
+        // 显式指定的作品不能在重试时降级成一次无约束的自动匹配。
+        if (e.retryable && request.remoteGame.empty())
         {
             auto queue = db.Prepare(R"sql(
                 INSERT INTO transfers(remote_id,installation_id,remote_edition,attempts,retry_after,error)

@@ -249,6 +249,7 @@ void Filter(const Identity& user, const std::string& op, Json& data)
     }
     if (!game.empty() && (op == "sync.run" || op == "sync.download"))
     {
+        data.erase("candidates");
         auto& archive = data.at("archive");
         auto& list = archive.at("snapshots");
         list.erase(std::remove_if(list.begin(), list.end(),
@@ -388,6 +389,7 @@ Json Approved(const Library& library, const Identity& user, const Request& reque
         sync.remote = args.at("remote").get<std::string>();
         sync.installation = args.at("installation").get<std::string>();
         sync.remoteEdition = args.value("remote_edition", "");
+        sync.remoteGame = args.value("remote_game", "");
         sync.tag = args.value("id", "");
         sync.expectedState = preview.at("sync_state").get<std::string>();
         sync.expectedTarget = user.scope.at("remote_id").get<std::string>();

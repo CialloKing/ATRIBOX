@@ -10,7 +10,12 @@ Json VisibleArchive(Database& db, Json summary, const std::string& edition);
 std::string ReviewState(Database& db, const save::Scope& scope, const Json& target,
                         const SyncRequest& request, const Json& remote);
 Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request);
-void Match(Database& db, const Json& target, Mapping& mapping, const Main& main, bool upload);
+bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const save::Scope& scope,
+           const SyncRequest& request, bool upload, Json& result);
+using Editions = std::vector<Mapping>;
+Editions SessionEditions(Database& db, const Json& target, const Mapping& mapping, const Main& main);
+void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main);
+void SessionSummary(const Main& main, const Mapping& mapping, Json& result, bool include);
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);
 Json StandardTarget(Database& db, const std::filesystem::path& file, const Json& target,
                     const SyncRequest& request, bool inspect);

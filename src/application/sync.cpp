@@ -1,5 +1,6 @@
 #include "application/sync_internal.hpp"
 
+#include "sync/identity.hpp"
 #include "sync/snapshots.hpp"
 
 #include <algorithm>
@@ -41,9 +42,13 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     state["target"] = target.at("id");
     state["revision"] = scope.gameRevision;
     state["bindings"] = target.at("bindings");
-    auto rows = db.Prepare("SELECT id,revision FROM sessions WHERE edition_id=?1 UNION ALL "
+    state["requested_game"] = request.remoteGame;
+    state["requested_edition"] = request.remoteEdition;
+    auto rows = db.Prepare("SELECT id,revision FROM sessions WHERE edition_id IN (SELECT id FROM editions "
+                           "WHERE game_id=?2) UNION ALL "
                            "SELECT id,revision FROM snapshots WHERE edition_id=?1 ORDER BY 1");
     rows.Bind(1, scope.edition);
+    rows.Bind(2, scope.game);
     while (rows.Step())
     {
         state["records"][rows.Text(0)] = rows.Number(1);
@@ -78,26 +83,6 @@ Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& re
         }
     }
     return mapping;
-}
-
-void Match(Database& db, const Json& target, Mapping& mapping, const Main& main, bool upload)
-{
-    if (main.editions.contains(mapping.remoteEdition))
-    {
-        mapping.remoteGame = main.editions.at(mapping.remoteEdition);
-        auto link = db.Prepare("SELECT remote_game FROM sync_bindings WHERE remote_id=? AND edition_id=?");
-        link.Bind(1, target.at("id").get<std::string>());
-        link.Bind(2, mapping.edition);
-        if (link.Step() && link.Text(0) != mapping.remoteGame)
-        {
-            throw Error(7, "BINDING_CONFLICT", "远端作品身份已变化");
-        }
-    }
-    else if (!upload || mapping.remoteEdition != mapping.edition ||
-             target.at("bindings").contains(mapping.edition))
-    {
-        throw Error(3, "REMOTE_EDITION_NOT_FOUND", "找不到指定的远端版本，请先检查目标");
-    }
 }
 
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main)
@@ -140,11 +125,12 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     {
         main.repository = NewId();
     }
-    Match(db, target, mapping, main, true);
+    Json result;
+    Match(db, target, mapping, main, scope, request, tag.empty(), result);
+    Editions editions;
     Archive archive;
     Index changes;
     const save::Objects objects(file);
-    Json result;
     result["remote"] = request.remote;
     result["edition_id"] = mapping.edition;
     result["remote_edition"] = mapping.remoteEdition;
@@ -166,11 +152,14 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     else
     {
         archive = ReadArchive(git, refs, main);
-        main.editions[mapping.remoteEdition] = mapping.remoteGame;
         Records local;
         {
             Transaction read(db, Access::Read);
-            MergeSessions(main.sessions, LocalSessions(db, mapping));
+            editions = SessionEditions(db, target, mapping, main);
+            for (const auto& item : editions)
+            {
+                MergeSessions(main.sessions, LocalSessions(db, item));
+            }
             local = LocalSnapshots(db, mapping);
             read.Commit();
         }
@@ -192,12 +181,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         result["changes"].push_back(entry);
     }
     result["archive"] = VisibleArchive(db, Statistics(archive), mapping.remoteEdition);
-    result["sessions"] =
-        std::count_if(main.sessions.begin(), main.sessions.end(),
-                      [&](const auto& pair)
-                      {
-                          return tag.empty() && pair.second.at("edition_id") == mapping.remoteEdition;
-                      });
+    SessionSummary(main, mapping, result, tag.empty());
     if (request.preview)
     {
         result["sync_state"] = state;
@@ -210,10 +194,13 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     Transaction tx(db);
     storage::Find(db, scope.game, scope.gameRevision);
     save::Guard(db, scope.edition);
-    Pin(db, target, mapping, main);
     if (tag.empty())
     {
-        SaveSessions(db, mapping, main.sessions);
+        ImportSessions(db, target, editions, main);
+    }
+    else
+    {
+        Pin(db, target, mapping, main);
     }
     SaveSnapshots(db, mapping, archive, request.tag);
     tx.Commit();
@@ -265,7 +252,8 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                             (permission.Number(0) &&
                              (!permission.Number(1) || request.privateRevision != scope.gameRevision)) ||
                             (!permission.Number(0) && request.privateRevision) ||
-                            storage::ContainsPrivateData(db, request.remoteEdition))
+                            storage::ContainsPrivateData(db, request.remoteEdition) ||
+                            storage::ContainsPrivateData(db, request.remoteGame))
                         {
                             throw Error(5, "PERMISSION_DENIED", "隐私同步需要独立授权");
                         }
@@ -291,8 +279,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     }
                     auto result = Statistics(ReadArchive(git, refs, main));
                     result["repository_id"] = main.repository;
-                    result["editions"] = main.editions;
-                    result["sessions"] = main.sessions.size();
+                    DescribeIdentities(main, result);
                     result["reachable_bytes"] = git.Reachable(refs);
                     std::uint64_t bytes = 0;
                     for (const auto& entry : fs::recursive_directory_iterator(cache))

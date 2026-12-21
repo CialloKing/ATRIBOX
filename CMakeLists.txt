@@ -74,6 +74,8 @@ add_library(atribox-core STATIC
     src/platform/remote.cpp
     src/sync/repository.cpp
     src/sync/records.cpp
+    src/sync/identity.cpp
+    src/application/sync_identity.cpp
     src/sync/payload.cpp
     src/sync/snapshots.cpp
     src/sync/storage.cpp
