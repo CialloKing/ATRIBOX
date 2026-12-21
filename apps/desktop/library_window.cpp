@@ -123,11 +123,12 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 const auto* revision = std::get_if<std::int64_t>(&result);
                 if (!revision || *revision == privacyGeneration_)
                 {
-                    if (homeButton_->isChecked() && !QApplication::activeModalWidget())
+                    if ((homeButton_->isChecked() || Filtered()) && !QApplication::activeModalWidget())
                     {
                         const auto stamp = library_.ActivityStamp();
                         if (const auto* next = std::get_if<std::string>(&stamp); next && *next != homeStamp_)
                         {
+                            homeStamp_ = *next;
                             Refresh();
                         }
                     }
@@ -303,6 +304,10 @@ QWidget* LibraryWindow::Browser()
 
     auto* order = new QHBoxLayout;
     order->addWidget(filter_);
+    advanced_ = Button(Ui("筛选", "Filters", "絞り込み"), "advancedFilters");
+    advanced_->setCheckable(true);
+    order->addWidget(advanced_);
+    connect(advanced_, &QPushButton::clicked, this, &LibraryWindow::EditFilters);
     order->addStretch();
     sort_ = new QComboBox;
     sort_->setObjectName("librarySort");
@@ -350,7 +355,7 @@ QWidget* LibraryWindow::Browser()
     connect(emptyAction_, &QPushButton::clicked, this,
             [this]()
             {
-                if (search_->text().isEmpty() && filter_->currentIndex() == 0)
+                if (!Filtered())
                 {
                     if (!collection_.empty())
                     {
@@ -564,6 +569,16 @@ void LibraryWindow::ClearFilters()
     const QSignalBlocker blockFilter(filter_);
     search_->clear();
     filter_->setCurrentIndex(0);
+    conditions_.clear();
+    ruleId_.clear();
+    criteria_ = LibraryFilter();
+    developer_.clear();
+}
+
+bool LibraryWindow::Filtered() const
+{
+    return !search_->text().isEmpty() || filter_->currentIndex() != 0 || !developer_.empty() ||
+           criteria_ != LibraryFilter() || !ruleId_.isEmpty();
 }
 
 void LibraryWindow::Refresh(const std::string& selectId)
@@ -573,7 +588,10 @@ void LibraryWindow::Refresh(const std::string& selectId)
     {
         if (privacyGeneration_ != *revision)
         {
-            ClearFilters();
+            if (ruleId_.isEmpty())
+            {
+                ClearFilters();
+            }
             QPixmapCache::clear();
         }
         privacyGeneration_ = *revision;
@@ -583,7 +601,9 @@ void LibraryWindow::Refresh(const std::string& selectId)
         collection_.clear();
         libraryButton_->setChecked(true);
     }
+    UpdateRules();
     UpdateCollections();
+    advanced_->setChecked(Filtered());
     const bool home = homeButton_->isChecked();
     home_->setVisible(home);
     browser_->setVisible(!home);
@@ -604,6 +624,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
                                                 : Ui("↑ 升序", "↑ Asc", "↑ 昇順"));
     LibraryView view;
     view.developer = developer_;
+    view.filter = criteria_;
     view.sort = (direction_->isChecked() ? "-" : "") + sort_->currentData().toString().toStdString();
     if (!collection_.empty())
     {
@@ -637,7 +658,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
     count_->setText(QString(Ui("%1 部作品", "%1 games", "%1 作品")).arg(items_->count()));
     items_->setVisible(items_->count() > 0);
     empty_->setVisible(items_->count() == 0);
-    const bool filtered = !search_->text().isEmpty() || filter_->currentIndex() != 0;
+    const bool filtered = Filtered();
     emptyMessage_->setText(
         filtered ? Ui("没有符合条件的作品", "No matches", "該当する作品がありません")
                  : Ui("拖入游戏文件夹、程序或快捷方式，自动识别第一部作品",

@@ -118,6 +118,15 @@ class LibraryWindow : public QWidget
     void EditGame(Action action);
     void RemoveGame();
     void ClearFilters();
+    void EditFilters();
+    bool Filtered() const;
+    void LoadRule(const QVariantMap& rule);
+    void UpdateRules();
+    QComboBox* rules_;
+    QPushButton* advanced_;
+    QString ruleId_;
+    QVariantMap conditions_;
+    atri::LibraryFilter criteria_;
     void Report(const atri::Error& error);
     const atri::Game* Current() const;
 

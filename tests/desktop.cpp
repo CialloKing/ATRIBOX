@@ -251,6 +251,31 @@ int main(int argc, char** argv)
         return 13;
     }
     window.findChild<QPushButton*>("openLibrary")->click();
+    bool previewed = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = QApplication::activeModalWidget();
+                           auto* installed = dialog->findChild<QComboBox*>("installed");
+                           installed->setCurrentIndex(installed->findData("no"));
+                           dialog->findChild<QLineEdit*>("ruleName")->setText("未安装");
+                           previewed = dialog->findChild<QListWidget*>("filterPreview")->count() == 1;
+                           dialog->findChild<QPushButton*>("saveRule")->click();
+                       });
+    window.findChild<QPushButton*>("advancedFilters")->click();
+    if (!previewed || items->count() != 1 || title->text() != "另一部作品")
+    {
+        return 20;
+    }
+    LibraryWindow restored(directory);
+    auto* rules = restored.findChild<QComboBox*>("smartRules");
+    rules->setCurrentIndex(rules->findText("未安装"));
+    rules->activated(rules->currentIndex());
+    if (restored.findChild<QListWidget*>("libraryGames")->count() != 1)
+    {
+        return 21;
+    }
+    window.findChild<QPushButton*>("openLibrary")->click();
     items->selectAll();
     if (items->selectedItems().size() != 2 || title->isVisible() ||
         !window.findChild<QComboBox*>("batchAction")->isVisible())
@@ -326,6 +351,11 @@ int main(int argc, char** argv)
     if (!hidden || !timeout.isActive())
     {
         return 18;
+    }
+    rules->activated(rules->currentIndex());
+    if (restored.findChild<QListWidget*>("libraryGames")->count() != 0)
+    {
+        return 22;
     }
     return 0;
 }

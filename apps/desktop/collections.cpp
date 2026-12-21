@@ -39,6 +39,21 @@ QWidget* LibraryWindow::CollectionPanel()
             {
                 EditCollection();
             });
+    rules_ = new QComboBox;
+    rules_->setObjectName("smartRules");
+    rules_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    column->addWidget(rules_);
+    connect(rules_, &QComboBox::activated, this,
+            [this]
+            {
+                const auto id = rules_->currentData().toString();
+                if (id.isEmpty())
+                {
+                    EditFilters();
+                    return;
+                }
+                LoadRule(settings_.value("smart/" + id).toMap());
+            });
     folders_ = new OrderedList;
     folders_->setObjectName("collections");
     folders_->setAccessibleName(Ui("分类", "Collections", "分類"));
@@ -116,8 +131,8 @@ QWidget* LibraryWindow::CollectionPanel()
         if (developer_ != name)
         {
             collection_.clear();
-            developer_ = name;
             ClearFilters();
+            developer_ = name;
             Refresh();
         }
     };
@@ -155,7 +170,7 @@ void LibraryWindow::UpdateDevelopers()
             }
         }
     }
-    if (!developers_->currentItem())
+    if (!developers_->currentItem() && !conditions_.contains("developer"))
     {
         // 隐藏最后一部作品后也要丢弃原厂商名称和选中状态。
         developer_.clear();
@@ -178,7 +193,7 @@ void LibraryWindow::UpdateCollections()
     }
     UpdateDevelopers();
     const bool manual = SelectedCollection() != nullptr;
-    const bool grouped = manual || !developer_.empty();
+    const bool grouped = manual || !developer_.empty() || !ruleId_.isEmpty();
     if (!grouped && !homeButton_->isChecked())
     {
         collection_.clear();
