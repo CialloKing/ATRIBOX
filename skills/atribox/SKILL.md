@@ -19,7 +19,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 按授权用 `collection.list` 核对分类 ID，收藏夹使用 `favorites`。用 `collection.add` 或 `collection.drop` 调整单部作品的成员关系，限定作品时查询也要传 game。批量整理前按作品 ID 预览差异，确认后逐项带上 if_revision。冲突时只重新读取和确认失败项。
 - `game.search` 只查本地。可用中文全拼、首字母或用空格隔开的标题片段。精确命中优先，模糊结果需要按作品 ID 核实，不据此自动关联或合并。
 - 开发商自动分类只读。在授权范围内用 `game.developers` 获取开发商全名，用 `game.list` 或 `game.search` 的 developer 参数精确筛选。
-- 智能分类管理、扫描清单联网核对和整库补全是桌面操作。CLI 与 MCP 可复用组合条件查询和单部作品资料操作，不得在后台逐站轮询或自动确认候选。
+- 封面裁剪、视图布局、智能分类管理、扫描清单联网核对和整库补全是桌面操作。命令面板中的 `ui.*` 没有对应的自动化操作。CLI 与 MCP 可复用组合条件查询和单部作品资料操作，不得在后台逐站轮询或自动确认候选。
 - 组合筛选可叠加 installed（yes/no）、status、developer、source、rating_min/max、seconds_min/max 和 released_from/to。个人与站点标签分别传 personal_tag、site_tag 数组，用 personal_mode、site_mode 选择 all、any、exclude。未评分与未知日期不匹配范围。
 - 对 `game.list` 和 `game.search` 使用 `sort` 指定 title、created_at、last_played、play_seconds 或 released。降序在字段名前加 `-`，翻页保持相同条件。
 - 启动前检查 `game.launch` 预览的 `run_state`。若已启动或正在交接，不重复发起启动。切换游戏窗口由玩家在桌面操作。继续游玩时用 `session.list` 的 installation_id 核对本机实例。缺失或有歧义时让玩家选择。

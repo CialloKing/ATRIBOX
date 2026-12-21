@@ -18,13 +18,17 @@ The preview keeps English originals. For Japanese originals, it prefers a Chines
 
 Open **Home** to continue playing, browse recently played or added games, or use **Pick a game** to open a random visible game’s details. **Continue playing** uses the last known local installation. If several installations are possible, you can choose one.
 
-In **All games**, sort by title, date added, last played, play time or release date. The profile remembers the field and direction for both views. Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. In **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
+In **All games**, sort by title, date added, last played, play time or release date. Covers, List and Split remember their sort fields and directions independently. Switching views keeps the current selection. Ctrl+wheel adjusts the cover size or list row height. Drag the divider in Split to resize the details pane. Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. In **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
 
 Search offline by title, alias, pinyin or initials. For example, `xingkong` and `xk` both match 星空. Separate fragments with spaces to find them in order. Characters with multiple pronunciations use a single default reading.
 
 Choose a developer in the sidebar to browse its games offline. The groups follow the current metadata and manual overrides. Games without a developer remain in **All games**.
 
-In either view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+A for all current results. Select multiple games to change their status, favorites, collection membership or personal tags. Preview the changes before applying them. If some edits fail, select those rows to review and retry them.
+Choose **Cover…** in Details to import a local PNG, JPEG or WebP. Preview the aspect ratio, zoom and position, then save. **Reset crop** brings back the whole image. Cropping updates the profile’s `desktop.ini` and leaves the source image and display copy intact.
+
+Press Ctrl+1 for Home and Ctrl+2 for All games. Ctrl+K opens **Commands**. Filter by action name or ID, choose with the arrow keys and press Enter. In the game list, Space previews the cover and Esc returns. On Windows, Enter launches the selected installation or switches to the running game.
+
+In any view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+A for all current results. Select multiple games to change their status, favorites, collection membership or personal tags. Preview the changes before applying them. If some edits fail, select those rows to review and retry them.
 
 If a game has multiple installations, select one in the details panel first. Click **Play**, double-click the game or press Enter to start it without a second prompt. AtriBox blocks repeated requests for the same installation while it starts. Once running, choose **Switch to game** to bring its window to the foreground if Windows allows it.
 
