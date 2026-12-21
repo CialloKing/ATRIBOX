@@ -45,6 +45,12 @@ bool DlsiteId(std::string_view id)
            id.find_first_not_of("0123456789", 2) == id.npos && id.find_first_not_of('0', 2) != id.npos;
 }
 
+bool TouchGalId(std::string_view id)
+{
+    return id.size() == 8 &&
+           id.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") == id.npos;
+}
+
 // 顺序决定桌面列表，三个权重分别用于常规字段、英文名与发行资料、背景。权重越大越优先。
 // clang-format off
 const Provider providers[] =
@@ -125,6 +131,12 @@ const Provider providers[] =
         },
         {
             "Referer: https://acgfan.top/"
+        }
+    },
+    {
+        MetadataSource("touchgal", "TouchGal（需令牌）", "abcd1234"), TouchGalId, sources::LookupTouchGal,
+        6, 6, 6,
+        {
         }
     }
 };
