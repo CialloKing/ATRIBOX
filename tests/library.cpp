@@ -221,6 +221,18 @@ void CheckMetadata(const fs::path& root)
     second.fields["developer"] = "Studio";
     second.fields["tags"] = "B\nC";
     second.fields["rating"] = "82";
+    sites.front().references["vndb"] = "v42";
+    sites.back().fields["aliases"] = "原作";
+    auto sequel = sites.back();
+    sequel.external_id = "v43";
+    sequel.fields["edition"] = "FD";
+    sites.front().fields["edition"] = "原版";
+    const auto match = CompareSubjects(sites.front(), sites.back());
+    const auto conflict = CompareSubjects(sites.front(), sequel);
+    Require(match.title == Evidence::Same && match.reference == Evidence::Same &&
+                conflict.reference == Evidence::Different && conflict.differentEdition &&
+                conflict.Rank() < match.Rank(),
+            "cross-site evidence");
     const auto game = Value(library.Add("自定标题", "原版", root / "other.exe", "", sites));
     auto current = Value(library.EditField(game.id, "description", "锁定", 1));
     Require(current.external_ids.size() == 2 && current.fields.at("original").value == "Original" &&

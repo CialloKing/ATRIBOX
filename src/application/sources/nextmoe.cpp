@@ -87,6 +87,24 @@ std::string Cover(const Json& item)
     return Text(cover, "source") == "ai_redraw" ? "" : Text(cover, "url");
 }
 
+void References(Subject& subject, const Json& item)
+{
+    for (const auto& ref : Field(item, "refs"))
+    {
+        const auto source = Text(ref, "source");
+        const auto id = Text(ref, "external_id");
+        // 同一目录条目可同时列出 VNDB 作品号、发行号和多个商店版本。
+        if (ValidExternalId(source, id))
+        {
+            auto [found, inserted] = subject.references.emplace(source, id);
+            if (!inserted && found->second != id)
+            {
+                found->second.clear();
+            }
+        }
+    }
+}
+
 Subject NextMoe(const Json& item)
 {
     Subject result;
@@ -95,6 +113,7 @@ Subject NextMoe(const Json& item)
         return result;
     }
     result.external_id = Text(item, "id");
+    References(result, item);
     auto& f = result.fields;
     ReadTitles(f, item);
     f["released"] = Text(item, "release_date");
@@ -150,13 +169,13 @@ Subjects LookupNextMoe(const std::string& query, bool exact)
     {
         const auto item =
             Request(works + "/" + query +
-                    "?include=titles,intros,companies,tags,characters,covers,relations,ratings");
+                    "?include=refs,titles,intros,companies,tags,characters,covers,relations,ratings");
         matches.push_back(NextMoe(item));
     }
     else
     {
-        const auto result =
-            Request(works + "?q=" + EncodeQuery(query) + "&medium=galgame&limit=8&include=titles,companies");
+        const auto result = Request(works + "?q=" + EncodeQuery(query) +
+                                    "&medium=galgame&limit=8&include=refs,titles,companies");
         for (const auto& item : result.at("items"))
         {
             matches.push_back(NextMoe(item));
@@ -196,6 +215,12 @@ Subjects LookupErogameScape(const std::string& query, bool exact)
         {
             auto& match = matches.emplace_back();
             match.external_id = id;
+            References(match, item);
+            const auto work = Text(item, "id");
+            if (ValidExternalId("nextmoe", work))
+            {
+                match.references["nextmoe"] = work;
+            }
             ReadTitles(match.fields, item);
             match.fields["rating"] = score;
             if (matches.size() == 8)

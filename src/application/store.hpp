@@ -60,6 +60,7 @@ void WriteGame(Database& db, const std::string& id, const std::string& title, co
 std::string RequireText(const std::string& value);
 std::string PathKey(const std::filesystem::path& path);
 Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected = std::nullopt);
+int ReleaseDay(std::string_view date);
 std::u32string TitleKey(std::string_view text);
 void SearchGames(Database& db, Games& games, const std::string& query);
 DeveloperGroups ReadDevelopers(Database& db, const std::string& game);

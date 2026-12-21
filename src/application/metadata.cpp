@@ -23,10 +23,8 @@ const std::vector<std::string>& MetadataFields()
     return names;
 }
 
-namespace
-{
 // 部分站点只有年份或年月，缺失的部分排在同一时期的具体日期之前。
-int ReleaseDay(std::string_view date)
+int storage::ReleaseDay(std::string_view date)
 {
     using namespace std::chrono;
     int yearValue = 0, monthValue = 0, dayValue = 0;
@@ -73,6 +71,8 @@ int ReleaseDay(std::string_view date)
     return yearValue * 10000 + monthValue * 100 + dayValue;
 }
 
+namespace
+{
 void PreferField(const SourceOrder& order, MetadataValue& current, const std::string& field,
                  const std::string& source, const std::string& value, bool locked)
 {
