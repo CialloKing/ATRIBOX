@@ -409,7 +409,8 @@ int main()
 {
     const auto name =
         "atribox-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    const auto root = fs::temp_directory_path() / name;
+    // macOS 的临时目录通常经 /var 链接到 /private/var，测试与生产一样拒绝目录跳转。
+    const auto root = fs::canonical(fs::temp_directory_path()) / name;
     if (!fs::create_directory(root))
     {
         return 1;
