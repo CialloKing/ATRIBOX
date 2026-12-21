@@ -63,6 +63,9 @@ const auto libraryStyle = R"qss(
     QPushButton#primary { background: #287ee0; border-color: #287ee0; color: white; font-weight: bold; }
     QPushButton#primary:hover { background: #1d6dc9; border-color: #1d6dc9; }
     QPushButton#primary:disabled { background: #edf2f8; border-color: #edf2f8; color: #7287a0; }
+    QPushButton:focus, QPushButton#primary:focus, QPushButton#link:focus, QPushButton#editCover:focus,
+    QComboBox:focus, QLineEdit:focus, QListWidget:focus { outline: 2px solid #368ceb; outline-offset: -2px; }
+    QPushButton#primary:focus { outline-color: white; outline-offset: -4px; }
     QComboBox QAbstractItemView { background: white; selection-background-color: #e1f0ff; selection-color: #1666bf; }
     QTableWidget, QPlainTextEdit { background: palette(base); border: 1px solid #dce5f0; padding: 4px; }
     QTableWidget::item:selected, QListWidget::item:selected { background: #e1f0ff; color: #1666bf; }
@@ -276,6 +279,37 @@ QWidget* LibraryWindow::Header()
                 search_->setFocus();
                 search_->selectAll();
             });
+    connect(search_, &QLineEdit::returnPressed, this,
+            [this]
+            {
+                if (items_->isVisible())
+                {
+                    items_->setFocus(Qt::ShortcutFocusReason);
+                }
+            });
+    auto* back = new QShortcut(QKeySequence(Qt::Key_Escape), header);
+    back->setAutoRepeat(false);
+    connect(back, &QShortcut::activated, this,
+            [this]
+            {
+                if (items_->selectedItems().size() > 1)
+                {
+                    items_->setCurrentRow(qMax(0, items_->currentRow()), QItemSelectionModel::ClearAndSelect);
+                    items_->setFocus(Qt::ShortcutFocusReason);
+                }
+                else if (Filtered() || !collection_.empty() || homeButton_->isChecked())
+                {
+                    libraryButton_->click();
+                }
+                else if (items_->isVisible() && !items_->hasFocus())
+                {
+                    items_->setFocus(Qt::ShortcutFocusReason);
+                }
+                else
+                {
+                    homeButton_->click();
+                }
+            });
     connect(search_, &QLineEdit::textChanged, this,
             [this]()
             {
@@ -430,7 +464,15 @@ QWidget* LibraryWindow::Browser()
 #endif
     auto* preview = new QShortcut(QKeySequence(Qt::Key_Space), games);
     preview->setContext(Qt::WidgetShortcut);
-    connect(preview, &QShortcut::activated, this, &LibraryWindow::PreviewCover);
+    preview->setAutoRepeat(false);
+    connect(preview, &QShortcut::activated, this,
+            [this]
+            {
+                if (items_->CanActivate())
+                {
+                    PreviewCover();
+                }
+            });
     return browser;
 }
 
@@ -904,13 +946,24 @@ void LibraryWindow::PreviewCover()
     {
         return;
     }
+    if (std::holds_alternative<Error>(library_.Show(game->id, game->revision)))
+    {
+        Refresh();
+        return;
+    }
     QDialog preview(this);
     preview.setWindowTitle(Text(game->title));
+    preview.setObjectName("coverPreview");
     auto* layout = new QVBoxLayout(&preview);
     auto* image = new QLabel;
     const auto cover = Cover(directory_, Text(game->id));
     image->setPixmap(cover.scaled(size() * 0.8, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     layout->addWidget(image);
+    auto* name = Label(Text(game->title));
+    name->setWordWrap(true);
+    name->setMaximumWidth(qMax(300, image->pixmap().width()));
+    name->setAlignment(Qt::AlignCenter);
+    layout->addWidget(name, 0, Qt::AlignHCenter);
     preview.exec();
 }
 

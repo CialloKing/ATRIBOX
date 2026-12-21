@@ -50,6 +50,8 @@ class GameList : public OrderedList
   private:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void ExtendSelection(const QModelIndex& index, bool append);
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void ResizeCells();

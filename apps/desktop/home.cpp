@@ -11,6 +11,7 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
@@ -48,6 +49,8 @@ QWidget* LibraryWindow::Navigation()
     homeButton_->setObjectName("openHome");
     libraryButton_ = new QPushButton(Ui("全部作品", "All games", "すべての作品"));
     libraryButton_->setObjectName("openLibrary");
+    homeButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
+    libraryButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_2));
     QList<QPushButton*> buttons;
     buttons << homeButton_ << libraryButton_;
     for (auto* button : buttons)
@@ -62,6 +65,15 @@ QWidget* LibraryWindow::Navigation()
                     developer_.clear();
                     ClearFilters();
                     Refresh();
+                    if (homeButton_->isChecked())
+                    {
+                        homeButton_->setFocus(Qt::ShortcutFocusReason);
+                    }
+                    else
+                    {
+                        (items_->isVisible() ? static_cast<QWidget*>(items_) : search_)
+                            ->setFocus(Qt::ShortcutFocusReason);
+                    }
                 });
     }
     libraryButton_->setChecked(true);

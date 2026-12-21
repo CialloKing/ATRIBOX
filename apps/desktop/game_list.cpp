@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -61,6 +62,7 @@ class GameDelegate : public QStyledItemDelegate
         const auto rect = option.rect.adjusted(3, 3, -3, -3);
         const auto& status = StatusFor(index.data(PlayStatus).toString());
         const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool focus = option.state.testFlag(QStyle::State_HasFocus);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(selected ? QPen(QColor("#368ceb"), 2) : QPen(Qt::NoPen));
@@ -72,6 +74,13 @@ class GameDelegate : public QStyledItemDelegate
             painter->drawRoundedRect(rect, 12, 12);
         }
 
+        if (focus)
+        {
+            // Ctrl 移动时焦点与选择可以分离，两者必须能独立辨认。
+            painter->setPen(QPen(option.palette.text().color(), 2, Qt::DashLine));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(rect.adjusted(4, 4, -4, -4), 9, 9);
+        }
         const auto inner = rect.adjusted(9, 9, -9, -9);
         const bool compact = list_->Compact();
         const auto art = grid ? inner.adjusted(0, 0, 0, -48)
@@ -368,26 +377,95 @@ void GameList::mousePressEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton && index.isValid() &&
         event->modifiers().testFlag(Qt::ShiftModifier))
     {
-        // 图标视图的矩形选择会跳过换行处的作品。两个视图都按当前排序选择连续行。
-        if (!anchor_.isValid())
-        {
-            anchor_ = currentIndex();
-        }
-        if (anchor_.isValid())
-        {
-            const auto first = std::min(anchor_.row(), index.row());
-            const auto last = std::max(anchor_.row(), index.row());
-            selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
-            selectionModel()->select(QItemSelection(model()->index(first, 0), model()->index(last, 0)),
-                                     event->modifiers().testFlag(Qt::ControlModifier)
-                                         ? QItemSelectionModel::Select
-                                         : QItemSelectionModel::ClearAndSelect);
-            event->accept();
-            return;
-        }
+        ExtendSelection(index, event->modifiers().testFlag(Qt::ControlModifier));
+        event->accept();
+        return;
     }
     anchor_ = index;
     OrderedList::mousePressEvent(event);
+}
+
+void GameList::ExtendSelection(const QModelIndex& index, bool append)
+{
+    if (!index.isValid())
+    {
+        return;
+    }
+    // 图标视图的矩形选择会跳过换行处的作品。鼠标和键盘都按显示顺序连选。
+    if (!anchor_.isValid())
+    {
+        anchor_ = currentIndex().isValid() ? currentIndex() : index;
+    }
+    const auto first = std::min(anchor_.row(), index.row());
+    const auto last = std::max(anchor_.row(), index.row());
+    selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+    selectionModel()->select(QItemSelection(model()->index(first, 0), model()->index(last, 0)),
+                             append ? QItemSelectionModel::Select : QItemSelectionModel::ClearAndSelect);
+    scrollTo(index);
+}
+
+void GameList::keyPressEvent(QKeyEvent* event)
+{
+    const auto key = event->key();
+    const auto mods = event->modifiers();
+    if (key == Qt::Key_Return || key == Qt::Key_Enter)
+    {
+        if (!event->isAutoRepeat() && (mods & ~Qt::KeypadModifier) == Qt::NoModifier && CanActivate())
+        {
+            itemActivated(currentItem());
+        }
+        return;
+    }
+    if (key == Qt::Key_Space && mods == Qt::ControlModifier)
+    {
+        if (!event->isAutoRepeat() && currentItem())
+        {
+            anchor_ = currentIndex();
+            currentItem()->setSelected(!currentItem()->isSelected());
+        }
+        return;
+    }
+    if (mods.testFlag(Qt::ShiftModifier))
+    {
+        CursorAction action;
+        switch (key)
+        {
+        case Qt::Key_Left:
+            action = MoveLeft;
+            break;
+        case Qt::Key_Right:
+            action = MoveRight;
+            break;
+        case Qt::Key_Up:
+            action = MoveUp;
+            break;
+        case Qt::Key_Down:
+            action = MoveDown;
+            break;
+        case Qt::Key_Home:
+            action = MoveHome;
+            break;
+        case Qt::Key_End:
+            action = MoveEnd;
+            break;
+        case Qt::Key_PageUp:
+            action = MovePageUp;
+            break;
+        case Qt::Key_PageDown:
+            action = MovePageDown;
+            break;
+        default:
+            OrderedList::keyPressEvent(event);
+            return;
+        }
+        ExtendSelection(moveCursor(action, Qt::NoModifier), mods.testFlag(Qt::ControlModifier));
+        return;
+    }
+    OrderedList::keyPressEvent(event);
+    if (!mods.testFlag(Qt::ControlModifier))
+    {
+        anchor_ = currentIndex();
+    }
 }
 
 void GameList::mouseDoubleClickEvent(QMouseEvent* event)
