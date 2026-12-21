@@ -259,7 +259,8 @@ Result<Game> Library::Relocate(const std::string& id, const std::string& install
                   });
 }
 
-Result<Games> Library::List(const std::string& query, const std::string& status) const
+Result<Games> Library::List(const std::string& query, const std::string& status, const std::string& primary,
+                            const std::string& secondary) const
 {
     if (!status.empty() && !ValidStatus(status))
     {
@@ -268,7 +269,27 @@ Result<Games> Library::List(const std::string& query, const std::string& status)
     return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
-                      return ReadGames(db, "", query, status);
+                      Transaction read(db, Access::Read);
+                      auto games = ReadGames(db, "", query, status);
+                      if (!primary.empty() || !secondary.empty())
+                      {
+                          for (auto& game : games)
+                          {
+                              // 只改变展示标题，编辑时仍保留玩家登记的原文和各来源优先级。
+                              const auto metadata = ReadMetadata(db, game);
+                              auto text = [&](const std::string& field)
+                              {
+                                  const auto it = metadata.fields.find(field);
+                                  return it == metadata.fields.end() ? game.title : it->second.value;
+                              };
+                              game.display_title = text(primary);
+                              if (!secondary.empty() && text(secondary) != game.display_title)
+                              {
+                                  game.subtitle = text(secondary);
+                              }
+                          }
+                      }
+                      return games;
                   });
 }
 

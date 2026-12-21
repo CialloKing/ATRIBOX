@@ -34,6 +34,8 @@ struct Game
     std::string created_at;
     std::string updated_at;
     std::vector<Edition> editions;
+    std::string display_title;
+    std::string subtitle;
 };
 
 struct GameChanges
@@ -59,7 +61,8 @@ class Library
     Result<Game> Relocate(const std::string& id, const std::string& installationId,
                           const std::filesystem::path& executable, std::int64_t expected_revision,
                           bool preview, bool confirmed) const;
-    Result<Games> List(const std::string& query = "", const std::string& status = "") const;
+    Result<Games> List(const std::string& query = "", const std::string& status = "",
+                       const std::string& primary = "", const std::string& secondary = "") const;
     Result<Game> Show(const std::string& id,
                       std::optional<std::int64_t> expected_revision = std::nullopt) const;
     Result<Game> Update(const std::string& id, const GameChanges& changes) const;
