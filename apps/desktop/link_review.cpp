@@ -221,14 +221,18 @@ void LinkReview::AddSite(const std::string& site, Subjects choices)
     }
     sites_->addWidget(box);
     auto* note = Note(sites_);
-    auto detail = std::make_shared<Subject>();
-    auto generation = std::make_shared<unsigned>(0);
+    struct Choice
+    {
+        Subject subject;
+        unsigned request = 0;
+    };
+    auto detail = std::make_shared<Choice>();
     connect(check, &QCheckBox::toggled, this,
             [this, check, site, detail]
             {
                 if (check->isChecked())
                 {
-                    confirmed_[site] = *detail;
+                    confirmed_[site] = detail->subject;
                 }
                 else
                 {
@@ -237,39 +241,39 @@ void LinkReview::AddSite(const std::string& site, Subjects choices)
                 Preview();
             });
     box->setCurrentIndex(-1);
-    connect(
-        box, &QComboBox::currentIndexChanged, this,
-        [this, box, check, site, note, detail, generation, namesakes]
-        {
-            check->setChecked(false);
-            check->setEnabled(false);
-            note->setText(Ui("正在核对详情…", "Checking details…", "詳細を確認中…"));
-            const auto id = box->currentData().toString().toStdString();
-            RunAsync(
-                *this,
-                [fetch = sources_.fetch, site, id]
-                {
-                    return fetch(site, id);
-                },
-                [this, check, note, detail, namesakes, generation,
-                 token = ++*generation](Result<Subject> result)
-                {
-                    if (token != *generation)
+    connect(box, &QComboBox::currentIndexChanged, this,
+            [this, box, check, site, note, detail, namesakes]
+            {
+                check->setChecked(false);
+                check->setEnabled(false);
+                note->setText(Ui("正在核对详情…", "Checking details…", "詳細を確認中…"));
+                const auto id = box->currentData().toString().toStdString();
+                check->setText(SourceName(site) + "  ·  " + QString::fromStdString(id));
+                RunAsync(
+                    *this,
+                    [fetch = sources_.fetch, site, id]
                     {
-                        return;
-                    }
-                    if (const auto* error = std::get_if<Error>(&result))
+                        return fetch(site, id);
+                    },
+                    [this, check, note, detail, namesakes, token = ++detail->request](Result<Subject> result)
                     {
-                        note->setText(QString::fromStdString(error->message));
-                        return;
-                    }
-                    *detail = std::get<Subject>(std::move(result));
-                    const auto info =
-                        SubjectSummary(*detail, {"original", "name_cn", "developer", "released", "edition"});
-                    note->setText(info + "\n" + EvidenceText(CompareSubjects(selected_, *detail), namesakes));
-                    check->setEnabled(true);
-                });
-        });
+                        if (token != detail->request)
+                        {
+                            return;
+                        }
+                        if (const auto* error = std::get_if<Error>(&result))
+                        {
+                            note->setText(QString::fromStdString(error->message));
+                            return;
+                        }
+                        detail->subject = std::get<Subject>(std::move(result));
+                        const auto info = SubjectSummary(
+                            detail->subject, {"original", "name_cn", "developer", "released", "edition"});
+                        note->setText(info + "\n" +
+                                      EvidenceText(CompareSubjects(selected_, detail->subject), namesakes));
+                        check->setEnabled(true);
+                    });
+            });
     box->setCurrentIndex(0);
 }
 
@@ -299,11 +303,13 @@ void LinkReview::Preview()
         {
             merged.fields[key] = field.value;
         }
-        title_->setText(SubjectTitles(merged).value(0, originalTitle_));
+        // 主条目可能仅在搜索响应中带有译名，单独选择时沿用已核对的登记标题。
+        const bool primaryOnly = confirmed_.size() == 1 && confirmed_.contains(selected_.source);
+        title_->setText(primaryOnly ? originalTitle_ : SubjectTitles(merged).value(0, originalTitle_));
     }
     const auto image = info.fields.find("cover");
     const auto url = image == info.fields.end() ? std::string() : image->second.value;
-    if (url != url_)
+    if (url != url_ || url.empty())
     {
         ShowCover(url);
     }
@@ -331,7 +337,7 @@ void LinkReview::ShowCover(const std::string& url)
     if (url.empty() || (selected_.fields.contains("cover") && selected_.fields.at("cover") == url))
     {
         // 用户在第一步跳过的图片不再下载。
-        if (!url.empty())
+        if (confirmed_.contains(selected_.source))
         {
             display(original_);
         }

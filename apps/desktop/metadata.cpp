@@ -68,6 +68,10 @@ bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
     right->addWidget(&preview);
     QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel |
                              QDialogButtonBox::RestoreDefaults);
+    buttons.button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
+    buttons.button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
+    buttons.button(QDialogButtonBox::RestoreDefaults)
+        ->setText(Ui("恢复默认", "Restore defaults", "既定に戻す"));
     page->addWidget(&buttons);
     const auto key = [&]
     {

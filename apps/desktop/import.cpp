@@ -162,7 +162,9 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     source_.setObjectName("importSource");
     source_.addItem(Ui("混合搜索", "Mixed search", "複数サイト検索"), "mixed");
     source_.addItem(Ui("离线添加", "Offline", "オフライン"), "offline");
-    source_.setCurrentIndex(std::max(0, source_.findData(settings.value("import/source", "bangumi"))));
+    const auto previous = settings.value("import/source", "bangumi");
+    source_.setCurrentIndex(previous == "mixed" ? source_.findData("offline")
+                                                : std::max(0, source_.findData(previous)));
     lookup->addWidget(&source_, 1);
     selectSites_.setMenu(&sites_);
     selectSites_.setObjectName("importSites");
@@ -901,7 +903,11 @@ void ImportDialog::Save(bool link)
     Subjects subjects;
     auto title = title_.text().trimmed().toStdString();
     QImage cover;
-    if (link && subject_)
+    if (link && !subject_)
+    {
+        return;
+    }
+    if (link)
     {
         if (Mixed())
         {
