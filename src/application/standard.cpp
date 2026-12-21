@@ -114,7 +114,8 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 
     result["remote"] = request.remote;
     result["edition_id"] = mapping.edition;
-    result["remote_edition"] = edition;
+    const bool syncSaves = saves && main.editions.contains(edition);
+    result["remote_edition"] = main.editions.contains(edition) ? edition : "";
     result["dry_run"] = request.preview;
     if (request.preview)
     {
@@ -150,7 +151,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     };
 
     const save::Objects objects(file);
-    if (download && saves && !request.preview)
+    if (download && syncSaves && !request.preview)
     {
         ImportFiles(store, catalog, mapping, objects, request.tag);
     }
@@ -231,7 +232,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         {
             Pin(db, target, mapping, main);
         }
-        if (download && saves)
+        if (download && syncSaves)
         {
             SaveSnapshots(db, mapping, archive, request.tag);
         }

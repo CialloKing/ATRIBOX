@@ -267,7 +267,10 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
                         "发现相似作品，请预览后指定 --remote-game 作品 ID 或 new");
         }
     }
-    if (!exists && !upload)
+    // 仅下载的目标可以取回同一作品的会话，不能把本机版本绑定到任一看似兼容的存档。
+    const bool sessionsOnly = !exists && !upload && !selected.empty() && request.tag.empty() &&
+                              target.at("options").value("scope", "both") != "saves";
+    if (!exists && !upload && !sessionsOnly)
     {
         throw Error(3, "REMOTE_EDITION_NOT_FOUND", "该版本尚未关联，请先检查目标并选择兼容版本");
     }
@@ -275,18 +278,25 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
     const auto previous = exists ? main.releases.at(edition) : Json();
     // 先在本次拉取的副本上核对所有来源，冲突不得产生任何远端写入。
     AddIdentity(main, work);
-    AddIdentity(main, release);
+    if (!sessionsOnly)
+    {
+        AddIdentity(main, release);
+    }
     ValidateIdentities(main);
     result["remote_game"] = mapping.remoteGame;
     result["remote_title"] = main.identities.at(mapping.remoteGame).at("title");
     result["identity_match"] = selected.empty() ? "new" : reason;
-    return old != main.identities.at(mapping.remoteGame) || previous != main.releases.at(edition);
+    return upload && (old != main.identities.at(mapping.remoteGame) || previous != main.releases.at(edition));
 }
 
 Editions SessionEditions(Database& db, const Json& target, const Mapping& mapping, const Main& main)
 {
     Editions result;
-    result.push_back(mapping);
+    const bool selected = main.editions.contains(mapping.remoteEdition);
+    if (selected)
+    {
+        result.push_back(mapping);
+    }
     Index bound;
     for (const auto& [local, remote] : target.at("bindings").items())
     {
@@ -300,7 +310,7 @@ Editions SessionEditions(Database& db, const Json& target, const Mapping& mappin
     for (const auto& [edition, game] : main.editions)
     {
         if (game != mapping.remoteGame || edition == mapping.remoteEdition ||
-            (!active.contains(edition) && !bound.contains(edition)))
+            (selected && !active.contains(edition) && !bound.contains(edition)))
         {
             continue;
         }
@@ -320,6 +330,7 @@ Editions SessionEditions(Database& db, const Json& target, const Mapping& mappin
 
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main)
 {
+    Require(!editions.empty());
     bool added = false;
     std::map<std::string, Records> records;
     for (const auto& [id, row] : main.sessions)
