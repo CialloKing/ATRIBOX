@@ -90,6 +90,7 @@ Json Entry(const Json& files, const std::string& path)
     return files.contains(path) ? files.at(path) : Json(nullptr);
 }
 
+#ifdef _WIN32
 std::string RegistryBytes(const Objects& objects, const Json& entry)
 {
     if (entry.is_null())
@@ -110,6 +111,7 @@ std::string RegistryBytes(const Objects& objects, const Json& entry)
     }
     return bytes;
 }
+#endif
 
 void CheckSnapshot(const Scope& scope, const Objects& objects, const Json& snapshot)
 {

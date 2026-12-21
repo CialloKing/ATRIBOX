@@ -182,7 +182,7 @@ Json Runtime::Submit(const Json& requests, const std::string& key) const
         {
             Invalid();
         }
-        const auto& spec = Definition(catalog, input.at("operation"));
+        const auto& spec = Definition(catalog, input.at("operation").get_ref<const std::string&>());
         if (!user.Allows(spec) || !spec.at("async"))
         {
             throw Error(5, "PERMISSION_DENIED", "任务中包含不可托管的操作");

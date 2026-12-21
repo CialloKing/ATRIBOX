@@ -65,7 +65,9 @@ int Priority(const std::string& field, const std::string& source)
 
 Metadata storage::ReadMetadata(Database& db, const Game& game)
 {
-    Metadata result(game.id, game.revision);
+    Metadata result;
+    result.game_id = game.id;
+    result.revision = game.revision;
     auto ids = db.Prepare("SELECT source,external_id FROM external_ids WHERE game_id=?");
     ids.Bind(1, game.id);
     while (ids.Step())

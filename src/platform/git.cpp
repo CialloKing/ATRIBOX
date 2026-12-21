@@ -33,7 +33,7 @@ namespace
     throw Error(9, "GIT_IO_FAILED", "无法读写 Git 临时数据，请核对磁盘空间和权限");
 }
 
-using Stream = std::unique_ptr<FILE, decltype(&std::fclose)>;
+using Stream = std::unique_ptr<FILE, int (*)(FILE*)>;
 
 Stream Temporary()
 {

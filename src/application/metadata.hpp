@@ -16,7 +16,7 @@ struct Subject
 {
     std::string source;
     std::string external_id;
-    Fields fields;
+    Fields fields = Fields();
 };
 
 struct MetadataValue
