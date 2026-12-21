@@ -269,6 +269,10 @@ void BatchDialog::Inspect(int i)
         }
     }
     row.anchor.fields["aliases"] += "\n" + item.title;
+    if (!item.edition.empty())
+    {
+        row.anchor.fields["edition"] = item.edition;
+    }
     QStringList missing;
     for (const auto& key : FillFields())
     {

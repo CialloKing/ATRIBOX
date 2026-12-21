@@ -6,6 +6,7 @@ struct BatchItem
 {
     std::string title;
     std::string game;
+    std::string edition;
     QString context;
     atri::Subjects confirmed;
     QString result;

@@ -423,6 +423,18 @@ void ImportDialog::Select(const QString& path, const QString& program)
             const auto& candidates = std::get<ScanResult>(result).candidates;
             if (candidates.size() > 1)
             {
+                // 多个子目录通常是游戏库，直接进入离线清单；同目录的多启动器仍先选程序。
+                if (scanning &&
+                    std::ranges::any_of(candidates,
+                                        [&](const Candidate& candidate)
+                                        {
+                                            return FromUtf8(candidate.executable).parent_path() !=
+                                                   FromUtf8(candidates.front().executable).parent_path();
+                                        }))
+                {
+                    done(Batch);
+                    return;
+                }
                 ShowChoices(candidates);
                 return;
             }
