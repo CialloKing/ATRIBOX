@@ -34,6 +34,11 @@ jobs:
           ref: ${{ steps.version.outputs.revision }}
           path: build/tools/vcpkg
           persist-credentials: false
+      - name: Install Linux build tools for libsodium
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf autoconf-archive automake libtool
       - uses: actions/cache@v4
         with:
           path: build/vcpkg-cache

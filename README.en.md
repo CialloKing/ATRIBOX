@@ -14,7 +14,7 @@ Hide a game from the context menu. The first use sets a local passphrase. Unlock
 
 The 1.0.0 candidate includes a [local MCP server](docs/design/14-mcp.md) and an [AtriBox Skill](skills/atribox/SKILL.md). Run `atribox-cli --data-dir <directory> mcp serve` over stdio. MCP defaults to read-only local queries. The standalone CLI defaults to owner access. Use a controlled host and [scoped grants](docs/design/15-agent.md) for assistants. Inspect available operations with `agent capabilities --json` and `schema show --operation game.list --json`. Run `version --json` to check the application, database, sync protocol, snapshot, CLI and Agent API versions.
 
-Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x64 Visual Studio developer shell on Windows. Configure, build and test with the commands in the [build guide](README.md#构建). Choose the linux-release preset on Linux.
+Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x64 Visual Studio developer shell on Windows. Configure, build and test with the commands in the [build guide](README.md#构建). Choose the `linux-release` preset on Linux. On Ubuntu, run `sudo apt-get install autoconf autoconf-archive automake libtool` first so vcpkg can build libsodium.
 
 On Windows, the optional `windows-desktop` preset needs Qt 6.12.0 MSVC x64. See the [desktop build steps](README.md#windows-桌面). Run `AtriBox.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
 

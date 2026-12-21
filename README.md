@@ -22,7 +22,7 @@ cmake --build --preset windows-release
 ctest --preset windows-release
 ```
 
-Linux 将预设名换成 `linux-release`。构建路径为 `build/<预设名>`。这两个预设都不需要 Qt。
+Linux 将预设名换成 `linux-release`。在 Ubuntu 上先运行 `sudo apt-get install autoconf autoconf-archive automake libtool`，供 vcpkg 构建 libsodium。构建路径为 `build/<预设名>`。这两个预设都不需要 Qt。
 
 ## Windows 桌面
 
