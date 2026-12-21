@@ -63,6 +63,7 @@ add_library(atribox-core STATIC
     src/application/statistics.cpp
     src/core/content.cpp
     src/database/database.cpp
+    src/platform/credential.cpp
     src/platform/git.cpp
     src/platform/http.cpp
     src/platform/remote.cpp
