@@ -24,7 +24,8 @@ class Collections
     Result<CollectionList> List(const std::string& game = "") const;
     Result<std::string> Save(const std::string& id, const std::string& name) const;
     Result<bool> Remove(const std::string& id) const;
-    Result<bool> SetMember(const std::string& id, const std::string& game, bool member) const;
+    Result<bool> SetMember(const std::string& id, const std::string& game, bool member,
+                           std::optional<std::int64_t> revision = std::nullopt) const;
     Result<bool> Move(const std::string& id, const std::string& game, const std::string& before) const;
 
   private:

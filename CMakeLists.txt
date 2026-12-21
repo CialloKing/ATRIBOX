@@ -29,6 +29,7 @@ add_library(atribox-core STATIC
     src/application/audit.cpp
     src/application/automation.cpp
     src/application/backups.cpp
+    src/application/batch_edit.cpp
     src/application/collections.cpp
     src/application/doctor.cpp
     src/application/tasks.cpp

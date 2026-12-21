@@ -403,6 +403,17 @@ Result<Game> Library::Show(const std::string& id, std::optional<std::int64_t> ex
                   });
 }
 
+void storage::WriteGame(Database& db, const std::string& id, const std::string& title,
+                        const std::string& status)
+{
+    auto update = db.Prepare("UPDATE games SET title=?,status=?,revision=revision+1,"
+                             "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?");
+    update.Bind(1, title);
+    update.Bind(2, status);
+    update.Bind(3, id);
+    update.Step();
+}
+
 Result<Game> Library::Update(const std::string& id, const GameChanges& changes) const
 {
     return Invoke(file_, Access::Write,
@@ -422,13 +433,7 @@ Result<Game> Library::Update(const std::string& id, const GameChanges& changes) 
                       }
                       if (game.title != name || game.status != status)
                       {
-                          auto update =
-                              db.Prepare("UPDATE games SET title=?,status=?,revision=revision+1,"
-                                         "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?");
-                          update.Bind(1, name);
-                          update.Bind(2, status);
-                          update.Bind(3, game.id);
-                          update.Step();
+                          WriteGame(db, game.id, name, status);
                           game = Find(db, game.id);
                       }
                       transaction.Commit();

@@ -1,5 +1,6 @@
 #include "application/library.hpp"
 #include "application/backups.hpp"
+#include "application/batch_edit.hpp"
 #include "application/collections.hpp"
 #include "application/discovery.hpp"
 #include "application/journal.hpp"
@@ -338,6 +339,25 @@ void CheckSessions(const fs::path& root)
     Value(folders.Move(custom, other.id, game.id));
     const auto members = Value(Collections(file).List()).back().Select(Value(library.List()));
     Require(members.size() == 2 && members.front().id == other.id, "collection order or duplicate");
+    std::vector<EditTarget> selected;
+    selected.emplace_back(game.id, Value(library.Show(game.id)).revision);
+    selected.emplace_back(other.id, Value(library.Show(other.id)).revision);
+    selected.push_back(selected.front());
+    BatchChange tag(BatchChange::Field::Tag, "批量");
+    Require(Value(EditSelection(library, selected, tag, true)).size() == 2 &&
+                Value(personal.Personal(game.id)).at("tags").empty(),
+            "preview wrote tags");
+    Value(library.EditField(other.id, "english", "Changed", selected[1].revision));
+    const auto applied = Value(EditSelection(library, selected, tag, false));
+    Require(!applied.front().error && applied.back().error &&
+                applied.back().error->code == "REVISION_CONFLICT" &&
+                Value(personal.Personal(game.id)).at("tags").front() == "批量" &&
+                Value(personal.Personal(other.id)).at("tags").empty(),
+            "batch conflict isolation");
+    selected[1] = applied.back().target;
+    Value(
+        EditSelection(library, selected, BatchChange(BatchChange::Field::Collection, custom, false), false));
+    Require(Value(folders.List()).back().games.size() == 1, "batch membership revision");
     Value(folders.Remove(custom));
     Require(Value(folders.List()).front().Contains(game.id) && Value(library.List()).size() == 2,
             "collection removal");
@@ -358,6 +378,9 @@ void CheckSessions(const fs::path& root)
     filter.year = int(
         std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()))
             .year());
+    Require(Value(EditSelection(library, selected, tag, true)).empty() &&
+                Value(EditSelection(library, selected, tag, false)).empty(),
+            "hidden batch items");
     Require(Value(library.List()).empty() && Value(monitor.List()).empty() &&
                 Value(folders.List()).front().games.empty() &&
                 Value(Statistics(library, filter)).at("seconds") == 0 &&

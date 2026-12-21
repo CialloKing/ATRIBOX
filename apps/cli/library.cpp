@@ -48,6 +48,7 @@ Json Describe(const Game& game)
 struct CollectionOptions
 {
     std::string id, name, game, before;
+    std::optional<std::int64_t> revision;
     bool confirmed = false;
 
     Json Run(const Library& library, const std::string& action) const
@@ -87,7 +88,7 @@ struct CollectionOptions
         }
         else
         {
-            result["member"] = Unwrap(collections.SetMember(id, game, action == "add"));
+            result["member"] = Unwrap(collections.SetMember(id, game, action == "add", revision));
             result["game_id"] = game;
         }
         return result;
@@ -111,6 +112,10 @@ void RegisterCollections(CLI::App& app, Command& command)
     move->add_option("--before", args->before, "目标分类或作品 ID，省略则移到末尾");
     for (auto* sub : group->get_subcommands(nullptr))
     {
+        if (sub->get_name() == "add" || sub->get_name() == "drop")
+        {
+            sub->add_option("--if-revision", args->revision, "复核作品修订")->check(CLI::PositiveNumber);
+        }
         if (sub != list && sub != create)
         {
             sub->add_option("--id", args->id, "分类 ID，收藏夹为 favorites")->required();

@@ -66,7 +66,7 @@
 | game relocate | --id、--installation、--executable、--if-revision，以 --dry-run 预览或 --yes 确认。只改路径并保留原实例 ID |
 | collection list | 按顺序返回分类及可见的 game_ids、count。可用 --game 限定为该作品所属分类及其自身的成员关系 |
 | collection create / rename | --name，重命名另传 --id |
-| collection add / drop | --id 分类 ID、--game 作品 ID，收藏夹使用 favorites |
+| collection add / drop | --id 分类 ID、--game 作品 ID，收藏夹使用 favorites。可传 --if-revision 复核作品修订。成员关系独立于作品修订，重复添加或移除不改变顺序 |
 | collection move | --id 移动普通分类，传 --game 时改为移动该分类中的作品。--before 为同级目标 ID，省略则移到末尾 |
 | collection remove | --id、--yes，只删除普通分类和成员关系 |
 | game list | 列出有效作品，允许 --status 筛选。与 game search 共用 --sort，可取 title、created_at、last_played、play_seconds、released，前缀 - 表示降序，如 --sort=-last_played |

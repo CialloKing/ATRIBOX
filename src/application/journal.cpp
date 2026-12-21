@@ -82,6 +82,16 @@ Json Entries(Database& db, const std::string& game, bool reveal, bool pictures)
 }
 } // namespace
 
+std::string storage::RequireTag(const std::string& value)
+{
+    auto tag = storage::RequireText(value);
+    if (tag.find_first_of("\r\n") != std::string::npos)
+    {
+        throw Error(2, "INVALID_TAG", "每行只允许一个个人标签");
+    }
+    return tag;
+}
+
 Result<Journal::Json> Journal::Personal(const std::string& game) const
 {
     return storage::Invoke(file_, Access::Read,
@@ -107,12 +117,7 @@ Result<Journal::Json> Journal::SetPersonal(const std::string& game, std::int64_t
             std::set<std::string> tags;
             for (const auto& value : review.tags)
             {
-                auto tag = storage::RequireText(value);
-                if (tag.find_first_of("\r\n") != std::string::npos)
-                {
-                    throw Error(2, "INVALID_TAG", "每行只允许一个个人标签");
-                }
-                tags.insert(std::move(tag));
+                tags.insert(storage::RequireTag(value));
             }
             Transaction tx(db);
             auto current = storage::Find(db, game, revision);

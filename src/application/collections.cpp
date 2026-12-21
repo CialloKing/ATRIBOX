@@ -134,25 +134,29 @@ Result<bool> Collections::Remove(const std::string& id) const
                            });
 }
 
-Result<bool> Collections::SetMember(const std::string& id, const std::string& game, bool member) const
+void storage::WriteMember(Database& db, const std::string& id, const std::string& game, bool member)
 {
-    return storage::Invoke(
-        file_, Access::Write,
-        [&](Database& db)
-        {
-            Transaction tx(db);
-            RequireCollection(db, id);
-            const auto current = storage::Find(db, game);
-            auto save =
-                db.Prepare(member ? "INSERT INTO collection_members SELECT ?1,?2,coalesce(max(position),0)+1 "
+    auto save = db.Prepare(member ? "INSERT INTO collection_members SELECT ?1,?2,coalesce(max(position),0)+1 "
                                     "FROM collection_members WHERE collection_id=?1 ON CONFLICT DO NOTHING"
                                   : "DELETE FROM collection_members WHERE collection_id=?1 AND game_id=?2");
-            save.Bind(1, id);
-            save.Bind(2, current.id);
-            save.Step();
-            tx.Commit();
-            return member;
-        });
+    save.Bind(1, id);
+    save.Bind(2, game);
+    save.Step();
+}
+
+Result<bool> Collections::SetMember(const std::string& id, const std::string& game, bool member,
+                                    std::optional<std::int64_t> revision) const
+{
+    return storage::Invoke(file_, Access::Write,
+                           [&](Database& db)
+                           {
+                               Transaction tx(db);
+                               RequireCollection(db, id);
+                               const auto current = storage::Find(db, game, revision);
+                               storage::WriteMember(db, id, current.id, member);
+                               tx.Commit();
+                               return member;
+                           });
 }
 
 Result<bool> Collections::Move(const std::string& id, const std::string& game,
