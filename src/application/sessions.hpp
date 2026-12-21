@@ -37,6 +37,12 @@ using Targets = std::vector<TrackTarget>;
 // 一个版本可以同时运行多个进程。进程标识由 PID 与系统记录的创建时刻组成。
 using ProcessGroups = std::map<std::string, std::set<std::string>>;
 
+class Database;
+namespace storage
+{
+Targets ReadPrograms(Database& db, const std::string& installation = "");
+}
+
 class Playtime
 {
   public:

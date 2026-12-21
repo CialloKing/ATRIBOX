@@ -1,6 +1,7 @@
 #pragma once
 
-#include "application/library.hpp"
+#include "application/launch.hpp"
+#include <set>
 
 #include <QSettings>
 #include <QSystemTrayIcon>
@@ -59,6 +60,9 @@ class LibraryWindow : public QWidget
     void ShowSaves();
     void PreviewCover();
     void StartGame();
+    void UpdateLaunch();
+    std::set<std::string> launching_;
+    atri::RunState state_ = atri::RunState::Idle;
     void RelocateProgram();
     void AddGame(const QString& path = QString());
     void EditGame(Action action);

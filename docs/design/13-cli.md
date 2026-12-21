@@ -98,6 +98,8 @@ game add 和 game install 登记本机程序时可指定 --steam-app-id。确认
 
 启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
 
+启动预览的 `run_state` 为 `idle`、`starting` 或 `running`。发出启动请求后返回 `starting`。重复启动返回 `GAME_STARTING` 或 `GAME_RUNNING`，并发操作也可能返回 `SAVE_BUSY`。CLI 和 MCP 不切换窗口。
+
 确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用。后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。手动停止后台会结束当前计时。
 
 ## 标准存储与密钥

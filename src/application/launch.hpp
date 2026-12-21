@@ -4,6 +4,13 @@
 
 namespace atri
 {
+enum class RunState
+{
+    Idle,
+    Starting,
+    Running
+};
+
 struct LaunchRequest
 {
     std::string installation_id;
@@ -21,9 +28,11 @@ struct LaunchInfo
     std::string working_directory;
     std::optional<std::uint32_t> pid;
     bool monitoring = false;
+    RunState state = RunState::Idle;
 };
 
 #ifdef _WIN32
+Result<RunState> GameState(const Library& library, const std::string& installation, bool activate = false);
 Result<LaunchInfo> Launch(const Library& library, const std::string& id, const LaunchRequest& request);
 #endif
 } // namespace atri

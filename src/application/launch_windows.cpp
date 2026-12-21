@@ -3,6 +3,7 @@
 #include "application/worker.hpp"
 
 #include "core/path.hpp"
+#include "platform/process.hpp"
 
 #include <algorithm>
 #include <memory>
@@ -64,7 +65,53 @@ Result<LaunchInfo> Prepare(const Game& game, const std::string& installationId)
     plan->working_directory = Utf8(path.parent_path());
     return std::move(*plan);
 }
+
+RunState Inspect(Database& db, const std::string& installation, bool activate)
+{
+    const auto targets = storage::ReadPrograms(db, storage::RequireText(installation));
+    if (targets.empty())
+    {
+        throw Error(3, "INSTALLATION_NOT_FOUND", "找不到安装实例");
+    }
+    const auto result = RunningPrograms(targets);
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        throw *error;
+    }
+    const auto& groups = std::get<ProcessGroups>(result);
+    if (!groups.empty())
+    {
+        if (activate && !ActivateGameWindow(groups.begin()->second))
+        {
+            throw Error(10, "GAME_WINDOW_UNAVAILABLE", "游戏正在运行，未找到可切换的窗口或系统拒绝切换");
+        }
+        return RunState::Running;
+    }
+    auto pending = db.Prepare(
+        "SELECT 1 FROM installations WHERE id=? AND unixepoch()-launch_requested BETWEEN 0 AND 59");
+    pending.Bind(1, installation);
+    return pending.Step() ? RunState::Starting : RunState::Idle;
+}
+
+// 只有经 Steam 或启动器交接才需要跨进程保留等待期。直接启动由进程身份判断退出。
+void Handoff(Database& db, const std::string& installation, bool pending)
+{
+    auto update = db.Prepare(
+        "UPDATE installations SET launch_requested=CASE WHEN ?1 THEN unixepoch() ELSE 0 END WHERE id=?2");
+    update.Bind(1, pending);
+    update.Bind(2, installation);
+    update.Step();
+}
 } // namespace
+
+Result<RunState> GameState(const Library& library, const std::string& installation, bool activate)
+{
+    return storage::Invoke(library.File(), Access::Read,
+                           [&](Database& db)
+                           {
+                               return Inspect(db, installation, activate);
+                           });
+}
 
 Result<LaunchInfo> Launch(const Library& library, const std::string& id, const LaunchRequest& request)
 {
@@ -82,16 +129,21 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
     try
     {
         auto result = Prepare(std::get<Game>(current), request.installation_id);
-        if (request.preview || std::holds_alternative<Error>(result))
+        if (std::holds_alternative<Error>(result))
         {
             return result;
         }
 
         auto& plan = std::get<LaunchInfo>(result);
+        auto db = storage::OpenLibrary(library.File(), request.preview ? Access::Read : Access::Write);
+        if (request.preview)
+        {
+            plan.state = Inspect(db, plan.installation.id, false);
+            return result;
+        }
         const auto& editions = std::get<Game>(current).editions;
         const auto edition = std::ranges::find(editions, plan.edition, &Edition::name);
         save::ScopeLock saveLock(library.File(), edition->id);
-        auto db = storage::OpenLibrary(library.File(), Access::Read);
         save::Guard(db, edition->id);
         // 后台不可用不阻止离线启动，调用者可据返回值提示本次计时不可用。
         const auto worker = ControlWorker(library.File(), WorkerAction::Ensure);
@@ -101,6 +153,17 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         {
             return *error;
         }
+        // 在同一版本的互斥范围内重新采样，不能依赖桌面上一次显示或过期的会话。
+        plan.state = Inspect(db, plan.installation.id, false);
+        if (plan.state == RunState::Running)
+        {
+            return Error(10, "GAME_RUNNING", "该安装实例已在运行");
+        }
+        if (plan.state == RunState::Starting)
+        {
+            return Error(10, "GAME_STARTING", "已请求启动，正在等待实际游戏进程");
+        }
+        plan.state = RunState::Starting;
         if (!plan.installation.steam_app_id.empty())
         {
             // 只发出已登记 AppID 的启动请求。客户端的 PID 不能作为游戏 PID。
@@ -111,8 +174,10 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
             open.lpVerb = L"open";
             open.lpFile = uri.c_str();
             open.nShow = SW_SHOWNORMAL;
+            Handoff(db, plan.installation.id, true);
             if (!ShellExecuteExW(&open))
             {
+                Handoff(db, plan.installation.id, false);
                 return Error(1, "STEAM_LAUNCH_FAILED", "无法请求 Steam 启动，请检查本机客户端");
             }
             return result;
@@ -122,11 +187,26 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         auto startup = STARTUPINFOW();
         startup.cb = sizeof(startup);
         auto process = PROCESS_INFORMATION();
+        const auto targets = storage::ReadPrograms(db, plan.installation.id);
+        const bool launcher =
+            std::ranges::none_of(targets,
+                                 [&](const auto& target)
+                                 {
+                                     return target.executable == plan.installation.executable;
+                                 });
+        if (launcher)
+        {
+            Handoff(db, plan.installation.id, true);
+        }
         // 明确指定映像路径，命令行仅提供 argv[0]，不经 shell，也不继承 CLI 的管道句柄。
         if (!CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
                             path.parent_path().c_str(), &startup, &process))
         {
             const auto code = GetLastError();
+            if (launcher)
+            {
+                Handoff(db, plan.installation.id, false);
+            }
             if (code == ERROR_ELEVATION_REQUIRED || code == ERROR_ACCESS_DENIED)
             {
                 return Error(5, "LAUNCH_DENIED", "系统拒绝启动，请检查程序权限。AtriBox 不会自动提权");
@@ -144,6 +224,10 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
                 std::holds_alternative<WorkerStatus>(sampled) && std::get<WorkerStatus>(sampled).pid != 0;
         }
         return result;
+    }
+    catch (const Error& error)
+    {
+        return error;
     }
     catch (const fs::filesystem_error&)
     {

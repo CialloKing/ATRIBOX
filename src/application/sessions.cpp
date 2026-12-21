@@ -11,9 +11,7 @@ namespace atri
 {
 using namespace storage;
 namespace fs = std::filesystem;
-namespace
-{
-Targets ReadPrograms(Database& db, const std::string& installation = "")
+Targets storage::ReadPrograms(Database& db, const std::string& installation)
 {
     // 指定计时程序后排除原启动器。只使用当前设备登记的完整路径。
     auto rows = db.Prepare(R"sql(
@@ -33,6 +31,8 @@ Targets ReadPrograms(Database& db, const std::string& installation = "")
     return targets;
 }
 
+namespace
+{
 Sessions ReadSessions(Database& db, const std::string& game, const std::string& id = "")
 {
     auto query = db.Prepare(R"sql(

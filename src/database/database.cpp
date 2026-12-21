@@ -46,6 +46,7 @@ CREATE TABLE installations (
     device_id TEXT NOT NULL REFERENCES devices(id),
     executable TEXT NOT NULL,
     path_key TEXT NOT NULL,
+    launch_requested INTEGER NOT NULL DEFAULT 0,
     UNIQUE(device_id, path_key)
 ) STRICT;
 

@@ -1,9 +1,9 @@
 #include "library_window.hpp"
 
 #include "application/journal.hpp"
-#include "application/launch.hpp"
 #include "application/privacy.hpp"
 #include "artwork.hpp"
+#include "async.hpp"
 #include "game_list.hpp"
 #include "ui.hpp"
 #include <QApplication>
@@ -141,6 +141,7 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 }
                 Refresh();
             });
+    connect(privacy, &QTimer::timeout, this, &LibraryWindow::UpdateLaunch);
     privacy->start(1000);
     setProperty("startInTray", tray_.isVisible() && settings_.value("startInTray", false).toBool());
 }
@@ -631,7 +632,7 @@ void LibraryWindow::ShowProgram()
     path_->setText(path_->fontMetrics().elidedText(path, Qt::ElideMiddle, 256));
     path_->setVisible(!path.isEmpty());
     programs_->setEnabled(programs_->count() > 1);
-    launch_->setEnabled(!path.isEmpty());
+    UpdateLaunch();
 }
 
 void LibraryWindow::ChooseCover()
@@ -690,6 +691,29 @@ void LibraryWindow::Report(const Error& error)
     QMessageBox::warning(this, Text(error.code), Text(error.message));
 }
 
+void LibraryWindow::UpdateLaunch()
+{
+    const auto id = programs_->currentData().toString().toStdString();
+    state_ = RunState::Idle;
+    if (launching_.contains(id))
+    {
+        state_ = RunState::Starting;
+    }
+    else if (!id.empty())
+    {
+        const auto result = GameState(library_, id);
+        if (const auto* state = std::get_if<RunState>(&result))
+        {
+            state_ = *state;
+        }
+    }
+    launch_->setEnabled(!id.empty() && state_ != RunState::Starting);
+    launch_->setText(state_ == RunState::Running
+                         ? Ui("运行中 · 切回游戏", "Running · Switch to game", "実行中 · ゲームに戻る")
+                     : state_ == RunState::Starting ? Ui("正在启动…", "Starting…", "起動中…")
+                                                    : Ui("启动游戏", "Play", "ゲームを起動"));
+}
+
 void LibraryWindow::StartGame()
 {
     const auto* game = Current();
@@ -697,30 +721,51 @@ void LibraryWindow::StartGame()
     {
         return;
     }
-    // 详情已显示所选程序，点击启动或激活作品即确认当前安装实例和修订。
-    LaunchRequest request;
-    request.installation_id = programs_->currentData().toString().toStdString();
-    request.expected_revision = game->revision;
-    request.confirmed = true;
-    const auto result = Launch(library_, game->id, request);
-    if (const auto* error = std::get_if<Error>(&result))
+    const auto id = programs_->currentData().toString().toStdString();
+    // 切换时重新核对进程。刚好退出时不能把切换操作变成一次启动。
+    const auto live = GameState(library_, id, true);
+    if (const auto* error = std::get_if<Error>(&live))
     {
         Report(*error);
         Refresh();
         return;
     }
-    const auto& launched = std::get<LaunchInfo>(result);
-    if (launched.monitoring)
+    if (state_ == RunState::Running || std::get<RunState>(live) != RunState::Idle)
     {
-        AfterLaunch(launched.game_id);
+        UpdateLaunch();
+        return;
     }
-    else
-    {
-        QMessageBox::warning(this, Ui("计时不可用", "Tracking unavailable", "計測不可"),
-                             Ui("已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。",
-                                "Launch requested. Check that atriboxd.exe is installed.",
-                                "起動要求を送信しました。atriboxd.exe を確認してください。"));
-    }
+    launching_.insert(id);
+    UpdateLaunch();
+    RunAsync(
+        *this,
+        [library = library_, gameId = game->id, request = LaunchRequest(id, game->revision, false, true)]
+        {
+            return Launch(library, gameId, request);
+        },
+        [this, id](const Result<LaunchInfo>& result)
+        {
+            launching_.erase(id);
+            UpdateLaunch();
+            if (const auto* error = std::get_if<Error>(&result))
+            {
+                Report(*error);
+                Refresh();
+                return;
+            }
+            const auto& launched = std::get<LaunchInfo>(result);
+            if (launched.monitoring)
+            {
+                AfterLaunch(launched.game_id);
+            }
+            else
+            {
+                QMessageBox::warning(this, Ui("计时不可用", "Tracking unavailable", "計測不可"),
+                                     Ui("已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。",
+                                        "Launch requested. Check that atriboxd.exe is installed.",
+                                        "起動要求を送信しました。atriboxd.exe を確認してください。"));
+            }
+        });
 }
 
 void LibraryWindow::Appearance()

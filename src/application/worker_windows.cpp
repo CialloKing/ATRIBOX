@@ -235,6 +235,16 @@ class Monitor
         Value(time_.Sample(running, now, flush));
         if (version != version_ || installations != installations_)
         {
+            for (const auto& id : installations)
+            {
+                if (!installations_.contains(id))
+                {
+                    auto clear = db_.Prepare(
+                        "UPDATE installations SET launch_requested=0 WHERE id=? AND launch_requested<>0");
+                    clear.Bind(1, id);
+                    clear.Step();
+                }
+            }
             ObserveSaves(db_, installations);
             installations_ = std::move(installations);
             version_ = version;

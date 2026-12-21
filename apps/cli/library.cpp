@@ -288,6 +288,9 @@ struct Options : std::enable_shared_from_this<Options>
             }
             data["dry_run"] = request.preview;
             data["monitoring"] = info.monitoring;
+            data["run_state"] = info.state == RunState::Running    ? "running"
+                                : info.state == RunState::Starting ? "starting"
+                                                                   : "idle";
             data["pid"] = info.pid ? Json(*info.pid) : Json(nullptr);
             return data;
         }
