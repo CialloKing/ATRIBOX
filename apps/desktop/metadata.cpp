@@ -1,3 +1,4 @@
+#include "application/sources.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
@@ -89,9 +90,11 @@ void LibraryWindow::EditMetadata()
 
     auto* top = new QHBoxLayout;
     QComboBox source;
-    source.addItem("Bangumi", "bangumi");
-    source.addItem("VNDB", "vndb");
-    source.addItem("Steam", "steam");
+    const auto providers = MetadataSources();
+    for (const auto& provider : providers)
+    {
+        source.addItem(provider.name, provider.key);
+    }
     QLineEdit query(Text(Current()->title));
     QPushButton search(Ui("联网搜索", "Search online", "オンライン検索"));
     search.setDefault(true);
@@ -103,7 +106,6 @@ void LibraryWindow::EditMetadata()
     remote->addWidget(&matches, 1);
     auto* row = new QHBoxLayout;
     QLineEdit external;
-    external.setPlaceholderText(Ui("外部 ID，例如 15912", "External ID, e.g. 15912", "外部 ID（例 15912）"));
     QPushButton fetch(Ui("预览条目", "Preview", "プレビュー"));
     row->addWidget(&external, 1);
     row->addWidget(&fetch);
@@ -148,6 +150,9 @@ void LibraryWindow::EditMetadata()
         candidate.reset();
         bind.setEnabled(false);
         const auto key = source.currentData().toString().toStdString();
+        external.setPlaceholderText(
+            QString(Ui("外部 ID，例如 %1", "External ID, e.g. %1", "外部 ID（例 %1）"))
+                .arg(providers.at(source.currentIndex()).example));
         external.setText(info.external_ids.contains(key) ? Text(info.external_ids.at(key)) : QString());
     };
     const auto apply = [&](Result<Metadata> result)

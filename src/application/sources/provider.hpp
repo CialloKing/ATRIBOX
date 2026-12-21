@@ -1,0 +1,21 @@
+#pragma once
+
+#include "application/metadata.hpp"
+#include "platform/http.hpp"
+
+#include <nlohmann/json.hpp>
+
+namespace atri::sources
+{
+using Json = nlohmann::json;
+
+Json Request(const std::string& url, const Json& body = nullptr);
+const Json& Field(const Json& item, const char* key);
+std::string Text(const Json& item, const char* key);
+std::string Lines(const Json& values, const char* key = "name");
+
+// 适配器只填条目 ID 和字段。来源标识、ID 复核和统一报错由注册表负责。
+Subjects LookupBangumi(const std::string& query, bool exact);
+Subjects LookupVndb(const std::string& query, bool exact);
+Subjects LookupSteam(const std::string& query, bool exact);
+} // namespace atri::sources

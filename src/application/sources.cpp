@@ -1,241 +1,187 @@
-#include "application/metadata.hpp"
-#include "platform/http.hpp"
+#include "application/sources.hpp"
+#include "application/sources/provider.hpp"
 
-#include <nlohmann/json.hpp>
+#include <algorithm>
+#include <charconv>
+#include <string_view>
 
 namespace atri
 {
 namespace
 {
-using Json = nlohmann::json;
-
-Json Request(const std::string& url, const Json& body = nullptr)
+struct Provider
 {
-    auto result = PublicRequest(url, body.is_null() ? "" : body.dump());
-    if (auto* error = std::get_if<Error>(&result))
+    MetadataSource info;
+    bool (*valid)(std::string_view);
+    Subjects (*lookup)(const std::string&, bool);
+    int general;
+    int publishing;
+    int background;
+    std::vector<std::string_view> covers;
+};
+
+template <class Integer> bool PositiveId(std::string_view id)
+{
+    if (id.empty() || id.front() == '0')
     {
-        throw *error;
+        return false;
     }
-    return Json::parse(std::get<std::string>(result));
+    Integer value;
+    const auto end = id.data() + id.size();
+    const auto result = std::from_chars(id.data(), end, value);
+    return result.ec == std::errc() && result.ptr == end && value > 0;
 }
 
-// 公开接口存在空值和可选字段，避免将 JSON 的 null 字面量当成资料。
-const Json& Field(const Json& item, const char* key)
+bool VndbId(std::string_view id)
 {
-    static const Json empty;
-    const auto it = item.find(key);
-    return it == item.end() ? empty : *it;
+    return id.starts_with("v") && PositiveId<std::uint32_t>(id.substr(1));
 }
 
-std::string Text(const Json& item, const char* key)
+// 顺序决定桌面列表，三个权重分别用于常规字段、英文名与发行资料、背景。权重越大越优先。
+// clang-format off
+const Provider providers[] =
 {
-    const auto& value = Field(item, key);
-    return value.is_number() ? value.dump() : value.is_string() ? value.get<std::string>() : "";
-}
-
-std::string Lines(const Json& values, const char* key = "name")
-{
-    std::string output;
-    for (const auto& item : values)
     {
-        const auto value = item.is_string() ? item.get<std::string>() : Text(item, key);
-        if (!value.empty())
+        MetadataSource("bangumi", "Bangumi", "297264"), PositiveId<std::uint32_t>, sources::LookupBangumi,
+        60, 40, 50,
         {
-            output += (output.empty() ? "" : "\n") + value;
+            "https://lain.bgm.tv/pic/cover/"
+        }
+    },
+    {
+        MetadataSource("vndb", "VNDB", "v27448"), VndbId, sources::LookupVndb,
+        50, 60, 40,
+        {
+            "https://t.vndb.org/cv/"
+        }
+    },
+    {
+        MetadataSource("steam", "Steam", "1230140"), PositiveId<std::uint32_t>, sources::LookupSteam,
+        40, 50, 60,
+        {
+            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/",
+            "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/"
         }
     }
-    return output;
-}
+};
+// clang-format on
 
-Subject Bangumi(const Json& data)
+const Provider* FindProvider(const std::string& key)
 {
-    Subject result("bangumi", Text(data, "id"));
-    auto& f = result.fields;
-    if (Text(data, "type") != "4")
+    for (const auto& provider : providers)
     {
-        return result;
-    }
-    f["original"] = Text(data, "name");
-    f["name_cn"] = Text(data, "name_cn");
-    f["description"] = Text(data, "summary");
-    f["released"] = Text(data, "date");
-    f["cover"] = Text(Field(data, "images"), "large");
-    if (f["cover"].empty())
-    {
-        f["cover"] = Text(data, "image");
-    }
-    f["tags"] = Lines(Field(data, "tags"));
-    f["rating"] = Text(Field(data, "rating"), "score");
-    for (const auto& pair : Field(data, "infobox"))
-    {
-        const auto key = Text(pair, "key");
-        if (key == "开发" || key == "开发商" || key == "别名")
+        if (key == provider.info.key)
         {
-            f[key == "别名" ? "aliases" : "developer"] = Lines(Field(pair, "value"), "v");
+            return &provider;
         }
     }
-    return result;
+    return nullptr;
 }
 
-Subject Vndb(const Json& data)
+Result<Subjects> Lookup(const Provider& provider, const std::string& query, bool exact)
 {
-    Subject result("vndb", Text(data, "id"));
-    auto& f = result.fields;
-    f["original"] = Text(data, "title");
-    f["released"] = Text(data, "released");
-    f["description"] = Text(data, "description");
-    f["cover"] = Text(Field(data, "image"), "url");
-    f["developer"] = Lines(Field(data, "developers"));
-    f["rating"] = Text(data, "rating");
-    f["tags"] = Lines(Field(data, "tags"));
-    f["aliases"] = Lines(Field(data, "titles"), "title");
-    for (const auto& title : Field(data, "titles"))
-    {
-        const auto lang = Text(title, "lang");
-        if (Field(title, "main") == true)
-        {
-            f["original"] = Text(title, "title");
-        }
-        if (lang == "zh-Hans" || lang == "en" || (lang == "zh-Hant" && f["name_cn"].empty()))
-        {
-            f[lang == "en" ? "english" : "name_cn"] = Text(title, "title");
-        }
-    }
-    return result;
-}
-
-Subject Steam(const Json& data, bool exact)
-{
-    Subject result("steam", Text(data, exact ? "steam_appid" : "id"));
-    if (Text(data, "type") != (exact ? "game" : "app"))
-    {
-        return result;
-    }
-    auto& f = result.fields;
-    f["original"] = Text(data, "name");
-    f["cover"] = Text(data, exact ? "header_image" : "tiny_image");
-    f["developer"] = Lines(Field(data, "developers"));
-    f["released"] = Text(Field(data, "release_date"), "date");
-    f["description"] = Text(data, "short_description");
-    f["background"] = Text(data, "background");
-    f["tags"] = Lines(Field(data, "genres"), "description");
-    return result;
-}
-
-Result<Subjects> Lookup(const std::string& source, const std::string& query, bool exact)
-{
-    if (query.find_first_not_of(" \t\r\n") == std::string::npos || query.size() > 512 ||
-        query.find('\0') != std::string::npos)
-    {
-        return Error(2, "INVALID_QUERY", "请输入有效的检索词");
-    }
-    Subjects matches;
-    auto collect = [&](Subject item)
-    {
-        std::erase_if(item.fields,
-                      [](const auto& entry)
-                      {
-                          return entry.second.empty();
-                      });
-        if (ValidExternalId(source, item.external_id) && (!exact || query == item.external_id) &&
-            (item.fields.contains("original") || item.fields.contains("name_cn")))
-        {
-            matches.push_back(std::move(item));
-        }
-    };
     try
     {
-        if (source == "bangumi" && exact)
+        auto matches = provider.lookup(query, exact);
+        for (auto& item : matches)
         {
-            collect(Bangumi(Request("https://api.bgm.tv/v0/subjects/" + query)));
+            item.source = provider.info.key;
+            std::erase_if(item.fields,
+                          [](const auto& entry)
+                          {
+                              return entry.second.find_first_not_of(" \t\r\n") == std::string::npos;
+                          });
         }
-        else if (source == "bangumi")
-        {
-            Json body;
-            body["keyword"] = query;
-            body["filter"]["type"].push_back(4);
-            const auto result = Request("https://api.bgm.tv/v0/search/subjects?limit=8", body);
-            for (const auto& item : result.at("data"))
-            {
-                collect(Bangumi(item));
-            }
-        }
-        else if (source == "vndb")
-        {
-            Json body;
-            body["filters"].push_back(exact ? "id" : "search");
-            body["filters"].push_back("=");
-            body["filters"].push_back(query);
-            body["fields"] = "title,titles{lang,title,main},released,developers.name,description,rating,"
-                             "image.url,tags.name";
-            body["results"] = 8;
-            const auto result = Request("https://api.vndb.org/kana/vn", body);
-            for (const auto& item : result.at("results"))
-            {
-                collect(Vndb(item));
-            }
-        }
-        else if (source == "steam" && exact)
-        {
-            const auto result =
-                Request("https://store.steampowered.com/api/appdetails?appids=" + query + "&l=schinese");
-            if (result.at(query).at("success") == true)
-            {
-                collect(Steam(result.at(query).at("data"), true));
-            }
-        }
-        else if (source == "steam")
-        {
-            const auto result =
-                Request("https://store.steampowered.com/api/storesearch/?term=" + EncodeQuery(query) +
-                        "&l=schinese&cc=CN");
-            for (const auto& item : result.at("items"))
-            {
-                collect(Steam(item, false));
-            }
-        }
-        else
-        {
-            return Error(2, "INVALID_SOURCE", "请选择 bangumi、vndb 或 steam");
-        }
+        // 不用远端返回的其他 ID 代替用户指定的条目，也不展示无法再次预览的候选。
+        std::erase_if(matches,
+                      [&](const Subject& item)
+                      {
+                          return !provider.valid(item.external_id) || (exact && query != item.external_id) ||
+                                 (!item.fields.contains("original") && !item.fields.contains("name_cn"));
+                      });
         return matches;
     }
     catch (const Error& error)
     {
         return error;
     }
-    catch (const Json::exception&)
+    catch (const sources::Json::exception&)
     {
         return Error(11, "INVALID_RESPONSE", "无法解析资料，未修改本地记录");
     }
 }
 } // namespace
 
+std::vector<MetadataSource> MetadataSources()
+{
+    std::vector<MetadataSource> result;
+    for (const auto& provider : providers)
+    {
+        result.push_back(provider.info);
+    }
+    return result;
+}
+
+int SourcePriority(const std::string& field, const std::string& source)
+{
+    const auto* provider = FindProvider(source);
+    if (!provider)
+    {
+        // 手工锁定在合并时单独判断，解除锁定后才按站点优先级取值。
+        return 0;
+    }
+    if (field == "english" || field == "developer" || field == "edition")
+    {
+        return provider->publishing;
+    }
+    return field == "background" ? provider->background : provider->general;
+}
+
+bool ValidExternalId(const std::string& source, const std::string& id)
+{
+    const auto* provider = FindProvider(source);
+    return provider && provider->valid(id);
+}
+
 Result<Subjects> SearchSubjects(const std::string& source, const std::string& query)
 {
-    return Lookup(source, query, false);
+    if (query.find_first_not_of(" \t\r\n") == std::string::npos || query.size() > 512 ||
+        query.find('\0') != std::string::npos)
+    {
+        return Error(2, "INVALID_QUERY", "请输入有效的检索词");
+    }
+    const auto* provider = FindProvider(source);
+    if (!provider)
+    {
+        return Error(2, "INVALID_SOURCE", "请选择已注册的资料来源");
+    }
+    return Lookup(*provider, query, false);
 }
 
 Result<std::string> FetchCover(const std::string& url)
 {
-    // 数据源和手工字段都不是任意地址的下载许可。
-    if (url.starts_with("https://lain.bgm.tv/pic/cover/") || url.starts_with("https://t.vndb.org/cv/") ||
-        url.starts_with("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/") ||
-        url.starts_with("https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/"))
+    // 即使是手工字段，也只能下载已登记的站点图片。
+    for (const auto& provider : providers)
     {
-        return PublicRequest(url);
+        for (const auto prefix : provider.covers)
+        {
+            if (url.starts_with(prefix))
+            {
+                return PublicRequest(url);
+            }
+        }
     }
     return Error(5, "UNSUPPORTED_IMAGE_SOURCE", "仅支持从已知的资料站点下载封面");
 }
 
 Result<Subject> FetchSubject(const std::string& source, const std::string& externalId)
 {
-    // 仅把规范的站点 ID 拼入固定端点，禁止候选项提供请求地址。
-    if (!ValidExternalId(source, externalId))
+    const auto* provider = FindProvider(source);
+    if (!provider || !provider->valid(externalId))
     {
         return Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
     }
-    auto result = Lookup(source, externalId, true);
+    auto result = Lookup(*provider, externalId, true);
     if (const auto* error = std::get_if<Error>(&result))
     {
         return *error;

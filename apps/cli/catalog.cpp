@@ -1,3 +1,4 @@
+#include "application/sources.hpp"
 #include "commands.hpp"
 
 #include <algorithm>
@@ -50,6 +51,13 @@ Json Input(const CLI::App& sub)
         const auto key = Key(*opt);
         auto& field = properties[key];
         field["type"] = Type(*opt);
+        if (key == "source" && sub.get_parent()->get_name() == "metadata")
+        {
+            for (const auto& provider : MetadataSources())
+            {
+                field["enum"].push_back(provider.key);
+            }
+        }
         if (field.at("type") == "array")
         {
             field["items"]["type"] = "string";

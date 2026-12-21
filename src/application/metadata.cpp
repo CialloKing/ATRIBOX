@@ -1,7 +1,7 @@
+#include "application/sources.hpp"
 #include "application/store.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <set>
 #include <sstream>
 
@@ -20,48 +20,6 @@ const std::vector<std::string>& MetadataFields()
     // clang-format on
     return names;
 }
-
-bool ValidExternalId(const std::string& source, const std::string& id)
-{
-    std::string_view number(id);
-    if (source == "vndb" && number.starts_with("v"))
-    {
-        number.remove_prefix(1);
-    }
-    else if (source != "bangumi" && source != "steam")
-    {
-        return false;
-    }
-    if (number.empty() || number.front() == '0')
-    {
-        return false;
-    }
-    std::uint32_t value;
-    const auto end = number.data() + number.size();
-    const auto result = std::from_chars(number.data(), end, value);
-    return result.ec == std::errc() && result.ptr == end;
-}
-
-namespace
-{
-int Priority(const std::string& field, const std::string& source)
-{
-    if (source == "manual")
-    {
-        return 0;
-    }
-    if (field == "english" || field == "developer" || field == "edition")
-    {
-        return source == "vndb" ? 3 : source == "steam" ? 2 : 1;
-    }
-    if (field == "background" && source == "steam")
-    {
-        return 4;
-    }
-    return source == "bangumi" ? 3 : source == "vndb" ? 2 : 1;
-}
-
-} // namespace
 
 Metadata storage::ReadMetadata(Database& db, const Game& game)
 {
@@ -101,7 +59,7 @@ Metadata storage::ReadMetadata(Database& db, const Game& game)
         }
         auto& current = result.fields[field];
         if (rows.Number(3) || current.source.empty() ||
-            (!current.locked && Priority(field, source) > Priority(field, current.source)))
+            (!current.locked && SourcePriority(field, source) > SourcePriority(field, current.source)))
         {
             current = MetadataValue(value, source, rows.Number(3) != 0);
         }

@@ -46,6 +46,10 @@ add_library(atribox-core STATIC
     src/application/restore.cpp
     src/application/sessions.cpp
     src/application/sources.cpp
+    src/application/sources/json.cpp
+    src/application/sources/bangumi.cpp
+    src/application/sources/vndb.cpp
+    src/application/sources/steam.cpp
     src/application/store.cpp
     src/application/sync.cpp
     src/application/standard.cpp

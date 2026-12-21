@@ -5,6 +5,7 @@
 #include "application/privacy.hpp"
 #include "application/saves.hpp"
 #include "application/sessions.hpp"
+#include "application/sources.hpp"
 #include "application/statistics.hpp"
 #include "core/content.hpp"
 #include "database/database.hpp"
@@ -94,6 +95,17 @@ void CheckLibrary(const fs::path& root)
     Require(payload == "game-data", "program modified");
     Require(std::get<Error>(library.Install(second.id, "原版", program, 1)).exit_code == 7, "stale install");
     Require(Value(library.Install(second.id, "原版", program, 2)).editions.size() == 2, "new edition");
+    for (const auto& provider : MetadataSources())
+    {
+        Require(ValidExternalId(provider.key, provider.example) &&
+                    !ValidExternalId(provider.key, std::string(provider.example) + "?other=1"),
+                "provider ID contract");
+    }
+    Require(!ValidExternalId("vndb", "42") && !ValidExternalId("steam", "042") &&
+                !ValidExternalId("unknown", "42") &&
+                std::get<Error>(FetchCover("https://lain.bgm.tv.invalid/pic/cover/a")).code ==
+                    "UNSUPPORTED_IMAGE_SOURCE",
+            "untrusted metadata source");
     Subject subject("bangumi", "42");
     subject.fields["description"] = "原简介";
     subject.fields["aliases"] = "STARS";

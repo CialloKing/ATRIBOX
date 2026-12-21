@@ -1,3 +1,4 @@
+#include "application/sources.hpp"
 #include "commands.hpp"
 
 namespace atri::cli
@@ -108,6 +109,15 @@ void RegisterMetadata(CLI::App& app, Command& command)
     edit->add_option("--field", args->field)->required();
     auto* value = edit->add_option("--value", args->value);
     edit->add_flag("--unlock", args->unlock)->excludes(value);
+    std::string sources;
+    for (const auto& provider : MetadataSources())
+    {
+        if (!sources.empty())
+        {
+            sources += " / ";
+        }
+        sources += provider.key;
+    }
     for (auto* sub : group->get_subcommands(nullptr))
     {
         if (sub != search)
@@ -116,7 +126,7 @@ void RegisterMetadata(CLI::App& app, Command& command)
         }
         if (sub != show && sub != edit)
         {
-            sub->add_option("--source", args->source, "bangumi / vndb / steam")->required();
+            sub->add_option("--source", args->source, sources)->required();
         }
         if (sub != show && sub != search)
         {
