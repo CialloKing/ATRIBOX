@@ -12,6 +12,7 @@ class DatabaseBackups
   public:
     using Json = nlohmann::json;
     explicit DatabaseBackups(std::filesystem::path file);
+    Result<bool> Check() const;
     Result<Json> List() const;
     Result<Json> Create(bool beforeUpgrade = false) const;
     Result<Json> Restore(const std::string& id, const std::filesystem::path& directory, bool preview,

@@ -73,6 +73,14 @@ void LibraryWindow::Preferences()
     auto* privacy = new QPushButton(Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"));
     privacy->setObjectName("unlock");
     form->addRow(privacy);
+    auto* backups =
+        new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
+    form->addRow(backups);
+    connect(backups, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                ManageBackups(&dialog, library_.File());
+            });
     connect(privacy, &QPushButton::clicked, &dialog,
             [&]
             {

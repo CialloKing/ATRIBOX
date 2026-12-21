@@ -1,6 +1,8 @@
+#include "application/backups.hpp"
 #include "application/profile.hpp"
 #include "artwork.hpp"
 #include "library_window.hpp"
+#include "ui.hpp"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -32,7 +34,17 @@ int main(int argc, char** argv)
         QMessageBox::critical(nullptr, "AtriBox", QString::fromStdString(error->message));
         return error->exit_code;
     }
-    LibraryWindow window(std::get<std::filesystem::path>(directory));
+    const auto& folder = std::get<std::filesystem::path>(directory);
+    const auto file = folder / "atri.db";
+    const auto check = atri::DatabaseBackups(file).Check();
+    if (const auto* error = std::get_if<atri::Error>(&check))
+    {
+        QSettings settings(QString::fromStdWString((folder / "desktop.ini").wstring()), QSettings::IniFormat);
+        uiLanguage = settings.value("language", 0).toInt();
+        ManageBackups(nullptr, file, error);
+        return error->exit_code;
+    }
+    LibraryWindow window(folder);
     if (!window.property("startInTray").toBool())
     {
         window.show();

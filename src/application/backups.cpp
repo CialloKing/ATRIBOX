@@ -206,6 +206,21 @@ DatabaseBackups::DatabaseBackups(std::filesystem::path file) : file_(std::move(f
 {
 }
 
+Result<bool> DatabaseBackups::Check() const
+{
+    auto result = storage::Invoke(file_, Access::Read,
+                                  [](Database& db)
+                                  {
+                                      db.Verify(false);
+                                      return true;
+                                  });
+    if (const auto* error = std::get_if<Error>(&result); error && error->code == "GAME_NOT_FOUND")
+    {
+        return false;
+    }
+    return result;
+}
+
 Result<DatabaseBackups::Json> DatabaseBackups::List() const
 {
     return Run(file_,
