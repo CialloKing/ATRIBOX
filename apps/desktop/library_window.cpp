@@ -181,6 +181,8 @@ void LibraryWindow::Rebuild()
     body->addWidget(browser_, 1);
     details_ = Details();
     body->addWidget(details_);
+    batch_ = BatchPanel();
+    body->addWidget(batch_);
     layout->addLayout(body, 1);
     UpdateTray();
     RegisterCapture();
@@ -363,8 +365,15 @@ QWidget* LibraryWindow::Browser()
             {
                 Refresh();
             });
-    connect(games, &QListWidget::currentRowChanged, this, &LibraryWindow::ShowDetails);
-    connect(games, &QListWidget::itemActivated, this, &LibraryWindow::StartGame);
+    connect(games, &QListWidget::itemSelectionChanged, this, &LibraryWindow::ShowDetails);
+    connect(games, &QListWidget::itemActivated, this,
+            [this]
+            {
+                if (items_->CanActivate())
+                {
+                    StartGame();
+                }
+            });
     auto* preview = new QShortcut(QKeySequence(Qt::Key_Space), games);
     preview->setContext(Qt::WidgetShortcut);
     connect(preview, &QShortcut::activated, this, &LibraryWindow::PreviewCover);
@@ -430,6 +439,10 @@ QWidget* LibraryWindow::Details()
     connect(items_, &QListWidget::customContextMenuRequested, menu,
             [this, menu](const QPoint& pos)
             {
+                if (items_->selectedItems().size() > 1)
+                {
+                    return;
+                }
                 if (auto* item = items_->itemAt(pos))
                 {
                     items_->setCurrentItem(item);
@@ -592,7 +605,7 @@ void LibraryWindow::Refresh(const std::string& selectId)
     {
         // 刷新失败后不能继续操作上一次读到的安装实例。
         items_->SetGames(Games(), "");
-        details_->hide();
+        ShowDetails();
         items_->hide();
         count_->clear();
         empty_->show();
@@ -634,6 +647,14 @@ void LibraryWindow::Refresh(const std::string& selectId)
 void LibraryWindow::ShowDetails()
 {
     const auto* game = Current();
+    const auto selected = items_->selectedItems().size();
+    batch_->setVisible(selected > 1);
+    if (selected > 1)
+    {
+        selection_->setText(QString(Ui("已选 %1 / %2 部作品", "%1 of %2 selected", "%2 件中 %1 件を選択"))
+                                .arg(selected)
+                                .arg(items_->count()));
+    }
     details_->setVisible(game != nullptr);
     personal_->clear();
     personal_->hide();

@@ -1,7 +1,7 @@
 # 保持两个程序同目录，便携模式共用 portable.flag。
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Concurrent)
 
-add_library(atribox-desktop STATIC artwork.cpp collections.cpp discovery.cpp editor.cpp import.cpp game_list.cpp home.cpp library_window.cpp
+add_library(atribox-desktop STATIC artwork.cpp batch_edit.cpp collections.cpp discovery.cpp editor.cpp import.cpp game_list.cpp home.cpp library_window.cpp
                                    preferences.cpp backups.cpp capture.cpp journal.cpp privacy.cpp statistics.cpp
                                    metadata.cpp sessions.cpp saves.cpp save_rules.cpp sync.cpp)
 target_include_directories(atribox-desktop PUBLIC .)

@@ -141,8 +141,8 @@ void OrderedList::mousePressEvent(QMouseEvent* event)
 void OrderedList::mouseMoveEvent(QMouseEvent* event)
 {
     const auto point = event->position().toPoint();
-    if (move_ && event->buttons().testFlag(Qt::LeftButton) && source_.isValid() &&
-        source_.flags().testFlag(Qt::ItemIsDragEnabled) &&
+    if (move_ && selectedItems().size() <= 1 && event->buttons().testFlag(Qt::LeftButton) &&
+        source_.isValid() && source_.flags().testFlag(Qt::ItemIsDragEnabled) &&
         (dragging_ || (point - pressed_).manhattanLength() >= QApplication::startDragDistance()))
     {
         dragging_ = true;
@@ -196,7 +196,7 @@ GameList::GameList(const QString& directory)
     setObjectName("libraryGames");
     setAccessibleName(Ui("作品", "Games", "作品"));
     setItemDelegate(new GameDelegate(this, directory));
-    setSelectionMode(SingleSelection);
+    setSelectionMode(ExtendedSelection);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollMode(ScrollPerPixel);
     setUniformItemSizes(true);
@@ -280,6 +280,64 @@ void GameList::SetGames(atri::Games games, const std::string& selectId)
 
 const atri::Game* GameList::Current() const
 {
-    const int row = currentRow();
-    return row >= 0 && row < static_cast<int>(games_.size()) ? &games_[row] : nullptr;
+    const auto selected = selectedItems();
+    return selected.size() == 1 ? &games_[row(selected.front())] : nullptr;
+}
+
+std::vector<atri::EditTarget> GameList::Selection() const
+{
+    std::vector<atri::EditTarget> targets;
+    for (int i = 0; i < count(); ++i)
+    {
+        if (item(i)->isSelected())
+        {
+            targets.emplace_back(games_[i].id, games_[i].revision);
+        }
+    }
+    return targets;
+}
+
+bool GameList::CanActivate() const
+{
+    return Current() && currentItem() && currentItem()->isSelected();
+}
+
+void GameList::mousePressEvent(QMouseEvent* event)
+{
+    pressedMultiple_ = selectedItems().size() > 1;
+    const auto index = indexAt(event->position().toPoint());
+    if (event->button() == Qt::LeftButton && index.isValid() &&
+        event->modifiers().testFlag(Qt::ShiftModifier))
+    {
+        // 图标视图的矩形选择会跳过换行处的作品。两个视图都按当前排序选择连续行。
+        if (!anchor_.isValid())
+        {
+            anchor_ = currentIndex();
+        }
+        if (anchor_.isValid())
+        {
+            const auto first = std::min(anchor_.row(), index.row());
+            const auto last = std::max(anchor_.row(), index.row());
+            selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+            selectionModel()->select(QItemSelection(model()->index(first, 0), model()->index(last, 0)),
+                                     event->modifiers().testFlag(Qt::ControlModifier)
+                                         ? QItemSelectionModel::Select
+                                         : QItemSelectionModel::ClearAndSelect);
+            event->accept();
+            return;
+        }
+    }
+    anchor_ = index;
+    OrderedList::mousePressEvent(event);
+}
+
+void GameList::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    // 首次按下可能已把多选收缩到一项，不能把这次选择误判为启动意图。
+    if (pressedMultiple_ || event->modifiers() != Qt::NoModifier || !CanActivate())
+    {
+        event->accept();
+        return;
+    }
+    OrderedList::mouseDoubleClickEvent(event);
 }

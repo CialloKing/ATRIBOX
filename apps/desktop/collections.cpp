@@ -113,6 +113,8 @@ void LibraryWindow::UpdateCollections()
     auto result = Collections(library_.File()).List();
     const QSignalBlocker block(folders_);
     folders_->clear();
+    const auto selected = batchCollection_->currentData();
+    batchCollection_->clear();
     collections_.clear();
     if (auto* values = std::get_if<CollectionList>(&result))
     {
@@ -135,6 +137,7 @@ void LibraryWindow::UpdateCollections()
     for (const auto& entry : collections_)
     {
         const auto name = Name(entry);
+        batchCollection_->addItem(name, QString::fromStdString(entry.id));
         auto* row = new QListWidgetItem(name + QString("  ·  %1").arg(entry.games.size()), folders_);
         row->setData(Qt::UserRole, QString::fromStdString(entry.id));
         row->setToolTip(Qt::convertFromPlainText(row->text()));
@@ -147,6 +150,7 @@ void LibraryWindow::UpdateCollections()
             folders_->setCurrentItem(row);
         }
     }
+    batchCollection_->setCurrentIndex(qMax(0, batchCollection_->findData(selected)));
     sort_->setVisible(!manual);
     direction_->setVisible(!manual);
     manualOrder_->setVisible(manual);

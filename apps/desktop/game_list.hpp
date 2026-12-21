@@ -1,6 +1,6 @@
 #pragma once
 
-#include "application/library.hpp"
+#include "application/batch_edit.hpp"
 
 #include <QListWidget>
 #include <functional>
@@ -23,8 +23,10 @@ class OrderedList : public QListWidget
     using Move = std::function<void(const std::string&, const std::string&)>;
     void EnableOrder(Move move);
 
-  private:
+  protected:
     void mousePressEvent(QMouseEvent* event) override;
+
+  private:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     QPoint pressed_;
@@ -40,12 +42,18 @@ class GameList : public OrderedList
     void SetGrid(bool enabled);
     void SetGames(atri::Games games, const std::string& selectId);
     const atri::Game* Current() const;
+    std::vector<atri::EditTarget> Selection() const;
+    bool CanActivate() const;
 
   private:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void ResizeCells();
 
+    QPersistentModelIndex anchor_;
+    bool pressedMultiple_ = false;
     atri::Games games_;
     int cellWidth_ = 166;
 };

@@ -76,6 +76,14 @@ class LibraryWindow : public QWidget
     QPushButton* libraryButton_;
     QScrollArea* home_;
     QWidget* browser_;
+    QWidget* BatchPanel();
+    void EditBatch();
+    QWidget* batch_;
+    QLabel* selection_;
+    QComboBox* batchAction_;
+    QComboBox* batchStatus_;
+    QComboBox* batchCollection_;
+    QLineEdit* batchTag_;
     QWidget* Details();
     void Refresh(const std::string& selectId = "");
     void ShowDetails();
