@@ -55,13 +55,18 @@ class ImportDialog : public QDialog
 {
   public:
     ImportDialog(QWidget* parent, const Library& library, QSettings& settings);
-    void Select(const QString& path);
+    void Select(const QString& path, const QString& program = {});
+    static constexpr int Batch = 2;
+    QString folderPath;
     std::string savedId;
     QImage savedCover;
 
   private:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    void SetChoosingEnabled(bool enabled);
+    void ShowPath(const QString& path, const QString& engine = QString());
+    void ShowChoices(const std::vector<Candidate>& candidates);
     void ShowProgram(const Candidate& item);
     void ResetPreview();
     void ResetSearch();
@@ -79,9 +84,9 @@ class ImportDialog : public QDialog
     QImage image_;
     QWidget lookup_, results_, details_, fields_;
     QLabel heading_, hint_, status_, art_, warning_;
-    QPushButton choose_, manual_, search_, local_, link_, skipCover_;
-    QComboBox source_, query_;
-    QLineEdit path_, title_, edition_;
+    QPushButton choose_, folder_, manual_, batch_, search_, local_, link_, skipCover_;
+    QComboBox programs_, source_, query_;
+    QLineEdit title_, edition_;
     QListWidget matches_;
     QPlainTextEdit preview_;
 };
@@ -103,23 +108,26 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
         label->setWordWrap(true);
     }
     heading_.setObjectName("heading");
-    heading_.setText(Ui("从游戏程序添加", "Add from a program", "プログラムから追加"));
+    heading_.setText(
+        Ui("选择游戏程序或文件夹", "Choose a program or folder", "プログラムかフォルダーを選択"));
     page->addWidget(&heading_);
-    hint_.setText(Ui("选择或拖入 .exe 程序或 .lnk 快捷方式，自动识别标题和版本。",
-                     "Choose or drop an .exe or .lnk to detect the title and edition.",
-                     ".exe または .lnk を選択するかドロップして、タイトルとバージョンを検出します。"));
+    hint_.setText(Ui("也可直接拖入游戏文件夹、.exe 程序或 .lnk 快捷方式，自动识别标题和版本。",
+                     "Drop a game folder, .exe or .lnk here to detect the title and edition.",
+                     "ゲームフォルダー、.exe、.lnk をドロップしてタイトルとバージョンを検出できます。"));
     page->addWidget(&hint_);
     auto* top = new QHBoxLayout;
-    path_.setReadOnly(true);
-    path_.hide();
-    top->addWidget(&path_, 1);
     choose_.setText(Ui("选择游戏程序…", "Choose game program…", "ゲームプログラムを選択…"));
     choose_.setObjectName("primary");
+    folder_.setText(Ui("选择文件夹…", "Choose folder…", "フォルダーを選択…"));
     manual_.setText(Ui("手动建档", "Add manually", "手動で追加"));
     manual_.setObjectName("link");
     top->addWidget(&choose_);
+    top->addWidget(&folder_);
     top->addWidget(&manual_);
     page->addLayout(top);
+    programs_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    programs_.hide();
+    page->addWidget(&programs_);
 
     auto* lookup = new QHBoxLayout(&lookup_);
     lookup->setContentsMargins(0, 0, 0, 0);
@@ -177,6 +185,10 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     link_.setObjectName("primary");
     skipCover_.setText(Ui("跳过封面", "Skip cover", "表紙をスキップ"));
     skipCover_.setObjectName("link");
+    batch_.setText(Ui("批量导入…", "Batch import…", "一括登録…"));
+    batch_.setObjectName("link");
+    batch_.hide();
+    actions->addWidget(&batch_);
     actions->addWidget(&skipCover_);
     actions->addStretch();
     actions->addWidget(cancel);
@@ -187,19 +199,45 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     {
         button->setAutoDefault(false);
     }
+    // 避免输入框把拖入的文件夹 URL 当作标题或检索词。
+    for (auto* edit : findChildren<QLineEdit*>())
+    {
+        edit->setAcceptDrops(false);
+    }
     choose_.setFocus();
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(&choose_, &QPushButton::clicked, this,
             [this]
             {
                 const auto path = QFileDialog::getOpenFileName(
-                    this, choose_.text(), program_,
+                    this, choose_.text(), program_.isEmpty() ? folderPath : program_,
                     Ui("启动程序 (*.exe *.lnk)", "Programs (*.exe *.lnk)", "プログラム (*.exe *.lnk)"),
                     nullptr, QFileDialog::DontResolveSymlinks);
                 if (!path.isEmpty())
                 {
                     Select(path);
                 }
+            });
+    connect(&folder_, &QPushButton::clicked, this,
+            [this]
+            {
+                const auto path = QFileDialog::getExistingDirectory(this, folder_.text(), folderPath);
+                if (!path.isEmpty())
+                {
+                    Select(path);
+                }
+            });
+    connect(&programs_, &QComboBox::activated, this,
+            [this]
+            {
+                Select(folderPath, programs_.currentData().toString());
+            });
+    connect(&batch_, &QPushButton::clicked, this,
+            [this]
+            {
+                // 批量窗口运行期间本对话框仍存活，阻止旧检索继续加载详情。
+                ++request_;
+                done(Batch);
             });
     connect(&manual_, &QPushButton::clicked, this,
             [this]
@@ -263,62 +301,136 @@ void ImportDialog::dropEvent(QDropEvent* event)
     Select(event->mimeData()->urls().front().toLocalFile());
 }
 
-void ImportDialog::Select(const QString& path)
+void ImportDialog::SetChoosingEnabled(bool enabled)
+{
+    choose_.setEnabled(enabled);
+    folder_.setEnabled(enabled);
+    programs_.setEnabled(enabled);
+    source_.setEnabled(enabled);
+}
+
+void ImportDialog::Select(const QString& path, const QString& program)
 {
     const QFileInfo file(path);
     const auto suffix = file.suffix().toLower();
-    if (!file.isFile() || (suffix != "exe" && suffix != "lnk"))
+    const bool folder = file.isDir();
+    if (!folder && program.isEmpty() && (!file.isFile() || (suffix != "exe" && suffix != "lnk")))
     {
         QMessageBox::information(this, "AtriBox",
-                                 Ui("请选择 .exe 或 .lnk 文件。", "Choose an .exe or .lnk file.",
-                                    ".exe または .lnk を選択してください。"));
+                                 Ui("请选择游戏文件夹、.exe 或 .lnk 文件。",
+                                    "Choose a game folder, .exe or .lnk file.",
+                                    "ゲームフォルダー、.exe、.lnk を選択してください。"));
         return;
     }
+    if (program.isEmpty())
+    {
+        folderPath = folder ? path : QString();
+        programs_.clear();
+        programs_.hide();
+    }
+    const bool scanning = folder && program.isEmpty();
     autoSearch_ = false;
     program_.clear();
     lookup_.show();
     choose_.show();
-    hint_.hide();
-    heading_.setText(Ui("从游戏程序添加", "Add from a program", "プログラムから追加"));
+    folder_.show();
+    heading_.setText(scanning ? Ui("查找启动程序", "Finding programs", "プログラムを検索")
+                              : Ui("识别游戏程序", "Detecting game", "作品を検出"));
     localTitle_.clear();
-    choose_.setEnabled(false);
-    manual_.setEnabled(false);
-    source_.setEnabled(false);
+    SetChoosingEnabled(false);
+    manual_.hide();
+    batch_.hide();
     local_.hide();
-    path_.hide();
+    ShowPath(path);
     fields_.hide();
     warning_.hide();
     ResetSearch();
-    status_.setText(Ui("正在识别程序…", "Reading program information…", "プログラムを確認中…"));
-    ScanOptions options;
-    options.root = path.toStdWString();
+    status_.setText(scanning ? Ui("正在扫描游戏文件夹…", "Scanning game folder…", "フォルダーを検索中…")
+                             : Ui("正在识别程序…", "Reading program information…", "プログラムを確認中…"));
     RunAsync(
         *this,
-        [library = library_, options]
+        [library = library_, root = path.toStdWString(), selected = program.toStdWString()]
         {
-            return Discover(library, options);
+            return DiscoverGame(library, root, selected);
         },
-        [this](const Result<ScanResult>& result)
+        [this, scanning](const Result<ScanResult>& result)
         {
-            choose_.setEnabled(true);
-            manual_.setEnabled(true);
-            manual_.show();
-            source_.setEnabled(true);
+            SetChoosingEnabled(true);
+            batch_.setVisible(!folderPath.isEmpty());
             if (const auto* error = std::get_if<Error>(&result))
             {
+                manual_.show();
                 status_.setText(Text(error->message));
                 return;
             }
             const auto& candidates = std::get<ScanResult>(result).candidates;
-            if (candidates.size() != 1 || !candidates.front().installation_id.empty())
+            if (candidates.size() > 1)
             {
-                status_.setText(Ui("程序已登记或不可用，请选择其他程序。",
-                                   "Already registered or unavailable. Choose another program.",
-                                   "登録済みまたは利用できません。別のプログラムを選択してください。"));
+                ShowChoices(candidates);
+                return;
+            }
+            if (candidates.empty() || !candidates.front().installation_id.empty())
+            {
+                manual_.show();
+                status_.setText(
+                    scanning ? Ui("未发现可添加的启动程序。已登记的程序和维护工具会被跳过。可直接选择 .exe。",
+                                  "No new programs found. Registered programs and tools are skipped. Try "
+                                  "choosing an .exe.",
+                                  "追加できるプログラムがありません。登録済みのものとツールは除外されます。."
+                                  "exe を選択してください。")
+                             : Ui("程序已登记或不可用，请选择其他程序。",
+                                  "Already registered or unavailable. Choose another program.",
+                                  "登録済みまたは利用できません。別のプログラムを選択してください。"));
                 return;
             }
             ShowProgram(candidates.front());
         });
+}
+
+void ImportDialog::ShowPath(const QString& path, const QString& engine)
+{
+    // 多个程序共用同一文件夹，相对路径由下方的程序列表显示。
+    const QDir root(folderPath);
+    auto display = path;
+    if (!folderPath.isEmpty() && !root.dirName().isEmpty())
+    {
+        display = root.dirName();
+        if (path != folderPath && programs_.count() == 0)
+        {
+            display += "/" + root.relativeFilePath(QDir::fromNativeSeparators(path));
+        }
+    }
+    const auto prefix = engine.isEmpty() ? QString() : engine + "  ·  ";
+    hint_.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    hint_.setText(hint_.fontMetrics().elidedText(prefix + QDir::toNativeSeparators(display), Qt::ElideMiddle,
+                                                 width() - 48));
+    hint_.setToolTip(QDir::toNativeSeparators(path).toHtmlEscaped());
+}
+
+void ImportDialog::ShowChoices(const std::vector<Candidate>& candidates)
+{
+    heading_.setText(Ui("选择启动程序", "Choose the game executable", "起動プログラムを選択"));
+    programs_.setPlaceholderText(
+        QString(Ui("发现 %1 个程序，请选择…", "%1 programs found. Choose one…", "%1 件のプログラムから選択…"))
+            .arg(candidates.size()));
+    const QDir root(folderPath);
+    for (const auto& item : candidates)
+    {
+        const auto path = Text(item.executable);
+        auto label = QDir::toNativeSeparators(root.relativeFilePath(QDir::fromNativeSeparators(path)));
+        if (!item.engine.empty())
+        {
+            label += "  ·  " + Text(item.engine);
+        }
+        programs_.addItem(label, path);
+        programs_.setItemData(programs_.count() - 1, path.toHtmlEscaped(), Qt::ToolTipRole);
+    }
+    programs_.setCurrentIndex(-1);
+    programs_.show();
+    programs_.setFocus();
+    status_.setText(Ui("请先选择启动程序。若目录中有多部作品，可使用“批量导入”。",
+                       "Select a program first. For several games, use Batch import.",
+                       "起動プログラムを選択してください。複数の作品には一括登録を使えます。"));
 }
 
 void ImportDialog::ShowProgram(const Candidate& item)
@@ -327,16 +439,22 @@ void ImportDialog::ShowProgram(const Candidate& item)
     const bool manual = program_.isEmpty();
     heading_.setText(manual ? Ui("手动建档", "Add manually", "手動で追加")
                             : Ui("核对作品信息", "Review game", "作品情報を確認"));
-    hint_.setVisible(manual || !item.engine.empty());
-    hint_.setText(manual ? Ui("填写作品标题，稍后可关联程序和资料。",
-                              "Enter a title. Link a program and metadata later.",
-                              "タイトルを入力します。プログラムや情報は後から登録できます。")
-                         : Text(item.engine));
-    path_.setText(QDir::toNativeSeparators(program_));
-    path_.setToolTip(path_.text().toHtmlEscaped());
-    path_.setVisible(!manual);
+    if (manual)
+    {
+        hint_.setToolTip(QString());
+        hint_.setText(Ui("填写作品标题，稍后可关联程序和资料。",
+                         "Enter a title. Link a program and metadata later.",
+                         "タイトルを入力します。プログラムや情報は後から登録できます。"));
+    }
+    else
+    {
+        ShowPath(program_, Text(item.engine));
+    }
     manual_.hide();
     choose_.setVisible(!manual);
+    folder_.setVisible(!manual);
+    programs_.setVisible(!manual && programs_.count() > 1);
+    batch_.setVisible(!manual && !folderPath.isEmpty());
     lookup_.setVisible(!manual);
     if (!manual)
     {
@@ -620,7 +738,13 @@ void LibraryWindow::AddGame(const QString& path)
     {
         dialog.Select(path);
     }
-    if (dialog.exec() != QDialog::Accepted)
+    const auto result = dialog.exec();
+    if (result == ImportDialog::Batch)
+    {
+        Scan(QDir::toNativeSeparators(dialog.folderPath));
+        return;
+    }
+    if (result != QDialog::Accepted)
     {
         return;
     }

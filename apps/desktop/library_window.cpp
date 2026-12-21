@@ -188,6 +188,7 @@ QWidget* LibraryWindow::Header()
     search_->setPlaceholderText(Ui("搜索标题、别名或标签    Ctrl+F",
                                    "Search games, aliases or tags    Ctrl+F",
                                    "タイトル・別名・タグを検索    Ctrl+F"));
+    search_->setAcceptDrops(false);
     search_->setClearButtonEnabled(true);
     search_->setMaximumWidth(400);
     search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
@@ -503,10 +504,11 @@ void LibraryWindow::Refresh(const std::string& selectId)
     items_->setVisible(items_->count() > 0);
     empty_->setVisible(items_->count() == 0);
     const bool filtered = !search_->text().isEmpty() || filter_->currentIndex() != 0;
-    emptyMessage_->setText(filtered ? Ui("没有符合条件的作品", "No matches", "該当する作品がありません")
-                                    : Ui("拖入游戏程序或快捷方式，自动识别第一部作品",
-                                         "Drop a game program or shortcut to identify your first game.",
-                                         "ゲームやショートカットをドロップして最初の作品を検出します。"));
+    emptyMessage_->setText(
+        filtered ? Ui("没有符合条件的作品", "No matches", "該当する作品がありません")
+                 : Ui("拖入游戏文件夹、程序或快捷方式，自动识别第一部作品",
+                      "Drop a folder, program or shortcut to identify your first game.",
+                      "ゲームフォルダー、プログラム、ショートカットをドロップして作品を検出します。"));
     emptyAction_->setText(filtered ? Ui("清除筛选", "Clear filters", "絞り込みを解除")
                                    : Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
     emptyAction_->show();

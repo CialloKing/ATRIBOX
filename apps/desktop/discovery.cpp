@@ -39,7 +39,7 @@ void LibraryWindow::dropEvent(QDropEvent* event)
     {
         const QFileInfo file(urls.front().toLocalFile());
         const auto suffix = file.suffix().toLower();
-        if (file.isFile() && (suffix == "exe" || suffix == "lnk"))
+        if (file.isDir() || (file.isFile() && (suffix == "exe" || suffix == "lnk")))
         {
             AddGame(file.filePath());
             return;
