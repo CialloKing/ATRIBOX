@@ -146,6 +146,8 @@ void PrepareRecoveredDatabase(const fs::path& file)
     // 旧副本不能复活已撤销的访问权、重放中断的任务或把当前游戏当作旧进程继续计时。
     db.Execute(R"sql(
         UPDATE grants SET revoked=1;
+        UPDATE launch_presets SET approval='';
+        UPDATE installations SET default_preset='direct',launch_requested=0;
         UPDATE approvals SET state='denied' WHERE state IN ('pending','approved');
         DELETE FROM private_sync;
         DELETE FROM transfers;
