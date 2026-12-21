@@ -23,10 +23,11 @@ foreach ($type in 'headless','portable') {
     Copy-Item -LiteralPath "$PSScriptRoot/update.ps1" -Destination $dir
     Copy-Item -LiteralPath "$root/docs/design/17-build-release.md" -Destination $dir
     if ($type -eq 'portable') {
-        # CMake installs the two required plugins. Keep other SDK plugins out of the package.
+        # CMake installs the required plugins. Keep other SDK plugins out of the package.
         & $qt --release --no-plugins --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler "$dir/AtriBox.exe" | Out-Null
         Copy-Item -LiteralPath "$env:QTDIR/sbom/qtbase-6.12.0.cdx.json" -Destination "$dir/licenses"
-        foreach ($item in 'AtriBox.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','Qt6Widgets.dll','Qt6Concurrent.dll') {
+        Copy-Item -LiteralPath "$env:QTDIR/sbom/qtimageformats-6.12.0.cdx.json" -Destination "$dir/licenses"
+        foreach ($item in 'AtriBox.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll','Qt6Concurrent.dll') {
             if (!(Test-Path -LiteralPath "$dir/$item" -PathType Leaf)) { throw "Missing $item" }
         }
     }
@@ -42,6 +43,8 @@ foreach ($type in 'headless','portable') {
     if ($type -eq 'portable') {
         $modules = (Get-ChildItem -LiteralPath $dir -Filter 'Qt6*.dll' | ForEach-Object BaseName) -join ', '
         $notices += "Qt Base 6.12.0 ($modules, Windows and JPEG plugins) - GPL-3.0, see LICENSE and licenses/qtbase-6.12.0.cdx.json"
+        $notices += 'Qt Image Formats 6.12.0 (WebP plugin) - GPL-3.0, see licenses/qtimageformats-6.12.0.cdx.json'
+        $notices += 'Qt Image Formats source: https://code.qt.io/cgit/qt/qtimageformats.git/tag/?h=v6.12.0'
         $notices += 'Qt source: https://code.qt.io/cgit/qt/qtbase.git/tag/?h=v6.12.0'
     }
     $notices += 'Git sync requires a separately installed Git. Setup built with Inno Setup.'

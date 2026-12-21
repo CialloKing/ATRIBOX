@@ -140,7 +140,8 @@ bool SaveCover(const QString& directory, const QString& id, const QString& sourc
     QImageReader reader(source);
     reader.setAutoTransform(true);
     const auto format = reader.format();
-    if (path.isEmpty() || (format != "png" && format != "jpeg") || !reader.size().isValid())
+    if (path.isEmpty() || (format != "png" && format != "jpeg" && format != "webp") ||
+        !reader.size().isValid())
     {
         return false;
     }

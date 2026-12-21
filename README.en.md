@@ -18,7 +18,7 @@ The 1.0.0 candidate includes a [local MCP server](docs/design/14-mcp.md) and an 
 
 Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x64 Visual Studio developer shell on Windows. Configure, build and test with the commands in the [build guide](README.md#构建). Choose the `linux-release` preset on Linux. On Ubuntu, run `sudo apt-get install autoconf autoconf-archive automake libtool` first so vcpkg can build libsodium.
 
-On Windows, the optional `windows-desktop` preset needs Qt 6.12.0 MSVC x64. See the [desktop build steps](README.md#windows-桌面). Run `AtriBox.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
+On Windows, the optional `windows-desktop` preset needs Qt 6.12.0 MSVC x64 with Qt Image Formats. See the [desktop build steps](README.md#windows-桌面). Run `AtriBox.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
 
 See the [license](LICENSE) for distribution terms.
 

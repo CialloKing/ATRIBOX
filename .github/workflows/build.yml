@@ -46,7 +46,7 @@ jobs:
       - uses: actions/cache@v6
         if: runner.os == 'Windows'
         with:
-          path: build/qt-6.12.0/qtbase.7z
+          path: build/qt-6.12.0/*.7z
           key: qtbase-msvc-${{ hashFiles('cmake/prepare-qt.cmake') }}
       - name: Build and verify
         shell: pwsh
@@ -79,7 +79,7 @@ jobs:
             cmake --build --preset windows-desktop
             ctest --preset windows-desktop
             cmake --install build/windows-desktop --prefix build/stage-desktop
-            foreach ($file in 'AtriBox.exe','atribox-cli.exe','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll') {
+            foreach ($file in 'AtriBox.exe','atribox-cli.exe','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
               if (!(Test-Path "build/stage-desktop/$file")) { throw "Missing $file" }
             }
             if (Get-ChildItem build/stage-desktop -Filter '*-test.exe' -Recurse) { throw 'Test executable installed' }

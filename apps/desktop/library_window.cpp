@@ -641,7 +641,8 @@ void LibraryWindow::ChooseCover()
     }
     const auto source = QFileDialog::getOpenFileName(
         this, Ui("更换封面", "Change cover", "表紙を変更"), QString(),
-        Ui("图片 (*.png *.jpg *.jpeg)", "Images (*.png *.jpg *.jpeg)", "画像 (*.png *.jpg *.jpeg)"));
+        Ui("图片 (*.png *.jpg *.jpeg *.webp)", "Images (*.png *.jpg *.jpeg *.webp)",
+           "画像 (*.png *.jpg *.jpeg *.webp)"));
     if (source.isEmpty())
     {
         return;

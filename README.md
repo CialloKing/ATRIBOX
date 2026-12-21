@@ -28,7 +28,7 @@ Linux 将预设名换成 `linux-release`。在 Ubuntu 上先运行 `sudo apt-get
 
 ## Windows 桌面
 
-使用 Qt 6.12.0 MSVC x64。已有 SDK 时将 `QTDIR` 指向包含 `bin` 和 `lib` 的目录，跳过下面的前两行。准备脚本只下载并校验 Qt Base，放在本项目的构建目录。
+使用 Qt 6.12.0 MSVC x64。已有包含 Qt Image Formats 的 SDK 时将 `QTDIR` 指向包含 `bin` 和 `lib` 的目录，跳过下面的前两行。准备脚本下载并校验 Qt Base 和 Qt Image Formats，放在本项目的构建目录。
 
 ```powershell
 cmake -P cmake/prepare-qt.cmake
@@ -40,7 +40,7 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 & .\build\stage-desktop\AtriBox.exe
 ```
 
-从安装目录运行，旁边的 `atribox-cli.exe` 使用相同的档案选择规则。点击“添加作品”可先只填标题，之后在详情中用“关联程序”选择版本或输入新版本名。多个安装实例需要先选择一个。封面支持本地 PNG、JPEG，原文件保持不变。右键菜单可预览封面、编辑作品或移出库。
+从安装目录运行，旁边的 `atribox-cli.exe` 使用相同的档案选择规则。点击“添加作品”可先只填标题，之后在详情中用“关联程序”选择版本或输入新版本名。多个安装实例需要先选择一个。封面支持本地 PNG、JPEG、WebP，原文件保持不变。右键菜单可预览封面、编辑作品或移出库。
 
 在“设置”中单独选择界面语言、主副标题、主题、动效和托盘行为。详情页的“路线与笔记”可关联同一作品的快照，路线通关与作品通关分别确认。启用截图后，在已登记的游戏窗口按 Ctrl+Alt+F9。截图保存在本机，可在图库缩放、导出、标记剧透或设为详情背景。
 
