@@ -53,6 +53,7 @@ void LibraryWindow::Scan(const QString& root)
         return;
     }
     QDialog dialog(this);
+    dialog.setProperty("libraryReport", true);
     dialog.setWindowTitle(Ui("扫描与导入", "Scan and import", "スキャンと登録"));
     dialog.resize(920, 552);
     auto* layout = new QVBoxLayout(&dialog);

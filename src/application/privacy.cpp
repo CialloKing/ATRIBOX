@@ -85,6 +85,16 @@ Json Describe(Database& db, const Game& game)
 }
 } // namespace
 
+Result<std::int64_t> PrivacyGeneration(const std::filesystem::path& file)
+{
+    return storage::Invoke(file, Access::Read,
+                           [](Database& db)
+                           {
+                               auto row = db.Prepare("SELECT generation FROM privacy");
+                               return row.Step() ? row.Number(0) : std::int64_t(0);
+                           });
+}
+
 Result<Sync::Json> Privacy(const std::filesystem::path& file, const PrivacyRequest& request,
                            const std::string& password)
 {

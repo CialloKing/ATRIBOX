@@ -128,6 +128,7 @@ void LibraryWindow::ShowStatistics()
         return;
     }
     QDialog dialog(this);
+    dialog.setProperty("libraryReport", true);
     dialog.setWindowTitle(Ui("年度统计", "Annual report", "年間統計"));
     dialog.resize(1035, 765);
     auto* box = new QVBoxLayout(&dialog);

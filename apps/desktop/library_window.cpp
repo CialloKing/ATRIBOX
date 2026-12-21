@@ -2,6 +2,7 @@
 
 #include "application/journal.hpp"
 #include "application/launch.hpp"
+#include "application/privacy.hpp"
 #include "artwork.hpp"
 #include "game_list.hpp"
 #include "ui.hpp"
@@ -113,6 +114,34 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 }
             });
     Rebuild();
+    // CLI 可以在桌面打开时隐藏作品。先关闭仍持有旧内容的对话框，再刷新列表和计数。
+    auto* privacy = new QTimer(this);
+    connect(privacy, &QTimer::timeout, this,
+            [this]
+            {
+                const auto result = PrivacyGeneration(library_.File());
+                const auto* revision = std::get_if<std::int64_t>(&result);
+                if (!revision || *revision == privacyGeneration_)
+                {
+                    return;
+                }
+                if (auto* dialog = QApplication::activeModalWidget())
+                {
+                    // 与隐私变更无关的编辑表单仍可保存，不能在用户编辑时替换其作品指针。
+                    bool stale = Current() && std::holds_alternative<Error>(library_.Show(Current()->id));
+                    for (auto* parent = dialog; parent && parent != this; parent = parent->parentWidget())
+                    {
+                        stale |= parent->property("libraryReport").toBool();
+                    }
+                    if (stale && dialog->isEnabled() && isAncestorOf(dialog))
+                    {
+                        dialog->close();
+                    }
+                    return;
+                }
+                Refresh();
+            });
+    privacy->start(1000);
     setProperty("startInTray", tray_.isVisible() && settings_.value("startInTray", false).toBool());
 }
 
@@ -439,6 +468,16 @@ void LibraryWindow::ClearFilters()
 
 void LibraryWindow::Refresh(const std::string& selectId)
 {
+    const auto visibility = PrivacyGeneration(library_.File());
+    if (const auto* revision = std::get_if<std::int64_t>(&visibility))
+    {
+        if (privacyGeneration_ != *revision)
+        {
+            ClearFilters();
+            QPixmapCache::clear();
+        }
+        privacyGeneration_ = *revision;
+    }
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
     auto result =
         library_.List(search_->text().toStdString(), filter_->currentData().toString().toStdString(),

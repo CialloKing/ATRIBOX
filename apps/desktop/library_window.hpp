@@ -72,6 +72,7 @@ class LibraryWindow : public QWidget
     QWidget* content_ = nullptr;
     bool hotkey_ = false;
     bool capturing_ = false;
+    std::int64_t privacyGeneration_ = 0;
     QLineEdit* search_;
     QComboBox* filter_;
     QLabel* count_;
