@@ -147,8 +147,9 @@ int Run(CLI::App& app, int argc, char** argv)
             }
             const bool control = input.is_object() && input.contains("operation") &&
                                  input.at("operation").is_string() &&
-                                 input.at("operation").get<std::string>().starts_with("agent.");
-            auto reply = control ? Failure(Error(5, "PERMISSION_DENIED", "授权管理不接受批量输入"))
+                                 (input.at("operation").get<std::string>().starts_with("agent.") ||
+                                  input.at("operation").get<std::string>().starts_with("privacy."));
+            auto reply = control ? Failure(Error(5, "PERMISSION_DENIED", "授权与隐私管理不接受批量输入"))
                                  : runtime.Call(input);
             failed += reply.code != 0;
             if (lines)

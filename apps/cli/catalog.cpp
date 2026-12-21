@@ -96,6 +96,7 @@ std::string Permission(const std::string& name)
         "game.list",    "game.search",      "game.show",   "metadata.show", "metadata.search",
         "session.list", "session.programs", "rule.show",   "rule.detect",   "save.list",
         "save.diff",    "library.scan",     "remote.list", "sync.inspect",  "doctor.run",
+        "route.list", "screenshot.list", "stats.year",
         "task.list",    "task.get",         "events.list", "agent.audit"
     };
     static const std::set<std::string> write =
@@ -128,6 +129,7 @@ void RegisterOperations(CLI::App& app, Command& command)
     RegisterSessions(app, command);
     RegisterSaves(app, command);
     RegisterSync(app, command);
+    RegisterJournal(app, command);
 }
 
 Json Catalog(const CLI::App& app)
@@ -150,12 +152,14 @@ Json Catalog(const CLI::App& app)
             item["output_schema"] = Output();
             item["api_version"] = 1;
             item["permission"] = Permission(name);
-            item["read_only"] = Permission(name) == "read" || name == "daemon.status" ||
-                                name == "rule.export" || name == "library.watched" || name == "agent.plans" ||
+            item["read_only"] = Permission(name) == "read" || name == "privacy.list" ||
+                                name == "daemon.status" || name == "rule.export" ||
+                                name == "library.watched" || name == "agent.plans" ||
                                 name == "agent.grants" || name == "events.subscribe";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");
             item["requires_stopped"] = name == "save.restore" || name == "save.recover";
-            item["async"] = !name.starts_with("agent.") && !name.starts_with("task.") &&
+            item["async"] = !name.starts_with("privacy.") && name != "stats.export" &&
+                            !name.starts_with("agent.") && !name.starts_with("task.") &&
                             !name.starts_with("daemon.") && !name.starts_with("remote.") &&
                             !name.starts_with("events.") && name != "sync.batch" && name != "sync.retry";
             item["undo"] = name == "metadata.set" || name == "game.update";

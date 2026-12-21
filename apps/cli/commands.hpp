@@ -42,5 +42,6 @@ void RegisterLibrary(CLI::App& app, Command& command);
 void RegisterMetadata(CLI::App& app, Command& command);
 void RegisterSessions(CLI::App& app, Command& command);
 void RegisterSaves(CLI::App& app, Command& command);
+void RegisterJournal(CLI::App& app, Command& command);
 void RegisterSync(CLI::App& app, Command& command);
 } // namespace atri::cli
