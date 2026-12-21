@@ -1,4 +1,5 @@
 #include "application/library.hpp"
+#include "application/collections.hpp"
 #include "application/discovery.hpp"
 #include "application/launch.hpp"
 #include "application/worker.hpp"
@@ -42,6 +43,80 @@ Json Describe(const Game& game)
         result["editions"].push_back(std::move(version));
     }
     return result;
+}
+
+struct CollectionOptions
+{
+    std::string id, name, game, before;
+    bool confirmed = false;
+
+    Json Run(const Library& library, const std::string& action) const
+    {
+        Collections collections(library.File());
+        if (action == "list")
+        {
+            auto result = Json::array();
+            for (const auto& item : Unwrap(collections.List(game)))
+            {
+                Json row;
+                row["id"] = item.id;
+                row["name"] = item.name;
+                row["game_ids"] = item.games;
+                row["count"] = item.games.size();
+                result.push_back(std::move(row));
+            }
+            return result;
+        }
+        Json result;
+        result["id"] = id;
+        if (action == "create" || action == "rename")
+        {
+            result["id"] = Unwrap(collections.Save(id, name));
+        }
+        else if (action == "remove")
+        {
+            if (!confirmed)
+            {
+                throw Error(6, "CONFIRMATION_REQUIRED", "删除分类需要 --yes，不删除作品");
+            }
+            result["removed"] = Unwrap(collections.Remove(id));
+        }
+        else if (action == "move")
+        {
+            result["moved"] = Unwrap(collections.Move(id, game, before));
+        }
+        else
+        {
+            result["member"] = Unwrap(collections.SetMember(id, game, action == "add"));
+            result["game_id"] = game;
+        }
+        return result;
+    }
+};
+
+void RegisterCollections(CLI::App& app, Command& command)
+{
+    auto* group = app.add_subcommand("collection", "收藏夹和普通分类")->require_subcommand(1, 1);
+    auto args = std::make_shared<CollectionOptions>();
+    auto* list = group->add_subcommand("list", "按手动顺序列出分类和可见成员");
+    list->add_option("--game", args->game, "仅列出该作品的分类和成员关系");
+    auto* create = group->add_subcommand("create", "创建分类");
+    create->add_option("--name", args->name)->required();
+    group->add_subcommand("rename", "重命名分类")->add_option("--name", args->name)->required();
+    group->add_subcommand("remove", "删除分类，保留作品")->add_flag("--yes", args->confirmed);
+    group->add_subcommand("add", "添加成员")->add_option("--game", args->game)->required();
+    group->add_subcommand("drop", "移出成员")->add_option("--game", args->game)->required();
+    auto* move = group->add_subcommand("move", "移动分类或其中的作品");
+    move->add_option("--game", args->game, "不指定时移动分类");
+    move->add_option("--before", args->before, "目标分类或作品 ID，省略则移到末尾");
+    for (auto* sub : group->get_subcommands(nullptr))
+    {
+        if (sub != list && sub != create)
+        {
+            sub->add_option("--id", args->id, "分类 ID，收藏夹为 favorites")->required();
+        }
+        BindCommand(sub, args, command);
+    }
 }
 
 struct Options : std::enable_shared_from_this<Options>
@@ -308,6 +383,7 @@ struct Options : std::enable_shared_from_this<Options>
 } // namespace
 void RegisterLibrary(CLI::App& app, Command& command, const LibraryView& view)
 {
+    RegisterCollections(app, command);
     auto options = std::make_shared<Options>();
     options->view = view;
     options->Register(app, command);

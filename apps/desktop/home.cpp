@@ -56,12 +56,14 @@ QWidget* LibraryWindow::Navigation()
         connect(button, &QPushButton::clicked, this,
                 [this]
                 {
+                    collection_.clear();
                     ClearFilters();
                     Refresh();
                 });
     }
     libraryButton_->setChecked(true);
-    column->addStretch();
+    column->addSpacing(14);
+    column->addWidget(CollectionPanel(), 1);
     return sidebar;
 }
 
@@ -218,6 +220,7 @@ void LibraryWindow::ShowHome()
 
 void LibraryWindow::OpenGame(const std::string& id, bool resume)
 {
+    collection_.clear();
     ClearFilters();
     Refresh(id);
     // 展示期间作品可能已被移除或隐藏，不能继续启动刷新后自动选中的另一部作品。

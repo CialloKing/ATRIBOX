@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/collections.hpp"
 #include "application/launch.hpp"
 #include <set>
 
@@ -12,6 +13,7 @@ class QScrollArea;
 class QLabel;
 class QLineEdit;
 class GameList;
+class OrderedList;
 class QPushButton;
 
 void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atri::Error* failure = nullptr);
@@ -52,6 +54,18 @@ class LibraryWindow : public QWidget
     QWidget* Header();
     QWidget* Browser();
     QWidget* Navigation();
+    QWidget* CollectionPanel();
+    void EditCollection(const std::string& id = "");
+    void Membership();
+    void SetMember(const std::string& id, bool member);
+    void UpdateCollections();
+    void MoveItem(const std::string& id, const std::string& game, const std::string& before);
+    const atri::Collection* SelectedCollection() const;
+    atri::CollectionList collections_;
+    std::string collection_;
+    OrderedList* folders_;
+    QPushButton* favorite_;
+    QLabel* manualOrder_;
     void ShowHome();
     void OpenGame(const std::string& id, bool resume);
     std::string homeStamp_;

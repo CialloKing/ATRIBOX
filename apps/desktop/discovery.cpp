@@ -437,6 +437,7 @@ void LibraryWindow::Scan(const QString& root)
     dialog.exec();
     if (!selected.empty())
     {
+        collection_.clear();
         ClearFilters();
         Refresh(selected);
     }

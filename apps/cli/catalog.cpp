@@ -104,12 +104,13 @@ std::string Permission(const std::string& name)
         "game.list",    "game.search",      "game.show",   "metadata.show", "metadata.search",
         "session.list", "session.programs", "rule.show",   "rule.detect",   "save.list",
         "save.diff",    "library.scan",     "remote.list", "sync.inspect",  "doctor.run",
-        "route.list", "screenshot.list", "stats.year",
+        "route.list", "screenshot.list", "stats.year", "collection.list",
         "task.list",    "task.get",         "events.list", "agent.audit"
     };
     static const std::set<std::string> write =
     {
         "game.add",    "game.install", "game.update", "metadata.set", "session.update", "save.backup",
+        "collection.add", "collection.drop",
         "save.update", "task.pause",   "task.resume", "task.cancel",  "task.retry"
     };
     static const std::set<std::string> sensitive =

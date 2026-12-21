@@ -116,7 +116,8 @@ Json Execute(const Library& library, const Identity& user, const Json& spec, con
         }
         if (keyed)
         {
-            auto db = storage::OpenLibrary(file, op == "game.add" ? Access::Create : Access::Write);
+            auto db = storage::OpenLibrary(
+                file, (op == "game.add" || op == "collection.create") ? Access::Create : Access::Write);
             auto cached = Reserve(db, user, request);
             if (!cached.is_null())
             {

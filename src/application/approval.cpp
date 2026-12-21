@@ -124,7 +124,8 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
     {
         Deny();
     }
-    if (args.value("reveal", false) || (op == "stats.year" && !game.empty() && !args.contains("game")))
+    if (args.value("reveal", false) ||
+        ((op == "stats.year" || op == "collection.list") && !game.empty() && !args.contains("game")))
     {
         Deny();
     }

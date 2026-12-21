@@ -30,7 +30,7 @@ int main(int argc, char** argv)
     LibraryWindow window(profile.path().toStdWString());
     window.show();
     app.processEvents();
-    auto* items = window.findChild<QListWidget*>();
+    auto* items = window.findChild<QListWidget*>("libraryGames");
     auto* title = window.findChild<QLabel*>("title");
     auto* search = window.findChild<QLineEdit*>();
     if (items->count() != 1 || items->viewMode() != QListView::IconMode || title->text() != "星空")

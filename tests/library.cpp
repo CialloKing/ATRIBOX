@@ -1,5 +1,6 @@
 #include "application/library.hpp"
 #include "application/backups.hpp"
+#include "application/collections.hpp"
 #include "application/discovery.hpp"
 #include "application/journal.hpp"
 #include "application/launch.hpp"
@@ -302,6 +303,18 @@ void CheckSessions(const fs::path& root)
                 ordered("-released").front().id == other.id &&
                 ordered("-title").front().id == std::min(game.id, other.id),
             "library order or missing keys");
+    Collections folders(file);
+    const auto custom = Value(folders.Save("", "准备玩"));
+    Value(folders.SetMember(custom, game.id, true));
+    Value(folders.SetMember(custom, other.id, true));
+    Value(folders.SetMember(custom, game.id, true));
+    Value(folders.SetMember("favorites", game.id, true));
+    Value(folders.Move(custom, other.id, game.id));
+    const auto members = Value(Collections(file).List()).back().Select(Value(library.List()));
+    Require(members.size() == 2 && members.front().id == other.id, "collection order or duplicate");
+    Value(folders.Remove(custom));
+    Require(Value(folders.List()).front().Contains(game.id) && Value(library.List()).size() == 2,
+            "collection removal");
     Value(library.Remove(other.id, std::nullopt, false, true));
     Journal journal(file);
     Route route;
@@ -320,6 +333,7 @@ void CheckSessions(const fs::path& root)
         std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()))
             .year());
     Require(Value(library.List()).empty() && Value(monitor.List()).empty() &&
+                Value(folders.List()).front().games.empty() &&
                 Value(Statistics(library, filter)).at("seconds") == 0 &&
                 std::holds_alternative<Error>(journal.Routes(game.id, true)),
             "private records exposed");

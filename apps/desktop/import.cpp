@@ -814,6 +814,7 @@ void LibraryWindow::AddGame(const QString& path)
                         "Game added. Cover not saved. Check the profile folder.",
                         "作品は追加されましたが、表紙を保存できません。フォルダーを確認してください。")));
     }
+    collection_.clear();
     ClearFilters();
     Refresh(dialog.savedId);
 }

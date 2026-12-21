@@ -3,6 +3,7 @@
 #include "application/library.hpp"
 
 #include <QListWidget>
+#include <functional>
 
 class QComboBox;
 
@@ -16,7 +17,23 @@ struct Status
 Status StatusFor(const QString& code);
 void AddStatuses(QComboBox& box);
 
-class GameList : public QListWidget
+class OrderedList : public QListWidget
+{
+  public:
+    using Move = std::function<void(const std::string&, const std::string&)>;
+    void EnableOrder(Move move);
+
+  private:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    QPoint pressed_;
+    QPersistentModelIndex source_;
+    bool dragging_ = false;
+    Move move_;
+};
+
+class GameList : public OrderedList
 {
   public:
     explicit GameList(const QString& directory);

@@ -14,6 +14,8 @@
 
 P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授予对应的 route.list、screenshot.list 和 stats.year。限定作品的年度查询必须传匹配的 game。助手不能展开剧透、解锁、变更隐私、传输隐藏作品或向文件导出报告。读取范围在分页和计数之前生效。
 
+分类查询和成员增删需分别授权 `collection.list`、`collection.add`、`collection.drop`。限定作品时须传匹配的 game，返回的列表和数量仅包含该作品的关系。新建、改名、排序和删除分类仅向本机所有者开放。
+
 工具名把 CLI 操作名中的点号和连字符换成下划线，如 `game.show` 对应 `game_show`。发现结果带输入输出 Schema、只读及破坏性提示、原始操作名和权限。以实际清单为准。服务端在执行时独立核验。以下为初始化后的查询示例。
 
 ```json

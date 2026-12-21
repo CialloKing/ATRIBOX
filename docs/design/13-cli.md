@@ -62,6 +62,11 @@
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |
 | game relocate | --id、--installation、--executable、--if-revision，以 --dry-run 预览或 --yes 确认。只改路径并保留原实例 ID |
+| collection list | 按顺序返回分类及可见的 game_ids、count。可用 --game 限定为该作品所属分类及其自身的成员关系 |
+| collection create / rename | --name，重命名另传 --id |
+| collection add / drop | --id 分类 ID、--game 作品 ID，收藏夹使用 favorites |
+| collection move | --id 移动普通分类，传 --game 时改为移动该分类中的作品。--before 为同级目标 ID，省略则移到末尾 |
+| collection remove | --id、--yes，只删除普通分类和成员关系 |
 | game list | 列出有效作品，允许 --status 筛选。与 game search 共用 --sort，可取 title、created_at、last_played、play_seconds、released，前缀 - 表示降序，如 --sort=-last_played |
 | game search | 以 --query 执行字面子串搜索，百分号与下划线也按原文查找，可叠加 --status 筛选 |
 | game show | 以 --id 精确读取 |

@@ -318,6 +318,8 @@ QWidget* LibraryWindow::Browser()
     };
     connect(sort_, &QComboBox::currentIndexChanged, this, orderChanged);
     connect(direction_, &QPushButton::clicked, this, orderChanged);
+    manualOrder_ = Label(Ui("拖动作品排序", "Drag to reorder", "ドラッグで並べ替え"));
+    order->addWidget(manualOrder_);
     layout->addLayout(order);
 
     auto* games = new GameList(directory_);
@@ -341,6 +343,11 @@ QWidget* LibraryWindow::Browser()
             {
                 if (search_->text().isEmpty() && filter_->currentIndex() == 0)
                 {
+                    if (!collection_.empty())
+                    {
+                        libraryButton_->click();
+                        return;
+                    }
                     AddGame();
                 }
                 else
@@ -446,7 +453,23 @@ QWidget* LibraryWindow::Details()
     summary->addWidget(metadata);
     layout->addLayout(summary);
     connect(metadata, &QPushButton::clicked, this, &LibraryWindow::EditMetadata);
-    layout->addSpacing(11);
+    auto* organize = new QHBoxLayout;
+    favorite_ = Button("", "link");
+    auto* membership = Button(Ui("分类…", "Collections…", "分類…"), "link");
+    organize->addWidget(favorite_);
+    organize->addStretch();
+    organize->addWidget(membership);
+    connect(favorite_, &QPushButton::clicked, this,
+            [this]
+            {
+                if (Current() && !collections_.empty())
+                {
+                    SetMember("favorites", !collections_.front().Contains(Current()->id));
+                }
+            });
+    connect(membership, &QPushButton::clicked, this, &LibraryWindow::Membership);
+    layout->addLayout(organize);
+    layout->addSpacing(4);
     auto* plans = new QHBoxLayout;
     plans->addWidget(Label(Ui("启动方案", "Launch", "起動設定")));
     plans->addStretch();
@@ -525,10 +548,12 @@ void LibraryWindow::Refresh(const std::string& selectId)
         }
         privacyGeneration_ = *revision;
     }
-    if (!selectId.empty())
+    if (!selectId.empty() && homeButton_->isChecked())
     {
+        collection_.clear();
         libraryButton_->setChecked(true);
     }
+    UpdateCollections();
     const bool home = homeButton_->isChecked();
     home_->setVisible(home);
     browser_->setVisible(!home);
@@ -549,6 +574,10 @@ void LibraryWindow::Refresh(const std::string& selectId)
                                                 : Ui("↑ 升序", "↑ Asc", "↑ 昇順"));
     LibraryView view;
     view.sort = (direction_->isChecked() ? "-" : "") + sort_->currentData().toString().toStdString();
+    if (!collection_.empty())
+    {
+        view.sort = "title";
+    }
     auto result =
         library_.List(search_->text().toStdString(), filter_->currentData().toString().toStdString(),
                       settings_.value("primary").toString().toStdString(),
@@ -568,7 +597,12 @@ void LibraryWindow::Refresh(const std::string& selectId)
         Report(*error);
         return;
     }
-    items_->SetGames(std::get<Games>(std::move(result)), id);
+    auto games = std::get<Games>(std::move(result));
+    if (const auto* folder = SelectedCollection())
+    {
+        games = folder->Select(std::move(games));
+    }
+    items_->SetGames(std::move(games), id);
     count_->setText(QString(Ui("%1 部作品", "%1 games", "%1 作品")).arg(items_->count()));
     items_->setVisible(items_->count() > 0);
     empty_->setVisible(items_->count() == 0);
@@ -580,6 +614,13 @@ void LibraryWindow::Refresh(const std::string& selectId)
                       "ゲームフォルダー、プログラム、ショートカットをドロップして作品を検出します。"));
     emptyAction_->setText(filtered ? Ui("清除筛选", "Clear filters", "絞り込みを解除")
                                    : Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
+    if (!filtered && !collection_.empty())
+    {
+        emptyMessage_->setText(Ui("暂无作品，在全部作品中选择收藏或分类",
+                                  "No games yet. Add games from All games.",
+                                  "すべての作品から追加してください"));
+        emptyAction_->setText(libraryButton_->text());
+    }
     emptyAction_->show();
     ShowDetails();
 }
@@ -600,6 +641,9 @@ void LibraryWindow::ShowDetails()
         identity_->clear();
         return;
     }
+    const bool saved = !collections_.empty() && collections_.front().Contains(game->id);
+    favorite_->setText(saved ? Ui("★ 已收藏", "★ Saved", "★ お気に入り済")
+                             : Ui("☆ 收藏", "☆ Favorite", "☆ お気に入り"));
     const auto title = Text(game->display_title.empty() ? game->title : game->display_title);
     const auto subtitle = Text(game->subtitle);
     subtitle_->setVisible(!subtitle.isEmpty());

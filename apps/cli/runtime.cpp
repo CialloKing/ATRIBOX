@@ -142,6 +142,10 @@ Json Runtime::Visible() const
                 {
                     required.push_back("if_revision");
                 }
+                if (name == "collection.list" && !user.scope.value("game", "").empty())
+                {
+                    required.push_back("game");
+                }
                 if (name == "game.launch")
                 {
                     required.push_back("installation");

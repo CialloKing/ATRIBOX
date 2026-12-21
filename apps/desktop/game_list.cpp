@@ -3,8 +3,11 @@
 #include "artwork.hpp"
 #include "ui.hpp"
 
+#include <QApplication>
 #include <QComboBox>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QScrollBar>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
 #include <QWheelEvent>
@@ -119,8 +122,78 @@ void AddStatuses(QComboBox& box)
     }
 }
 
+void OrderedList::EnableOrder(Move move)
+{
+    move_ = std::move(move);
+    source_ = QModelIndex();
+    dragging_ = false;
+    viewport()->unsetCursor();
+}
+
+void OrderedList::mousePressEvent(QMouseEvent* event)
+{
+    pressed_ = event->position().toPoint();
+    source_ = indexAt(pressed_);
+    dragging_ = false;
+    QListWidget::mousePressEvent(event);
+}
+
+void OrderedList::mouseMoveEvent(QMouseEvent* event)
+{
+    const auto point = event->position().toPoint();
+    if (move_ && event->buttons().testFlag(Qt::LeftButton) && source_.isValid() &&
+        source_.flags().testFlag(Qt::ItemIsDragEnabled) &&
+        (dragging_ || (point - pressed_).manhattanLength() >= QApplication::startDragDistance()))
+    {
+        dragging_ = true;
+        viewport()->setCursor(Qt::ClosedHandCursor);
+        if (point.y() < 18 || point.y() > viewport()->height() - 18)
+        {
+            auto* bar = verticalScrollBar();
+            bar->setValue(bar->value() + (point.y() < 18 ? -1 : 1) * bar->singleStep());
+        }
+        return;
+    }
+    QListWidget::mouseMoveEvent(event);
+}
+
+void OrderedList::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (!dragging_ || event->button() != Qt::LeftButton)
+    {
+        QListWidget::mouseReleaseEvent(event);
+        return;
+    }
+    dragging_ = false;
+    viewport()->unsetCursor();
+    setState(NoState);
+    const auto point = event->position().toPoint();
+    if (!source_.isValid() || !viewport()->rect().contains(point))
+    {
+        return;
+    }
+    // 只提交源和目标 ID，刷新后仍以数据库顺序建立行与作品的对应。
+    auto* target = itemAt(point);
+    if (target)
+    {
+        const auto center = visualItemRect(target).center();
+        if (!target->flags().testFlag(Qt::ItemIsDragEnabled) ||
+            (viewMode() == IconMode ? point.x() > center.x() : point.y() > center.y()))
+        {
+            target = item(row(target) + 1);
+        }
+    }
+    const auto source = source_.data(Qt::UserRole).toString().toStdString();
+    const auto before = target ? target->data(Qt::UserRole).toString().toStdString() : "";
+    if (move_ && !source.empty() && source != before)
+    {
+        move_(source, before);
+    }
+}
+
 GameList::GameList(const QString& directory)
 {
+    setObjectName("libraryGames");
     setAccessibleName(Ui("作品", "Games", "作品"));
     setItemDelegate(new GameDelegate(this, directory));
     setSelectionMode(SingleSelection);
@@ -135,6 +208,8 @@ void GameList::SetGrid(bool enabled)
 {
     setViewMode(enabled ? IconMode : ListMode);
     setMovement(Static);
+    setDragEnabled(false);
+    setAcceptDrops(false);
     setResizeMode(Adjust);
     setWrapping(enabled);
     setFlow(enabled ? LeftToRight : TopToBottom);

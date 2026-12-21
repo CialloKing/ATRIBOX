@@ -28,6 +28,20 @@ CREATE TABLE games (
 ) STRICT;
 
 CREATE VIEW accessible_games AS SELECT * FROM games WHERE hidden=0;
+CREATE TABLE collections (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    position INTEGER NOT NULL
+) STRICT;
+INSERT INTO collections VALUES('favorites','',0);
+CREATE TABLE collection_members (
+    collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    game_id TEXT NOT NULL REFERENCES games(id),
+    position INTEGER NOT NULL,
+    PRIMARY KEY(collection_id,game_id)
+) STRICT;
+CREATE INDEX collection_order ON collection_members(collection_id,position);
+
 CREATE TABLE privacy (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1),
     generation INTEGER NOT NULL DEFAULT 0,
