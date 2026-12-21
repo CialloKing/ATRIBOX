@@ -408,7 +408,31 @@ void CheckSessions(const fs::path& root)
                 std::get<Error>(personal.SetPersonal(game.id, saved.at("revision"), Review())).code ==
                     "REVISION_CONFLICT",
             "personal review isolation");
+    LibraryView combined;
+    combined.developer = "应隐藏的开发商";
+    auto& criteria = combined.filter;
+    criteria.installed = "yes";
+    criteria.source = "bangumi";
+    criteria.rating_min = 9;
+    criteria.seconds_max = 64;
+    criteria.personal.tags.emplace_back("珍藏");
+    criteria.site.tags.emplace_back("来源标签");
+    const auto matches = [&]
+    {
+        return Value(library.List(game.title, "unplayed", "", "", combined));
+    };
+    Require(matches().at(0).id == game.id, "combined filters");
+    criteria.site.mode = "exclude";
+    Require(matches().empty(), "excluded site tag");
+    criteria = LibraryFilter();
+    combined.developer.clear();
+    criteria.released_to = "2020";
+    Require(matches().size() == 1 && matches().front().id == other.id, "missing release day");
+    criteria.released_to.clear();
+    criteria.rating_max = 10;
+    Require(matches().size() == 1, "unrated included");
     Value(personal.SetPersonal(game.id, metadata.revision, Review()));
+    Require(matches().empty(), "rating change");
     Require(Value(personal.Personal(game.id)).at("tags").empty() &&
                 Value(library.GetMetadata(game.id)).fields.at("tags").value == "来源标签",
             "source tags modified");

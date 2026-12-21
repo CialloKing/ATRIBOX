@@ -20,6 +20,8 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 
 `game_search` 的 query 在本地检索，支持全拼、首字母和按顺序出现的标题片段。完整命中优先，同一级按 sort 排列。不发起资料站查询。
 
+`game_list` 和 `game_search` 共用组合筛选。installed 为 yes/no，source 为已关联站点，rating_min、rating_max、seconds_min、seconds_max 为整数，released_from、released_to 为年、年月或完整日期。personal_tag 和 site_tag 分别传标签数组，personal_mode 和 site_mode 可选 all、any、exclude。范围包含边界，未评分或未知日期不匹配对应的范围。
+
 授权 `game.developers` 后可用 `game_developers` 列出当前范围的开发商、数量和作品 ID。`game_list` 与 `game_search` 支持用 developer 全名筛选，先限定作品权限再分组和分页。
 
 分类查询和成员增删需分别授权 `collection.list`、`collection.add`、`collection.drop`。限定作品时须传匹配的 game，返回的列表和数量仅包含该作品的关系。增删成员可传 `if_revision` 复核作品修订。新建、改名、排序和删除分类仅向本机所有者开放。

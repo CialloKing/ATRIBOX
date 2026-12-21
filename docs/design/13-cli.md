@@ -75,6 +75,7 @@
 | game developers | 离线列出有效开发商，返回 name、count、game_ids。只统计当前可见作品 |
 | game list | 列出有效作品，允许 --status 和 --developer 开发商全名筛选。与 game search 共用 --sort，可取 title、created_at、last_played、play_seconds、released，前缀 - 表示降序，如 --sort=-last_played |
 | game search | --query 离线检索原文、标题拼音或首字母，支持按空格分隔的有序标题片段。完整命中优先，同一等级沿用作品排序。可叠加 --status 和 --developer 筛选 |
+| game list / search 组合条件 | --installed yes/no 按本机登记，--source 按已关联站点。--rating-min/max（个人 1–10）、--seconds-min/max（累计秒）、--released-from/to（YYYY、YYYY-MM 或 YYYY-MM-DD）为闭区间，可只给一端，忽略未评分或未知日期。--personal-tag 和 --site-tag 可重复，分别用 --personal-mode 和 --site-mode 指定 all（默认）、any、exclude。不同条件取交集 |
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |

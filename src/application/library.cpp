@@ -361,6 +361,14 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
     {
         return Error(2, "INVALID_STATUS", "未知的游玩状态");
     }
+    try
+    {
+        CheckFilter(view.filter);
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
     return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
@@ -380,8 +388,11 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                                             return !found->second.contains(game.id);
                                         });
                       }
-                      const bool byRelease = view.sort.ends_with("released");
-                      if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds"))
+                      const auto& filter = view.filter;
+                      const bool byRelease = view.sort.ends_with("released") ||
+                                             !filter.released_from.empty() || !filter.released_to.empty();
+                      if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds") ||
+                          filter.seconds_min || filter.seconds_max)
                       {
                           ReadActivity(db, games, view.game);
                       }
@@ -389,6 +400,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                       {
                           ReadDisplayFields(db, games, primary, secondary, byRelease);
                       }
+                      FilterGames(db, games, filter);
                       if (view.sort != "title")
                       {
                           OrderGames(games, view.sort);

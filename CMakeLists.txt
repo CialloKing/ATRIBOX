@@ -39,6 +39,7 @@ add_library(atribox-core STATIC
     src/application/search.cpp
     src/application/library.cpp
     src/application/journal.cpp
+    src/application/filter.cpp
     src/application/game_transfer.cpp
     src/application/metadata.cpp
     src/application/profile.cpp

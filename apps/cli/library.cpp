@@ -177,12 +177,28 @@ struct Options : std::enable_shared_from_this<Options>
         install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
         game->add_subcommand("developers", "按本地有效资料列出开发商和可见作品");
         auto* list = game->add_subcommand("list", "列出作品");
-        list->add_option("--developer", view.developer, "按开发商全名筛选");
-        list->add_option("--status", status);
         auto* search = game->add_subcommand("search", "离线搜索标题、别名、拼音、来源 ID 及相关资料");
         search->add_option("--query", query)->required();
-        search->add_option("--status", status);
-        search->add_option("--developer", view.developer, "按开发商全名筛选");
+        auto& f = view.filter;
+        const auto filters = [&](CLI::App* op)
+        {
+            op->add_option("--status", status);
+            op->add_option("--developer", view.developer, "按开发商全名筛选");
+            op->add_option("--installed", f.installed, "本机已登记安装实例 yes/no");
+            op->add_option("--source", f.source, "已关联的站点代号");
+            op->add_option("--rating-min", f.rating_min, "个人评分下限 1–10");
+            op->add_option("--rating-max", f.rating_max, "个人评分上限 1–10");
+            op->add_option("--seconds-min", f.seconds_min, "累计游玩秒数下限");
+            op->add_option("--seconds-max", f.seconds_max, "累计游玩秒数上限");
+            op->add_option("--released-from", f.released_from, "最早发售 YYYY[-MM[-DD]]");
+            op->add_option("--released-to", f.released_to, "最晚发售 YYYY[-MM[-DD]]");
+            op->add_option("--personal-tag", f.personal.tags, "个人标签，可重复");
+            op->add_option("--personal-mode", f.personal.mode, "all/any/exclude");
+            op->add_option("--site-tag", f.site.tags, "站点标签，可重复");
+            op->add_option("--site-mode", f.site.mode, "all/any/exclude");
+        };
+        filters(list);
+        filters(search);
         auto* show = game->add_subcommand("show", "读取作品详情");
         show->add_option("--id", id)->required();
         auto* update = game->add_subcommand("update", "修改标题或游玩状态");

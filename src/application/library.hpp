@@ -43,11 +43,30 @@ struct Game
     int release_day = 0;
 };
 
+struct TagFilter
+{
+    std::vector<std::string> tags;
+    std::string mode = "all";
+    bool operator==(const TagFilter&) const = default;
+};
+
+struct LibraryFilter
+{
+    std::string installed;
+    std::string source;
+    std::optional<int> rating_min, rating_max;
+    std::optional<std::int64_t> seconds_min, seconds_max;
+    std::string released_from, released_to;
+    TagFilter personal, site;
+    bool operator==(const LibraryFilter&) const = default;
+};
+
 struct LibraryView
 {
     std::string sort = "title";
     std::string game = "";
     std::string developer = "";
+    LibraryFilter filter = LibraryFilter();
 };
 
 struct GameChanges
