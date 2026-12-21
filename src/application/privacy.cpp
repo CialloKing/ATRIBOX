@@ -41,7 +41,7 @@ void Verify(Database& db, const std::string& password, bool first, bool preview)
         {
             throw Error(1, "UNLOCK_FAILED", "无法保存口令验证信息");
         }
-        auto insert = db.Prepare("INSERT INTO privacy VALUES(1,?)");
+        auto insert = db.Prepare("INSERT INTO privacy(singleton,verifier) VALUES(1,?)");
         insert.Bind(1, encoded.data());
         insert.Step();
     }
@@ -159,6 +159,7 @@ Result<Sync::Json> Privacy(const std::filesystem::path& file, const PrivacyReque
                 clear.Step();
                 if (hide)
                 {
+                    db.Execute("UPDATE privacy SET generation=generation+1");
                     auto revoke =
                         db.Prepare("UPDATE grants SET revoked=1 WHERE json_extract(scope,'$.game')=?");
                     revoke.Bind(1, game.id);

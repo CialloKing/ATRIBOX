@@ -25,14 +25,21 @@ Json Describe(Database& db, const Identity& user, const std::string& id, bool de
     result["failed"] = row.Number(6);
     if (details)
     {
-        auto items =
-            db.Prepare("SELECT coalesce(result,'null') FROM task_items WHERE task_id=? ORDER BY position");
+        // 投影可能已删去作品 ID，扫描和年度统计也可能只返回汇总值。隐藏后不再展示旧的此类结果。
+        auto items = db.Prepare(R"sql(
+            SELECT coalesce(result,'null'),request,
+                   privacy_generation < coalesce((SELECT generation FROM privacy),0)
+                   AND (json_type(request,'$.fields') IS NOT NULL
+                        OR json_extract(request,'$.operation') IN ('stats.year','library.scan'))
+              FROM task_items WHERE task_id=? ORDER BY position
+        )sql");
         items.Bind(1, id);
         auto& results = result["results"] = Json::array();
         while (items.Step())
         {
             const auto document = items.Text(0);
-            if (storage::ContainsPrivateData(db, document))
+            if (items.Number(2) || storage::ContainsPrivateData(db, items.Text(1)) ||
+                storage::ContainsPrivateData(db, document))
             {
                 Json blocked;
                 blocked["ok"] = false;
@@ -224,6 +231,13 @@ void Work(const Library& library, const Identity& user, const std::string& id, c
             }
             index = pending.Number(0);
             input = Json::parse(pending.Text(1));
+            // 以开始执行时的可见范围为准，避免执行与结果落库之间发生隐藏。
+            auto mark = db.Prepare(
+                "UPDATE task_items SET privacy_generation=coalesce((SELECT generation FROM privacy),0) "
+                "WHERE task_id=? AND position=?");
+            mark.Bind(1, id);
+            mark.Bind(2, index);
+            mark.Step();
             if (!input.contains("idempotency_key"))
             {
                 input["idempotency_key"] = id + "/" + std::to_string(index);

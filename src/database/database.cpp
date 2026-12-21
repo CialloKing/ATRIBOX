@@ -29,6 +29,7 @@ CREATE TABLE games (
 CREATE VIEW accessible_games AS SELECT * FROM games WHERE hidden=0;
 CREATE TABLE privacy (
     singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+    generation INTEGER NOT NULL DEFAULT 0,
     verifier TEXT NOT NULL
 ) STRICT;
 CREATE TABLE editions (
@@ -284,6 +285,7 @@ CREATE TABLE task_items (
     task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
     position INTEGER NOT NULL,
     request TEXT NOT NULL,
+    privacy_generation INTEGER NOT NULL DEFAULT 0,
     result TEXT,
     ok INTEGER GENERATED ALWAYS AS (json_extract(result,'$.ok')) STORED,
     PRIMARY KEY(task_id,position)

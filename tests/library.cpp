@@ -1,7 +1,10 @@
 #include "application/library.hpp"
+#include "application/journal.hpp"
 #include "application/launch.hpp"
+#include "application/privacy.hpp"
 #include "application/saves.hpp"
 #include "application/sessions.hpp"
+#include "application/statistics.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -179,6 +182,28 @@ void CheckSessions(const fs::path& root)
     Require(edited.state == "interrupted" && edited.revision == 2 &&
                 std::get<Error>(restarted.Edit(session.id, 1, 0)).exit_code == 7,
             "recovery or stale edit");
+
+    const Library library(file);
+    Journal journal(file);
+    Route route;
+    route.name = "隐藏分支";
+    route.spoiler = true;
+    Value(journal.Edit(game.id, Value(library.Show(game.id)).revision, route, false, false));
+    Require(!Value(journal.Routes(game.id)).at("items").front().contains("name"), "spoiler");
+    PrivacyRequest request;
+    request.action = "hide";
+    request.game = game.id;
+    request.revision = Value(library.Show(game.id)).revision;
+    request.confirmed = true;
+    Value(Privacy(file, request, "test-only"));
+    YearFilter filter;
+    filter.year = int(
+        std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()))
+            .year());
+    Require(Value(library.List()).empty() && Value(monitor.List()).empty() &&
+                Value(Statistics(library, filter)).at("seconds") == 0 &&
+                std::holds_alternative<Error>(journal.Routes(game.id, true)),
+            "private records exposed");
 }
 } // namespace
 
