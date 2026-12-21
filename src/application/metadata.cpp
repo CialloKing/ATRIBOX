@@ -133,6 +133,35 @@ Result<Metadata> Library::GetMetadata(const std::string& id) const
                   });
 }
 
+void storage::StoreSubject(Database& db, const std::string& game, const Subject& subject)
+{
+    auto find = db.Prepare("SELECT game_id,external_id FROM external_ids WHERE source=? "
+                           "AND (game_id=? OR external_id=?)");
+    find.Bind(1, subject.source);
+    find.Bind(2, game);
+    find.Bind(3, subject.external_id);
+    if (!find.Step())
+    {
+        auto bind = db.Prepare("INSERT INTO external_ids(game_id,source,external_id) VALUES(?,?,?)");
+        bind.Bind(1, game);
+        bind.Bind(2, subject.source);
+        bind.Bind(3, subject.external_id);
+        bind.Step();
+    }
+    else if (find.Text(0) != game || find.Text(1) != subject.external_id)
+    {
+        throw Error(7, "BINDING_CONFLICT", "该作品或外部 ID 已有其他关联");
+    }
+    for (const auto& [field, value] : subject.fields)
+    {
+        // 缺失值可能来自服务端的临时降级，保留上次成功获取的内容。
+        if (value.find_first_not_of(" \t\r\n") != std::string::npos)
+        {
+            StoreField(db, game, field, subject.source, value);
+        }
+    }
+}
+
 Result<Metadata> Library::ApplySubject(const std::string& id, const Subject& subject,
                                        std::int64_t expected_revision, bool confirmed) const
 {
@@ -147,32 +176,7 @@ Result<Metadata> Library::ApplySubject(const std::string& id, const Subject& sub
     return Modify(file_, id, expected_revision,
                   [&](Database& db, const std::string& game)
                   {
-                      auto find = db.Prepare("SELECT game_id,external_id FROM external_ids WHERE source=? "
-                                             "AND (game_id=? OR external_id=?)");
-                      find.Bind(1, subject.source);
-                      find.Bind(2, game);
-                      find.Bind(3, subject.external_id);
-                      if (!find.Step())
-                      {
-                          auto bind = db.Prepare(
-                              "INSERT INTO external_ids(game_id,source,external_id) VALUES(?,?,?)");
-                          bind.Bind(1, game);
-                          bind.Bind(2, subject.source);
-                          bind.Bind(3, subject.external_id);
-                          bind.Step();
-                      }
-                      else if (find.Text(0) != game || find.Text(1) != subject.external_id)
-                      {
-                          throw Error(7, "BINDING_CONFLICT", "该作品或外部 ID 已有其他关联");
-                      }
-                      for (const auto& [field, value] : subject.fields)
-                      {
-                          // 缺失值可能来自服务端的临时降级，保留上次成功获取的内容。
-                          if (value.find_first_not_of(" \t\r\n") != std::string::npos)
-                          {
-                              StoreField(db, game, field, subject.source, value);
-                          }
-                      }
+                      StoreSubject(db, game, subject);
                   });
 }
 

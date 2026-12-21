@@ -167,8 +167,12 @@ const fs::path& Library::File() const
 }
 
 Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable,
-                          const std::string& steamAppId) const
+                          const std::string& steamAppId, const std::optional<Subject>& confirmedSubject) const
 {
+    if (confirmedSubject && !ValidExternalId(confirmedSubject->source, confirmedSubject->external_id))
+    {
+        return Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
+    }
     return Invoke(file_, Access::Create,
                   [&](Database& db)
                   {
@@ -185,6 +189,11 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
 
                       const auto editionId = AddEdition(db, id, editionName);
                       RegisterProgram(db, editionId, program, steamAppId);
+                      if (confirmedSubject)
+                      {
+                          // 外部 ID 可能已在预览期间被其他作品占用。冲突时连同安装登记一起回滚。
+                          StoreSubject(db, id, *confirmedSubject);
+                      }
                       auto result = Find(db, id);
                       transaction.Commit();
                       return result;

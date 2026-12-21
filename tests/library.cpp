@@ -138,6 +138,16 @@ void CheckLibrary(const fs::path& root)
     Require(std::get<Error>(library.ApplySubject(more.id, subject, 1, true)).code == "BINDING_CONFLICT" &&
                 Value(library.List("stars")).size() == 1,
             "ambiguous link");
+    Require(std::get<Error>(library.Add("冲突", "原版", scan.root, "", subject)).code == "BINDING_CONFLICT" &&
+                Value(library.List("冲突")).empty(),
+            "partial import");
+    Subject steam("steam", "1230140");
+    steam.fields["original"] = game.title;
+    const auto imported = Value(library.Add("自定标题", game.edition, scan.root, "", steam));
+    Require(imported.title == "自定标题" &&
+                imported.editions.front().installations.front().steam_app_id.empty() &&
+                Value(library.GetMetadata(imported.id)).fields.at("original").value == game.title,
+            "linked import changed local identity or launch permissions");
     Value(library.EditField(second.id, "description", "自己的简介", 4));
     subject.fields["description"] = "新简介";
     subject.fields["aliases"] = "";

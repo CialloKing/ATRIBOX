@@ -57,5 +57,6 @@ std::string RequireText(const std::string& value);
 std::string PathKey(const std::filesystem::path& path);
 Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected = std::nullopt);
 Metadata ReadMetadata(Database& db, const Game& game);
+void StoreSubject(Database& db, const std::string& game, const Subject& subject);
 void Touch(Database& db, const std::string& id);
 } // namespace atri::storage
