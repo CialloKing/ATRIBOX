@@ -231,7 +231,7 @@ void LibraryWindow::ShowSessions()
                 std::vector<std::filesystem::path> paths;
                 for (const auto& path : files)
                 {
-                    paths.emplace_back(path.toStdWString());
+                    paths.emplace_back(FilePath(path));
                 }
                 if (!paths.empty())
                 {

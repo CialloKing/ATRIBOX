@@ -361,7 +361,7 @@ void ImportDialog::Select(const QString& path, const QString& program)
                              : Ui("正在识别程序…", "Reading program information…", "プログラムを確認中…"));
     RunAsync(
         *this,
-        [library = library_, root = path.toStdWString(), selected = program.toStdWString()]
+        [library = library_, root = FilePath(path), selected = FilePath(program)]
         {
             return DiscoverGame(library, root, selected);
         },
@@ -768,7 +768,7 @@ void ImportDialog::Save(bool link)
     }
     const auto result =
         library_.Add(title_.text().trimmed().toStdString(), edition_.text().trimmed().toStdString(),
-                     program_.toStdWString(), "", link ? subject_ : std::nullopt);
+                     FilePath(program_), "", link ? subject_ : std::nullopt);
     if (const auto* error = std::get_if<Error>(&result))
     {
         status_.setText(

@@ -1,9 +1,12 @@
 #include "application/privacy.hpp"
 #include "library_window.hpp"
 #include "subject.hpp"
+#include "ui.hpp"
 
 #include <QApplication>
 #include <QComboBox>
+#include <QDir>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -15,7 +18,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    QTemporaryDir profile;
+    QTemporaryDir profile(QDir::tempPath() + "/AtriBox 星空-XXXXXX");
     if (!profile.isValid() || argc != 2)
     {
         return 1;
@@ -29,7 +32,8 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    LibraryWindow window(profile.path().toStdWString());
+    const auto directory = FilePath(profile.path());
+    LibraryWindow window(directory);
     window.show();
     app.processEvents();
     auto* items = window.findChild<QListWidget*>("libraryGames");
@@ -59,14 +63,14 @@ int main(int argc, char** argv)
     search->clear();
     const auto* program = window.findChild<QComboBox*>("installations");
     if (items->viewMode() != QListView::ListMode || !title->isVisible() ||
-        !program->currentText().contains("atribox-cli.exe"))
+        !program->currentText().contains(QFileInfo(cli).fileName()))
     {
         return 5;
     }
     auto* sort = window.findChild<QComboBox*>("librarySort");
     sort->setCurrentIndex(sort->findData("last_played"));
     window.findChild<QPushButton*>("sortDirection")->click();
-    LibraryWindow reopened(profile.path().toStdWString());
+    LibraryWindow reopened(directory);
     if (reopened.findChild<QComboBox*>("librarySort")->currentData() != "last_played" ||
         !reopened.findChild<QPushButton*>("sortDirection")->isChecked())
     {
@@ -84,7 +88,7 @@ int main(int argc, char** argv)
     {
         return 12;
     }
-    const atri::Library library(std::filesystem::path(profile.path().toStdWString()) / "atri.db");
+    const atri::Library library(directory / "atri.db");
     const auto another = library.Add("另一部作品");
     if (!std::holds_alternative<atri::Game>(another) ||
         !std::holds_alternative<atri::Metadata>(

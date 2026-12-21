@@ -213,7 +213,7 @@ void LibraryWindow::Scan(const QString& root)
     const auto readOptions = [&]
     {
         ScanOptions request;
-        request.root = path.text().trimmed().toStdWString();
+        request.root = FilePath(path.text().trimmed());
         request.depth = depth.value();
         request.steam = steam.isChecked();
         for (const auto& name : ignore.text().split(';', Qt::SkipEmptyParts))
@@ -241,8 +241,7 @@ void LibraryWindow::Scan(const QString& root)
                     ? QString(Ui("%1 项待确认", "%1 pending", "%1 件確認待ち")).arg(item.pending.size())
                 : item.state == "pending" ? QString(Ui("等待扫描", "Waiting", "待機中"))
                                           : QString(Ui("目录不可用", "Folder unavailable", "利用不可"));
-            saved.addItem(summary + "  ·  " + QString::fromStdWString(item.options.root.wstring()),
-                          QString::fromStdString(item.id));
+            saved.addItem(summary + "  ·  " + PathText(item.options.root), QString::fromStdString(item.id));
         }
         saved.setCurrentIndex(-1);
         unwatch.setEnabled(false);
@@ -251,7 +250,7 @@ void LibraryWindow::Scan(const QString& root)
             [&](int index)
             {
                 const auto& item = roots.at(index).options;
-                path.setText(QString::fromStdWString(item.root.wstring()));
+                path.setText(PathText(item.root));
                 depth.setValue(item.depth);
                 steam.setChecked(item.steam);
                 QStringList excludes;
@@ -399,7 +398,7 @@ void LibraryWindow::Scan(const QString& root)
                     continue;
                 }
                 const auto edition = table.item(row, 1)->text().toStdString();
-                const auto program = QString::fromStdString(c.executable).toStdWString();
+                const auto program = FromUtf8(c.executable);
                 const auto result =
                     target.currentIndex() == 0
                         ? library_.Add(table.item(row, 0)->text().toStdString(), edition, program,

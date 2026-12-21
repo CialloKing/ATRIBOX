@@ -409,7 +409,7 @@ void LibraryWindow::ShowSaves()
                 if (!folder.isEmpty())
                 {
                     const auto id = selected();
-                    const auto path = std::filesystem::path(folder.toStdWString()) / id;
+                    const auto path = FilePath(folder) / id;
                     run(
                         Ui("正在导出并校验快照…", "Exporting and verifying…", "書き出しと検証中…"),
                         [=]

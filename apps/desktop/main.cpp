@@ -28,7 +28,7 @@ int main(int argc, char** argv)
     std::optional<std::filesystem::path> requested;
     if (parser.isSet("data-dir"))
     {
-        requested = parser.value("data-dir").toStdWString();
+        requested = FilePath(parser.value("data-dir"));
     }
     const auto directory = atri::DataDirectory(requested);
     if (const auto* error = std::get_if<atri::Error>(&directory))
@@ -41,7 +41,7 @@ int main(int argc, char** argv)
     const auto check = atri::DatabaseBackups(file).Check();
     if (const auto* error = std::get_if<atri::Error>(&check))
     {
-        QSettings settings(QString::fromStdWString((folder / "desktop.ini").wstring()), QSettings::IniFormat);
+        QSettings settings(PathText(folder / "desktop.ini"), QSettings::IniFormat);
         uiLanguage = settings.value("language", 0).toInt();
         ManageBackups(nullptr, file, error);
         return error->exit_code;

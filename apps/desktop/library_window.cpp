@@ -95,7 +95,7 @@ QPushButton* Button(const QString& text, const QString& name = "")
 } // namespace
 
 LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
-    : library_(directory / "atri.db"), directory_(QString::fromStdWString(directory.wstring())),
+    : library_(directory / "atri.db"), directory_(PathText(directory)),
       settings_(directory_ + "/desktop.ini", QSettings::IniFormat)
 {
     setWindowTitle("AtriBox");
@@ -728,7 +728,7 @@ void LibraryWindow::ShowDetails()
             {
                 try
                 {
-                    backdrop.load(QString::fromStdWString(journal.Picture(shot.at("id")).wstring()));
+                    backdrop.load(PathText(journal.Picture(shot.at("id"))));
                 }
                 catch (const Error&)
                 {

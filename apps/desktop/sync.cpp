@@ -758,7 +758,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             {
                 return;
             }
-            request.output = folder.toStdWString();
+            request.output = FilePath(folder);
         }
         request.preview = true;
         execute(

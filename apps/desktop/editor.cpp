@@ -32,7 +32,7 @@ void LibraryWindow::RelocateProgram()
         return;
     }
     const auto proposed =
-        library_.Relocate(game.id, installation, file.toStdWString(), game.revision, true, false);
+        library_.Relocate(game.id, installation, FilePath(file), game.revision, true, false);
     if (const auto* error = std::get_if<Error>(&proposed))
     {
         Report(*error);
@@ -49,7 +49,7 @@ void LibraryWindow::RelocateProgram()
     if (prompt.exec() == QMessageBox::Yes)
     {
         const auto result =
-            library_.Relocate(game.id, installation, file.toStdWString(), game.revision, false, true);
+            library_.Relocate(game.id, installation, FilePath(file), game.revision, false, true);
         if (const auto* error = std::get_if<Error>(&result))
         {
             Report(*error);
@@ -127,7 +127,7 @@ void LibraryWindow::EditGame(Action action)
     {
         const auto name = title->text().trimmed().toStdString();
         const auto version = edition.currentText().trimmed().toStdString();
-        const auto path = program.text().trimmed().toStdWString();
+        const auto path = FilePath(program.text().trimmed());
         if (action == Action::Install)
         {
             return library_.Install(game->id, version, path, game->revision);

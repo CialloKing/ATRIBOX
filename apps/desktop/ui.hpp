@@ -1,5 +1,17 @@
 #pragma once
+#include "core/path.hpp"
 #include <QString>
+
+// POSIX 的宽字符路径转换会受区域设置影响。桌面和 CLI 共用 UTF-8 路径边界。
+inline std::filesystem::path FilePath(const QString& value)
+{
+    return atri::FromUtf8(value.toStdString());
+}
+
+inline QString PathText(const std::filesystem::path& path)
+{
+    return QString::fromStdString(atri::Utf8(path));
+}
 
 // 桌面进程一次打开一个档案。机器字段与第三方资料不经过界面翻译。
 inline int uiLanguage = 0;
