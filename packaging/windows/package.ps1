@@ -1,0 +1,67 @@
+#requires -Version 7.3
+param(
+    [Parameter(Mandatory)][string]$ISCC,
+    [string]$Output = "build/packages-$([guid]::NewGuid())"
+)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$root = (Resolve-Path "$PSScriptRoot/../..").Path
+$compiler = (Resolve-Path -LiteralPath $ISCC).Path
+$version = (Get-Content "$root/vcpkg.json" -Raw | ConvertFrom-Json).'version-semver'
+$crt = @(Get-ChildItem -Path "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT" -Directory)
+if ($crt.Count -ne 1) { throw 'Use the x64 MSVC developer shell' }
+$qt = (Resolve-Path "$env:QTDIR/bin/windeployqt.exe").Path
+if (Test-Path -LiteralPath $Output) { throw "Use a new output folder: $Output" }
+$out = (New-Item -ItemType Directory -Path $Output).FullName
+$work = (New-Item -ItemType Directory -Path "$root/build/stage-$([guid]::NewGuid())").FullName
+$base = "AtriBox-$version-windows-x64"
+foreach ($type in 'headless','portable') {
+    $preset = if ($type -eq 'portable') { 'windows-desktop' } else { 'windows-release' }
+    $dir = "$work/$type"
+    cmake --install "$root/build/$preset" --prefix $dir | Out-Null
+    Copy-Item -Path "$($crt[0].FullName)/*.dll" -Destination $dir
+    Copy-Item -LiteralPath "$PSScriptRoot/update.ps1" -Destination $dir
+    if ($type -eq 'portable') {
+        # CMake installs the two required plugins. Keep other SDK plugins out of the package.
+        & $qt --release --no-plugins --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler "$dir/AtriBox.exe" | Out-Null
+        Copy-Item -LiteralPath "$env:QTDIR/sbom/qtbase-6.12.0.cdx.json" -Destination "$dir/licenses"
+        foreach ($item in 'AtriBox.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','Qt6Widgets.dll','Qt6Concurrent.dll') {
+            if (!(Test-Path -LiteralPath "$dir/$item" -PathType Leaf)) { throw "Missing $item" }
+        }
+    }
+    $info = & "$dir/atribox-cli.exe" version --json | ConvertFrom-Json
+    if ($info.data.version -ne $version) { throw 'Stale application version' }
+    $deps = Get-Content "$root/build/$preset/vcpkg_installed/vcpkg/status" -Raw
+    $notices = @("AtriBox $version - GPL-3.0 (LICENSE)", "MSVC runtime $($crt[0].Parent.Parent.Name) - Microsoft Visual C++ Redistributable")
+    foreach ($license in Get-ChildItem "$dir/licenses" -Directory) {
+        $match = [regex]::Match($deps, "(?m)^Package: $([regex]::Escape($license.Name))\r?\nVersion: ([^\r\n]+)")
+        if (!$match.Success) { throw "Missing version for $license" }
+        $notices += "$($license.Name) $($match.Groups[1].Value) - licenses/$($license.Name)/copyright"
+    }
+    if ($type -eq 'portable') {
+        $modules = (Get-ChildItem -LiteralPath $dir -Filter 'Qt6*.dll' | ForEach-Object BaseName) -join ', '
+        $notices += "Qt Base 6.12.0 ($modules, Windows and JPEG plugins) - GPL-3.0, see LICENSE and licenses/qtbase-6.12.0.cdx.json"
+        $notices += 'Qt source: https://code.qt.io/cgit/qt/qtbase.git/tag/?h=v6.12.0'
+    }
+    $notices += 'Git sync requires a separately installed Git. Setup built with Inno Setup.'
+    $notices | Set-Content "$dir/DEPENDENCIES.txt" -Encoding utf8
+    $files = Get-ChildItem -LiteralPath $dir -File -Recurse
+    if ($files | Where-Object { $_.Name -match 'test.*\.exe$|\.(obj|lib|db|pdb)$|^portable.flag$' }) { throw 'Unexpected package files' }
+    if ($type -eq 'headless' -and ($files | Where-Object Name -Match '^Qt.*\.dll$|^AtriBox\.exe$')) { throw 'Qt in headless archive' }
+    if ($type -eq 'portable') {
+        & $compiler /Q "/DStage=$dir" "/DVersion=$version" "/DDestination=$out" "$PSScriptRoot/AtriBox.iss"
+        New-Item -ItemType File "$dir/portable.flag" | Out-Null
+    }
+    $zip = Join-Path $out "$base-$type.zip"
+    [IO.Compression.ZipFile]::CreateFromDirectory($dir,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    $check = "$work/check-$type"
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip,$check)
+    foreach ($file in Get-ChildItem $dir -File -Recurse) {
+        $other = Join-Path $check ([IO.Path]::GetRelativePath($dir,$file.FullName))
+        if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $other).Hash) { throw "Mismatch: $other" }
+    }
+}
+Get-ChildItem -LiteralPath $out -File | Sort-Object Name | ForEach-Object {
+    "$((Get-FileHash -LiteralPath $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
+} | Set-Content -LiteralPath "$out/SHA256SUMS.txt" -Encoding ascii
+Get-ChildItem $out -File | Select-Object Name,Length
