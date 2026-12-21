@@ -29,6 +29,18 @@ std::string Credential()
     return token;
 }
 
+Json VersionInfo()
+{
+    Json info;
+    info["version"] = ATRIBOX_VERSION;
+    info["database_schema_version"] = DatabaseSchemaId();
+    info["sync_protocol_version"] = sync_protocol_version;
+    info["snapshot_schema_version"] = snapshot_schema_version;
+    info["cli_schema_version"] = 1;
+    info["agent_api_version"] = 1;
+    return info;
+}
+
 int Run(CLI::App& app, int argc, char** argv)
 {
     bool json = false, lines = false, quiet = false, verbose = false, batchInput = false;
@@ -77,16 +89,9 @@ int Run(CLI::App& app, int argc, char** argv)
         }
         return Print(reply, json, lines, quiet);
     };
-    Json info;
-    info["version"] = ATRIBOX_VERSION;
-    info["database_schema_version"] = schema_version;
-    info["sync_protocol_version"] = sync_protocol_version;
-    info["snapshot_schema_version"] = snapshot_schema_version;
-    info["cli_schema_version"] = 1;
-    info["agent_api_version"] = 1;
     if (*version)
     {
-        return output(Success(info));
+        return output(Success(VersionInfo()));
     }
     std::optional<fs::path> selected;
     if (directory->count())
@@ -109,6 +114,7 @@ int Run(CLI::App& app, int argc, char** argv)
         {
             return output(Success(Definition(visible, operation)));
         }
+        auto info = VersionInfo();
         info["operations"] = Json::array();
         for (const auto& [name, spec] : visible.items())
         {

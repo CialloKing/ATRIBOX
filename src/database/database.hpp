@@ -9,8 +9,7 @@
 
 namespace atri
 {
-inline constexpr int schema_version = 11;
-
+int DatabaseSchemaId();
 std::string NewId();
 
 enum class Access

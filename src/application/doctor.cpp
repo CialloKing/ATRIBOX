@@ -12,7 +12,7 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
     storage::CheckLocalDatabase(file);
     Json report;
     report["database"] = "absent";
-    report["schema_version"] = schema_version;
+    report["schema_version"] = DatabaseSchemaId();
     report["read_only"] = true;
     report["full"] = full;
     auto& issues = report["issues"] = Json::array();

@@ -278,7 +278,7 @@ Result<DatabaseBackups::Json> DatabaseBackups::Restore(const std::string& id, co
                    auto result = *item;
                    result["directory"] = Utf8(target);
                    result["preview"] = preview;
-                   result["schema_version"] = schema_version;
+                   result["schema_version"] = DatabaseSchemaId();
                    if (preview)
                    {
                        VerifyCopy(source, result);

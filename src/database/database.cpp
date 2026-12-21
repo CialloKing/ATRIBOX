@@ -1,5 +1,6 @@
 #include "database/database.hpp"
 
+#include "core/content.hpp"
 #include "core/path.hpp"
 #include "core/result.hpp"
 
@@ -339,7 +340,51 @@ void Check(int rc)
     }
     throw Error(9, "DATABASE_ERROR", sqlite3_errstr(rc));
 }
+
+auto Open(const std::string& name, int flags)
+{
+    sqlite3* raw = nullptr;
+    const int rc = sqlite3_open_v2(name.c_str(), &raw, flags, nullptr);
+    std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> connection(raw, sqlite3_close_v2);
+    Check(rc);
+    return connection;
+}
+
+std::string SchemaDigest(sqlite3* db)
+{
+    // 按对象排序，排除 SQLite 自建的索引、统计表和连接私有的临时视图。
+    Statement objects(db, "SELECT type,name,tbl_name,sql FROM main.sqlite_schema "
+                          "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name");
+    std::string definitions;
+    while (objects.Step())
+    {
+        for (int i = 0; i < 4; ++i)
+        {
+            definitions += objects.Text(i);
+            definitions += '\0';
+        }
+    }
+    return Digest(definitions);
+}
+
+const std::string& CurrentSchemaDigest()
+{
+    // 让 SQLite 用唯一的建表脚本生成参照。每个进程只建一次，规则种子数据不参与比较。
+    static const auto digest = []()
+    {
+        const auto reference = Open(":memory:", SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
+        Check(sqlite3_exec(reference.get(), schema, nullptr, nullptr, nullptr));
+        return SchemaDigest(reference.get());
+    }();
+    return digest;
+}
 } // namespace
+
+int DatabaseSchemaId()
+{
+    // 保持机器接口的整数字段。开库用完整摘要，短标识仅用于报告。
+    return std::stoi(CurrentSchemaDigest().substr(0, 7), nullptr, 16);
+}
 
 std::string NewId()
 {
@@ -415,17 +460,17 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
             std::filesystem::create_directories(file.parent_path());
         }
     }
-    sqlite3* raw = nullptr;
-    const int rc = sqlite3_open_v2(Utf8(file).c_str(), &raw, flags, nullptr);
-    db_.reset(raw);
-    Check(rc);
-    Check(sqlite3_busy_timeout(raw, 2500));
+    db_ = Open(Utf8(file), flags);
+    Check(sqlite3_busy_timeout(db_.get(), 2500));
+    // 结构不符时直接关闭连接，不能把上次异常退出留下的 WAL 合并进原库。
+    Check(sqlite3_db_config(db_.get(), SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, nullptr));
     Execute("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;");
 
     // 在改动日志模式之前确认文件属于当前应用，避免接管同名的其他数据库。
     const bool initialized = CheckIdentity();
     if (access == Access::Read)
     {
+        Check(sqlite3_db_config(db_.get(), SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 0, nullptr));
         return;
     }
     Execute("PRAGMA journal_mode=WAL;");
@@ -436,18 +481,18 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
         if (!CheckIdentity())
         {
             Execute(schema);
-            Execute(("PRAGMA user_version=" + std::to_string(schema_version)).c_str());
             auto device = Prepare("INSERT INTO devices(id) VALUES(?)");
             device.Bind(1, NewId());
             device.Step();
         }
         transaction.Commit();
     }
+    Check(sqlite3_db_config(db_.get(), SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 0, nullptr));
 }
 
 bool Database::CheckIdentity()
 {
-    auto info = Prepare("SELECT application_id,user_version,EXISTS(SELECT 1 FROM sqlite_schema) "
+    auto info = Prepare("SELECT application_id,user_version,EXISTS(SELECT 1 FROM main.sqlite_schema) "
                         "FROM pragma_application_id, pragma_user_version");
     if (!info.Step())
     {
@@ -461,9 +506,10 @@ bool Database::CheckIdentity()
     {
         throw Error(11, "FOREIGN_DATABASE", "此数据库不属于 AtriBox");
     }
-    if (info.Number(1) != schema_version)
+    // user_version 只用于识别空库。同一个开发期编号曾对应多种不兼容的结构。
+    if (SchemaDigest(db_.get()) != CurrentSchemaDigest())
     {
-        throw Error(11, "UNSUPPORTED_SCHEMA", "数据库版本不匹配，请使用匹配版本或恢复兼容备份到新档案");
+        throw Error(11, "UNSUPPORTED_SCHEMA", "数据库结构不匹配，请保留原库并使用匹配的程序或新档案");
     }
     return true;
 }
@@ -495,12 +541,9 @@ void Database::Verify(bool full)
 
 void Database::BackupTo(const std::filesystem::path& destination)
 {
-    sqlite3* raw = nullptr;
-    const auto rc =
-        sqlite3_open_v2(Utf8(destination).c_str(), &raw,
-                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW, nullptr);
-    std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> target(raw, sqlite3_close_v2);
-    Check(rc);
+    const auto target =
+        Open(Utf8(destination), SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOFOLLOW);
+    auto* raw = target.get();
     // 固定 WAL 读视图，分批复制期间其他连接仍可提交，持续写入也不会反复重启备份。
     Transaction view(*this, Access::Read);
     if (!CheckIdentity())

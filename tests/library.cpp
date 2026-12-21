@@ -6,6 +6,8 @@
 #include "application/saves.hpp"
 #include "application/sessions.hpp"
 #include "application/statistics.hpp"
+#include "core/content.hpp"
+#include "database/database.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -171,6 +173,16 @@ void CheckDatabaseRecovery(const fs::path& root)
     Require(std::get<Error>(backups.Restore(id, root / "bad", false, true)).code == "DAMAGED_BACKUP" &&
                 !fs::exists(root / "bad"),
             "damaged backup published");
+
+    // 保持文件头标识不变，模拟开发中漏掉业务字段的档案。
+    const auto mismatch = target / "atri.db";
+    Database(mismatch, Access::Write).Execute("ALTER TABLE privacy DROP COLUMN generation");
+    const auto before = HashFile(mismatch);
+    Require(std::get<Error>(Library(mismatch).List()).code == "UNSUPPORTED_SCHEMA" &&
+                std::get<Error>(Library(mismatch).Add("禁止写入")).code == "UNSUPPORTED_SCHEMA" &&
+                std::get<Error>(DatabaseBackups(mismatch).Create()).code == "UNSUPPORTED_SCHEMA" &&
+                HashFile(mismatch) == before,
+            "incompatible schema accepted or modified");
 }
 
 void CheckSessions(const fs::path& root)
