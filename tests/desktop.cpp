@@ -1,4 +1,5 @@
 #include "application/privacy.hpp"
+#include "batch_metadata.hpp"
 #include "import.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
@@ -15,9 +16,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QProcess>
 #include <QPushButton>
 #include <QSemaphore>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <atomic>
@@ -25,6 +28,92 @@
 
 namespace
 {
+bool CheckBatch(const QString& directory)
+{
+    using namespace atri;
+    const Library library(FilePath(directory + "/batch/atri.db"));
+    std::vector<BatchItem> items(2);
+    items[0].game = std::get<Game>(library.Add("A")).id;
+    items[1].game = std::get<Game>(library.Add("B")).id;
+    auto first = std::make_shared<std::atomic<int>>(0);
+    auto offline = std::make_shared<std::atomic<bool>>(true);
+    ImportSources sources;
+    sources.search = [first, offline](const std::string& site, const std::string& title) -> Result<Subjects>
+    {
+        if (title == "A")
+        {
+            ++*first;
+        }
+        else if (offline->exchange(false))
+        {
+            return Error(15, "SOURCE_TIMEOUT", "timeout");
+        }
+        return Subjects(1, Subject(site, title == "A" ? "1" : "2"));
+    };
+    sources.fetch = [](const std::string& site, const std::string& id)
+    {
+        Subject subject(site, id);
+        subject.fields["description"] = "fixed";
+        return subject;
+    };
+    int step = 0;
+    QTimer tick, timeout;
+    QObject::connect(&tick, &QTimer::timeout,
+                     [&]
+                     {
+                         auto* dialog = QApplication::activeModalWidget();
+                         auto* table = dialog->findChild<QTableWidget*>("batchResults");
+                         auto* save = dialog->findChild<QPushButton*>("batchConfirm");
+                         auto* retry = dialog->findChild<QPushButton*>("batchRetry");
+                         if (step == 0)
+                         {
+                             auto* menu = dialog->findChild<QMenu*>("batchSites");
+                             menu->actions().first()->setChecked(true);
+                             dialog->findChild<QPushButton*>("batchLookup")->click();
+                         }
+                         else if (!save->isEnabled())
+                         {
+                             return;
+                         }
+                         else if (step == 1 && retry->isEnabled() &&
+                                  table->item(0, 0)->checkState() == Qt::Unchecked)
+                         {
+                             table->item(0, 0)->setCheckState(Qt::Checked);
+                             save->click();
+                         }
+                         else if (step == 2 && retry->isEnabled())
+                         {
+                             retry->click();
+                             dialog->findChild<QPushButton*>("batchStop")->click();
+                             retry->click();
+                         }
+                         else if (step == 3 && !retry->isEnabled())
+                         {
+                             table->item(1, 0)->setCheckState(Qt::Checked);
+                             save->click();
+                         }
+                         else if (step == 4)
+                         {
+                             dialog->close();
+                         }
+                         else
+                         {
+                             return;
+                         }
+                         ++step;
+                     });
+    QObject::connect(&timeout, &QTimer::timeout,
+                     []
+                     {
+                         QApplication::activeModalWidget()->close();
+                     });
+    tick.start(15);
+    timeout.start(4000);
+    ReviewBatch(nullptr, library, items, true, sources);
+    return step == 5 && *first == 1 && std::get<Game>(library.Show(items[0].game)).revision == 2 &&
+           std::get<Metadata>(library.GetMetadata(items[1].game)).fields.contains("description");
+}
+
 bool CheckImport(const QString& directory)
 {
     const auto program = directory + "/Starry Sky.exe";
@@ -173,7 +262,7 @@ int main(int argc, char** argv)
     {
         return 1;
     }
-    if (!CheckImport(profile.path()))
+    if (!CheckBatch(profile.path()) || !CheckImport(profile.path()))
     {
         return 19;
     }

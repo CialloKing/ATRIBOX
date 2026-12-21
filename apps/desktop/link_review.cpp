@@ -30,50 +30,6 @@ QString ReleaseInfo(const Subject& item)
     return SubjectSummary(item, fields);
 }
 
-QString EvidenceText(const MatchEvidence& match, bool namesakes)
-{
-    QStringList parts;
-    if (match.reference == Evidence::Same)
-    {
-        parts << Ui("跨站 ID 一致", "Cross-site ID matches", "サイト間 ID 一致");
-    }
-    if (match.reference == Evidence::Different)
-    {
-        parts << Ui("⚠ 跨站 ID 冲突", "⚠ Conflicting ID", "⚠ ID 不一致");
-    }
-    if (match.reference == Evidence::Ambiguous)
-    {
-        parts << Ui("⚠ 对应多个 ID", "⚠ Multiple IDs", "⚠ 複数の ID");
-    }
-    if (match.title == Evidence::Same)
-    {
-        parts << Ui("标题或别名一致", "Title or alias matches", "タイトルまたは別名が一致");
-    }
-    if (match.title == Evidence::Different || match.differentOriginal || match.differentEdition)
-    {
-        parts << Ui("⚠ 标题或版本不同，请核对续作和发行版", "⚠ Check title, sequel and edition",
-                    "⚠ タイトル・続編・版を確認");
-    }
-    if (namesakes || (match.title == Evidence::Same && match.reference != Evidence::Same &&
-                      match.developer != Evidence::Same && match.release != Evidence::Same))
-    {
-        parts << Ui("⚠ 可能同名", "⚠ Possible namesake", "⚠ 同名の可能性");
-    }
-    if (match.developer != Evidence::Unknown)
-    {
-        parts << (match.developer == Evidence::Same
-                      ? Ui("厂商一致", "Developer matches", "メーカー一致")
-                      : Ui("⚠ 厂商不同", "⚠ Different developer", "⚠ メーカー不一致"));
-    }
-    if (match.release != Evidence::Unknown)
-    {
-        parts << (match.release == Evidence::Same
-                      ? Ui("发售日一致", "Date matches", "発売日一致")
-                      : Ui("⚠ 发售日不同", "⚠ Different release date", "⚠ 発売日不一致"));
-    }
-    return parts.join("  ·  ");
-}
-
 QLabel* Note(QBoxLayout* layout)
 {
     auto* label = new QLabel;

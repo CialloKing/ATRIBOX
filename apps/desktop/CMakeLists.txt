@@ -1,6 +1,6 @@
 find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Concurrent)
 
-add_library(atribox-desktop STATIC artwork.cpp batch_edit.cpp collections.cpp discovery.cpp editor.cpp filters.cpp import.cpp link_review.cpp game_list.cpp home.cpp library_window.cpp
+add_library(atribox-desktop STATIC artwork.cpp batch_edit.cpp batch_metadata.cpp collections.cpp discovery.cpp editor.cpp filters.cpp import.cpp link_review.cpp game_list.cpp home.cpp library_window.cpp
                                    preferences.cpp backups.cpp journal.cpp privacy.cpp statistics.cpp
                                    metadata.cpp sessions.cpp saves.cpp save_rules.cpp sync.cpp)
 if(WIN32)

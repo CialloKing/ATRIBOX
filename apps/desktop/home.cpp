@@ -2,6 +2,7 @@
 
 #include "application/sessions.hpp"
 #include "artwork.hpp"
+#include "batch_metadata.hpp"
 #include "game_list.hpp"
 #include "ui.hpp"
 
@@ -10,6 +11,7 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRandomGenerator>
@@ -64,6 +66,51 @@ QWidget* LibraryWindow::Navigation()
     }
     libraryButton_->setChecked(true);
     column->addSpacing(14);
+    auto* fill = new QPushButton(Ui("补全资料", "Fill metadata", "資料補完"));
+    auto* scope = new QMenu(fill);
+    fill->setMenu(scope);
+    column->addWidget(fill);
+    auto* selection = scope->addAction(Ui("所选作品…", "Selected games…", "選択作品…"));
+    scope->addAction(Ui("全部可见作品…", "All visible games…", "表示可能な全作品…"));
+    connect(scope, &QMenu::aboutToShow, this,
+            [this, selection]
+            {
+                selection->setEnabled(!items_->selectedItems().empty());
+            });
+    connect(scope, &QMenu::triggered, this,
+            [this, selection](QAction* action)
+            {
+                std::vector<BatchItem> targets;
+                if (action == selection)
+                {
+                    for (const auto& item : items_->Selection())
+                    {
+                        auto& target = targets.emplace_back();
+                        target.game = item.id;
+                        target.context = QString::fromStdString(item.id);
+                    }
+                }
+                else
+                {
+                    const auto games = library_.List();
+                    if (const auto* error = std::get_if<Error>(&games))
+                    {
+                        Report(*error);
+                        return;
+                    }
+                    for (const auto& game : std::get<Games>(games))
+                    {
+                        auto& target = targets.emplace_back();
+                        target.game = game.id;
+                        target.context = QString::fromStdString(game.id);
+                    }
+                }
+                if (!targets.empty())
+                {
+                    ReviewBatch(this, library_, targets, true);
+                    Refresh();
+                }
+            });
     column->addWidget(CollectionPanel(), 1);
     return sidebar;
 }
