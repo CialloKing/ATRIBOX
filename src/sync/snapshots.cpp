@@ -42,9 +42,7 @@ void AddTree(Archive& archive, const Repository& git, const std::string& id, con
     archive.trees.emplace(id, tree);
 }
 
-namespace
-{
-void Trim(Archive& archive, const std::string& edition, int keep)
+void Trim(Archive& archive, const std::string& edition, int keep, const std::set<std::string>& locked)
 {
     std::set<std::string> all, parents;
     Index previous;
@@ -95,7 +93,8 @@ void Trim(Archive& archive, const std::string& edition, int keep)
             entry["conflict"] = true;
             entry["locked"] = true;
         }
-        if (entry.at("locked") || entry.at("conflict"))
+        if (entry.at("locked") || entry.at("conflict") || locked.contains(id) ||
+            archive.snapshots.at(id).at("kind") != "automatic")
         {
             continue;
         }
@@ -116,6 +115,8 @@ void Trim(Archive& archive, const std::string& edition, int keep)
     Require(visited.size() == all.size());
 }
 
+namespace
+{
 Json Mapped(Json row, const Mapping& mapping, bool outbound)
 {
     row["edition_id"] = outbound ? mapping.remoteEdition : mapping.edition;
@@ -395,7 +396,7 @@ void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& 
 }
 
 void WriteArchive(const Repository& git, const Index& refs, const Main& main, const Archive& archive,
-                  const Mapping& mapping, Index& changes)
+                  const std::string& edition, Index& changes)
 {
     for (const auto& issue : archive.anomalies)
     {
@@ -406,11 +407,11 @@ void WriteArchive(const Repository& git, const Index& refs, const Main& main, co
     }
     for (const auto& [id, meta] : archive.retained.items())
     {
-        if (meta.at("edition_id") != mapping.remoteEdition)
+        if (meta.at("edition_id") != edition)
         {
             continue;
         }
-        const auto tag = Tag(mapping.remoteEdition, id);
+        const auto tag = Tag(edition, id);
         const auto& tree = archive.trees.at(id);
         if (!refs.contains(tag))
         {
@@ -424,7 +425,7 @@ void WriteArchive(const Repository& git, const Index& refs, const Main& main, co
     for (const auto& [id, meta] : archive.expired.items())
     {
         const auto tag = Tag(meta.at("edition_id"), id);
-        if (meta.at("edition_id") == mapping.remoteEdition && refs.contains(tag))
+        if (meta.at("edition_id") == edition && refs.contains(tag))
         {
             Require(meta.at("tree") == git.Root(refs.at(tag)));
             changes[tag] = "";

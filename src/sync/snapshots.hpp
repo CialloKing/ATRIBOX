@@ -2,6 +2,7 @@
 
 #include "sync/payload.hpp"
 #include <functional>
+#include <set>
 
 namespace atri::sync
 {
@@ -25,8 +26,9 @@ Json GitScopes(const Repository& git, const Index& refs, const Main& main, const
 Records LocalSnapshots(Database& db, const Mapping& mapping);
 void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& add, const Mapping& mapping,
                     const Records& local, Archive& archive, int keep);
+void Trim(Archive& archive, const std::string& edition, int keep, const std::set<std::string>& locked = {});
 void WriteArchive(const Repository& git, const Index& refs, const Main& main, const Archive& archive,
-                  const Mapping& mapping, Index& changes);
+                  const std::string& edition, Index& changes);
 void Download(const Repository& git, const save::Objects& objects, const Mapping& mapping,
               const Archive& archive, const std::string& tag);
 void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag);

@@ -170,7 +170,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
             },
             mapping, local, archive, target.at("keep"));
         WriteMain(git, refs, main, changes);
-        WriteArchive(git, refs, main, archive, mapping, changes);
+        WriteArchive(git, refs, main, archive, mapping.remoteEdition, changes);
     }
     result["changes"] = Json::array();
     for (const auto& [ref, id] : changes)
@@ -272,11 +272,96 @@ Json ChangeMerge(Database& db, const Repository& git, const Index& refs, Main& m
     return result;
 }
 
+Json CleanHistory(Database& db, const Repository& git, const Json& target, const SyncRequest& request,
+                  const Index& refs, const Main& main, Archive& archive, const Json& stats)
+{
+    const auto& edition = request.remoteEdition;
+    if (!main.editions.contains(edition) || !refs.contains(savesRef))
+    {
+        throw Error(3, "REMOTE_EDITION_NOT_FOUND", "目标中没有指定版本或快照汇总");
+    }
+    for (const auto& item : archive.anomalies)
+    {
+        if (item.at("reason") == "mismatch" || item.at("reason") == "missing")
+        {
+            throw Error(7, "TAG_CONFLICT", "先核对汇总与缺失或不一致的标签，再预览清理");
+        }
+    }
+    // 本机刚加锁的快照也受保护，清理操作不顺带发布本机记录或改变远端锁定状态。
+    std::set<std::string> locked;
+    auto rows = db.Prepare("SELECT id FROM snapshots WHERE locked=1 AND id NOT IN private_ids");
+    while (rows.Step())
+    {
+        if (archive.snapshots.contains(rows.Text(0)) &&
+            archive.snapshots.at(rows.Text(0)).at("edition_id") == edition)
+        {
+            locked.insert(rows.Text(0));
+        }
+    }
+    const auto keep = request.keep ? request.keep : target.at("keep").get<int>();
+    Json state;
+    state["remote_id"] = target.at("id");
+    state["remote_edition"] = edition;
+    state["keep"] = keep;
+    state["refs"] = refs;
+    state["locked"] = locked;
+    const auto digest = Digest(state.dump());
+    if (!request.preview && request.expectedState != digest)
+    {
+        throw Error(7, "PLAN_CHANGED", "目标引用、保留策略或本机锁定已变化，请重新预览清理");
+    }
+    Trim(archive, edition, keep, locked);
+    Index changes;
+    WriteArchive(git, refs, main, archive, edition, changes);
+    auto after = refs;
+    Json result;
+    result["remote"] = request.remote;
+    result["remote_id"] = target.at("id");
+    result["remote_edition"] = edition;
+    result["keep"] = keep;
+    result["dry_run"] = request.preview;
+    result["sync_state"] = digest;
+    result["remove"] = Json::array();
+    for (const auto& [ref, oid] : changes)
+    {
+        if (ref == savesRef)
+        {
+            after[ref] = oid;
+            continue;
+        }
+        std::string scope, id;
+        Require(oid.empty() && ParseTag(ref, scope, id) && scope == edition && archive.expired.contains(id));
+        after.erase(ref);
+        result["remove"].push_back(id);
+    }
+    result["anomalies"] = stats.at("anomalies");
+    result["cache_bytes"] = stats.at("cache_bytes");
+    result["before"] = stats.at("scopes").at(edition);
+    result["reachable_bytes_before"] = stats.at("reachable_bytes");
+    result["reachable_bytes_after"] = git.Reachable(after);
+    result["remote_physical_bytes"] = nullptr;
+    result["remote_reclaimed_bytes"] = nullptr;
+    // 预览的过期标签从计划后的范围统计中移除，孤立标签仍然可达。
+    auto& anomalies = archive.anomalies;
+    anomalies.erase(std::remove_if(anomalies.begin(), anomalies.end(),
+                                   [&](const Json& item)
+                                   {
+                                       return changes.contains(item.at("ref"));
+                                   }),
+                    anomalies.end());
+    result["after"] = GitScopes(git, after, main, archive).at(edition);
+    if (!request.preview)
+    {
+        result["publication"] = git.Publish(refs, changes);
+    }
+    return result;
+}
+
 Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool inspect,
                           Diagnosis diagnosis = Diagnosis::None)
 {
     return storage::Invoke(
-        file, inspect || request.preview ? Access::Read : Access::Write,
+        file, inspect || request.preview || request.clean ? Access::Read : Access::Write,
         [&](Database& db)
         {
             try
@@ -300,7 +385,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         "SELECT 1 FROM sync_bindings WHERE remote_id=? AND edition_id IN private_ids");
                     masked.Bind(1, id);
                     const bool mixed = masked.Step();
-                    if (inspect || merge || request.importWork || !request.gameBatch.empty())
+                    if (inspect || merge || request.clean || request.importWork || !request.gameBatch.empty())
                     {
                         if (mixed)
                         {
@@ -328,9 +413,9 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 }
                 if (target.at("kind") != "git")
                 {
-                    if (merge)
+                    if (merge || request.clean)
                     {
-                        throw Error(2, "UNSUPPORTED_OPERATION", "仅 Git 目标支持合并记录");
+                        throw Error(2, "UNSUPPORTED_OPERATION", "该操作仅支持 Git 目标");
                     }
                     return StandardTarget(db, file, target, request, inspect, diagnosis);
                 }
@@ -340,7 +425,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 }
                 const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
                 Repository git(cache, target.at("url"));
-                if (inspect || merge || request.importWork)
+                if (inspect || merge || request.importWork || request.clean)
                 {
                     const auto refs =
                         git.Fetch("", merge || request.importWork || diagnosis == Diagnosis::Identity);
@@ -363,7 +448,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     {
                         return ImportWork(db, target, main, request);
                     }
-                    const auto archive = ReadArchive(git, refs, main, diagnosis);
+                    auto archive = ReadArchive(git, refs, main, diagnosis);
                     auto result = Statistics(archive);
                     result["repository_id"] = main.repository;
                     DescribeIdentities(main, result);
@@ -392,6 +477,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     }
                     result["cache_bytes"] = bytes;
                     result["remote_physical_bytes"] = nullptr;
+                    if (request.clean)
+                    {
+                        return CleanHistory(db, git, target, request, refs, main, archive, result);
+                    }
                     return result;
                 }
                 for (int attempt = 1;; ++attempt)
@@ -433,6 +522,17 @@ Result<Sync::Json> Sync::Inspect(const std::string& name) const
 
 Result<Sync::Json> Sync::Run(const SyncRequest& request) const
 {
+    if (request.clean &&
+        (!sync::Identifier(request.remoteEdition) || request.keep < 0 || request.keep > 10000 ||
+         request.importWork || !request.mergeSource.empty() || !request.undoMerge.empty() ||
+         !request.installation.empty() || !request.tag.empty()))
+    {
+        return Error(2, "INVALID_ARGUMENT", "清理需要独立的远端版本和有效的保留数量");
+    }
+    if (request.clean && !request.preview && request.expectedState.empty())
+    {
+        return Error(6, "CONFIRMATION_REQUIRED", "请用 --dry-run 预览清理，再提供 --sync-state 和 --yes");
+    }
     if (!request.preview && !request.confirmed)
     {
         return Error(6, "CONFIRMATION_REQUIRED", "请先核对同步目标、版本和保留策略，再确认传输");

@@ -34,6 +34,8 @@ struct SyncRequest
     bool confirmed = false;
     bool pushGame = false;
     bool importWork = false;
+    bool clean = false;
+    int keep = 0;
     std::string gameBatch;
     std::string expectedState;
     std::string expectedTarget;

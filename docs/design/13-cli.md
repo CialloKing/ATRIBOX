@@ -47,12 +47,13 @@
 | save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |
 | save restore | 仅 Windows。--installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam |
 | save recover | 仅 Windows。--installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
-| remote add | --name、--url、--yes。--kind 默认 git，另支持 local、smb、webdav、s3 和 sftp。--keep 为每版本普通快照保留数，Git 默认 3，其他默认 10 |
+| remote add | --name、--url、--yes。--kind 默认 git，另支持 local、smb、webdav、s3 和 sftp。--keep 为每版本自动快照保留数，Git 默认 3，其他默认 10 |
 | remote keygen | --out 密钥文件、--recovery 独立恢复文件和 --yes。两个输出都需使用尚不存在的本地绝对路径 |
 | remote rekey | --key-file 原密钥或恢复文件、--out 新密钥文件和 --yes。只重新保护数据密钥，保留原文件 |
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
 | remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
 | sync inspect | --remote 目标名，列出作品 identities、版本 releases、归属 editions、作品时长 playtime、快照和过期记录。Git 另列异常标签、目标缓存、可达体积和按版本统计的 scopes |
+| sync clean | 仅所有者，[按版本清理 Git 历史](09-git-storage.md#按版本清理-git-历史)。指定 --remote、--remote-edition，可选本次 --keep。先 --dry-run，确认时附 --sync-state 和 --yes |
 | sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。v2 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
 | sync import | 仅所有者，--remote、--remote-game 作品 ID，--dry-run 预览或 --yes 导入标题、外部 ID、版本和会话。不创建安装实例或下载存档，拒绝重复导入。标准目标须允许下载会话 |
 | sync merge | 仅所有者，--remote、--source-game、--target-game。以 --dry-run 预览 Git 目标的统计归属，--yes 追加合并记录，返回 event.merge_id |

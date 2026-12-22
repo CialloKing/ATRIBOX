@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -95,7 +96,8 @@ QString Add(QWidget& parent, const Sync& service)
     layout->addRow(Ui("类型", "Type", "種類"), &kind);
     layout->addRow(Ui("目标名称", "Target name", "名前"), &name);
     layout->addRow(Ui("地址", "Address", "アドレス"), path);
-    layout->addRow(Ui("每个版本保留的普通快照", "Snapshots per edition", "各版の保持数"), &keep);
+    layout->addRow(Ui("每个版本保留的自动快照", "Auto snapshots per edition", "各版の自動保存の保持数"),
+                   &keep);
     layout->addRow(Ui("传输方向", "Direction", "方向"), &direction);
     layout->addRow(Ui("常规同步", "Regular sync", "通常同期"), &scope);
     layout->addRow(Ui("传输速度", "Rate", "転送速度"), &rate);
@@ -296,6 +298,35 @@ QString Description(const Json& stats, const QString& edition)
     return lines.join("\n");
 }
 
+bool ApproveCleanup(QWidget& parent, const Json& preview)
+{
+    QMessageBox confirm(
+        QMessageBox::Question, Ui("清理 Git 历史", "Clean Git history", "Git 履歴の整理"),
+        QString(Ui("从 %1 移除 %2 个过期快照标签？", "Remove %2 expired snapshot tags from %1?",
+                   "%1 から期限切れのタグ %2 件を削除しますか？"))
+            .arg(Text(preview, "remote"))
+            .arg(preview.at("remove").size()),
+        QMessageBox::Yes | QMessageBox::Cancel, &parent);
+    confirm.setTextFormat(Qt::PlainText);
+    confirm.setDefaultButton(QMessageBox::Cancel);
+    confirm.setInformativeText(
+        QString(Ui("远端版本 %1\n目标可达对象 %2 → %3。托管端实际回收量未知。本机快照保持不变。",
+                   "Remote edition %1\nReachable objects %2 → %3. Remote space reclaimed is unknown. Local "
+                   "snapshots are unchanged.",
+                   "リモート版 %1\n到達可能なオブジェクト %2 → "
+                   "%3。実際の解放容量は不明です。ローカルの保存は変更しません。"))
+            .arg(Text(preview, "remote_edition"),
+                 QLocale().formattedDataSize(preview.at("reachable_bytes_before").get<qint64>()),
+                 QLocale().formattedDataSize(preview.at("reachable_bytes_after").get<qint64>())));
+    QStringList ids;
+    for (const auto& id : preview.at("remove"))
+    {
+        ids << QString::fromStdString(id.get<std::string>());
+    }
+    confirm.setDetailedText(ids.join("\n"));
+    return confirm.exec() == QMessageBox::Yes;
+}
+
 bool Approve(QWidget& parent, const Json& preview)
 {
     QMessageBox confirm(QMessageBox::Question, Ui("确认同步", "Confirm sync", "同期の確認"),
@@ -390,6 +421,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     layout->addWidget(&games);
     auto* bar = new QHBoxLayout;
     QPushButton run(Ui("预览同步", "Preview sync", "同期プレビュー")),
+        clean(Ui("预览清理", "Preview cleanup", "整理を確認")),
         download(Ui("取回此快照", "Get snapshot", "取得")), close(Ui("关闭", "Close", "閉じる"));
     if (importing)
     {
@@ -400,6 +432,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     run.setObjectName("primary");
     bar->addWidget(&tags, 1);
     bar->addWidget(&download);
+    bar->addWidget(&clean);
     bar->addSpacing(15);
     bar->addWidget(&run);
     bar->addWidget(&close);
@@ -409,6 +442,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     Json targets, stats;
     auto reset = [&]
     {
+        clean.hide();
         games.hide();
         stats = nullptr;
         versions.clear();
@@ -491,6 +525,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             tags.clear();
             if (versions.currentIndex() < 0 || stats.is_null())
             {
+                clean.hide();
                 download.setEnabled(false);
                 run.setEnabled(false);
                 return;
@@ -521,6 +556,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             const auto& options = targets.at(target.currentIndex()).at("options");
             const bool receive = options.value("direction", "both") != "upload";
             games.setVisible(stats.contains("games"));
+            clean.setVisible(stats.contains("scopes") && stats.at("editions").contains(chosen.toStdString()));
             batches.clear();
             if (stats.contains("games"))
             {
@@ -657,14 +693,14 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                 QString::fromStdString(id));
                         }
                     }
-                    status.setText(QString(Ui("本机版本  %1    ·    每个版本保留 %2 份普通快照",
-                                              "Local edition  %1    ·    Keep %2 snapshots per edition",
-                                              "ローカル版  %1    ·    各版 %2 件保持"))
+                    status.setText(QString(Ui("本机版本  %1    ·    每个版本保留 %2 份自动快照",
+                                              "Local edition  %1    ·    Keep %2 auto snapshots per edition",
+                                              "ローカル版  %1    ·    各版の自動保存を %2 件保持"))
                                        .arg(local)
                                        .arg(remote.at("keep").get<int>()));
                 });
         });
-    auto start = [&](bool single)
+    auto start = [&](bool single, bool cleanup = false)
     {
         SyncRequest request;
         request.remote = target.currentText().toStdString();
@@ -680,6 +716,24 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         if (single)
         {
             request.tag = tags.currentData().toString().toStdString();
+        }
+        if (cleanup)
+        {
+            bool accepted = false;
+            const auto& remote = targets.at(target.currentIndex());
+            request.keep =
+                QInputDialog::getInt(&dialog, clean.text(),
+                                     Ui("本次为所选版本保留的自动快照数", "Auto snapshots to keep this time",
+                                        "今回残す自動保存の数"),
+                                     remote.at("keep").get<int>(), 1, 10000, 1, &accepted);
+            if (!accepted)
+            {
+                return;
+            }
+            request.clean = true;
+            request.installation.clear();
+            request.remoteGame.clear();
+            request.expectedTarget = remote.at("id").get<std::string>();
         }
         request.preview = true;
         execute(
@@ -704,8 +758,15 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                         "候補を確認し、作品の連携または新規登録を選んで再度プレビューしてください。"));
                     return;
                 }
+                if (request.clean && preview.at("remove").empty())
+                {
+                    status.setText(
+                        Ui("没有待清理的快照。", "No snapshots to clean up.", "整理対象はありません。"));
+                    return;
+                }
                 const bool accepted =
-                    importing
+                    request.clean ? ApproveCleanup(dialog, preview)
+                    : importing
                         ? QMessageBox::question(
                               &dialog, Ui("导入作品", "Import work", "作品を追加"),
                               QString(Ui("导入 %1 个版本与 %2 条会话？不会下载存档或程序。",
@@ -743,6 +804,15 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                     [&](const Json& result)
                     {
                         reload(target.currentText());
+                        if (result.contains("remove"))
+                        {
+                            status.setText(
+                                QString(Ui("已移除 %1 个过期标签，托管端实际回收量未知。",
+                                           "Removed %1 expired tags. Remote space reclaimed is unknown.",
+                                           "期限切れタグを %1 件削除しました。実際の解放容量は不明です。"))
+                                    .arg(result.at("remove").size()));
+                            return;
+                        }
                         if (importing)
                         {
                             status.setText(Ui("已导入作品    ", "Imported    ", "追加済み    ") +
@@ -883,6 +953,11 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                      [&]
                      {
                          start(true);
+                     });
+    QObject::connect(&clean, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         start(false, true);
                      });
     QObject::connect(&close, &QPushButton::clicked, &dialog, &QDialog::accept);
     reload();

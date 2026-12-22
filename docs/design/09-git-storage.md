@@ -33,6 +33,21 @@ sync inspect 返回 logical_bytes、按内容 Blob 去重的 unique_bytes、引�
 
 Git 的 scopes 以远端版本 UUID 为键。每个版本列出快照数、逻辑与去重字节数、内容 Blob 数、可达字节数和异常标签数。版本可达对象从汇总中的快照子树与该版本的受管标签共同计算，缺少标签时仍计入子树。跨版本共享的对象在各自范围内各计一次。目标总量直接从受管引用计算，包含 main 和汇总开销，不能把各版本相加代替。缓存以整个目标为单位。
 
+## 按版本清理 Git 历史
+
+在桌面检查 Git 目标，选择远端版本后点“预览清理”。CLI 使用 `sync inspect` 返回的远端版本 ID。先运行预览，核对 remove 列出的快照 ID、before 与 after 以及异常标签。确定后再执行第二条命令。
+
+```powershell
+$plan = & $cli sync clean --remote private --remote-edition $edition --keep 3 --dry-run --json | ConvertFrom-Json
+& $cli sync clean --remote private --remote-edition $edition --keep 3 --sync-state $plan.data.sync_state --yes --json
+```
+
+省略 --keep 时使用目标的保留数，默认每个版本 3 份自动快照。指定的数值仅本次生效。按快照父链从各分支末端回溯，手动、锁定及未解决的分叉快照另计。本机已锁定但还未同步的快照也受保护。清理不会上传本机记录、下载快照到时间线或改写本机存档。
+
+预览只更新独立的本地 Git 缓存。确认时复核目标、版本、保留数、受管引用和本机锁定。变动后返回 PLAN_CHANGED，需重新预览。标签缺失或冲突时先诊断。确认后有条件地更新无父汇总，并仅移除该版本中已核对的过期标签。孤立标签和其他引用保留。
+
+reachable_bytes_before 与 reachable_bytes_after 使用本机 Git 对象布局估算整个目标的受管引用可达体积。托管端可能另有引用、保留期和回收策略。remote_reclaimed_bytes 为 null 表示实际回收量未知。
+
 ## 新设备导入作品
 
 桌面打开“设置 → 从同步目标导入作品”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。

@@ -33,7 +33,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 同步 v2 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。
 - 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。保留孤立引用和当前存档，修复需另行授权。
 - 本体传输限所有者在桌面或 CLI 逐款选择非 Git 目标。提醒玩家核对 included、excluded 与 transfer.upload_bytes，CLI 可用 --sync-state 复核预览。只导出到新目录。
-- 检查 Git 占用用 `sync.inspect` 的 scopes 查看远端版本。不同版本可共享内容，目标总量读取顶层字段。remote_physical_bytes 为 null 时报告未知。
+- 通过 `sync.inspect` 的 scopes 查看远端版本的 Git 占用。不同版本可共享内容，目标总量读取顶层字段。remote_physical_bytes 为 null 时报告未知。独立清理仅由所有者在桌面或 CLI 使用 `sync clean` 预览并确认，提示核对 remove 列表、异常标签和保留数，可达体积变化不代表实际回收量。
 - 诊断时核对 issues 的 object_id、retryable 和 repair_preview。程序被占用或无权限时先检查磁盘、占用或授权，不能据此重定位。数据库故障时从 error.details 查看诊断，保留原库及相关日志，报告错误码。遇到 `UNSUPPORTED_SCHEMA` 仅在档案所有者选择匹配的程序或新档案后继续。整库备份、恢复和程序升级由档案所有者在本机操作，助手不能获取备份或代为恢复。恢复到新档案后需重新授权。
 
 ## 审批与重试

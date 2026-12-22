@@ -56,6 +56,7 @@ struct SyncOptions
             throw Error(2, "INVALID_IDENTIFIER", "缺少作品、合并记录、快照或批次 ID");
         }
         auto operation = request;
+        operation.clean = action == "clean";
         operation.pushGame = action == "push-game";
         operation.importWork = action == "import";
         operation.output = FromUtf8(output);
@@ -79,7 +80,7 @@ void RegisterSync(CLI::App& app, Command& command)
     rekey->add_option("--key-file", args->source, "原密钥文件或恢复文件")->required();
     add->add_option("--url", args->url, "绝对路径或无凭据服务地址")->required();
     add->add_option("--kind", o.kind, "git（默认）、local、smb、webdav、s3、sftp");
-    add->add_option("--keep", args->keep, "普通快照保留数，Git 默认 3，其他目标默认 10")
+    add->add_option("--keep", args->keep, "自动快照保留数，Git 默认 3，其他目标默认 10")
         ->check(CLI::Range(1, 10000));
     add->add_option("--credential", o.credential, "凭据名称，不传入密码");
     add->add_option("--region", o.region, "S3 区域，默认 us-east-1");
@@ -109,6 +110,10 @@ void RegisterSync(CLI::App& app, Command& command)
     auto options = std::make_shared<SyncOptions>();
     auto& request = options->request;
     auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");
+    auto* clean = sync->add_subcommand("clean", "预览或确认清理指定 Git 版本的过期自动快照");
+    clean->add_option("--remote-edition", request.remoteEdition, "远端版本 ID")->required();
+    clean->add_option("--keep", request.keep, "仅本次调整自动快照保留数")->check(CLI::Range(1, 10000));
+    clean->add_option("--sync-state", request.expectedState, "确认清理时必须指定本次预览返回的 sync_state");
     auto* run = sync->add_subcommand("run", "按作品同步会话，按版本同步快照");
     run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
     auto* load = sync->add_subcommand("import", "将远端作品、版本和会话导入本机，不下载程序或存档");
@@ -140,7 +145,7 @@ void RegisterSync(CLI::App& app, Command& command)
         }
         if (sub != inspect)
         {
-            if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load)
+            if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load && sub != clean)
             {
                 sub->add_option("--installation", request.installation)->required();
                 if (sub != batch)
