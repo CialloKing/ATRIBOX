@@ -42,7 +42,7 @@
 | rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置、[兼容版本](08-save-management.md#本机兼容版本) compatible_editions 及下一次新建自动快照时的预计淘汰项 expire_after_next，--yes 确认规则 |
 | rule export | --installation，不带 --json 时直接输出[可交换的 JSON 规则](08-save-management.md#规则文件)。无法用变量表示的本机位置返回 NON_PORTABLE_RULE |
 | save backup | --installation，可选 --name。--dry-run 按根预览 included、excluded 和总字节数。正式备份内容未变时返回原快照且 unchanged 为 true |
-| save list | --installation，按创建时间倒序列出快照。edition_name 标明版本，shared 表示由兼容版本提供，此时 current 恒为 false。sync 按目标列出 remote、remote_id、state（present 或 expired）和最后确认时间 checked_at，空数组表示没有可见记录 |
+| save list | --installation，按创建时间倒序列出快照。edition_name 标明版本，shared 表示由兼容版本提供，此时 current 恒为 false。sync 按目标列出 remote、remote_id、state（present、expired 或 deleted）和最后确认时间 checked_at，空数组表示没有可见记录。expired 表示目标淘汰，deleted 表示显式删除。受限凭据看不到跨目标汇总字段 remote_deleted |
 | save diff | --installation、--id 目标快照，可选 --from 起点快照，默认以当前本地进度为起点 |
 | save update | --id、--if-revision 快照修订，以及 --name、--note、--lock 或 --unlock |
 | save remove | --id、--if-revision 快照修订。--dry-run 核对 count、size、protected 和 can_propagate。--yes 仅本机移除，另加 --propagate 才随下次快照上传同步删除 |
@@ -148,7 +148,9 @@ Windows 确认启动时按需启动当前档案的计时后台。monitoring 表�
 
 ## 标准存储与密钥
 
-`git` 使用独立私人仓库和系统 Git 凭据。下面的选项适用于其余五种目标。每个目标需要专属的空目录、空前缀或已有的 ATRIBOX 数据集。请先在一台设备上初始化，再连接其他设备。
+`git` 使用独立私人仓库和系统 Git 凭据。默认不加密，也可在添加时用 `--encrypt saves --key-file <本机密钥文件>` [加密存档](09-git-storage.md#加密存档)。此时 `--credential` 只选择解锁密码。作品身份和会话仍可读。密钥生成、保管及换密方法与标准存储相同。
+
+下表适用于其余五种目标。每个目标需要专属的空目录、空前缀或已有的 ATRIBOX 数据集。请先在一台设备上初始化，再连接其他设备。
 
 | --kind | --url 与认证 |
 |---|---|

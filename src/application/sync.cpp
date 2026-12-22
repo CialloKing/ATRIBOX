@@ -132,8 +132,8 @@ namespace
 {
 using namespace sync;
 namespace fs = std::filesystem;
-Json Transfer(Database& db, const fs::path& file, const Repository& git, const Json& target,
-              const SyncRequest& request)
+Json Transfer(Database& db, const fs::path& file, const Repository& git, const Cipher& cipher,
+              const Json& target, const SyncRequest& request)
 {
     auto scope = save::Load(db, file, request.installation, request.progress);
     save::Guard(db, scope.edition);
@@ -141,7 +141,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     const auto tag = request.tag.empty() || request.progress ? "" : Tag(mapping.remoteEdition, request.tag);
     const auto refs = git.Fetch(tag);
     const auto state = request.progress ? "" : ReviewState(db, scope, target, request, refs);
-    auto main = ReadMain(git, refs);
+    auto main = ReadMain(git, refs, cipher);
     const auto pinned = target.at("repository_id").get<std::string>();
     if (!pinned.empty() && (main.repository != pinned || (tag.empty() && !refs.contains(savesRef))))
     {
@@ -151,6 +151,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     {
         main.repository = NewId();
     }
+    GitSaves saves(git, cipher, main.repository, Index());
     Json result;
     Match(db, target, mapping, main, scope, request, tag.empty() && !request.progress, result);
     Editions editions;
@@ -159,12 +160,12 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     const save::Objects objects(file);
     if (request.progress)
     {
-        archive = ReadArchive(git, refs, main);
+        archive = ReadArchive(saves, refs, main);
         MergeRemovals(db, mapping, archive, nullptr, request.tag);
         return Progress(db, scope, target, request, mapping, archive, refs,
                         [&]
                         {
-                            Download(git, objects, mapping, archive, request.tag);
+                            Download(saves, objects, mapping, archive, request.tag);
                         });
     }
     result["remote"] = request.remote;
@@ -180,7 +181,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         MergeRemovals(db, mapping, archive, nullptr, request.tag);
         // 单次下载直接从标签根读取，不依赖汇总分支，也不发布本机记录。
         const auto tree = git.Root(refs.at(tag));
-        auto row = ReadTree(git, tree, nullptr, &archive.sizes[request.tag]);
+        auto row = ReadTree(saves, request.tag, tree, nullptr, &archive.sizes[request.tag]);
         Require(row.at("id") == request.tag && row.at("edition_id") == mapping.remoteEdition &&
                 row.at("game_id") == mapping.remoteGame);
         archive.snapshots.emplace(request.tag, std::move(row));
@@ -192,7 +193,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     }
     else
     {
-        archive = ReadArchive(git, refs, main);
+        archive = ReadArchive(saves, refs, main);
         Records local;
         {
             Transaction read(db, Access::Read);
@@ -209,11 +210,11 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         MergeSnapshots(
             [&](const std::string& id, const Json& item)
             {
-                AddTree(archive, git, id, StoreTree(git, objects, item));
+                AddTree(archive, saves, id, StoreTree(saves, objects, item));
             },
             mapping, local, archive, target.at("keep"));
-        WriteMain(git, refs, main, changes);
-        WriteArchive(git, refs, main, archive, mapping.remoteEdition, changes);
+        WriteMain(git, refs, main, cipher, changes);
+        WriteArchive(saves, refs, main, archive, mapping.remoteEdition, changes);
     }
     result["changes"] = Json::array();
     for (const auto& [ref, id] : changes)
@@ -230,7 +231,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         result["sync_state"] = state;
         return result;
     }
-    Download(git, objects, mapping, archive, request.tag);
+    Download(saves, objects, mapping, archive, request.tag);
     storage::Find(db, scope.game, scope.gameRevision);
     result["publication"] = tag.empty() ? git.Publish(refs, changes) : "download";
     // 网络操作期间不占用写事务。提交时再次合并本机新修订，不能覆盖刚刚修正的会话。
@@ -316,9 +317,10 @@ Json ChangeMerge(Database& db, const Repository& git, const Index& refs, Main& m
     return result;
 }
 
-Json CleanHistory(Database& db, const Repository& git, const Json& target, const SyncRequest& request,
+Json CleanHistory(Database& db, const GitSaves& saves, const Json& target, const SyncRequest& request,
                   const Index& refs, const Main& main, Archive& archive, const Json& stats)
 {
+    const auto& git = saves.git;
     const auto& edition = request.remoteEdition;
     if (!main.editions.contains(edition) || !refs.contains(savesRef))
     {
@@ -356,7 +358,7 @@ Json CleanHistory(Database& db, const Repository& git, const Json& target, const
     }
     Trim(archive, edition, keep, locked);
     Index changes;
-    WriteArchive(git, refs, main, archive, edition, changes);
+    WriteArchive(saves, refs, main, archive, edition, changes);
     auto after = refs;
     Json result;
     result["remote"] = request.remote;
@@ -543,12 +545,14 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     throw Error(2, "UNSUPPORTED_OPERATION", "该目标不支持此操作");
                 }
                 const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
+                const Cipher cipher(target.at("options"));
                 Repository git(cache, target.at("url"));
                 if (inspect || merge || request.importWork || request.clean)
                 {
                     const auto refs =
                         git.Fetch("", merge || request.importWork || diagnosis == Diagnosis::Identity);
-                    auto main = ReadMain(git, refs);
+                    auto main = ReadMain(git, refs, cipher);
+                    GitSaves saves(git, cipher, main.repository, Index());
                     if (target.at("repository_id") != "" && target.at("repository_id") != main.repository)
                     {
                         throw Error(7, "REPOSITORY_CHANGED", "目标仓库身份不符");
@@ -567,7 +571,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     {
                         return ImportWork(db, target, main, request);
                     }
-                    auto archive = ReadArchive(git, refs, main, diagnosis);
+                    auto archive = ReadArchive(saves, refs, main, diagnosis);
                     auto result = Statistics(archive);
                     result["repository_id"] = main.repository;
                     DescribeIdentities(main, result);
@@ -598,7 +602,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     result["remote_physical_bytes"] = nullptr;
                     if (request.clean)
                     {
-                        return CleanHistory(db, git, target, request, refs, main, archive, result);
+                        return CleanHistory(db, saves, target, request, refs, main, archive, result);
                     }
                     return result;
                 }
@@ -606,7 +610,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 {
                     try
                     {
-                        auto result = Transfer(db, file, git, target, request);
+                        auto result = Transfer(db, file, git, cipher, target, request);
                         result["attempts"] = attempt;
                         return result;
                     }

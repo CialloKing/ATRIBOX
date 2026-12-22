@@ -108,7 +108,8 @@ void RegisterSync(CLI::App& app, Command& command)
     configure->add_option("--policy-state", args->policy.expectedPolicy,
                           "核对 remote list 返回的 policy_state");
     add->add_option("--limit-kib", o.limitKiB, "每秒 KiB，0 不限速");
-    add->add_option("--encrypt", o.encrypt, "none、all、sessions、saves、game 或 files（存档和本体）");
+    add->add_option("--encrypt", o.encrypt,
+                    "Git 支持 none、saves。标准存储另支持 all、sessions、game 和 files（存档和本体）");
     add->add_option("--key-file", o.keyFile, "加密目标所用的本地密钥文件");
     for (auto* sub : group->get_subcommands(nullptr))
     {

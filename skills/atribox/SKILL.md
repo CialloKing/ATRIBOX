@@ -42,6 +42,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 交换存档规则由所有者导出。遇到 NON_PORTABLE_RULE 时核对指定的 roots 项，避免直接分享 `rule.show` 中的本机路径。导入前确认所有 resolved 位置均在授权范围内，说明 expire_after_next 中预计于下次新建自动快照时淘汰的记录。
 - 本体传输限所有者在桌面或 CLI 逐款选择非 Git 目标。提醒玩家核对 included、excluded 与 transfer.upload_bytes，CLI 可用 --sync-state 复核预览。只导出到新目录。
 - 通过 `sync.inspect` 的 scopes 查看远端版本的 Git 占用。不同版本可共享内容，目标总量读取顶层字段。remote_physical_bytes 为 null 时报告未知。独立清理仅由所有者在桌面或 CLI 使用 `sync clean` 预览并确认，提示核对 remove 列表、异常标签和保留数，可达体积变化不代表实际回收量。
+- Git 的 saves 加密保护存档、分块与清单，作品身份和会话仍可见。使用独立私人仓库。遇到认证失败时停止，请所有者在本机核对密钥、密码和加密范围，不要索要秘密、改用明文或重置远端。
 - 诊断时核对 issues 的 object_id、retryable 和 repair_preview。程序被占用或无权限时先检查磁盘、占用或授权，不能据此重定位。数据库故障时从 error.details 查看诊断，保留原库及相关日志，报告错误码。遇到 `UNSUPPORTED_SCHEMA` 仅在档案所有者选择匹配的程序或新档案后继续。整库备份、恢复和程序升级由档案所有者在本机操作，助手不能获取备份或代为恢复。恢复到新档案后需重新授权。
 
 ## 审批与重试

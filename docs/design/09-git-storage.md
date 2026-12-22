@@ -15,13 +15,21 @@ git init --bare $repo
 & $cli sync inspect --remote private --json
 ```
 
+## 加密存档
+
+首次添加空白私人仓库时，可给上例的 `remote add` 加上 `--encrypt saves --key-file D:\Keys\private.key`。使用 [remote keygen](13-cli.md#标准存储与密钥) 生成密钥和独立恢复文件。其他设备须选择相同范围和同一数据密钥。不能用不同配置接管已有仓库，已有明文历史也不会被追溯加密。
+
+汇总清单、各快照清单、文件和分块在写入 Git 对象前加密。快照树只按 `data/0` 等编号排列密文，认证清单把原路径和分块顺序对应到对象 ID。读取时核对仓库、快照和树中的对象映射，再校验恢复内容。已认证的相同内容可以复用同一密文，未变化的索引也复用原对象。单标签下载仍须读取 main 核对仓库、密钥和删除记录。
+
+作品与版本身份、会话、删除标记、引用名、对象数量与大小仍可见。引用只包含固定名称和 UUID。解锁失败或内容异常时停止操作，保留本机进度。请另行保护本机档案及导出的明文文件。
+
 ## 同步协议 v2
 
 使用新的空目标。遇到旧协议返回 `UNSUPPORTED_SYNC_PROTOCOL`，保留旧仓库及引用。仍需在原设备上保留旧版程序和本地档案，以便取回仅存在于旧仓库的记录。v2 不原地迁移旧数据。
 
 第二台设备独立登记作品后，先运行 `sync run --dry-run`。已有绑定、同一 UUID 和已确认的外部 ID 必须指向同一作品。任何来源出现矛盾都返回 `IDENTITY_CONFLICT`。同名、别名、开发商和日期、程序摘要仅供核对。用 `--remote-game <作品 ID>` 确认同一作品并保留独立版本，或用 `--remote-game new` 确认分开。仅在确定存档兼容时传入 `--remote-edition <版本 ID>` 共用该远端版本。成功后保存映射。预览只使用本地 Git 缓存，不发布或修改时间线。
 
-- `atribox.json` 只含 format、protocol_version 和 repository_id。
+- `atribox.json` 包含 format、protocol_version 和 repository_id。启用存档加密时另有与仓库和加密范围绑定的密钥校验值 saves_key。
 - `deletions/<快照 UUID>.json` 在 main 中保存显式删除的版本 ID、父快照 ID、修订和删除设备。单标签取回同样先核对 main。分步发布中断后，即使旧汇总或标签仍在也不能重新导入该快照。下次同步只清理与已知子树匹配的受管标签。目标的自动淘汰不写入 main。
 - `games/<作品 UUID>/identity.json` 包含标题、原名、别名、开发商、发行日期、创建时间和已确认的外部 ID。沿用 11 个资料源的校验规则，鲲 Galgame 的本机 nextmoe 对应协议 kungal。ID 数组目前每来源接收一个字符串，缺失的来源可以在后续同步补齐。
 - `games/<作品 UUID>/editions/<版本 UUID>.json` 保存版本名、Steam AppID、独立的 save_compatibility_id 和可用的程序 BLAKE3 摘要、长度。仅尝试读取不超过 128 MiB 的已登记程序。无摘要时照常同步。
@@ -90,7 +98,7 @@ refs/tags/saves/<edition-id>/<snapshot-id>   B  (parents = 0) ── tree B
 
 示例中 A 与 B 的 snapshot-id 不同。逻辑分叉写在快照清单，不给 Git 提交加父链。汇总直接复用快照树对象，只记录 Tag 名或提交 ID 不足以让内容从 saves 可达。只拉取 saves 可读取全部保留文件，重建 Tag 索引时仍须显式枚举命名空间。不得把旧根作为新根的父提交。对象 ID 按仓库格式处理，不假定固定长度。
 
-Git 排除本体、绝对路径、完整元数据、评分、笔记、凭据、截图与封面。标题和上述身份字段在私人 Git 目标中可读。普通小存档保持可读文件布局，大文件默认切为 16 MiB 块，清单指示顺序、长度及校验值。禁用 Git LFS。相同内容复用 Blob，加密后以实际密文对象为准。
+Git 排除本体、绝对路径、完整元数据、评分、笔记、凭据、截图与封面。标题和上述身份字段在私人 Git 目标中可读。未加密的小存档保持可读文件布局，大文件默认切为 16 MiB 块，清单指示顺序、长度及校验值。禁用 Git LFS。相同内容复用 Blob，加密后以实际密文对象为准。
 
 ## 发布一次变更
 

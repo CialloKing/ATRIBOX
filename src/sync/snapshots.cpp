@@ -100,10 +100,9 @@ Json MergeRemovals(Database& db, const Mapping& mapping, Archive& archive, const
     return delta;
 }
 
-void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree,
-             bool verify)
+void AddTree(Archive& archive, GitSaves& saves, const std::string& id, const std::string& tree, bool verify)
 {
-    auto manifest = ReadTree(git, tree, nullptr, &archive.sizes[id], verify);
+    auto manifest = ReadTree(saves, id, tree, nullptr, &archive.sizes[id], verify);
     Require(manifest.at("id") == id && manifest.at("edition_id") == archive.retained.at(id).at("edition_id"));
     archive.snapshots.emplace(id, std::move(manifest));
     archive.trees.emplace(id, tree);
@@ -221,8 +220,9 @@ bool ParseTag(std::string_view ref, std::string& edition, std::string& id)
     return true;
 }
 
-Archive ReadArchive(const Repository& git, const Index& refs, const Main& main, Diagnosis diagnosis)
+Archive ReadArchive(GitSaves& saves, const Index& refs, const Main& main, Diagnosis diagnosis)
 {
+    const auto& git = saves.git;
     Archive archive;
     std::set<std::string> known;
     if (refs.contains(savesRef))
@@ -230,7 +230,10 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main, 
         archive.root = git.Root(refs.at(savesRef));
         auto children = git.Children(archive.root);
         Require(children.contains("manifest.json"));
-        auto manifest = Json::parse(git.Read(children.at("manifest.json")));
+        archive.indexBlob = children.at("manifest.json");
+        const auto bytes = saves.Read("index", archive.indexBlob);
+        archive.indexDigest = Digest(bytes);
+        auto manifest = Json::parse(bytes);
         Require(manifest.size() == 4 && manifest.at("protocol_version") == sync_protocol_version &&
                 manifest.at("repository_id") == main.repository && manifest.at("snapshots").is_object() &&
                 manifest.at("expired").is_object());
@@ -253,7 +256,7 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main, 
             const auto tree = children.at(id + "/");
             try
             {
-                AddTree(archive, git, id, tree, diagnosis == Diagnosis::Full);
+                AddTree(archive, saves, id, tree, diagnosis == Diagnosis::Full);
                 Require(archive.snapshots.at(id).at("game_id") == main.editions.at(edition));
             }
             catch (const Error& error)
@@ -487,9 +490,10 @@ void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& 
     Trim(archive, mapping.remoteEdition, keep);
 }
 
-void WriteArchive(const Repository& git, const Index& refs, const Main& main, const Archive& archive,
+void WriteArchive(const GitSaves& saves, const Index& refs, const Main& main, const Archive& archive,
                   const std::string& edition, Index& changes)
 {
+    const auto& git = saves.git;
     for (const auto& issue : archive.anomalies)
     {
         if (issue.at("reason") == "mismatch")
@@ -529,7 +533,10 @@ void WriteArchive(const Repository& git, const Index& refs, const Main& main, co
     index["snapshots"] = archive.retained;
     index["expired"] = archive.expired;
     Index files;
-    files["manifest.json"] = git.Blob(index.dump());
+    // 重新加密会生成新随机数。未变的索引必须复用已认证的 Blob，避免空同步也改写分支。
+    const auto bytes = index.dump();
+    files["manifest.json"] =
+        Digest(bytes) == archive.indexDigest ? archive.indexBlob : saves.Write("index", bytes);
     const auto tree = git.Tree(files, archive.trees);
     if (tree != archive.root)
     {
@@ -537,8 +544,8 @@ void WriteArchive(const Repository& git, const Index& refs, const Main& main, co
     }
 }
 
-void Download(const Repository& git, const save::Objects& objects, const Mapping& mapping,
-              const Archive& archive, const std::string& tag)
+void Download(GitSaves& saves, const save::Objects& objects, const Mapping& mapping, const Archive& archive,
+              const std::string& tag)
 {
     for (const auto& [id, item] : archive.snapshots)
     {
@@ -551,7 +558,7 @@ void Download(const Repository& git, const save::Objects& objects, const Mapping
         {
             if (!std::filesystem::exists(objects.Path(entry.at("digest"))))
             {
-                Require(ReadTree(git, archive.trees.at(id), &objects) == item);
+                Require(ReadTree(saves, id, archive.trees.at(id), &objects) == item);
                 break;
             }
             objects.Verify(entry);

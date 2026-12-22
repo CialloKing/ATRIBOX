@@ -222,15 +222,6 @@ void CheckPolicy(const std::string& direction, const std::string& scope, const s
 
 std::string Location(const fs::path& database, const std::string& url, const RemoteOptions& o, Json& settings)
 {
-    if (o.kind == "git")
-    {
-        if (!o.keyFile.empty() || o.encrypt != "none" || !o.credential.empty() || !o.hostKey.empty() ||
-            o.limitKiB || o.direction != "both" || o.scope != "both" || o.trigger != "normal")
-        {
-            Invalid();
-        }
-        return GitLocation(url);
-    }
     CheckPolicy(o.direction, o.scope, o.trigger);
     if ((!o.credential.empty() && !Token(o.credential)) || o.limitKiB < 0 ||
         (o.keyFile.empty() != (o.encrypt == "none")) ||
@@ -239,13 +230,7 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     {
         Invalid();
     }
-    settings["region"] = o.region;
-    settings["host_key"] = o.hostKey;
     settings["credential"] = o.credential;
-    settings["direction"] = o.direction;
-    settings["scope"] = o.scope;
-    settings["trigger"] = o.trigger;
-    settings["limit_kib"] = o.limitKiB;
     settings["encrypt"] = o.encrypt;
     if (!o.keyFile.empty())
     {
@@ -258,6 +243,25 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
         }
         settings["key_file"] = Utf8(key);
     }
+    if (o.kind == "git")
+    {
+        const auto location = GitLocation(url);
+        if ((o.encrypt != "none" && o.encrypt != "saves") || (!o.credential.empty() && o.keyFile.empty()) ||
+            !o.hostKey.empty() || o.limitKiB || o.direction != "both" || o.scope != "both" ||
+            o.trigger != "normal" ||
+            (!o.keyFile.empty() && FromUtf8(location).is_absolute() &&
+             save::Contains(FromUtf8(location), FromUtf8(o.keyFile))))
+        {
+            Invalid();
+        }
+        return location;
+    }
+    settings["region"] = o.region;
+    settings["host_key"] = o.hostKey;
+    settings["direction"] = o.direction;
+    settings["scope"] = o.scope;
+    settings["trigger"] = o.trigger;
+    settings["limit_kib"] = o.limitKiB;
     if (o.kind == "local" || o.kind == "smb")
     {
         auto path = FromUtf8(url);

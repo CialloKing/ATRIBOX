@@ -17,7 +17,47 @@ std::string Chunk(const std::string& digest, std::size_t i)
     return "parts/" + digest + "/" + std::to_string(i);
 }
 
+Index Numbered(const Index& files)
+{
+    // 路径和分块摘要留在认证清单中，Git 的树只暴露顺序编号和密文对象 ID。
+    Index result;
+    for (const auto& [path, oid] : files)
+    {
+        result.emplace("data/" + std::to_string(result.size()), oid);
+    }
+    return result;
+}
+
 } // namespace
+
+std::string GitSaves::Read(const std::string& context, const std::string& oid) const
+{
+    const auto bytes = git.Read(oid);
+    if (!cipher.Enabled("saves"))
+    {
+        return bytes;
+    }
+    return cipher.Decode("saves", "git/" + repository + "/" + context, bytes);
+}
+
+std::string GitSaves::Write(const std::string& context, const std::string& bytes) const
+{
+    if (!cipher.Enabled("saves"))
+    {
+        return git.Blob(bytes);
+    }
+    return git.Blob(cipher.Encode("saves", "git/" + repository + "/" + context, bytes));
+}
+
+std::string GitSaves::Store(const std::string& digest, const std::string& bytes)
+{
+    if (!content.contains(digest))
+    {
+        // 只复用本次写入或已由同一仓库密钥认证的映射。新内容始终使用库生成的随机 nonce。
+        content[digest] = Write("content/" + digest, bytes);
+    }
+    return content.at(digest);
+}
 
 void ValidateSnapshot(const Json& item)
 {
@@ -66,16 +106,16 @@ void ValidateSnapshot(const Json& item)
 
 namespace
 {
-std::string ReadPart(const Repository& git, const Index& files, const std::string& digest, const Json& parts,
+std::string ReadPart(const GitSaves& saves, const Index& files, const std::string& digest, const Json& parts,
                      std::size_t i)
 {
-    auto bytes = git.Read(files.at(Chunk(digest, i)));
     const auto& part = parts.at(i);
+    auto bytes = saves.Read("content/" + part.at("digest").get<std::string>(), files.at(Chunk(digest, i)));
     Require(part.at("digest") == Digest(bytes) && part.at("size") == bytes.size());
     return bytes;
 }
 
-void RestoreParts(const Repository& git, const save::Objects& objects, const Json& entry, const Json& parts,
+void RestoreParts(const GitSaves& saves, const save::Objects& objects, const Json& entry, const Json& parts,
                   const Index& files)
 {
     const auto digest = entry.at("digest").get<std::string>();
@@ -92,7 +132,7 @@ void RestoreParts(const Repository& git, const save::Objects& objects, const Jso
         std::ofstream output(temp, std::ios::binary);
         for (std::size_t i = 0; i < parts.size(); ++i)
         {
-            const auto bytes = ReadPart(git, files, digest, parts, i);
+            const auto bytes = ReadPart(saves, files, digest, parts, i);
             output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         }
         output.close();
@@ -113,7 +153,7 @@ void RestoreParts(const Repository& git, const save::Objects& objects, const Jso
 }
 } // namespace
 
-std::string StoreTree(const Repository& git, const save::Objects& objects, const Json& manifest)
+std::string StoreTree(GitSaves& saves, const save::Objects& objects, const Json& manifest)
 {
     Index files;
     auto info = manifest;
@@ -136,18 +176,22 @@ std::string StoreTree(const Repository& git, const save::Objects& objects, const
             {
                 throw Error(9, "READ_FAILED", "存档对象读取中断");
             }
-            const auto blob = git.Blob(bytes);
+            if (remaining == size && KeyMaterial(bytes))
+            {
+                throw Error(11, "PRIVATE_FILE", "待传输快照含有 ATRIBOX 密钥，请移出同步范围");
+            }
+            const auto hash = Digest(bytes);
             if (size <= block)
             {
-                Require(Digest(bytes) == digest);
-                files["files/" + name] = blob;
+                Require(hash == digest);
+                files["files/" + name] = saves.Store(hash, bytes);
             }
             else
             {
                 auto& parts = chunks[digest];
-                files[Chunk(digest, parts.size())] = blob;
+                files[Chunk(digest, parts.size())] = saves.Store(hash, bytes);
                 Json part;
-                part["digest"] = Digest(bytes);
+                part["digest"] = hash;
                 part["size"] = bytes.size();
                 parts.push_back(std::move(part));
             }
@@ -158,21 +202,36 @@ std::string StoreTree(const Repository& git, const save::Objects& objects, const
             objects.Verify(entry);
         }
     }
-    files["manifest.json"] = git.Blob(info.dump());
-    return git.Tree(files);
+    if (saves.cipher.Enabled("saves"))
+    {
+        info["objects"] = files;
+        files = Numbered(files);
+    }
+    files["manifest.json"] = saves.Write("snapshot/" + manifest.at("id").get<std::string>(), info.dump());
+    return saves.git.Tree(files);
 }
 
-Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination, Sizes* sizes,
-              bool verify)
+Json ReadTree(GitSaves& saves, const std::string& id, const std::string& tree,
+              const save::Objects* destination, Sizes* sizes, bool verify)
 {
-    const auto files = git.Files(tree);
+    auto files = saves.git.Files(tree);
     Require(files.contains("manifest.json"));
-    auto manifest = Json::parse(git.Read(files.at("manifest.json")));
+    auto manifest = Json::parse(saves.Read("snapshot/" + id, files.at("manifest.json")));
+    files.erase("manifest.json");
+    const bool encrypted = saves.cipher.Enabled("saves");
+    if (encrypted)
+    {
+        auto objects = manifest.at("objects").get<Index>();
+        // 即使本机已缓存明文，也先检查整棵树的对象引用，不能接受被替换的密文。
+        Require(Numbered(objects) == files);
+        files = std::move(objects);
+        manifest.erase("objects");
+    }
     const auto chunks = manifest.at("chunks");
     manifest.erase("chunks");
     ValidateSnapshot(manifest);
     Require(chunks.is_object());
-    std::size_t count = 1;
+    std::size_t count = 0;
     std::set<std::string> segmented;
     for (const auto& [path, entry] : manifest.at("entries").items())
     {
@@ -182,6 +241,10 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
         {
             const auto name = "files/" + path;
             Require(files.contains(name));
+            if (encrypted)
+            {
+                saves.content.try_emplace(digest, files.at(name));
+            }
             if (sizes)
             {
                 sizes->emplace(files.at(name), size);
@@ -189,7 +252,7 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
             ++count;
             if (verify)
             {
-                const auto bytes = git.Read(files.at(name));
+                const auto bytes = saves.Read("content/" + digest, files.at(name));
                 Require(bytes.size() == size && Digest(bytes) == digest);
             }
             if (destination)
@@ -200,7 +263,7 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
                 }
                 else
                 {
-                    const auto bytes = git.Read(files.at(name));
+                    const auto bytes = saves.Read("content/" + digest, files.at(name));
                     Require(destination->PutBytes(bytes, false) == entry);
                     destination->PutBytes(bytes, true);
                 }
@@ -217,6 +280,11 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
                 const auto length = std::min(remaining, block);
                 Require(part.size() == 2 && part.at("size") == length && ValidDigest(part.at("digest")) &&
                         files.contains(Chunk(digest, i++)));
+                if (encrypted)
+                {
+                    saves.content.try_emplace(part.at("digest").get<std::string>(),
+                                              files.at(Chunk(digest, i - 1)));
+                }
                 remaining -= length;
                 if (sizes)
                 {
@@ -229,13 +297,13 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
                 const auto content = HashParts(parts.size(),
                                                [&](std::size_t index)
                                                {
-                                                   return ReadPart(git, files, digest, parts, index);
+                                                   return ReadPart(saves, files, digest, parts, index);
                                                });
                 Require(content.size == size && content.digest == digest);
             }
             if (destination)
             {
-                RestoreParts(git, *destination, entry, parts, files);
+                RestoreParts(saves, *destination, entry, parts, files);
             }
         }
     }

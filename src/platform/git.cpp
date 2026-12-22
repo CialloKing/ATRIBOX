@@ -160,7 +160,8 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     // 启动方可能本身就在源码仓库的 Git 钩子内，绝不继承其对象目录、索引和引用。
     for (auto* p = env.get(); *p; p += wcslen(p) + 1)
     {
-        if (_wcsnicmp(p, L"GIT_", 4) && _wcsnicmp(p, L"LC_ALL=", 7) && _wcsnicmp(p, L"GCM_INTERACTIVE=", 16))
+        if (_wcsnicmp(p, L"GIT_", 4) && _wcsnicmp(p, L"ATRIBOX_", 8) && _wcsnicmp(p, L"LC_ALL=", 7) &&
+            _wcsnicmp(p, L"GCM_INTERACTIVE=", 16))
         {
             block.append(p, wcslen(p) + 1);
         }
@@ -221,7 +222,7 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     for (auto** p = environ; *p; ++p)
     {
         const std::string_view value(*p);
-        if (!value.starts_with("GIT_") && !value.starts_with("LC_ALL=") &&
+        if (!value.starts_with("GIT_") && !value.starts_with("ATRIBOX_") && !value.starts_with("LC_ALL=") &&
             !value.starts_with("GCM_INTERACTIVE="))
         {
             env.push_back(*p);

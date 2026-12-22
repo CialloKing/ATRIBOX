@@ -1,4 +1,5 @@
 #include "sync/records.hpp"
+#include "sync/cipher.hpp"
 #include "sync/identity.hpp"
 
 #include "core/formats.hpp"
@@ -88,7 +89,7 @@ Json Version(Statement& row, int column)
 }
 } // namespace
 
-Main ReadMain(const Repository& git, const Index& refs)
+Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
 {
     Main main;
     if (!refs.contains(mainRef))
@@ -104,8 +105,14 @@ Main ReadMain(const Repository& git, const Index& refs)
     const auto identity = Json::parse(git.Read(files.at("atribox.json")));
     Require(identity.at("format") == "atribox/git" && Identifier(identity.at("repository_id")));
     CheckProtocol(identity);
-    Require(identity.size() == 3);
     main.repository = identity.at("repository_id");
+    const bool encrypted = cipher.Enabled("saves");
+    if (identity.contains("saves_key") != encrypted ||
+        (encrypted && identity.at("saves_key") != cipher.Identity("git/" + main.repository)))
+    {
+        throw Error(11, "AUTHENTICATION_FAILED", "Git 存档加密设置或密钥不匹配，请使用原密钥或恢复文件");
+    }
+    Require(identity.size() == (encrypted ? 4 : 3));
     main.original["atribox.json"] = identity.dump();
     files.erase("atribox.json");
     main.original.merge(git.ReadBlobs(files));
@@ -161,12 +168,17 @@ Main ReadMain(const Repository& git, const Index& refs)
     return main;
 }
 
-void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes)
+void WriteMain(const Repository& git, const Index& refs, const Main& main, const Cipher& cipher,
+               Index& changes)
 {
     Json identity;
     identity["format"] = "atribox/git";
     identity["protocol_version"] = sync_protocol_version;
     identity["repository_id"] = main.repository;
+    if (cipher.Enabled("saves"))
+    {
+        identity["saves_key"] = cipher.Identity("git/" + main.repository);
+    }
     Index edits;
     auto put = [&](const std::string& path, const std::string& bytes)
     {

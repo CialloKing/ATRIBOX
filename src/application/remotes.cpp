@@ -42,7 +42,22 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     result["keep"] = row.Number(4);
     result["options"] = Sync::Json::parse(row.Text(5));
     auto& options = result.at("options");
-    if (row.Text(1) != "git")
+    if (row.Text(1) == "git")
+    {
+        // 既有明文 Git 目标的配置是空对象。需要密钥时不得自动回退到明文。
+        if (options.empty())
+        {
+            options["encrypt"] = "none";
+        }
+        if (!options.contains("encrypt") ||
+            (options.at("encrypt") != "none" && options.at("encrypt") != "saves") ||
+            (options.at("encrypt") == "saves" &&
+             (!options.contains("key_file") || !options.contains("credential"))))
+        {
+            throw Error(11, "INVALID_REMOTE", "Git 目标加密设置无效");
+        }
+    }
+    else
     {
         options["trigger"] = options.value("trigger", "normal");
         CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
