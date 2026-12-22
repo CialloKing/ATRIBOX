@@ -217,6 +217,33 @@ void CheckPresets(const fs::path& root)
     Require(ProcessMatches(existing.process), "pre-existing same-name helper was closed");
     StopProcess(existing.process);
 
+    const auto originalGameDigest = HashFile(gamePath).digest;
+    LaunchPresets::Json tamperDefinition;
+    tamperDefinition["name"] = "前置动作修改游戏程序";
+    tamperDefinition["actions"] = Json::array({{{"phase", "before"},
+                                                {"program", Utf8(testExecutable)},
+                                                {"arguments", Json::array({"--rewrite", Utf8(gamePath)})},
+                                                {"wait", true},
+                                                {"delay_ms", 0},
+                                                {"on_failure", "abort"},
+                                                {"close_on_exit", false}}});
+    const auto tamperId =
+        Value(presets.Import(tamperDefinition, Revision(library, game.id))).at("id").get<std::string>();
+    const auto tamperReview = Value(presets.Show(tamperId));
+    Value(
+        presets.Change(PresetChange::Trust, tamperId, Revision(library, game.id), tamperReview.at("review")));
+    LaunchRequest tamperRequest;
+    tamperRequest.installation_id = installation;
+    tamperRequest.expected_revision = Revision(library, game.id);
+    tamperRequest.confirmed = true;
+    tamperRequest.preset_id = tamperId;
+    tamperRequest.preset_review = tamperReview.at("review").get<std::string>();
+    const auto tamperedLaunch = Launch(library, game.id, tamperRequest);
+    Require(std::get_if<Error>(&tamperedLaunch) && std::get<Error>(tamperedLaunch).code == "PRESET_CHANGED" &&
+                HashFile(gamePath).digest != originalGameDigest,
+            "a before action changed the reviewed game executable without blocking launch");
+    CopyExecutable(gamePath);
+
     auto abortDefinition = definition;
     abortDefinition["name"] = "失败时停止";
     abortDefinition["arguments"][1] = Utf8(root / "aborted-game.json");
@@ -345,6 +372,12 @@ int Fixture(int argc, wchar_t** wideArgv)
     {
         return converted.at(static_cast<std::size_t>(index));
     };
+    if (argc == 3 && arg(1) == "--rewrite")
+    {
+        std::ofstream output(FromUtf8(arg(2)), std::ios::binary | std::ios::trunc);
+        output << "changed by controlled fixture";
+        return output ? 0 : 92;
+    }
     if (argc < 3 || arg(1) != "--fixture")
     {
         return -1;
