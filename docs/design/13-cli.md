@@ -56,6 +56,7 @@
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
 | remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
 | sync inspect | --remote 目标名，列出作品 identities、版本 releases、归属 editions、作品时长 playtime、快照和过期记录。Git 另列异常标签、目标缓存、可达体积和按版本统计的 scopes |
+| sync library | 仅所有者，指定 --remote 和 --game，按需选 --metadata、--personal。仅支持标准存储。先 --dry-run，确认时附 --sync-state 和 --yes。可重复 --choose 字段=版本，见[个人游戏库](#个人游戏库) |
 | sync clean | 仅所有者，[按版本清理 Git 历史](09-git-storage.md#按版本清理-git-历史)。指定 --remote、--remote-edition，可选本次 --keep。先 --dry-run，确认时附 --sync-state 和 --yes |
 | sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。v2 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
 | sync import | 仅所有者，--remote、--remote-game 作品 ID，--dry-run 预览或 --yes 导入标题、外部 ID、版本和会话。不创建安装实例或下载存档，拒绝重复导入。标准目标须允许下载会话 |
@@ -146,6 +147,27 @@ game add 和 game install 登记本机程序时可指定 --steam-app-id。Window
 
 Windows 确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用，Windows 后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。Linux 和 macOS 目前返回 `monitoring=false`，启动不会自动创建会话或计时。
 
+## 个人游戏库
+
+使用独立的非 Git 目标。资料同步只在本机所有者明确选择时运行，沿用目标的上传与下载方向。普通同步、批量重试和 MCP 都不会传输这些字段。请先核对目标的加密范围，单独加密会话或存档时，个人资料仍是明文。
+
+- `--metadata` 包含标题、游玩状态、版本名、已确认的外部 ID、各来源的资料原值和手工锁定状态。新档案指定原作品 UUID 并选择此项即可登记作品，无需安装程序。已移除、隐藏或身份冲突的作品不会自动恢复或改绑。
+- `--personal` 包含个人评分、作品笔记和个人标签。未选内容及其合并基线保持原样。传输不含安装实例、启动方案或数据库。本机文件路径不要写入手工字段或笔记。
+
+在另一台设备上按同一作品 ID 执行相同步骤。预览的 upload 列出要发布的字段，download 列出本次要写入本机的值。conflicts 按字段列出 local 和远端事件 ID 对应的可选值。未选择时保留双方，允许上传时另存本机分支。选择后须用相同参数重新预览再确认。
+
+```powershell
+$scope = @('sync', 'library', '--remote', 'home', '--game', $game, '--metadata', '--personal')
+$plan = & $cli @scope --dry-run --json | ConvertFrom-Json
+$plan.data
+# 确认变更后执行
+& $cli @scope --sync-state $plan.data.sync_state --yes
+# 若 note 有冲突且决定保留本机内容
+$plan = & $cli @scope --choose note=local --dry-run --json | ConvertFrom-Json
+$plan.data
+& $cli @scope --choose note=local --sync-state $plan.data.sync_state --yes
+```
+
 ## 标准存储与密钥
 
 `git` 使用独立私人仓库和系统 Git 凭据。默认不加密。添加时可用 `--encrypt sessions,saves --key-file <本机密钥文件>` [加密会话与存档](09-git-storage.md#加密会话与存档)，也可只指定 sessions 或 saves。此时 `--credential` 只选择解锁密码。作品身份仍可读。密钥生成、保管及换密方法与标准存储相同。
@@ -166,7 +188,7 @@ Windows 确认启动时按需启动当前档案的计时后台。monitoring 表�
 - `--trigger` 默认 normal。设为 manual 后只在明确选择目标时同步，重试须指定 `--remote`。手动模式不改变传输方向或范围。disabled 停止访问，保留队列。调低保留数在下次允许上传存档时生效。
 - `sync run` 和 `sync download` 可在确认时传 `--sync-state` 复核预览。普通同步包含[授权转发](10-sync-protocol.md#跨目标转发)，来源下载权限变化后请重新预览。标准存储的 direction、scope 为本次有效授权。range.sessions 列出参与的远端版本，range.saves 限于选定版本。upload 统计待发布记录（含锁定更新），download 统计待合并的新会话或修订及新增快照，expire 为本目标本次淘汰数。有显式删除待发布时，range.saves.delete 单独统计数量。archive.deleted 按快照 ID 列出删除标记。下载快照不覆盖当前存档。
 - `--limit-kib` 设置每秒 KiB，默认 0 不限速。本地和共享目录按对象大小等待，网络使用 libcurl 限速。
-- `--encrypt` 默认 none，支持 all、sessions、saves、sessions,saves（会话与存档）、game 和 files（存档与本体）。启用时必须指定 `--key-file`。所有连接同一目标的设备要使用相同加密范围及同一数据密钥。新目标建议单独生成密钥。
+- `--encrypt` 默认 none，支持 all、sessions、saves、sessions,saves（会话与存档）、game 和 files（存档与本体）。标准存储可单独指定 library 或与 sessions、saves、sessions,saves、game、files 之一组合，如 `--encrypt sessions,library`。all 包含个人资料。启用时必须指定 `--key-file`。所有连接同一目标的设备要使用相同加密范围及同一数据密钥。新目标建议单独生成密钥。
 - 创建密钥时从 `ATRIBOX_PASSWORD` 读取密码。将生成的密码保护文件和恢复文件分开存放在限制访问的本地目录。恢复文件单独即可解锁，请离线保管，不要放在游戏、存档或同步目录中。换机可用恢复文件和 `ATRIBOX_NEW_PASSWORD` 执行 `remote rekey`，再用新文件添加目标。若从原密码保护文件换密，另需通过 `ATRIBOX_PASSWORD` 提供原密码。换密不会撤销旧文件或丢失的副本。全部解锁材料丢失时无法恢复。
 
 以下 PowerShell 示例假设已经设置了进程环境中的密钥密码，目录已创建，`$instance` 是本机安装实例 ID。

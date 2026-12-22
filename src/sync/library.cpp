@@ -90,9 +90,17 @@ void FieldHistory::Merge(LibraryPlan& plan, const std::string& field, const Json
     else if (!tips.empty())
     {
         Records alternatives;
+        bool published = false;
         for (const auto& id : tips)
         {
-            alternatives[id] = values_.at(id);
+            if (values_.at(id) == local)
+            {
+                published = true;
+            }
+            else
+            {
+                alternatives[id] = values_.at(id);
+            }
         }
         if (!local.is_null())
         {
@@ -100,7 +108,11 @@ void FieldHistory::Merge(LibraryPlan& plan, const std::string& field, const Json
         }
         if (choice.empty())
         {
-            // 未决字段保留在原位置。其他字段仍可独立确认，不推进冲突字段的本机基线。
+            // 有上传授权时另存本机分支，不能把尚未接受的远端版本当作它的父项。
+            if (upload && dirty && !local.is_null() && !published)
+            {
+                publish(local, previous);
+            }
             plan.conflicts[field] = std::move(alternatives);
             return;
         }

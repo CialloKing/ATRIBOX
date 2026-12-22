@@ -190,7 +190,7 @@ Json Catalog(const CLI::App& app)
                             name != "stats.export" && !name.starts_with("agent.") &&
                             !name.starts_with("task.") && !name.starts_with("daemon.") &&
                             !name.starts_with("remote.") && !name.starts_with("events.") &&
-                            name != "sync.batch" && name != "sync.retry";
+                            name != "sync.batch" && name != "sync.retry" && name != "sync.library";
             item["undo"] = name == "metadata.set" || name == "game.update";
         }
     }

@@ -70,5 +70,7 @@ void ReadDisplayFields(Database& db, Games& games, const std::string& primary, c
 Metadata ReadMetadata(Database& db, const Game& game, const SourceOrder& order);
 std::optional<Error> ValidateSubjects(const Subjects& subjects);
 void StoreSubject(Database& db, const std::string& game, const Subject& subject);
+void StoreField(Database& db, const std::string& game, const std::string& field, const std::string& source,
+                const std::string& value, bool locked);
 void Touch(Database& db, const std::string& id);
 } // namespace atri::storage

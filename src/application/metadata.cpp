@@ -260,10 +260,8 @@ void storage::ReadDisplayFields(Database& db, Games& games, const std::string& p
     }
 }
 
-namespace
-{
-void StoreField(Database& db, const std::string& game, const std::string& field, const std::string& source,
-                const std::string& value)
+void storage::StoreField(Database& db, const std::string& game, const std::string& field,
+                         const std::string& source, const std::string& value, bool locked)
 {
     const auto& names = MetadataFields();
     if (std::ranges::find(names, field) == names.end() || value.size() > 1024 * 1024)
@@ -278,10 +276,12 @@ void StoreField(Database& db, const std::string& game, const std::string& field,
     save.Bind(2, field);
     save.Bind(3, source);
     save.Bind(4, RequireText(value));
-    save.Bind(5, source == "manual");
+    save.Bind(5, locked);
     save.Step();
 }
 
+namespace
+{
 template <class Write>
 Result<Metadata> Modify(const std::filesystem::path& file, const std::string& id, std::int64_t revision,
                         Write write)
@@ -358,7 +358,7 @@ void storage::StoreSubject(Database& db, const std::string& game, const Subject&
         // 缺失值可能来自服务端的临时降级，保留上次成功获取的内容。
         if (value.find_first_not_of(" \t\r\n") != std::string::npos)
         {
-            StoreField(db, game, field, subject.source, value);
+            StoreField(db, game, field, subject.source, value, false);
         }
     }
 }
@@ -399,7 +399,7 @@ Result<Metadata> Library::EditField(const std::string& id, const std::string& fi
                   {
                       if (value)
                       {
-                          StoreField(db, game, field, "manual", *value);
+                          StoreField(db, game, field, "manual", *value, true);
                           return;
                       }
                       auto unlock = db.Prepare(

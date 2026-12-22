@@ -101,6 +101,7 @@ add_library(atribox-core SHARED
     src/application/sync.cpp
     src/application/progress.cpp
     src/application/standard.cpp
+    src/application/library_sync.cpp
     src/application/statistics.cpp
     src/core/content.cpp
     src/database/database.cpp

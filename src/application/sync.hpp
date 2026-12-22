@@ -3,6 +3,7 @@
 #include "core/export.hpp"
 #include "core/result.hpp"
 #include <filesystem>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <vector>
 
@@ -30,6 +31,18 @@ struct RemotePolicy
     std::string trigger;
     int keep = 0;
     std::string expectedPolicy;
+};
+
+struct LibrarySync
+{
+    std::string remote;
+    std::string game;
+    bool metadata = false;
+    bool personal = false;
+    bool preview = false;
+    bool confirmed = false;
+    std::string expectedState;
+    std::map<std::string, std::string> choices;
 };
 
 struct SyncRequest
@@ -73,6 +86,7 @@ class Sync
                                        bool confirmed) const;
     ATRIBOX_API Result<Json> Remove(const std::string& name, bool confirmed) const;
     ATRIBOX_API Result<Json> Inspect(const std::string& name) const;
+    ATRIBOX_API Result<Json> Exchange(const LibrarySync& request) const;
     ATRIBOX_API Result<Json> Batch(const std::vector<std::string>& names, const SyncRequest& request,
                                    bool retry) const;
     ATRIBOX_API Result<Json> Run(const SyncRequest& request) const;

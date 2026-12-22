@@ -40,6 +40,8 @@ struct RemoteArgs
 struct SyncOptions
 {
     SyncRequest request;
+    LibrarySync librarySync;
+    std::vector<std::string> choices;
     std::string output;
     std::vector<std::string> names;
     Json Run(const Library& library, const std::string& action) const
@@ -48,6 +50,23 @@ struct SyncOptions
         if (action == "inspect")
         {
             return Unwrap(service.Inspect(request.remote));
+        }
+        if (action == "library")
+        {
+            auto selected = librarySync;
+            selected.remote = request.remote;
+            selected.preview = request.preview;
+            selected.confirmed = request.confirmed;
+            for (const auto& option : choices)
+            {
+                const auto split = option.rfind('=');
+                if (split == 0 || split == option.npos || split + 1 == option.size() ||
+                    !selected.choices.emplace(option.substr(0, split), option.substr(split + 1)).second)
+                {
+                    throw Error(2, "INVALID_ARGUMENT", "请为每个冲突字段指定一个版本");
+                }
+            }
+            return Unwrap(service.Exchange(selected));
         }
         if (action == "progress" && request.remote.empty() && request.preview && request.tag.empty())
         {
@@ -109,7 +128,8 @@ void RegisterSync(CLI::App& app, Command& command)
                           "核对 remote list 返回的 policy_state");
     add->add_option("--limit-kib", o.limitKiB, "每秒 KiB，0 不限速");
     add->add_option("--encrypt", o.encrypt,
-                    "none、sessions、saves、sessions,saves。标准存储另支持 all、game 和 files（存档和本体）");
+                    "none、sessions、saves、sessions,saves。标准存储另支持 all、game、files（存档和本体），"
+                    "可单独或组合指定 library（个人资料）");
     add->add_option("--key-file", o.keyFile, "加密目标所用的本地密钥文件");
     for (auto* sub : group->get_subcommands(nullptr))
     {
@@ -131,6 +151,13 @@ void RegisterSync(CLI::App& app, Command& command)
     auto options = std::make_shared<SyncOptions>();
     auto& request = options->request;
     auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");
+    auto* library = sync->add_subcommand("library", "按作品同步非 Git 目标中的个人游戏库");
+    library->add_option("--game", options->librarySync.game, "作品 ID")->required();
+    library->add_flag("--metadata", options->librarySync.metadata, "标题、状态、版本名、外部 ID 与资料字段");
+    library->add_flag("--personal", options->librarySync.personal, "个人评分、笔记与标签");
+    library->add_option("--choose", options->choices, "冲突字段=local 或冲突字段=事件 ID，可重复");
+    library->add_option("--sync-state", options->librarySync.expectedState,
+                        "确认时指定预览返回的 sync_state");
     auto* clean = sync->add_subcommand("clean", "预览或确认清理指定 Git 版本的过期自动快照");
     clean->add_option("--remote-edition", request.remoteEdition, "远端版本 ID")->required();
     clean->add_option("--keep", request.keep, "仅本次调整自动快照保留数")->check(CLI::Range(1, 10000));
@@ -173,7 +200,8 @@ void RegisterSync(CLI::App& app, Command& command)
         }
         if (sub != inspect)
         {
-            if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load && sub != clean)
+            if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load && sub != clean &&
+                sub != library)
             {
                 sub->add_option("--installation", request.installation)->required();
                 if (sub != batch && sub->get_name() != "progress")
