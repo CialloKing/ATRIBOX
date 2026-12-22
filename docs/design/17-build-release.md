@@ -6,7 +6,7 @@ C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用�
 
 [构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets 与 Concurrent。Windows 两种预设都带游戏监控后台。`cmake -P cmake/prepare-qt.cmake` 按主机下载并校验 Qt Base 和 Qt Image Formats 6.12.0，Linux 另外准备 ICU。也可将 `QTDIR` 指向已有的对应 SDK。
 
-Linux 的 `AtriBox` 和 macOS 的 `AtriBox.app` 在开发安装时保留 SDK 库搜索路径，需要保留相应 Qt SDK 和插件。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录还会收集 Core、Gui、Widgets、Concurrent、Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
+Linux 的 `ATRIBOX` 和 macOS 的 `ATRIBOX.app` 在开发安装时保留 SDK 库搜索路径，需要保留相应 Qt SDK 和插件。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录按实际依赖收集 Qt 运行库，另带 Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
 
 Windows 配置和增量构建使用同一控制台编码。输入、输出代码页不一致时，Ninja 可能无法识别本地化的 MSVC 头文件列表。若 `ninja -C build/windows-desktop -t deps` 对包含头文件的目标显示零依赖，可在开发者终端执行 `chcp.com 65001`，再用 `cmake --preset windows-desktop --fresh` 和 `cmake --build --preset windows-desktop --clean-first` 重建依赖。
 
@@ -31,6 +31,8 @@ Windows 配置和增量构建使用同一控制台编码。输入、输出代码
 仅保留系统 PATH，复用现有验收脚本中的包检查函数，使用隔离档案验证无界面及便携目录的启动、数据库备份和恢复，并从临时解包目录验证升级前备份。未操作个人档案或真实游戏文件。安装器编译、安装升级及 Linux/macOS 动态构建仍需另行实测。
 
 ## 安装与更新
+
+Windows 候选包以 `ATRIBOX-<版本>-windows-x64-` 开头，例如 `ATRIBOX-1.0.0-windows-x64-setup.exe`。改名后沿用原安装程序 AppId、档案目录和 `AtriBox/` 凭据前缀。无需移动数据库或重新保存令牌。旧版更新脚本按大小写匹配线上包名，首次切换可使用下方的本地包更新命令。
 
 | Windows x64 包 | 内容和档案位置 |
 |---|---|
@@ -66,6 +68,6 @@ powershell.exe -NoProfile -File .\packaging\windows\verify.ps1 -Packages build\p
 
 打包使用 windeployqt、指定的 Windows 和 JPEG 插件、共享核心与 vcpkg 运行库以及应用目录内的 MSVC 运行库。附依赖版本、许可证和桌面 Qt SBOM。解压后逐文件核对 SHA256，生成 `SHA256SUMS.txt`。Git 同步需要另装 Git。GitHub Actions 日常运行构建与测试，手动运行工作流时增加 Windows 打包、验收和候选包归档。正式发布需要另行授权。
 
-验收脚本仅适用于未安装 AtriBox 的测试机。默认校验三包哈希，限制 PATH 为系统目录，使用临时档案测试启动、备份和恢复，执行当前用户安装与卸载并核对测试数据库哈希。脚本输出日志和临时文件路径。
+验收脚本仅适用于未安装 ATRIBOX 的测试机。默认校验三包哈希，限制 PATH 为系统目录，使用临时档案测试启动、备份和恢复，执行当前用户安装与卸载并核对测试数据库哈希。脚本输出日志和临时文件路径。
 
 手动触发 CI 时还会传入 `-IncludeMachine`。此选项要求隔离测试机上的 64 位管理员终端，追加整机安装、协议与文件夹菜单注册检查，卸载后复核注册清理和档案保留。已有相应注册项时提前退出。Windows Server 构建机只能验证上述场景。干净 Windows 10/11 x64 需另行记录系统版本和运行库环境，复核首次启动、系统集成、升级和卸载。

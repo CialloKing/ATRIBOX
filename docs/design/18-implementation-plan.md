@@ -67,7 +67,7 @@ Windows 10 x64（19045）、MSVC 和 Qt 6.12.0 实测。无 Qt 预设 4/4，桌�
 
 ## P7 验收记录
 
-Windows 10 x64（19045）、MSVC、Qt 6.12.0。无 Qt 预设 5/5，桌面预设 6/6。两套开发包解压后均报告 0.8.0、数据库 v10、CLI 与 Agent API v1。两个包均包含通过格式校验的 AtriBox Skill 和协议说明，未包含测试程序。使用 0.7.0 创建临时 v9 档案，两套包都拒绝读取、登记、授权和诊断，数据库原始字节不变，旧版仍能打开。
+Windows 10 x64（19045）、MSVC、Qt 6.12.0。无 Qt 预设 5/5，桌面预设 6/6。两套开发包解压后均报告 0.8.0、数据库 v10、CLI 与 Agent API v1。两个包均包含通过格式校验的 ATRIBOX Skill 和协议说明，未包含测试程序。使用 0.7.0 创建临时 v9 档案，两套包都拒绝读取、登记、授权和诊断，数据库原始字节不变，旧版仍能打开。
 
 | 场景 | 实测结果 |
 |---|---|
@@ -105,7 +105,7 @@ Windows 10 x64（19045）、MSVC、Qt 6.12.0。无 Qt 预设 5/5，桌面预设 
 | 性能 | Application API 检索 1,000/10,000 部作品中位数分别为 3.10/12.93 ms。含进程启动的 CLI game show 为 57.27 ms，1,000/10,000 部作品搜索为 68.94/81.64 ms。GUI 热启动中位数约 318 ms，10,000 部作品时 556 ms、工作集 76.98 MiB。后台 12 秒采样平均 CPU 约 0.0083%，工作集约 9.8 MiB。首次观测来自解压后的本机环境，没有清理系统磁盘缓存，因此不称为严格冷启动 |
 | 包体 | 安装器 17,436,067 B，便携 ZIP 23,302,150 B，无界面 ZIP 6,207,393 B。每个包附带依赖版本与许可证说明。便携版另附 Qt SBOM，根目录附 SHA256SUMS.txt |
 
-最终候选包及摘要如下。
+本节与后续结构保护验收表保留当时的候选包文件名和摘要。新构建的包名见[安装与更新](17-build-release.md#安装与更新)。
 
 | 文件 | SHA256 |
 |---|---|
@@ -142,7 +142,7 @@ Windows 10 x64（19045）、MSVC、Qt 6.12.0。无 Qt 预设 5/5，桌面预设 
 
 ## P9 跨平台验收
 
-2026-12-21 在 GitHub 托管构建机上验证。源码仓库使用 SHA-256，vcpkg 使用 SHA-1。切换到支持识别对象格式的检出操作、补齐 Ubuntu 的 Autotools 后，[常规构建](https://github.com/CialloKing/AtriBox/actions/runs/50759433449)与[手动打包](https://github.com/CialloKing/AtriBox/actions/runs/50759440207)均通过，提交为 `82cb4ac`。
+2026-12-21 在 GitHub 托管构建机上验证。源码仓库使用 SHA-256，vcpkg 使用 SHA-1。切换到支持识别对象格式的检出操作、补齐 Ubuntu 的 Autotools 后，[常规构建](https://github.com/CialloKing/ATRIBOX/actions/runs/50759433449)与[手动打包](https://github.com/CialloKing/ATRIBOX/actions/runs/50759440207)均通过，提交为 `82cb4ac`。
 
 | 环境 | 实测结果 |
 |---|---|

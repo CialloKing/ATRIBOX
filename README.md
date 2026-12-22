@@ -1,10 +1,10 @@
-# AtriBox
+# ATRIBOX
 
 本地优先的 Galgame 管理器。同一作品可以有多个发行版本和安装实例，启动时可选择对应的本机程序。
 
 （本项目纯AI制作，绝无手写代码）
 
-**P9 · 1.0.0 候选版**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
+**P9 · 1.0.0 候选版**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/ATRIBOX/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
 Qt 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品。桌面提供封面墙、列表、分栏、命令面板和存档快照时间线。Windows 独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
 
@@ -69,7 +69,7 @@ ctest --preset "$preset"
 cmake --install "build/$preset" --prefix "build/stage-$preset"
 ```
 
-运行 `build/stage-linux-desktop/AtriBox` 或打开 `build/stage-macos-desktop/AtriBox.app`。开发安装会收集 vcpkg 共享库，Qt SDK 和相应插件仍需保留原位置。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
+运行 `build/stage-linux-desktop/ATRIBOX` 或打开 `build/stage-macos-desktop/ATRIBOX.app`。开发安装会收集 vcpkg 共享库，Qt SDK 和相应插件仍需保留原位置。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
 
 Linux 和 macOS 可整理作品、查看会话、直接启动已登记的本机程序、手动备份和导出快照、管理同步目标。扫描仍识别 Windows 游戏目录和 `.exe`。Steam 协议启动、具名启动方案、进程计时、目录监听、自动备份、窗口截图、注册表和覆盖恢复依赖 Windows。Linux 和 macOS 的直接启动不会自动创建会话或计时。
 
@@ -84,7 +84,7 @@ cmake --preset windows-desktop
 cmake --build --preset windows-desktop
 ctest --preset windows-desktop
 cmake --install build/windows-desktop --prefix build/stage-desktop
-& .\build\stage-desktop\AtriBox.exe
+& .\build\stage-desktop\ATRIBOX.exe
 ```
 
 从安装目录运行，旁边的 `atribox-cli.exe` 使用相同的档案选择规则。
@@ -180,7 +180,7 @@ Windows 默认数据库为 `%LOCALAPPDATA%\AtriBox\data\atri.db`。在程序旁�
 
 在“设置”中打开“数据库备份与恢复”，或运行 `atribox-cli database backup --json` 手动保留一份。日、周和升级前副本分别保留 7、4、3 份。副本包含隐私记录，请另行离线保存整个档案和密钥。桌面启动检查失败时进入只读恢复窗口。恢复只写新目录，参见[备份命令](docs/design/13-cli.md#数据库备份与恢复)和[恢复范围](docs/design/16-error-recovery.md)。
 
-在 Windows 上，可以用 `& .\build\stage-desktop\AtriBox.exe --data-dir $demo` 查看上面的示例库。要登记并预览自己信任的本机程序，请把下例中的路径换成实际路径。
+在 Windows 上，可以用 `& .\build\stage-desktop\ATRIBOX.exe --data-dir $demo` 查看上面的示例库。要登记并预览自己信任的本机程序，请把下例中的路径换成实际路径。
 
 ```powershell
 & $cli --data-dir $demo game install --id $game.id --edition '原版' --executable 'D:\Games\夏日\game.exe'
@@ -201,7 +201,7 @@ $plan
 - [批量处理、分页和退出码](docs/design/13-cli.md#自动化入口)
 - [MCP 工具和资源](docs/design/14-mcp.md)
 - [授权、一次性审批、任务和撤销](docs/design/15-agent.md)
-- [随包 AtriBox Skill](skills/atribox/SKILL.md)
+- [随包 ATRIBOX Skill](skills/atribox/SKILL.md)
 
 用 `atribox-cli version --json` 核对应用、数据库、同步协议、快照清单、CLI 和 Agent API 的版本。整库备份和恢复只开放给本机所有者。
 

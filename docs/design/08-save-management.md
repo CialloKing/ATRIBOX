@@ -25,7 +25,7 @@
 `base` 可以是 game、profile、documents、roaming、local、saved_games 或 steam_userdata。相对路径使用正斜杠。absolute 是本机手动指定的绝对位置，交换前请检查路径信息。Windows 当前用户注册表使用 hkcu 与 registry 类型，路径从 Software 下的厂商和产品子树开始。各根必须独立，不能覆盖程序或活动档案。导入先用 --dry-run，核对 resolved 后用相同的作品修订和 --yes 确认。
 ## 后台备份
 
-通过 AtriBox 启动会按需运行后台。从资源管理器启动前可用 daemon start 开启持续监听。只有实际运行的安装实例使用已确认的规则。用 rule show 查看 activity 和 last_result。运行期间为 playing，等待退出备份为 pending，空闲为 idle。上次结果为 saved、unchanged 或具体错误码。
+通过 ATRIBOX 启动会按需运行后台。从资源管理器启动前可用 daemon start 开启持续监听。只有实际运行的安装实例使用已确认的规则。用 rule show 查看 activity 和 last_result。运行期间为 playing，等待退出备份为 pending，空闲为 idle。上次结果为 saved、unchanged 或具体错误码。
 
 - auto_exit 默认开启。退出后等待一秒再采集，间隔一秒重新核对全部内容。遇到写入未完成等临时失败会重试，意外中断的退出任务在后台下次运行时继续处理。
 - interval_minutes 为 1 到 1440 时定时备份，默认 0 关闭。on_change 默认关闭，开启后约每两秒检查文件大小、修改时间与注册表内容，变化后进行完整校验。

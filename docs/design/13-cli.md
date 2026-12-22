@@ -138,7 +138,7 @@ Windows 确认启动时按需启动当前档案的计时后台。monitoring 表�
 
 ## 标准存储与密钥
 
-`git` 使用独立私人仓库和系统 Git 凭据。下面的选项适用于其余五种目标。每个目标需要专属的空目录、空前缀或已有的 AtriBox 数据集。请先在一台设备上初始化，再连接其他设备。
+`git` 使用独立私人仓库和系统 Git 凭据。下面的选项适用于其余五种目标。每个目标需要专属的空目录、空前缀或已有的 ATRIBOX 数据集。请先在一台设备上初始化，再连接其他设备。
 
 | --kind | --url 与认证 |
 |---|---|
@@ -160,7 +160,7 @@ Windows 确认启动时按需启动当前档案的计时后台。monitoring 表�
 ```powershell
 $cli = '.\atribox-cli.exe'
 & $cli remote keygen --out D:\Keys\home.key --recovery E:\Offline\home.recovery --yes
-& $cli remote add --kind local --name home --url D:\Backups\AtriBox --encrypt all --key-file D:\Keys\home.key --yes
+& $cli remote add --kind local --name home --url D:\Backups\ATRIBOX --encrypt all --key-file D:\Keys\home.key --yes
 & $cli sync inspect --remote home --json
 & $cli sync run --remote home --installation $instance --dry-run --json
 & $cli sync run --remote home --installation $instance --yes --json

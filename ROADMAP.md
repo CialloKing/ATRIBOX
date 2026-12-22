@@ -1,4 +1,4 @@
-# AtriBox 路线图
+# ATRIBOX 路线图
 
 以 [产品规格](docs/spec.md) 为边界，以 [分期验收表](docs/design/18-implementation-plan.md) 为检查依据。版本号表达开发目标，发布需要另外触发。
 
