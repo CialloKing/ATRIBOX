@@ -54,13 +54,13 @@ Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x6
 
 When reusing an older static build directory, add `--fresh` to the first configure command to clear cached dependency paths.
 
-Each desktop preset can install both editions from one build. The `Headless` component contains the core, CLI, Windows background process, runtime libraries, documentation and Skill. The default install includes the `Desktop` component, which adds the Qt application and its runtime files. Files shared by the two editions are the same binaries. The headless installation contains no Qt. Linux and macOS development desktop installations still require their Qt SDK.
+Each desktop preset can install both editions from one build. The `Headless` component contains the core, CLI, Windows background process, runtime libraries, documentation and Skill. The default install includes the `Desktop` component, which adds the Qt application and its runtime files. Files shared by the two editions are the same binaries. The headless installation contains no Qt. Linux and macOS development desktop installations still require the vcpkg installation tree.
 
 The daily CI builds one desktop preset per platform and checks both installations, reducing six preset builds to three. A separate weekly run checks all three headless presets without downloading or finding Qt. Manual runs can select `headless`. The default manual run also creates and verifies Windows candidate packages. All six local presets remain available.
 
-For Linux x64 and Apple Silicon, follow the [desktop build steps](README.md#linux-和-macos-桌面) with `linux-desktop` or `macos-desktop`. Launch `ATRIBOX` on Linux or `ATRIBOX.app` on macOS. Keep the Qt 6.12.0 SDK and its plugins in place after development installation. Both platforms support catalog management, play history, manual snapshots, export and sync. Scanning still targets Windows games. Shortcut resolution, game launching, monitoring, automatic backups, window capture, registry access and in-place save restoration require Windows.
+For Linux x64 and Apple Silicon, follow the [desktop build steps](README.md#linux-和-macos-桌面) with `linux-desktop` or `macos-desktop`. Launch `ATRIBOX` on Linux or `ATRIBOX.app` on macOS. Keep the vcpkg tree containing Qt 6.12.1 and its plugins in place after development installation. Both platforms support catalog management, play history, manual snapshots, export and sync. Scanning still targets Windows games. Shortcut resolution, game launching, monitoring, automatic backups, window capture, registry access and in-place save restoration require Windows.
 
-On Windows, the optional `windows-desktop` preset needs Qt 6.12.0 MSVC x64 with Qt Image Formats. See the [desktop build steps](README.md#windows-桌面). Run `ATRIBOX.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
+On Windows, the optional `windows-desktop` preset builds Qt 6.12.1 and Qt Image Formats from source through the vcpkg desktop feature. See the [desktop build steps](README.md#windows-桌面). Run `ATRIBOX.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
 
 See the [license](LICENSE) for distribution terms.
 

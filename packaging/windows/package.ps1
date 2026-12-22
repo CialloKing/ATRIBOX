@@ -15,11 +15,14 @@ if ((Get-Content "$build/CMakeCache.txt") -notcontains 'ATRIBOX_DESKTOP:BOOL=ON'
 $version = (Get-Content "$root/vcpkg.json" -Raw | ConvertFrom-Json).'version-semver'
 $crt = @(Get-ChildItem -Path "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT" -Directory)
 if ($crt.Count -ne 1) { throw 'Use the x64 MSVC developer shell' }
-$qt = (Resolve-Path "$env:QTDIR/bin/windeployqt.exe").Path
 if (Test-Path -LiteralPath $Output) { throw "Use a new output folder: $Output" }
 $out = (New-Item -ItemType Directory -Path $Output).FullName
 $work = (New-Item -ItemType Directory -Path "$root/build/stage-$([guid]::NewGuid())").FullName
 $base = "ATRIBOX-$version-windows-x64"
+# 同一安装树可能保留旧 triplet 的卸载记录，只读取本次构建的端口元数据。
+$cache = Get-Content "$build/CMakeCache.txt" | Where-Object { $_ -match '^VCPKG_(INSTALLED_DIR|TARGET_TRIPLET):' }
+$installed = ($cache -match '^VCPKG_INSTALLED_DIR:')[0].Split('=',2)[1]
+$triplet = ($cache -match '^VCPKG_TARGET_TRIPLET:')[0].Split('=',2)[1]
 foreach ($type in 'headless','portable') {
     $dir = "$work/$type"
     cmake --install $build --prefix $dir --component Headless | Out-Null
@@ -31,31 +34,24 @@ foreach ($type in 'headless','portable') {
     Copy-Item -LiteralPath "$PSScriptRoot/update.ps1" -Destination $dir
     Copy-Item -LiteralPath "$root/docs/design/17-build-release.md" -Destination $dir
     if ($type -eq 'portable') {
-        # CMake installs the required plugins. Keep other SDK plugins out of the package.
-        & $qt --release --no-plugins --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler "$dir/ATRIBOX.exe" | Out-Null
-        Copy-Item -LiteralPath "$env:QTDIR/sbom/qtbase-6.12.0.cdx.json" -Destination "$dir/licenses"
-        Copy-Item -LiteralPath "$env:QTDIR/sbom/qtimageformats-6.12.0.cdx.json" -Destination "$dir/licenses"
-        # QtConcurrent::run can be inlined. Deploy its DLL only when the executable imports it.
         foreach ($item in 'ATRIBOX.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll') {
             if (!(Test-Path -LiteralPath "$dir/$item" -PathType Leaf)) { throw "Missing $item" }
         }
     }
     $info = & "$dir/atribox-cli.exe" version --json | ConvertFrom-Json
     if ($info.data.version -ne $version) { throw 'Stale application version' }
-    $deps = Get-Content "$build/vcpkg_installed/vcpkg/status" -Raw
     $notices = @("ATRIBOX $version - GPL-3.0 (LICENSE)", "MSVC runtime $($crt[0].Parent.Parent.Name) - Microsoft Visual C++ Redistributable")
     $notices += 'Unicode Unihan 17.0.0 (kMandarin) - Unicode License v3, see licenses/Unicode-17.0.0.txt'
     foreach ($license in Get-ChildItem "$dir/licenses" -Directory) {
-        $match = [regex]::Match($deps, "(?m)^Package: $([regex]::Escape($license.Name))\r?\nVersion: ([^\r\n]+)")
-        if (!$match.Success) { throw "Missing version for $license" }
-        $notices += "$($license.Name) $($match.Groups[1].Value) - licenses/$($license.Name)/copyright"
+        $spdx = Get-Content -LiteralPath "$installed/$triplet/share/$($license.Name)/vcpkg.spdx.json" -Raw | ConvertFrom-Json
+        $port = $spdx.packages | Where-Object SPDXID -EQ 'SPDXRef-port'
+        if (!$port.versionInfo) { throw "Missing version for $license" }
+        $notices += "$($license.Name) $($port.versionInfo) - licenses/$($license.Name)/copyright"
     }
     if ($type -eq 'portable') {
-        $modules = (Get-ChildItem -LiteralPath $dir -Filter 'Qt6*.dll' | ForEach-Object BaseName) -join ', '
-        $notices += "Qt Base 6.12.0 ($modules, Windows and JPEG plugins) - GPL-3.0, see LICENSE and licenses/qtbase-6.12.0.cdx.json"
-        $notices += 'Qt Image Formats 6.12.0 (WebP plugin) - GPL-3.0, see licenses/qtimageformats-6.12.0.cdx.json'
-        $notices += 'Qt Image Formats source: https://code.qt.io/cgit/qt/qtimageformats.git/tag/?h=v6.12.0'
-        $notices += 'Qt source: https://code.qt.io/cgit/qt/qtbase.git/tag/?h=v6.12.0'
+        foreach ($port in 'qtbase','qtimageformats') {
+            $notices += "Qt source and build metadata: licenses/$port/vcpkg.spdx.json"
+        }
     }
     $notices += 'Git sync requires a separately installed Git. Setup built with Inno Setup.'
     $notices | Set-Content "$dir/DEPENDENCIES.txt" -Encoding utf8

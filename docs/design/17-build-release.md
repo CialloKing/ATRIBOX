@@ -1,12 +1,12 @@
 # 17 构建和发行
 
-C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用本机环境提供工具链位置，不提交绝对 SDK 路径。核心与 CLI 使用 SQLite3、CLI11、nlohmann/json、BLAKE3、Zstandard、libsodium 和 pugixml。libcurl 启用 SSH 特性，链接 libssh2 与 OpenSSL。Git 是可配置的系统程序。Windows 目标为 MSVC x64，Linux 为 GCC x64，macOS 为 Apple Clang ARM64。Qt 6.12 Widgets SDK 单独固定补丁版本。引入新 Qt 系列前复核 Windows 10 兼容性。
+C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用本机环境提供工具链位置，不提交绝对 SDK 路径。核心与 CLI 使用 SQLite3、CLI11、nlohmann/json、BLAKE3、Zstandard、libsodium 和 pugixml。libcurl 启用 SSH 特性，链接 libssh2 与 OpenSSL。Git 是可配置的系统程序。Windows 目标为 MSVC x64，Linux 为 GCC x64，macOS 为 Apple Clang ARM64。桌面特性使用同一 vcpkg 基线的 Qt 6.12.1 Widgets。引入新 Qt 系列前复核 Windows 10 兼容性。
 
 ## 构建与质量
 
-[构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets 与 Concurrent。Windows 两种预设都带游戏监控后台。`cmake -P cmake/prepare-qt.cmake` 按主机下载并校验 Qt Base 和 Qt Image Formats 6.12.0，Linux 另外准备 ICU。也可将 `QTDIR` 指向已有的对应 SDK。
+[构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets 与 Concurrent。Windows 两种预设都带游戏监控后台。在加载工具链前按桌面选项启用 vcpkg 的 `desktop` 特性，构建 Qt Base 与 Qt Image Formats。
 
-Linux 的 `ATRIBOX` 和 macOS 的 `ATRIBOX.app` 在开发安装时保留 SDK 库搜索路径，需要保留相应 Qt SDK 和插件。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录按实际依赖收集 Qt 运行库，另带 Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
+Linux 的 `ATRIBOX` 和 macOS 的 `ATRIBOX.app` 在开发安装时保留 SDK 库搜索路径，需要保留对应的 vcpkg 安装树。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录按实际依赖收集 Qt 运行库，另带 Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
 
 Windows 配置和增量构建使用同一控制台编码。输入、输出代码页不一致时，Ninja 可能无法识别本地化的 MSVC 头文件列表。若 `ninja -C build/windows-desktop -t deps` 对包含头文件的目标显示零依赖，可在开发者终端执行 `chcp.com 65001`，再用 `cmake --preset windows-desktop --fresh` 和 `cmake --build --preset windows-desktop --clean-first` 重建依赖。
 
@@ -59,14 +59,14 @@ Windows 候选包以 `ATRIBOX-<版本>-windows-x64-` 开头，例如 `ATRIBOX-1.
 
 ## 生成和验收候选包
 
-先在 x64 MSVC 开发者 PowerShell 7.3+ 构建 `windows-desktop`，保持 `QTDIR` 指向对应 SDK，准备 Inno Setup 6.7.4。输出目录必须是新目录。打包脚本默认复用 `build/windows-desktop`，可用 `-BuildDir` 指定其他桌面构建目录，无需另编译 `windows-release`。
+先在 x64 MSVC 开发者 PowerShell 7.3+ 构建 `windows-desktop`，准备 Inno Setup 6.7.4。输出目录必须是新目录。打包脚本默认复用 `build/windows-desktop`，可用 `-BuildDir` 指定其他桌面构建目录，无需另编译 `windows-release`。
 
 ```powershell
 .\packaging\windows\package.ps1 -ISCC $isccPath -Output build\packages
 powershell.exe -NoProfile -File .\packaging\windows\verify.ps1 -Packages build\packages
 ```
 
-打包使用 windeployqt、指定的 Windows 和 JPEG 插件、共享核心与 vcpkg 运行库以及应用目录内的 MSVC 运行库。附依赖版本、许可证和桌面 Qt SBOM。解压后逐文件核对 SHA256，生成 `SHA256SUMS.txt`。Git 同步需要另装 Git。GitHub Actions 日常运行构建与测试，手动运行工作流时增加 Windows 打包、验收和候选包归档。正式发布需要另行授权。
+CMake 分别扫描程序和 Windows、JPEG、WebP 插件的动态依赖，打包脚本另附本机的 MSVC 运行库。附依赖版本、许可证和桌面 Qt SBOM。解压后逐文件核对 SHA256，生成 `SHA256SUMS.txt`。Git 同步需要另装 Git。GitHub Actions 日常运行构建与测试，手动运行工作流时增加 Windows 打包、验收和候选包归档。正式发布需要另行授权。
 
 验收脚本仅适用于未安装 ATRIBOX 的测试机。默认校验三包哈希，限制 PATH 为系统目录，使用临时档案测试启动、备份和恢复，执行当前用户安装与卸载并核对测试数据库哈希。脚本输出日志和临时文件路径。
 

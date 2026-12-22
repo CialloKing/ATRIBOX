@@ -43,7 +43,7 @@ cmake --install build/windows-desktop --prefix build/stage-headless --component 
 cmake --install build/windows-desktop --prefix build/stage-desktop
 ```
 
-Linux 和 macOS 使用对应桌面预设的构建目录。两种安装复用同一批核心和 CLI 二进制，无界面目录不包含 Qt。Linux 和 macOS 的桌面开发安装仍需保留 Qt SDK。
+Linux 和 macOS 使用对应桌面预设的构建目录。两种安装复用同一批核心和 CLI 二进制，无界面目录不包含 Qt。Linux 和 macOS 的桌面开发安装仍需保留 vcpkg 安装树。
 
 日常 CI 将六次预设构建减为三个平台各构建一次桌面预设，再检查两种安装结果。每周单独运行三平台无 Qt 构建，手动运行工作流时也可勾选 `headless`。默认手动运行另生成并验收 Windows 候选包。六个本地构建预设保持可用。
 
@@ -53,15 +53,19 @@ Linux 和 macOS 使用对应桌面预设的构建目录。两种安装复用同�
 
 ```sh
 sudo apt-get install autoconf autoconf-archive automake libtool
-sudo apt-get install libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
-  libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-xkb1 libfontconfig1 fonts-noto-cjk
+sudo apt-get install libgl-dev libegl-dev libopengl-dev libglu1-mesa-dev libx11-xcb-dev \
+  libxrender-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor-dev \
+  libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-shape0-dev libxcb-randr0-dev libxcb-xkb-dev \
+  libxcb-image0-dev libxcb-render-util0-dev libxcb-xinerama0-dev libxcb-xinput-dev libxcb-sync-dev \
+  libxcb-xfixes0-dev libxcb-glx0-dev libsm-dev libwayland-dev wayland-protocols \
+  libfontconfig1-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev \
+  autoconf autoconf-archive automake libtool nasm \
+  gperf fonts-noto-cjk
 ```
 
-macOS 安装 Xcode 命令行工具并运行 `brew install autoconf autoconf-archive automake libtool cmake ninja`。两个平台均可执行以下步骤。已有 Qt 6.12.0 和 Qt Image Formats 时可直接设置 `QTDIR`，跳过下载。
+macOS 安装 Xcode 命令行工具并运行 `brew install autoconf autoconf-archive automake libtool cmake ninja`。桌面预设由 vcpkg 从源码编译 Qt 6.12.1，后续构建可复用二进制缓存。
 
 ```sh
-cmake -P cmake/prepare-qt.cmake
-export QTDIR="$PWD/build/qt-6.12.0"
 preset=linux-desktop   # macOS 改为 macos-desktop
 cmake --preset "$preset"
 cmake --build --preset "$preset"
@@ -69,17 +73,15 @@ ctest --preset "$preset"
 cmake --install "build/$preset" --prefix "build/stage-$preset"
 ```
 
-运行 `build/stage-linux-desktop/ATRIBOX` 或打开 `build/stage-macos-desktop/ATRIBOX.app`。开发安装会收集 vcpkg 共享库，Qt SDK 和相应插件仍需保留原位置。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
+运行 `build/stage-linux-desktop/ATRIBOX` 或打开 `build/stage-macos-desktop/ATRIBOX.app`。开发安装会收集共享库，需保留构建目录中的 vcpkg 安装树以加载 Qt 插件。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
 
 Linux 和 macOS 可整理作品、查看会话、直接启动已登记的本机程序、手动备份和导出快照、管理同步目标。扫描仍识别 Windows 游戏目录和 `.exe`。Steam 协议启动、具名启动方案、进程计时、目录监听、自动备份、窗口截图、注册表和覆盖恢复依赖 Windows。Linux 和 macOS 的直接启动不会自动创建会话或计时。
 
 ## Windows 桌面
 
-使用 Qt 6.12.0 MSVC x64。已有包含 Qt Image Formats 的 SDK 时将 `QTDIR` 指向包含 `bin` 和 `lib` 的目录，跳过下面的前两行。准备脚本下载并校验 Qt Base 和 Qt Image Formats，放在本项目的构建目录。
+桌面预设通过 vcpkg 的 `desktop` 特性构建 Qt 6.12.1、JPEG 与 WebP 插件。使用 Visual Studio 集成的 vcpkg，或将独立 vcpkg 检出至 `vcpkg.json` 的 `builtin-baseline` 并引导工具。首次从旧 SDK 切换时，配置命令加 `--fresh`。Windows x64 使用 `x64-windows-release`，相同工具链和依赖配置可复用用户级二进制缓存。
 
 ```powershell
-cmake -P cmake/prepare-qt.cmake
-$env:QTDIR = (Resolve-Path build/qt-6.12.0).Path
 cmake --preset windows-desktop
 cmake --build --preset windows-desktop
 ctest --preset windows-desktop
