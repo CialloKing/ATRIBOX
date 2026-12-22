@@ -453,10 +453,12 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                 reset();
                 busy(true);
                 preview.setPlainText(Ui("正在检索…", "Searching…", "検索中…"));
+                const auto site = source.currentData().toString().toStdString();
+                const auto input = query.text().trimmed().toStdString();
+                const auto term = query.isModified() ? input : TitleQuery(site, input);
                 RunAsync(dialog,
                          ForVisibleGame(library_, info, requests.get_token(),
-                                        [language, site = source.currentData().toString().toStdString(),
-                                         term = query.text().trimmed().toStdString()]
+                                        [language, site, term]
                                         {
                                             return SearchSubjects(site, term, language);
                                         }),

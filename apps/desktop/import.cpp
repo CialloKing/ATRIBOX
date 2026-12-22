@@ -10,6 +10,7 @@
 #include "subject.hpp"
 #include "ui.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDragEnterEvent>
@@ -84,6 +85,7 @@ class ImportDialog : public QDialog
     void Preview(int row);
     void ShowSummary(const Subject& item, const Subject* match = nullptr);
     void LoadCover(const std::string& url);
+    void UpdateLink();
     void Save(bool link);
 
     const Library& library_;
@@ -104,6 +106,7 @@ class ImportDialog : public QDialog
     // 子控件成员须先于所属容器析构，避免 Qt 重复释放。
     QWidget lookup_, results_, details_, fields_;
     QPushButton selectSites_;
+    QCheckBox reviewed_;
     QLabel heading_, hint_, status_, warning_;
     CoverPreview art_;
     QBoxLayout* detailLayout_;
@@ -224,6 +227,13 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     row->addWidget(&details_, 2);
     page->addWidget(&results_, 1);
 
+    reviewed_.setObjectName("importReviewed");
+    reviewed_.setText(Ui("匹配不唯一或信息有差异。我已核对所选作品和版本",
+                         "Uncertain match. I have checked the selected game and edition",
+                         "候補が曖昧です。選択した作品とバージョンを確認しました"));
+    page->addWidget(&reviewed_);
+    connect(&reviewed_, &QCheckBox::toggled, this, &ImportDialog::UpdateLink);
+
     auto* fields = new QHBoxLayout(&fields_);
     fields->setContentsMargins(0, 0, 0, 0);
     fields->addWidget(new QLabel(Ui("作品标题", "Game title", "タイトル")));
@@ -317,7 +327,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
                 ++request_;
                 art_.hide();
                 skipCover_.hide();
-                link_.setEnabled(true);
+                UpdateLink();
             });
     connect(&local_, &QPushButton::clicked, this,
             [this]
@@ -567,6 +577,8 @@ void ImportDialog::ResetPreview(const Subject* match)
     art_.hide();
     link_.hide();
     skipCover_.hide();
+    reviewed_.hide();
+    reviewed_.setChecked(false);
     if (match)
     {
         ShowSummary(*match);
@@ -682,9 +694,10 @@ void ImportDialog::Search()
         progressBySite_[site] = Ui("搜索中", "Searching", "検索中");
         RunAsync(
             *this,
-            [search = sources_.search, source = site.toStdString(), term]
+            [search = sources_.search, source = site.toStdString(), term,
+             typed = query_.lineEdit()->isModified()]
             {
-                return search(source, term);
+                return search(source, typed ? term : TitleQuery(source, term));
             },
             [this, token = batchId_, site, term](Result<Subjects> result)
             {
@@ -723,6 +736,7 @@ void ImportDialog::Search()
                         }
                         hits_.push_back(std::move(hits[i]));
                         auto* hit = new QListWidgetItem(label, &matches_);
+                        hit->setData(Qt::UserRole, exact == i);
                         hit->setToolTip(label.toHtmlEscaped());
                     }
                 }
@@ -798,6 +812,12 @@ void ImportDialog::Preview(int row)
             {
                 subject_ = std::get<Subject>(std::move(result));
                 ShowSummary(*subject_, &hit);
+                // 首项只用于预览。即使检索词唯一命中，也要防止详情换成续作或不同发行版。
+                const auto match = CompareSubjects(hit, *subject_);
+                const bool exact = matches_.item(row)->data(Qt::UserRole).toBool();
+                reviewed_.setVisible(!exact || match.title != Evidence::Same || match.differentOriginal ||
+                                     match.differentEdition || match.developer == Evidence::Different ||
+                                     match.release == Evidence::Different);
                 status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
                                            "Review the edition and entry before linking %1  ·  %2.",
                                            "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
@@ -810,11 +830,11 @@ void ImportDialog::Preview(int row)
             const auto& fields =
                 subject_ && subject_->fields.contains("cover") ? subject_->fields : hit.fields;
             const auto cover = fields.find("cover");
-            link_.setEnabled(cover == fields.end());
             if (cover != fields.end())
             {
                 LoadCover(cover->second);
             }
+            UpdateLink();
         });
 }
 
@@ -859,8 +879,8 @@ void ImportDialog::LoadCover(const std::string& url)
             {
                 return;
             }
-            link_.setEnabled(true);
             skipCover_.hide();
+            UpdateLink();
             if (image.isNull())
             {
                 art_.setText(Ui("封面获取失败，可稍后重试。", "Cover unavailable. Retry later.",
@@ -876,6 +896,11 @@ void ImportDialog::LoadCover(const std::string& url)
         });
 }
 
+void ImportDialog::UpdateLink()
+{
+    link_.setEnabled(subject_ && skipCover_.isHidden() && (reviewed_.isHidden() || reviewed_.isChecked()));
+}
+
 void ImportDialog::Save(bool link)
 {
     if (title_.text().trimmed().isEmpty() || edition_.text().trimmed().isEmpty())
@@ -888,7 +913,7 @@ void ImportDialog::Save(bool link)
     Subjects subjects;
     auto title = title_.text().trimmed().toStdString();
     QImage cover;
-    if (link && !subject_)
+    if (link && (!subject_ || !link_.isEnabled()))
     {
         return;
     }

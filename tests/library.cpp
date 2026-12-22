@@ -552,7 +552,9 @@ void CheckLibrary(const fs::path& root)
                 std::get<Error>(FetchCover("https://lain.bgm.tv.invalid/pic/cover/a")).code ==
                     "UNSUPPORTED_IMAGE_SOURCE",
             "untrusted metadata source");
-    Require(ParseExternalId("bangumi", "https://bgm.tv/subject/42/?from=test#summary") == "42" &&
+    Require(TitleQuery("bangumi", "1234") == "title:1234" && TitleQuery("vndb", "1234") == "1234" &&
+                TitleQuery("bangumi", "title:1234") == "title:title:1234" &&
+                ParseExternalId("bangumi", "https://bgm.tv/subject/42/?from=test#summary") == "42" &&
                 ParseExternalId("bangumi", "http://Bangumi.tv/subject/42") == "42" &&
                 ParseExternalId("bangumi", "chii.in/subject/42") == "42" &&
                 ParseExternalId("bangumi", "https://bgm.tv.invalid/subject/42").empty() &&

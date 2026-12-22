@@ -46,7 +46,7 @@ Result<Subjects> BatchLookup(const Library& library, const BatchQuery& query,
         {
             return Error(2, "INVALID_QUERY", "请使用作品标题，批量检索不能发送路径");
         }
-        return requests.search(query.site, query.title);
+        return requests.search(query.site, TitleQuery(query.site, query.title));
     }
     if (!ValidExternalId(query.site, query.external_id))
     {
