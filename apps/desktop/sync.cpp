@@ -17,6 +17,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -68,6 +69,31 @@ QString PolicyText(const Json& options)
         text += Ui(" · 手动", " · Manual", " · 手動");
     }
     return text;
+}
+
+QString EncryptionText(const QString& mode)
+{
+    if (mode == "none")
+    {
+        return Ui("不加密", "None", "なし");
+    }
+    if (mode == "saves")
+    {
+        return Ui("仅存档", "Saves only", "セーブのみ");
+    }
+    if (mode == "sessions")
+    {
+        return Ui("仅会话", "Sessions only", "履歴のみ");
+    }
+    if (mode == "game")
+    {
+        return Ui("仅本体", "Game only", "本体のみ");
+    }
+    if (mode == "files")
+    {
+        return Ui("存档和本体", "Saves and game", "セーブと本体");
+    }
+    return Ui("全部", "All", "すべて");
 }
 
 struct PolicyFields
@@ -162,12 +188,24 @@ QString Add(QWidget& parent, const Sync& service)
     kind.addItem("WebDAV", "webdav");
     kind.addItem("S3", "s3");
     kind.addItem("SFTP", "sftp");
-    encrypt.addItem(Ui("不加密", "None", "なし"), "none");
-    encrypt.addItem(Ui("全部", "All", "すべて"), "all");
-    encrypt.addItem(Ui("存档和本体", "Saves and game", "セーブと本体"), "files");
-    encrypt.addItem(Ui("仅存档", "Saves only", "セーブのみ"), "saves");
-    encrypt.addItem(Ui("仅本体", "Game only", "本体のみ"), "game");
-    encrypt.addItem(Ui("仅会话", "Sessions only", "履歴のみ"), "sessions");
+    encrypt.setPlaceholderText(Ui("请选择加密范围", "Select encryption scope", "暗号化範囲を選択"));
+    auto encryptionChoices = [&]
+    {
+        const QSignalBlocker guard(encrypt);
+        const auto selection = encrypt.count() ? encrypt.currentData().toString() : QString("none");
+        encrypt.clear();
+        QStringList modes = {"none", "saves"};
+        if (kind.currentData() != "git")
+        {
+            modes << "all" << "files" << "game" << "sessions";
+        }
+        for (const auto& mode : modes)
+        {
+            encrypt.addItem(EncryptionText(mode), mode);
+        }
+        // 切换目标类型后，原来的加密范围不可用时必须重新选择，避免静默降为明文。
+        encrypt.setCurrentIndex(encrypt.findData(selection));
+    };
     QLineEdit region("us-east-1"), pin, credential, key;
     credential.setPlaceholderText(Ui("系统凭据名或环境变量前缀，不要填写密码",
                                      "Credential name or environment prefix. Never enter passwords.",
@@ -197,11 +235,15 @@ QString Add(QWidget& parent, const Sync& service)
     QLabel hint;
     hint.setWordWrap(true);
     layout->addRow(&hint);
+    QPushButton submit(Ui("确认添加", "Confirm", "追加"));
+    submit.setObjectName("primary");
+    layout->addRow(&submit);
     auto fields = [&]
     {
         const auto type = kind.currentData().toString();
         const bool git = type == "git", network = kind.currentIndex() >= 3;
-        const bool encrypted = !git && encrypt.currentIndex() != 0;
+        const bool encrypted = encrypt.currentIndex() > 0;
+        submit.setEnabled(encrypt.currentIndex() >= 0);
         layout->setRowVisible(&region, type == "s3");
         layout->setRowVisible(&pin, type == "sftp");
         layout->setRowVisible(&credential, network || encrypted);
@@ -209,7 +251,6 @@ QString Add(QWidget& parent, const Sync& service)
         layout->setRowVisible(&policy.scope, !git);
         layout->setRowVisible(&policy.manual, !git);
         layout->setRowVisible(&rate, !git);
-        layout->setRowVisible(&encrypt, !git);
         layout->setRowVisible(keyRow, encrypted);
         choose.setVisible(!network);
         url.setPlaceholderText(
@@ -222,9 +263,18 @@ QString Add(QWidget& parent, const Sync& service)
                       : Ui("已存在的独立目录", "Existing dedicated folder", "既存の専用フォルダー"));
         if (git)
         {
-            hint.setText(Ui("请使用独立的私人仓库。凭据交由系统 Git 管理。",
-                            "Use a dedicated private repository. Git manages credentials.",
-                            "専用の非公開リポジトリを使用してください。資格情報は Git が管理します。"));
+            QString text = Ui("请使用独立的私人仓库。登录凭据交由系统 Git 管理。",
+                              "Use a dedicated private repository. Git manages sign-in.",
+                              "専用の非公開リポジトリを使用してください。ログイン情報は Git が管理します。");
+            if (encrypted)
+            {
+                text +=
+                    Ui(" 加密存档文件与快照清单，作品身份和会话仍可读。凭据名只用于解锁密钥。",
+                       " Save files and manifests are encrypted. Work identities and sessions remain "
+                       "readable. The credential name is only for unlocking the key.",
+                       " セーブと一覧を暗号化します。作品情報と履歴は平文です。資格情報名は鍵の解除用です。");
+            }
+            hint.setText(text);
             return;
         }
 #ifdef Q_OS_WIN
@@ -247,6 +297,7 @@ QString Add(QWidget& parent, const Sync& service)
                      [&]
                      {
                          policy.keep.setValue(kind.currentIndex() ? 10 : 3);
+                         encryptionChoices();
                          fields();
                      });
     QObject::connect(&encrypt, &QComboBox::currentIndexChanged, &dialog, fields);
@@ -260,10 +311,8 @@ QString Add(QWidget& parent, const Sync& service)
                              key.setText(selected);
                          }
                      });
+    encryptionChoices();
     fields();
-    QPushButton submit(Ui("确认添加", "Confirm", "追加"));
-    submit.setObjectName("primary");
-    layout->addRow(&submit);
     QObject::connect(&choose, &QPushButton::clicked, &dialog,
                      [&]
                      {
@@ -282,15 +331,19 @@ QString Add(QWidget& parent, const Sync& service)
         {
             RemoteOptions o;
             o.kind = kind.currentData().toString().toStdString();
+            o.encrypt = encrypt.currentData().toString().toStdString();
+            if (o.encrypt != "none")
+            {
+                o.keyFile = key.text().toStdString();
+            }
+            if (credential.isVisible())
+            {
+                o.credential = credential.text().trimmed().toStdString();
+            }
             if (o.kind != "git")
             {
                 policy.Apply(o);
                 o.limitKiB = rate.value();
-                o.encrypt = encrypt.currentData().toString().toStdString();
-                if (o.encrypt != "none")
-                {
-                    o.keyFile = key.text().toStdString();
-                }
                 if (o.kind == "s3")
                 {
                     o.region = region.text().trimmed().toStdString();
@@ -298,10 +351,6 @@ QString Add(QWidget& parent, const Sync& service)
                 if (o.kind == "sftp")
                 {
                     o.hostKey = pin.text().trimmed().toStdString();
-                }
-                if (credential.isVisible())
-                {
-                    o.credential = credential.text().trimmed().toStdString();
                 }
             }
             if (Read(dialog,
@@ -583,9 +632,13 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                            ? Text(targets.at(index), "url")
                            : Ui("先添加一个独立的私人同步目标。", "Add a dedicated private target first.",
                                 "専用の同期先を追加してください。"));
-        if (standard)
+        if (index >= 0)
         {
-            status.setText(PolicyText(targets.at(index).at("options")) + "    " + status.text());
+            const auto& options = targets.at(index).at("options");
+            const auto protection = QString(Ui("加密 %1", "Encryption %1", "暗号化 %1"))
+                                        .arg(EncryptionText(Text(options, "encrypt")));
+            const auto prefix = standard ? PolicyText(options) + "    " : QString();
+            status.setText(prefix + protection + "    " + status.text());
         }
         if (disabled)
         {
