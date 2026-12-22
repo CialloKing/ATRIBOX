@@ -14,6 +14,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 ## 常见工作
 
 - 定位作品时先按标题搜索，取 `id,title,status,revision`，按 `meta.next_cursor` 翻页。标题支持繁简对应、中文拼音和日文罗马音查询，可用原文复核结果。重名时列出候选，请用户区分作品和版本。用作品详情中的安装实例 ID 选择本机程序。
+- 程序移动时用 `game.relocate`。仅解除某个安装实例时，先用 `game.unlink` 传入作品 ID、安装 ID 和当前修订预览。核对版本及将清除的本机配置和待重试传输，获得独立审批后再确认。解绑保留游戏文件、会话和快照。
 - 导入时先用 `library.scan` 检查授权范围内的指定目录。助手不能直接扫描程序或快捷方式。每个目录对应一个候选，`title` 和 `executable` 供预览。跳过已登记的目录，单列同名、疑似工具和无法确认的候选。`programs` 有多个路径时请用户指定一个。用选中的路径和核对后的标题调用 `game.add`，关联已有作品用 `game.install` 和当前作品修订。不要根据标题自动合并。
 - 个人评价独立于站点和路线。获授权后先用 `review.show` 读回完整记录，再用 `review.set` 和 if_revision 完整替换，保留未修改的字段。把返回的 tags 数组作为 tag 传入，空数组省略。整条清除使用 clear。
 - 按授权用 `collection.list` 核对分类 ID，收藏夹使用 `favorites`。用 `collection.add` 或 `collection.drop` 调整单部作品的成员关系，限定作品时查询也要传 game。批量整理前按作品 ID 预览差异，确认后逐项带上 if_revision。冲突时只重新读取和确认失败项。

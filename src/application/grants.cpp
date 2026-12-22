@@ -56,7 +56,8 @@ Json Grant(Database& db, const Json& catalog, const Json& args)
             ((op == "library.scan" || op == "rule.import" || op == "game.relocate" || op == "game.install") &&
              !args.contains("root")) ||
             (catalog.at(op).at("permission") == "approval" && !args.contains("game")) ||
-            (op == "game.add" && args.contains("game")) || (scope.at("preapprove") && op == "game.remove"))
+            (op == "game.add" && args.contains("game")) ||
+            (scope.at("preapprove") && (op == "game.remove" || op == "game.unlink")))
         {
             throw Error(2, "INVALID_GRANT", "操作与作品、目录、同步目标或预授权范围不匹配");
         }

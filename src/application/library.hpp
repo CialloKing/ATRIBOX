@@ -86,6 +86,16 @@ struct GameUpdate
     std::string status;
 };
 
+struct UnlinkResult
+{
+    Game game;
+    std::string edition_id;
+    std::int64_t presets;
+    std::int64_t tracked_programs;
+    std::int64_t rule_revision;
+    std::int64_t pending_transfers;
+};
+
 using Games = std::vector<Game>;
 using DeveloperGroups = std::map<std::string, std::set<std::string>>;
 
@@ -111,6 +121,9 @@ class Library
     ATRIBOX_API Result<Game> Relocate(const std::string& id, const std::string& installationId,
                                       const std::filesystem::path& executable, std::int64_t expected_revision,
                                       bool preview, bool confirmed) const;
+    ATRIBOX_API Result<UnlinkResult> Unlink(const std::string& id, const std::string& installationId,
+                                            std::int64_t expected_revision, bool preview,
+                                            bool confirmed) const;
     ATRIBOX_API Result<Games> List(const std::string& query = "", const std::string& status = "",
                                    const std::string& primary = "", const std::string& secondary = "",
                                    const LibraryView& view = LibraryView()) const;

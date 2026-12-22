@@ -19,7 +19,7 @@ Targets storage::ReadPrograms(Database& db, const std::string& installation)
           FROM installations i JOIN editions e ON e.id=i.edition_id
           JOIN accessible_games g ON g.id=e.game_id
           LEFT JOIN tracked_programs p ON p.installation_id=i.id
-         WHERE g.deleted_at IS NULL AND (?1='' OR i.id=?1)
+         WHERE g.deleted_at IS NULL AND i.device_id=(SELECT id FROM devices) AND (?1='' OR i.id=?1)
          ORDER BY i.id,p.path_key
     )sql");
     rows.Bind(1, installation);

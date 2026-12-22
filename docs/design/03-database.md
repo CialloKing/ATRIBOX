@@ -6,7 +6,7 @@
 
 | 表 | 关键列与约束 |
 |---|---|
-| devices | id TEXT PRIMARY KEY，独立随机 UUID，不采集硬件指纹 |
+| devices | id TEXT PRIMARY KEY，每份档案只登记一个本机随机 UUID，不采集硬件指纹。开库时若本机身份缺失或不唯一则拒绝使用 |
 | games | id TEXT PRIMARY KEY，title TEXT 非空，status TEXT 枚举，revision INTEGER 正数，created_at、updated_at 和可空 deleted_at 为 UTC 时间 |
 | editions | id TEXT PRIMARY KEY，game_id 外键，name TEXT，同一作品内名称唯一 |
 | installations | id TEXT PRIMARY KEY，edition_id、device_id 外键，executable TEXT 本机绝对路径，path_key TEXT 用于设备内去重，唯一键为设备与 path_key |

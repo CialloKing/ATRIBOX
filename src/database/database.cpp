@@ -567,6 +567,11 @@ bool Database::CheckIdentity()
     {
         throw Error(11, "UNSUPPORTED_SCHEMA", "数据库结构不匹配，请保留原库并使用匹配的程序或新档案");
     }
+    // 同步只在会话和快照中保留远端设备 ID。不能在身份不明确时任选一台设备的路径。
+    if (!Prepare("SELECT 1 WHERE (SELECT count(*) FROM devices)=1").Step())
+    {
+        throw Error(11, "INVALID_DATABASE", "档案必须有唯一的本机设备标识");
+    }
     return true;
 }
 
@@ -589,7 +594,7 @@ void Database::Verify(bool full)
 {
     auto check = Prepare(full ? "PRAGMA integrity_check" : "PRAGMA quick_check");
     if (!CheckIdentity() || !check.Step() || check.Text(0) != "ok" ||
-        Prepare("PRAGMA foreign_key_check").Step() || !Prepare("SELECT 1 FROM devices LIMIT 1").Step())
+        Prepare("PRAGMA foreign_key_check").Step())
     {
         throw Error(11, "INVALID_DATABASE", "数据库未通过完整性检查");
     }

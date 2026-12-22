@@ -70,6 +70,7 @@
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |
 | game relocate | --id、--installation、--executable、--if-revision，以 --dry-run 预览或 --yes 确认。只改路径并保留原实例 ID |
+| game unlink | --id、--installation、--if-revision，以 --dry-run 预览或 --yes 确认。仅解绑指定本机安装实例。返回解绑后的版本列表、edition_id 和 installation_id。预览保留当前作品修订 |
 | collection list | 按顺序返回分类及可见的 game_ids、count。可用 --game 限定为该作品所属分类及其自身的成员关系 |
 | collection create / rename | --name，重命名另传 --id |
 | collection add / drop | --id 分类 ID、--game 作品 ID，收藏夹使用 favorites。可传 --if-revision 复核作品修订。成员关系独立于作品修订，重复添加或移除不改变顺序 |
@@ -122,6 +123,8 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
 扫描返回 `candidates`、`skipped` 和 `steam_libraries`。每个候选对应一个完整的程序所在目录。`programs` 按评分列出该目录的程序路径，`executable` 是用于预览的建议程序，优先显示已登记的程序。`installation_id` 非空表示已登记，`matching_games` 只列同名作品 ID。
+
+`game unlink` 的 `unlink` 字段列出将随实例移除的启动方案数、跟踪程序数、存档规则修订（0 表示无规则）和待重试传输数。Steam 启动关联也会解除。文件、版本、会话和快照保留。游戏运行、启动交接、相关会话或自动备份未结束、版本有待恢复操作时，先处理这些操作再解绑。重新登记同名版本可继续查看原快照。
 
 同一目录有多个程序时，请用户指定一个。核对标题、版本和可选的 `steam_app_id` 后，用 `game add` 新建或 `game install` 关联，将选中的路径传给 `--executable`。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。桌面添加时的自动检索不改变 CLI 的必填参数。
 

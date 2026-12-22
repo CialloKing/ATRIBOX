@@ -175,14 +175,18 @@ struct Options : std::enable_shared_from_this<Options>
         install->add_option("--executable", executable)->required();
         install->add_option("--steam-app-id", steamAppId);
         auto* relocate = AddOperation(game, "relocate");
-        relocate->add_option("--id", id)->required();
-        relocate->add_option("--installation", installationId)->required();
         relocate->add_option("--executable", executable)->required();
-        relocate->add_option("--if-revision", changes.expected_revision)
-            ->required()
-            ->check(CLI::PositiveNumber);
-        auto* checkPath = relocate->add_flag("--dry-run", preview);
-        relocate->add_flag("--yes", confirmed)->excludes(checkPath);
+        auto* unlink = AddOperation(game, "unlink");
+        for (auto* operation : {relocate, unlink})
+        {
+            operation->add_option("--id", id)->required();
+            operation->add_option("--installation", installationId)->required();
+            operation->add_option("--if-revision", changes.expected_revision)
+                ->required()
+                ->check(CLI::PositiveNumber);
+            auto* check = operation->add_flag("--dry-run", preview);
+            operation->add_flag("--yes", confirmed)->excludes(check);
+        }
         install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
         game->add_subcommand("developers", "按本地有效资料列出开发商和可见作品");
         auto* list = AddOperation(game, "list");
@@ -423,6 +427,21 @@ struct Options : std::enable_shared_from_this<Options>
             auto result = Describe(Unwrap(library.Relocate(id, installationId, FromUtf8(executable),
                                                            *changes.expected_revision, preview, confirmed)));
             result["dry_run"] = preview;
+            return result;
+        }
+        if (action == "unlink")
+        {
+            const auto change =
+                Unwrap(library.Unlink(id, installationId, *changes.expected_revision, preview, confirmed));
+            auto result = Describe(change.game);
+            result["dry_run"] = preview;
+            result["installation_id"] = installationId;
+            result["edition_id"] = change.edition_id;
+            auto& impact = result["unlink"];
+            impact["presets"] = change.presets;
+            impact["tracked_programs"] = change.tracked_programs;
+            impact["rule_revision"] = change.rule_revision;
+            impact["pending_transfers"] = change.pending_transfers;
             return result;
         }
         if (action == "developers")

@@ -134,7 +134,7 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
         Deny();
     }
     if ((op == "game.update" || op == "game.install" || op == "game.remove" || op == "game.launch" ||
-         op == "metadata.bind" || op == "metadata.refresh") &&
+         op == "game.unlink" || op == "metadata.bind" || op == "metadata.refresh") &&
         !args.contains("if_revision"))
     {
         throw Error(2, "REVISION_REQUIRED", "助手修改作品须指定当前修订");
@@ -185,7 +185,7 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
         }
         if (user.scope.at("root") != "")
         {
-            if (op == "game.launch" || op == "rule.detect")
+            if (op == "game.launch" || op == "game.unlink" || op == "rule.detect")
             {
                 Inside(user, local.executable);
             }

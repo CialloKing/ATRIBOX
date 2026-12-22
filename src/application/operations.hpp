@@ -23,6 +23,7 @@ inline const Operation* FindOperation(std::string_view id)
         Operation("game.update", "修改标题或游玩状态", "write"),
         Operation("game.install", "为已有作品登记本机程序，不复制文件", "write"),
         Operation("game.relocate", "更新已移动的程序路径，保留安装实例和版本", "approval"),
+        Operation("game.unlink", "解除指定本机安装关联及其配置，保留文件、版本和历史", "approval"),
         Operation("game.remove", "移出游戏库，保留磁盘文件", "approval"),
         Operation("game.launch", "预览或确认启动本机已登记的程序", "approval"),
         Operation("library.scan", "只读扫描指定位置，按目录返回待确认的作品和可选程序", "read"),

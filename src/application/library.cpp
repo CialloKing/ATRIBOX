@@ -1,4 +1,5 @@
 #include "application/library.hpp"
+#include "application/launch.hpp"
 #include "application/save_internal.hpp"
 
 #include "application/store.hpp"
@@ -28,7 +29,7 @@ Games ReadGames(Database& db, const std::string& id, const std::string& status)
                e.id,e.name,i.id,i.device_id,i.executable,s.app_id
           FROM accessible_games g
           LEFT JOIN editions e ON e.game_id = g.id
-          LEFT JOIN installations i ON i.edition_id = e.id
+          LEFT JOIN installations i ON i.edition_id = e.id AND i.device_id=(SELECT id FROM devices)
           LEFT JOIN steam_apps s ON s.installation_id = i.id
          WHERE g.deleted_at IS NULL AND (?1='' OR g.id=?1)
            AND (?2='' OR g.status=?2)
@@ -279,6 +280,97 @@ Result<Game> Library::Relocate(const std::string& id, const std::string& install
                           return game;
                       }
                       throw Error(3, "INSTALLATION_NOT_FOUND", "作品没有该安装实例");
+                  });
+}
+
+namespace
+{
+void CheckUnlink(Database& db, const Library& library, const std::string& editionId,
+                 const std::string& installationId)
+{
+    save::Guard(db, editionId);
+    const auto state = GameState(library, installationId);
+    if (const auto* error = std::get_if<Error>(&state))
+    {
+        throw *error;
+    }
+    if (std::get<RunState>(state) == RunState::Starting)
+    {
+        throw Error(10, "GAME_STARTING", "启动交接期间不能解绑");
+    }
+    auto active = db.Prepare(R"sql(
+            SELECT 1 FROM sessions WHERE edition_id=?1 AND state='running'
+             AND device_id=(SELECT id FROM devices)
+            UNION ALL SELECT 1 FROM save_rules WHERE installation_id=?2 AND activity<>'idle'
+        )sql");
+    active.Bind(1, editionId);
+    active.Bind(2, installationId);
+    if (std::get<RunState>(state) == RunState::Running || active.Step())
+    {
+        throw Error(10, "GAME_RUNNING", "请等待游戏、会话和自动备份结束后再解绑");
+    }
+}
+} // namespace
+
+Result<UnlinkResult> Library::Unlink(const std::string& id, const std::string& installationId,
+                                     std::int64_t expected_revision, bool preview, bool confirmed) const
+{
+    if (!preview && !confirmed)
+    {
+        return Error(6, "CONFIRMATION_REQUIRED", "请核对安装实例和将移除的配置后确认解绑");
+    }
+    const auto access = preview ? Access::Read : Access::Write;
+    return Invoke(file_, access,
+                  [&](Database& db)
+                  {
+                      Transaction transaction(db, access);
+                      auto game = Find(db, id, expected_revision);
+                      std::string editionId;
+                      for (auto& edition : game.editions)
+                      {
+                          auto& items = edition.installations;
+                          const auto found = std::ranges::find(items, installationId, &Installation::id);
+                          if (found != items.end())
+                          {
+                              items.erase(found);
+                              editionId = edition.id;
+                              break;
+                          }
+                      }
+                      if (editionId.empty())
+                      {
+                          throw Error(3, "INSTALLATION_NOT_FOUND", "作品没有该本机安装实例");
+                      }
+
+                      // 与启动和恢复共用版本锁，防止检查后到删除前发生交接或恢复。
+                      std::optional<save::ScopeLock> lock;
+                      if (!preview)
+                      {
+                          lock.emplace(file_, editionId);
+                      }
+                      CheckUnlink(db, *this, editionId, installationId);
+                      auto counts = db.Prepare(R"sql(
+            SELECT (SELECT count(*) FROM launch_presets WHERE installation_id=?1),
+                   (SELECT count(*) FROM tracked_programs WHERE installation_id=?1),
+                   (SELECT revision FROM save_rules WHERE installation_id=?1),
+                   (SELECT count(*) FROM transfers WHERE installation_id=?1)
+        )sql");
+                      counts.Bind(1, installationId);
+                      counts.Step();
+                      UnlinkResult result(std::move(game), editionId, counts.Number(0), counts.Number(1),
+                                          counts.Number(2), counts.Number(3));
+                      if (!preview)
+                      {
+                          // 外键只清理实例配置，会话解除安装提示，版本和快照仍可在重新登记后使用。
+                          auto unlink = db.Prepare("DELETE FROM installations WHERE id=? AND edition_id=?");
+                          unlink.Bind(1, installationId);
+                          unlink.Bind(2, editionId);
+                          unlink.Step();
+                          Touch(db, result.game.id);
+                          result.game = Find(db, result.game.id);
+                      }
+                      transaction.Commit();
+                      return result;
                   });
 }
 
