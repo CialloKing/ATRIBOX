@@ -59,7 +59,7 @@ sudo apt-get install libgl-dev libegl-dev libopengl-dev libglu1-mesa-dev libx11-
   libxcb-image0-dev libxcb-render-util0-dev libxcb-xinerama0-dev libxcb-xinput-dev libxcb-sync-dev \
   libxcb-xfixes0-dev libxcb-glx0-dev libsm-dev libwayland-dev wayland-protocols \
   libfontconfig1-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev \
-  autoconf autoconf-archive automake libtool nasm \
+  libltdl-dev nasm \
   gperf fonts-noto-cjk
 ```
 
