@@ -17,12 +17,14 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
+#include <QDragEnterEvent>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QProcess>
 #include <QPushButton>
 #include <QSemaphore>
@@ -318,6 +320,92 @@ bool CheckImport(const QString& directory)
     return review.exec() == QDialog::Accepted && review.Title() == "手填" &&
            review.Confirmed().back().external_id == "v42" && review.cover.size() == QSize(60, 120);
 }
+
+bool CheckScan(const QString& directory)
+{
+    const auto folder = directory + "/Starry Sky";
+    const auto alternate = folder + "/Alternate.exe";
+    if (!QFile::copy(folder + "/Starry Sky.exe", alternate))
+    {
+        return false;
+    }
+    const auto profile = FilePath(directory + "/scan");
+    QSettings(directory + "/scan/desktop.ini", QSettings::IniFormat).setValue("import/source", "offline");
+    LibraryWindow window(profile);
+    window.show();
+    bool single = false, started = false, imported = false;
+    QTimer check;
+    QObject::connect(&check, &QTimer::timeout,
+                     [&]
+                     {
+                         auto* dialog = QApplication::activeModalWidget();
+                         if (auto* programs =
+                                 dialog ? dialog->findChild<QComboBox*>("importPrograms") : nullptr)
+                         {
+                             if (programs->isVisible())
+                             {
+                                 single = programs->count() == 3 && programs->currentIndex() == -1;
+                                 dialog->close();
+                             }
+                             return;
+                         }
+                         auto* table = dialog ? dialog->findChild<QTableWidget*>("scanResults") : nullptr;
+                         if (!table)
+                         {
+                             return;
+                         }
+                         auto* scan = dialog->findChild<QPushButton*>("scanLibrary");
+                         if (!started && scan->isEnabled() && table->rowCount() == 0)
+                         {
+                             started = true;
+                             scan->click();
+                             return;
+                         }
+                         if (!started || table->rowCount() != 2)
+                         {
+                             return;
+                         }
+                         auto* choices = qobject_cast<QComboBox*>(table->cellWidget(0, 3));
+                         auto* apply = dialog->findChild<QPushButton*>("primary");
+                         table->selectAll();
+                         if (choices && choices->count() == 2 && choices->currentIndex() == -1 &&
+                             !table->cellWidget(1, 3) && !apply->isEnabled() &&
+                             !dialog->findChild<QPushButton*>("matchSelection")->isEnabled())
+                         {
+                             table->selectRow(0);
+                             choices->setCurrentIndex(choices->findText("Alternate.exe"));
+                             choices->activated(choices->currentIndex());
+                             apply->click();
+                             imported = !choices->isEnabled();
+                         }
+                         dialog->close();
+                     });
+    check.start(10);
+    QTimer::singleShot(3500, &check,
+                       []
+                       {
+                           if (auto* dialog = QApplication::activeModalWidget())
+                           {
+                               dialog->close();
+                           }
+                       });
+    // 同一文件夹拖到主页时只选一个程序，显式扫描时才按两个目录列出。
+    QMimeData mime;
+    mime.setUrls(QList<QUrl>() << QUrl::fromLocalFile(folder));
+    QDragEnterEvent enter(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &enter);
+    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &drop);
+    if (!single || !drop.isAccepted())
+    {
+        return false;
+    }
+    window.Scan(folder);
+    const auto games = std::get<atri::Games>(atri::Library(profile / "atri.db").List());
+    return imported && games.size() == 1 &&
+           games.front().editions.front().installations.front().executable ==
+               atri::Utf8(std::filesystem::canonical(FilePath(alternate)));
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -328,7 +416,7 @@ int main(int argc, char** argv)
     {
         return 1;
     }
-    if (!CheckBatch(profile.path()) || !CheckImport(profile.path()))
+    if (!CheckBatch(profile.path()) || !CheckImport(profile.path()) || !CheckScan(profile.path()))
     {
         return 19;
     }
