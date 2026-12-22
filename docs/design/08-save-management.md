@@ -77,7 +77,7 @@ Windows 手动恢复使用接收方的本机位置。恢复前保留当前进度
 
 ## 恢复协议
 
-Windows 本机恢复示例，先关闭游戏和启动器。核对预览中的解析路径与 changes，再将 plan 原样传回。期间内容或规则有变会要求重新预览。Steam 安装实例默认仅备份，确认云存档状态后才可加 --allow-steam 执行，不改动 Steam 设置。
+Windows 本机恢复示例，先关闭游戏和启动器。核对预览中的解析路径与 changes，再将 plan 原样传回。期间内容、当前快照 head_id 或规则有变会要求重新预览。所选版本或已确认兼容版本处于启动交接或本机会话运行期间时禁止覆盖。Steam 安装实例默认仅备份，确认云存档状态后才可加 --allow-steam 执行，不改动 Steam 设置。
 
 ```text
 atribox-cli --json save restore --installation <安装实例> --id <快照> --dry-run

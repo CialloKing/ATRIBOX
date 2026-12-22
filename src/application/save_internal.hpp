@@ -77,8 +77,12 @@ Json Changes(const Json& from, const Json& to);
 Json ExpiringSnapshots(Database& db, const Scope& scope, const std::string& next);
 Json Record(Database& db, const Scope& scope, const Json& files, const std::string& kind,
             const std::string& name);
+std::string CurrentSnapshot(Database& db, const std::string& edition);
 void SetHead(Database& db, const std::string& edition, const std::string& id);
 void Guard(Database& db, const std::string& edition);
+void CheckStopped(Database& db, const Scope& scope);
+Json RestoreReview(const Scope& scope, const std::string& head, const Json& current, const Json& desired,
+                   const std::string& recovery = "");
 
 template <class Operation> Result<Json> Apply(const fs::path& file, Access access, Operation operation)
 {

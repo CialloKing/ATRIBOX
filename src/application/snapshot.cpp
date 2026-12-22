@@ -87,6 +87,13 @@ Json Changes(const Json& from, const Json& to)
     return changes;
 }
 
+std::string CurrentSnapshot(Database& db, const std::string& edition)
+{
+    auto row = db.Prepare("SELECT snapshot_id FROM save_heads WHERE edition_id=?");
+    row.Bind(1, edition);
+    return row.Step() ? row.Text(0) : "";
+}
+
 void SetHead(Database& db, const std::string& edition, const std::string& id)
 {
     auto head = db.Prepare("INSERT INTO save_heads(edition_id,snapshot_id) VALUES(?,?) "
@@ -120,9 +127,7 @@ Json ExpiringSnapshots(Database& db, const Scope& scope, const std::string& next
 Json Record(Database& db, const Scope& scope, const Json& files, const std::string& kind,
             const std::string& name)
 {
-    auto previous = db.Prepare("SELECT snapshot_id FROM save_heads WHERE edition_id=?");
-    previous.Bind(1, scope.edition);
-    const auto parent = previous.Step() ? previous.Text(0) : "";
+    const auto parent = CurrentSnapshot(db, scope.edition);
     const auto layout = Layout(scope);
     if (!parent.empty())
     {

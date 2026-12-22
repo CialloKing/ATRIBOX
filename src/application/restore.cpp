@@ -15,21 +15,35 @@
 
 namespace atri::save
 {
-namespace
-{
-void Offline(const fs::path& file, const Scope& scope)
+void CheckStopped(Database& db, const Scope& scope)
 {
 #ifdef _WIN32
-    const auto programs = Playtime(file).Programs();
-    if (const auto* error = std::get_if<Error>(&programs))
+    // 启动器退出到实际进程出现之间可能看不到任何窗口或进程，此时仍不能写入存档。
+    auto editions = scope.compatible;
+    editions.push_back(scope.edition);
+    auto state = db.Prepare(R"sql(
+        SELECT EXISTS(SELECT 1 FROM installations WHERE edition_id IN (SELECT value FROM json_each(?1))
+                      AND unixepoch()-launch_requested BETWEEN 0 AND 59),
+               EXISTS(SELECT 1 FROM sessions WHERE edition_id IN (SELECT value FROM json_each(?1))
+                      AND device_id=(SELECT id FROM devices) AND state='running')
+    )sql");
+    state.Bind(1, Json(editions).dump());
+    if (!state.Step())
     {
-        throw *error;
+        throw Error(5, "PROCESS_UNVERIFIED", "无法确认本机会话和启动状态");
+    }
+    if (state.Number(0))
+    {
+        throw Error(10, "GAME_STARTING", "请等待启动交接完成后再恢复存档");
+    }
+    if (state.Number(1))
+    {
+        throw Error(10, "GAME_RUNNING", "请等待本机会话结束后再恢复存档");
     }
     Targets targets;
-    for (const auto& item : std::get<Targets>(programs))
+    for (const auto& item : storage::ReadPrograms(db))
     {
-        if (item.edition_id == scope.edition ||
-            std::ranges::find(scope.compatible, item.edition_id) != scope.compatible.end())
+        if (std::ranges::find(editions, item.edition_id) != editions.end())
         {
             targets.push_back(item);
         }
@@ -45,12 +59,28 @@ void Offline(const fs::path& file, const Scope& scope)
         throw Error(10, "GAME_RUNNING", "请先关闭游戏和启动器，稍后再恢复");
     }
 #else
-    (void)file;
+    (void)db;
     (void)scope;
     throw Error(5, "PROCESS_UNVERIFIED", "当前系统无法确认游戏已关闭，已禁止覆盖");
 #endif
 }
 
+Json RestoreReview(const Scope& scope, const std::string& head, const Json& current, const Json& desired,
+                   const std::string& recovery)
+{
+    Json result = Describe(scope);
+    result["head_id"] = head;
+    result["snapshot_id"] = desired.at("id");
+    result["source_edition_id"] = desired.at("edition_id");
+    result["shared"] = desired.at("edition_id") != scope.edition;
+    result["recovery"] = recovery;
+    result["changes"] = Changes(current, desired.at("entries"));
+    result["plan"] = Digest(result.dump() + current.dump() + desired.dump());
+    return result;
+}
+
+namespace
+{
 struct Destination
 {
     const Root& root;
@@ -195,8 +225,8 @@ void Unchanged(const Objects& objects, const Destination& destination, const Jso
     throw Error(7, "SAVE_CHANGED", "存档在预览或恢复后发生变化，请先核对本机内容");
 }
 
-void WriteOne(const Objects& objects, const Destination& destination, const Json& before, const Json& after,
-              const std::string& temp, const fs::path& file, const Scope& scope)
+void WriteOne(Database& db, const Objects& objects, const Destination& destination, const Json& before,
+              const Json& after, const std::string& temp, const Scope& scope)
 {
     Unchanged(objects, destination, before);
     const auto& path = destination.path;
@@ -230,7 +260,7 @@ void WriteOne(const Objects& objects, const Destination& destination, const Json
             {
                 throw Error(11, "RESTORE_VERIFY_FAILED", "同卷暂存文件校验失败");
             }
-            Offline(file, scope);
+            CheckStopped(db, scope);
             Unchanged(objects, destination, before);
             fs::rename(staged, path);
         }
@@ -409,8 +439,8 @@ void CheckStaging(const Journal& journal, const Scope& scope, const Objects& obj
     }
 }
 
-std::string ApplyFiles(Database& db, const fs::path& file, const Objects& objects, const Scope& scope,
-                       Journal& journal, const Json& current, bool rollback)
+std::string ApplyFiles(Database& db, const Objects& objects, const Scope& scope, Journal& journal,
+                       const Json& current, bool rollback)
 {
     const auto& destination = rollback ? journal.previous : journal.target;
     const auto& files = destination.at("entries");
@@ -421,7 +451,7 @@ std::string ApplyFiles(Database& db, const fs::path& file, const Objects& object
     }
     for (auto& change : diff)
     {
-        Offline(file, scope);
+        CheckStopped(db, scope);
         const auto name = change.at("path").get<std::string>();
         const auto path = Resolve(scope, name);
         const auto temp = ".atribox-" + NewId() + ".partial";
@@ -430,7 +460,7 @@ std::string ApplyFiles(Database& db, const fs::path& file, const Objects& object
         change["done"] = false;
         journal.steps.push_back(change);
         Log(db, scope, journal.steps);
-        WriteOne(objects, path, Entry(current, name), Entry(files, name), temp, file, scope);
+        WriteOne(db, objects, path, Entry(current, name), Entry(files, name), temp, scope);
         journal.steps.back()["done"] = true;
         Log(db, scope, journal.steps);
     }
@@ -470,7 +500,7 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                      {
                          related.push_back(std::make_unique<ScopeLock>(file_, edition));
                      }
-                     Offline(file_, scope);
+                     CheckStopped(db, scope);
                      Journal journal;
                      const Objects objects(file_);
                      if (recovering)
@@ -496,13 +526,8 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                          CheckProgress(journal, current, scope, objects, !request.preview);
                      }
                      Budget(save::fs::canonical(file_), scope, current, files);
-                     Json result = Describe(scope);
-                     result["snapshot_id"] = desired.at("id");
-                     result["source_edition_id"] = desired.at("edition_id");
-                     result["shared"] = desired.at("edition_id") != scope.edition;
-                     result["recovery"] = request.recovery;
-                     result["changes"] = Changes(current, files);
-                     result["plan"] = Digest(result.dump() + current.dump() + desired.dump());
+                     auto result = RestoreReview(scope, CurrentSnapshot(db, scope.edition), current, desired,
+                                                 request.recovery);
                      result["dry_run"] = request.preview;
                      if (request.preview)
                      {
@@ -522,6 +547,7 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                          {
                              throw Error(7, "SAVE_CHANGED", "存档仍在变化，请重新预览");
                          }
+                         CheckStopped(db, scope);
                          Begin(db, scope, journal, current);
                      }
                      else
@@ -531,8 +557,7 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                      result["previous_id"] = journal.previous.at("id");
                      try
                      {
-                         result["current_id"] =
-                             ApplyFiles(db, file_, objects, scope, journal, current, rollback);
+                         result["current_id"] = ApplyFiles(db, objects, scope, journal, current, rollback);
                      }
                      catch (...)
                      {
@@ -540,11 +565,11 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                          {
                              try
                              {
-                                 Offline(file_, scope);
+                                 CheckStopped(db, scope);
                                  auto partial = Capture(objects, scope, false);
                                  CheckStaging(journal, scope, objects, partial, true);
                                  CheckProgress(journal, partial, scope, objects, true);
-                                 ApplyFiles(db, file_, objects, scope, journal, partial, true);
+                                 ApplyFiles(db, objects, scope, journal, partial, true);
                              }
                              catch (...)
                              {
