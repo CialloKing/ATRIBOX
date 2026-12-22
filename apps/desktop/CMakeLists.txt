@@ -13,6 +13,7 @@ target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Q
 qt_add_executable(AtriBox WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(AtriBox PRIVATE atribox-desktop)
 set_target_properties(AtriBox PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+atribox_copy_runtime_dlls(AtriBox)
 
 install(TARGETS AtriBox
     RUNTIME_DEPENDENCY_SET atribox-desktop-runtime
@@ -35,7 +36,7 @@ else()
     endif()
     set_property(TARGET AtriBox APPEND PROPERTY INSTALL_RPATH "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
     if(UNIX AND NOT APPLE)
-        # Linux 安装目录不能依赖构建机的 Qt SDK，离屏检查和无显示器环境需要该插件。
+        # 平台插件通过相对目录查找，安装后启动和无显示器检查都需要随包提供。
         install(FILES
             $<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>
             $<TARGET_FILE:Qt6::QXcbIntegrationPlugin>
@@ -45,19 +46,17 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(atribox-desktop-test "${PROJECT_SOURCE_DIR}/tests/desktop.cpp")
-    # 测试使用独立目录，避免与主程序并行部署同名 Qt DLL。
-    set_target_properties(atribox-desktop-test PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/desktop-test")
     target_link_libraries(atribox-desktop-test PRIVATE atribox-desktop)
-    atribox_copy_runtime_dlls(atribox-desktop-test)
     add_test(NAME desktop.library COMMAND atribox-desktop-test "$<TARGET_FILE:atribox-cli>")
     set_tests_properties(desktop.library PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 20)
     if(WIN32)
-        # Qt DLL 与程序同目录后，离屏插件仍从开发 SDK 读取。
-        set_tests_properties(desktop.library PROPERTIES
-            ENVIRONMENT_MODIFICATION
-                "PATH=path_list_prepend:$<TARGET_FILE_DIR:atribox-desktop-test>;PATH=path_list_prepend:$<TARGET_FILE_DIR:atribox-core>;PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;QT_PLUGIN_PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")
+        # 只让主程序部署 Qt DLL。测试直接加载当前构建的核心库和 SDK，避免并行覆盖或使用旧副本。
+        set_target_properties(atribox-desktop-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests")
+        set_property(TEST desktop.library PROPERTY ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:atribox-core>"
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+            "QT_PLUGIN_PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")
     endif()
 endif()
