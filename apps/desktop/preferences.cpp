@@ -45,7 +45,7 @@ void LibraryWindow::Preferences()
     titles(secondary, "secondary");
     language.setObjectName("language");
     theme.setObjectName("theme");
-    form->addRow(Ui("界面语言", "Language", "表示言語"), &language);
+    form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &language);
     form->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
     form->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
     form->addRow(Ui("主题", "Theme", "テーマ"), &theme);
@@ -101,6 +101,8 @@ void LibraryWindow::Preferences()
                 dialog.done(2);
             });
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

@@ -16,6 +16,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFileInfo>
@@ -37,6 +38,40 @@
 
 namespace
 {
+bool CheckLanguage(const QString& directory)
+{
+    const auto profile = directory + "/language";
+    LibraryWindow window(FilePath(profile));
+    window.show();
+    for (int step = 0; step < 2; ++step)
+    {
+        bool translated = false;
+        QTimer::singleShot(0, &window,
+                           [&]
+                           {
+                               auto* dialog = QApplication::activeModalWidget();
+                               auto* language = dialog->findChild<QComboBox*>("language");
+                               auto* buttons = dialog->findChild<QDialogButtonBox*>();
+                               auto* save = buttons->button(QDialogButtonBox::Save);
+                               auto* cancel = buttons->button(QDialogButtonBox::Cancel);
+                               translated = language->currentText() == (step == 0 ? "简体中文" : "English") &&
+                                            save->text() == (step == 0 ? "保存" : "Save") &&
+                                            cancel->text() == (step == 0 ? "取消" : "Cancel");
+                               language->setCurrentText(step == 0 ? "English" : "简体中文");
+                               (step == 0 ? save : cancel)->click();
+                           });
+        window.findChild<QPushButton*>("preferences")->click();
+        // 保存会重建主窗口，等旧按钮销毁后检查新界面。
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        if (!translated || window.findChild<QPushButton*>("preferences")->text() != "Settings" ||
+            QSettings(profile + "/desktop.ini", QSettings::IniFormat).value("language").toInt() != 1)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& id)
 {
     QImage original(320, 180, QImage::Format_RGB32);
@@ -419,6 +454,10 @@ int main(int argc, char** argv)
     if (!CheckBatch(profile.path()) || !CheckImport(profile.path()) || !CheckScan(profile.path()))
     {
         return 19;
+    }
+    if (!CheckLanguage(profile.path()))
+    {
+        return 33;
     }
     const auto cli = app.arguments().at(1);
     QProcess add;
