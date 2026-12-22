@@ -338,7 +338,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
         {
             for (const auto& [from, value] : info.alternatives.at(key))
             {
-                alternatives.appendPlainText(SourceName(from) + "\n" + Text(value) + "\n");
+                alternatives.appendPlainText(SourceName(from) + "\n" + SourceValue(key, from, value) + "\n");
                 if (key != "rating")
                 {
                     copy.addItem(SourceName(from), Text(value));
@@ -566,7 +566,8 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                                  const auto name = field.itemData(i).toString().toStdString();
                                  if (detail.fields.contains(name))
                                  {
-                                     lines << "" << field.itemText(i) << Text(detail.fields.at(name));
+                                     lines << "" << field.itemText(i)
+                                           << SourceValue(name, detail.source, detail.fields.at(name));
                                  }
                              }
                              const auto existing = info.external_ids.find(detail.source);

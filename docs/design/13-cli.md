@@ -117,7 +117,7 @@
 
 [TouchGal](https://developer.touchgal.com/docs/api) 的检索词需 3 至 100 个字符。Windows 优先读取通用凭据 `AtriBox/metadata/touchgal`，用户名可填 `TouchGal`，密码填开发者门户签发的 API 令牌。也可以只为执行资料查询的进程设置 `ATRIBOX_TOUCHGAL_TOKEN`。环境变量可能被子进程继承，请避免设为全局变量。未配置时返回 `SOURCE_TOKEN_REQUIRED`，令牌格式有误返回 `INVALID_CREDENTIAL`，站点拒绝令牌时返回 `SOURCE_UNAUTHORIZED`。
 
-检索词和外部 ID 只发送到上表中所选来源对应的服务。同一作品可逐站关联，刷新只读取所选来源已绑定的 ID。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
+检索词和外部 ID 只发送到上表中所选来源对应的服务。同一作品可逐站关联，刷新只读取所选来源已绑定的 ID。站点评分分别位于 alternatives.rating 下，有站点评分时，`ratings` 按站点列出 `source`、原始字符串 `value` 和 `maximum`，未知满分为 `null`。`ratings.steam.source` 为 `metacritic`，表示商店提供的媒体评分。标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
 
 桌面详情面板可点击 `related` 字段中的作品标题，打开预填标题和来源的资料搜索。该入口不自动联网或关联。CLI 仍需显式调用 `metadata search`，再审阅并确认 `metadata bind`。
 

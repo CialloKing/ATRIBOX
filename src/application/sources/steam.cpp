@@ -20,6 +20,12 @@ Subject Steam(const Json& data, bool exact)
     f["developer"] = Lines(Field(data, "developers"));
     f["released"] = Text(Field(data, "release_date"), "date");
     f["description"] = Text(data, "short_description");
+    // 商店详情附带的是 Metacritic 媒体评分，不能把推荐数或好评比例填入同一字段。
+    const auto& score = Field(Field(data, "metacritic"), "score");
+    if (score.is_number_integer() && score > 0 && score <= 100)
+    {
+        f["rating"] = Text(score);
+    }
     f["background"] = Text(data, "background");
     f["tags"] = Lines(Field(data, "genres"), "description");
     return result;

@@ -7,6 +7,15 @@ namespace atri::cli
 {
 namespace
 {
+void DescribeRating(Json& result, const std::string& source, const std::string& value)
+{
+    auto& rating = result["ratings"][source];
+    rating["source"] = source == "steam" ? "metacritic" : source;
+    rating["value"] = value;
+    const auto maximum = RatingMaximum(source);
+    rating["maximum"] = maximum ? Json(maximum) : Json(nullptr);
+}
+
 Json Describe(const Metadata& info)
 {
     Json result;
@@ -14,6 +23,16 @@ Json Describe(const Metadata& info)
     result["revision"] = info.revision;
     result["external_ids"] = info.external_ids;
     result["alternatives"] = info.alternatives;
+    if (const auto it = info.alternatives.find("rating"); it != info.alternatives.end())
+    {
+        for (const auto& [source, value] : it->second)
+        {
+            if (source != "manual")
+            {
+                DescribeRating(result, source, value);
+            }
+        }
+    }
     result["fields"] = Json::object();
     for (const auto& [field, entry] : info.fields)
     {
@@ -31,6 +50,10 @@ Json Describe(const Subject& subject)
     result["source"] = subject.source;
     result["external_id"] = subject.external_id;
     result["fields"] = subject.fields;
+    if (subject.fields.contains("rating"))
+    {
+        DescribeRating(result, subject.source, subject.fields.at("rating"));
+    }
     result["references"] = subject.references;
     return result;
 }

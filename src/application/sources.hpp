@@ -17,6 +17,20 @@ struct MetadataSource
 };
 
 ATRIBOX_API std::vector<MetadataSource> MetadataSources();
+// 数值保留来源原样。没有明确量表的来源不根据某次评分猜测满分。
+inline int RatingMaximum(const std::string& source)
+{
+    if (source == "vndb" || source == "erogamescape" || source == "steam")
+    {
+        return 100;
+    }
+    if (source == "bangumi" || source == "nextmoe")
+    {
+        return 10;
+    }
+    return source == "dlsite" ? 5 : 0;
+}
+
 // 自动识别和批量补全的输入已知是标题，不能把纯数字作品名当成用户输入的条目 ID。
 inline std::string TitleQuery(const std::string& source, const std::string& title)
 {

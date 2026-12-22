@@ -52,7 +52,7 @@
 | [Bangumi](https://bangumi.github.io/api/) | `bangumi` | `297264` | 游戏条目的原名、中文名、资料栏中标明的英文名、简介、标签和站点评分 |
 | [VNDB](https://api.vndb.org/kana) | `vndb` | `v27448` | 作品的多语言标题、别名、发售日、开发商、标签和站点评分 |
 | VNDB 发行版 | `vndb-release` | `r42` | 发行标题、平台、开发商、发售日、对应作品和版本类型。跳过补丁，附上可核对的 Steam 编号 |
-| [Steam](https://store.steampowered.com/) | `steam` | `1230140` | 商店 AppID、简介、开发商、发售日和背景图 |
+| [Steam](https://store.steampowered.com/) | `steam` | `1230140` | 商店 AppID、简介、开发商、发售日、背景图及可用的 Metacritic 媒体评分 |
 | [CnGal](https://github.com/CnGal/CnGalWebSite) | `cngal` | `91` | 国产作品、制作组、正式发售日、角色和声优 |
 | [鲲 Galgame / NextMoe](https://developer.nextmoe.dev/docs/quickstart) | `nextmoe` | `12` | 多语言标题、开发商、标签、角色、声优、关联游戏和本站评分。简中机翻简介会注明来源，封面优先选非重绘竖图 |
 | [月幕 Galgame](https://www.ymgal.games/developer) | `ymgal` | `35584` | 中外文标题、简介、发售日、角色和声优 |
@@ -97,7 +97,7 @@ Bangumi 的检索请求超时后，改用同站的[备用搜索接口](https://g
 | 发售日 | VNDB → Bangumi → Steam |
 | 背景图 | Steam → VNDB |
 
-其他普通字段按注册表顺序选取。标签逐行合并去重。站点评分按来源和原量表保留在 `alternatives.rating`，不合成个人评分。
+其他普通字段按注册表顺序选取。标签逐行合并去重。站点评分按来源和原量表保留在 `alternatives.rating`，不合成个人评分。桌面预览及来源明细中，Bangumi 和 NextMoe 显示十分制，VNDB、批评空间和 Steam 详情附带的 Metacritic 显示百分制，DLsite 显示五星制。其他未核实量表的来源标明“量表未知”。不根据分值猜测满分，也不把 Steam 推荐数当成评分。
 
 ## 接入新来源
 

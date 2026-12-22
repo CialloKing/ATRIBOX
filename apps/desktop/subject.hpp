@@ -167,6 +167,21 @@ inline QString SourceName(const std::string& key)
     return QString::fromStdString(key);
 }
 
+inline QString SourceValue(const std::string& field, const std::string& site, const std::string& value)
+{
+    const auto text = QString::fromStdString(value);
+    if (field != "rating" || site == "manual")
+    {
+        return text;
+    }
+    const auto maximum = atri::RatingMaximum(site);
+    if (!maximum)
+    {
+        return text + Ui("（原分，量表未知）", " (original, scale unknown)", "（元の値、満点不明）");
+    }
+    return (site == "steam" ? "Metacritic  " : "") + text + " / " + QString::number(maximum);
+}
+
 inline QString EvidenceText(const atri::MatchEvidence& match, bool namesakes)
 {
     using atri::Evidence;
@@ -226,7 +241,7 @@ inline QString MetadataPreview(const atri::Metadata& data)
         const auto label = labels.at(index++);
         const auto append = [&](const std::string& site, const std::string& value)
         {
-            lines << "" << label + "  ·  " + SourceName(site) << QString::fromStdString(value);
+            lines << "" << label + "  ·  " + SourceName(site) << SourceValue(field, site, value);
         };
         if (data.fields.contains(field))
         {
