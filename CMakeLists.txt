@@ -101,6 +101,8 @@ if(WIN32)
     add_executable(atriboxd apps/daemon/main.cpp)
     target_link_libraries(atriboxd PRIVATE atribox-core CLI11::CLI11)
     install(TARGETS atriboxd RUNTIME DESTINATION .)
+elseif(UNIX)
+    target_sources(atribox-core PRIVATE src/application/launch_posix.cpp src/platform/process_posix.cpp)
 endif()
 
 add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp apps/cli/saves.cpp
@@ -129,6 +131,14 @@ if(BUILD_TESTING)
         add_dependencies(atribox-library-test atriboxd)
     endif()
     add_test(NAME library.lifecycle COMMAND atribox-library-test)
+    if(UNIX)
+        add_executable(atribox-launch-fixture tests/launch_fixture.cpp)
+        add_executable(atribox-launch-test tests/launch.cpp)
+        target_link_libraries(atribox-launch-test PRIVATE atribox-core)
+        add_dependencies(atribox-launch-test atribox-launch-fixture)
+        add_test(NAME launch.lifecycle COMMAND atribox-launch-test $<TARGET_FILE:atribox-launch-fixture>)
+        set_tests_properties(launch.lifecycle PROPERTIES TIMEOUT 15)
+    endif()
     add_test(NAME cli.contract COMMAND ${CMAKE_COMMAND}
         "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
     add_test(NAME automation.contract COMMAND ${CMAKE_COMMAND}

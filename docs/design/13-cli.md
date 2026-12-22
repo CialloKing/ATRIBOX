@@ -81,7 +81,7 @@
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
-| game launch | 仅 Windows。--id 与 --dry-run 预览，多实例时指定 --installation。预览返回 preset_id、preset_name、preset_review 和 working_directory。确认时传相同的 --installation、--if-revision、--preset、--preset-review 和 --yes |
+| game launch | Windows、Linux、macOS。--id 与 --dry-run 预览，多实例时指定 --installation。Linux 和 macOS 仅支持 direct；Windows 还支持 Steam 和具名启动方案。预览返回 preset_id、preset_name、preset_review 和 working_directory。确认时传相同的 --installation、--if-revision、--preset、--preset-review 和 --yes |
 | preset list | 仅 Windows。--installation，列出方案、默认方案和最近成功使用的方案 |
 | preset show | 仅 Windows。--installation、--id，返回完整定义、程序内容哈希、trusted 和 review 指纹 |
 | preset import | 仅 Windows。--installation、--if-revision、--file，可用 --replace 指定要替换的方案。导入后处于未信任状态 |
@@ -120,9 +120,9 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 扫描返回 candidates、skipped 和 steam_libraries。候选的 installation_id 非空表示已登记该路径，matching_games 只列同名作品 ID。核对 executable、edition 和可选的 steam_app_id 后，分别用 game add 新建或 game install 关联。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。可将核对后的 title 传给 game add 的 --title。桌面添加时的自动检索不改变 CLI 的必填参数。
 
-game add 和 game install 登记本机程序时可指定 --steam-app-id。确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。仅绑定 Steam 商店资料不会改变启动方式。
+game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 Steam 商店资料不会改变启动方式。
 
-启动预览返回 id、revision、edition、installation_id、executable、working_directory、preset_id、preset_name、preset_review、dry_run 和空 pid。确认时原样传回安装实例、作品修订、方案 ID 与审阅指纹。方案或关联程序在预览后变化会返回 `PRESET_CHANGED`。未信任方案返回 `PRESET_UNTRUSTED`，缺少转区程序或辅助程序分别返回 `LOCALE_TOOL_NOT_FOUND` 或 `ACTION_NOT_FOUND`。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 `AMBIGUOUS_INSTALLATION`，缺少确认信息返回 `CONFIRMATION_REQUIRED`，修订已变化返回 `REVISION_CONFLICT`。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
+启动预览返回 id、revision、edition、installation_id、executable、working_directory、preset_id、preset_name、preset_review、dry_run 和空 pid。确认时原样传回安装实例、作品修订、方案 ID 与审阅标记。Linux 和 macOS 的 direct 方案 ID 为 `direct`，审阅标记绑定本机可执行文件内容，这两平台不执行具名方案。方案或关联程序在预览后变化会返回 `PRESET_CHANGED`。Windows 未信任方案返回 `PRESET_UNTRUSTED`，缺少转区程序或辅助程序分别返回 `LOCALE_TOOL_NOT_FOUND` 或 `ACTION_NOT_FOUND`。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 `AMBIGUOUS_INSTALLATION`，缺少确认信息返回 `CONFIRMATION_REQUIRED`，修订已变化返回 `REVISION_CONFLICT`。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
 
 启动方案只能由本机所有者管理。导入不会执行动作。审阅会显示程序路径、参数、环境变量和可执行文件内容哈希。环境变量存于本机 SQLite 且未加密，请勿保存凭据。只有本机所有者明确审阅并使用 `preset trust --yes` 后，方案才能启动。撤销或移除当前默认方案会恢复 `direct` 并清空最近选择。数据库恢复会清除方案信任。
 
@@ -130,9 +130,9 @@ game add 和 game install 登记本机程序时可指定 --steam-app-id。确认
 
 按 last_played 或 play_seconds 排序的列表另附这两个字段，未游玩时分别为 null 和 0。
 
-启动预览的 `run_state` 为 `idle`、`starting` 或 `running`。发出启动请求后返回 `starting`。重复启动返回 `GAME_STARTING` 或 `GAME_RUNNING`，并发操作也可能返回 `SAVE_BUSY`。CLI 和 MCP 不切换窗口。
+启动预览的 `run_state` 为 `idle`、`starting` 或 `running`。发出启动请求后返回 `starting`。重复启动返回 `GAME_STARTING` 或 `GAME_RUNNING`，并发操作也可能返回 `SAVE_BUSY`。Linux 和 macOS 按本机用户、程序路径、PID 和创建时刻检查直接启动的进程。CLI 和 MCP 不切换窗口。
 
-确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用。后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。手动停止后台会结束当前计时。
+Windows 确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用，Windows 后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。Linux 和 macOS 目前返回 `monitoring=false`，启动不会自动创建会话或计时。
 
 ## 标准存储与密钥
 

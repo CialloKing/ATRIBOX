@@ -36,7 +36,7 @@ struct LaunchInfo
     RunState state = RunState::Idle;
 };
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__unix__) || defined(__APPLE__)
 Result<RunState> GameState(const Library& library, const std::string& installation, bool activate = false);
 Result<LaunchInfo> Launch(const Library& library, const std::string& id, const LaunchRequest& request);
 #endif

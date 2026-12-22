@@ -159,9 +159,7 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 }
                 Refresh();
             });
-#ifdef Q_OS_WIN
     connect(privacy, &QTimer::timeout, this, &LibraryWindow::UpdateLaunch);
-#endif
     privacy->start(1000);
     setProperty("startInTray", tray_.isVisible() && settings_.value("startInTray", false).toBool());
 }
@@ -476,7 +474,6 @@ QWidget* LibraryWindow::Browser()
                 Refresh();
             });
     connect(games, &QListWidget::itemSelectionChanged, this, &LibraryWindow::ShowDetails);
-#ifdef Q_OS_WIN
     connect(games, &QListWidget::itemActivated, this,
             [this]
             {
@@ -485,7 +482,6 @@ QWidget* LibraryWindow::Browser()
                     StartGame();
                 }
             });
-#endif
     auto* preview = new QShortcut(QKeySequence(Qt::Key_Space), games);
     preview->setContext(Qt::WidgetShortcut);
     preview->setAutoRepeat(false);
@@ -677,13 +673,11 @@ QWidget* LibraryWindow::Details()
     path_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     path_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(path_);
-#ifdef Q_OS_WIN
     launch_ = Button(Ui("启动游戏", "Play", "ゲームを起動"), "primary");
     launch_->setProperty("command", "game.launch");
     launch_->setFixedHeight(42);
     layout->addWidget(launch_);
     connect(launch_, &QPushButton::clicked, this, &LibraryWindow::StartGame);
-#endif
     auto* history = new QHBoxLayout;
     auto* sessions = Button(Ui("游玩记录与计时", "Play history", "プレイ履歴"), "link");
     auto* saves = Button(Ui("存档与快照", "Saves", "セーブ"), "link");
@@ -1034,8 +1028,8 @@ void LibraryWindow::ShowProgram()
             launchPresets_->setCurrentIndex(qMax(0, launchPresets_->findData(Text(selected))));
         }
     }
-    UpdateLaunch();
 #endif
+    UpdateLaunch();
 }
 
 void LibraryWindow::PreviewCover()
@@ -1163,6 +1157,7 @@ bool LibraryWindow::ReviewPreset(bool launch, LaunchRequest* request)
     }
     return launch;
 }
+#endif
 
 void LibraryWindow::UpdateLaunch()
 {
@@ -1181,10 +1176,16 @@ void LibraryWindow::UpdateLaunch()
         }
     }
     launch_->setEnabled(!id.empty() && state_ != RunState::Starting);
+#ifdef Q_OS_WIN
     launch_->setText(state_ == RunState::Running
                          ? Ui("运行中 · 切回游戏", "Running · Switch to game", "実行中 · ゲームに戻る")
                      : state_ == RunState::Starting ? Ui("正在启动…", "Starting…", "起動中…")
                                                     : Ui("启动游戏", "Play", "ゲームを起動"));
+#else
+    launch_->setText(state_ == RunState::Running    ? Ui("运行中", "Running", "実行中")
+                     : state_ == RunState::Starting ? Ui("正在启动…", "Starting…", "起動中…")
+                                                    : Ui("启动游戏", "Play", "ゲームを起動"));
+#endif
 }
 
 void LibraryWindow::StartGame()
@@ -1196,12 +1197,38 @@ void LibraryWindow::StartGame()
     }
     const auto id = programs_->currentData().toString().toStdString();
     LaunchRequest request;
+#ifdef Q_OS_WIN
     if (!ReviewPreset(true, &request))
     {
         return;
     }
     // 切换时重新核对进程。刚好退出时不能把切换操作变成一次启动。
     const auto live = GameState(library_, id, true);
+#else
+    LaunchRequest preview;
+    preview.preview = true;
+    const auto checked = Launch(library_, game->id, preview);
+    if (const auto* error = std::get_if<Error>(&checked))
+    {
+        Report(*error);
+        return;
+    }
+    const auto& plan = std::get<LaunchInfo>(checked);
+    const auto details = Ui("程序：", "Program: ", "プログラム: ") + Text(plan.installation.executable) +
+                         "\n" + Ui("工作目录：", "Working directory: ", "作業ディレクトリ: ") +
+                         Text(plan.working_directory);
+    if (QMessageBox::question(this, Ui("确认启动", "Confirm launch", "起動の確認"), details,
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    {
+        return;
+    }
+    request.installation_id = plan.installation.id;
+    request.expected_revision = plan.revision;
+    request.confirmed = true;
+    request.preset_id = plan.preset_id;
+    request.preset_review = plan.preset_review;
+    const auto live = GameState(library_, id);
+#endif
     if (const auto* error = std::get_if<Error>(&live))
     {
         Report(*error);
@@ -1234,18 +1261,27 @@ void LibraryWindow::StartGame()
             const auto& launched = std::get<LaunchInfo>(result);
             if (launched.monitoring)
             {
+#ifdef Q_OS_WIN
                 AfterLaunch(launched.game_id);
+#endif
             }
             else
             {
+#ifdef Q_OS_WIN
                 QMessageBox::warning(this, Ui("计时不可用", "Tracking unavailable", "計測不可"),
                                      Ui("已发送启动请求，但后台不可用。请检查同目录的 atriboxd.exe。",
                                         "Launch requested. Check that atriboxd.exe is installed.",
                                         "起動要求を送信しました。atriboxd.exe を確認してください。"));
+#else
+                QMessageBox::information(
+                    this, Ui("游戏已启动", "Game started", "ゲームを起動しました"),
+                    Ui("游戏已启动。当前平台尚未提供自动计时。",
+                       "The game started. Automatic playtime tracking is not available on this platform yet.",
+                       "ゲームを起動しました。このプラットフォームでは自動計測をまだ利用できません。"));
+#endif
             }
         });
 }
-#endif
 
 void LibraryWindow::Appearance()
 {

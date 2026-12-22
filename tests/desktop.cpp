@@ -386,6 +386,40 @@ int main(int argc, char** argv)
         return 27;
     }
 #endif
+#ifndef Q_OS_WIN
+    QPushButton* play = nullptr;
+    for (auto* button : window.findChildren<QPushButton*>())
+    {
+        if (button->property("command") == "game.launch")
+        {
+            play = button;
+            break;
+        }
+    }
+    bool reviewedDirectLaunch = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                           reviewedDirectLaunch =
+                               dialog && dialog->text().contains(QFileInfo(cli).absoluteFilePath()) &&
+                               (dialog->text().contains("工作目录") ||
+                                dialog->text().contains("Working directory"));
+                           if (dialog)
+                           {
+                               dialog->button(QMessageBox::No)->click();
+                           }
+                       });
+    if (!play)
+    {
+        return 28;
+    }
+    play->click();
+    if (!reviewedDirectLaunch)
+    {
+        return 29;
+    }
+#endif
     if (!CheckCrop(window, profile.path(), items->currentItem()->data(Qt::UserRole).toString()))
     {
         return 23;

@@ -19,18 +19,24 @@ struct ProcessResult
     std::optional<std::uint32_t> exit_code;
 };
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__unix__) || defined(__APPLE__)
 Result<ProcessResult> StartProcess(const std::filesystem::path& executable,
                                    const std::vector<std::string>& arguments,
                                    const std::filesystem::path& directory,
                                    const std::map<std::string, std::string>& environment, bool wait);
+#endif
+
+#ifdef _WIN32
 Result<bool> StopProcess(ProcessIdentity process);
 bool ProcessMatches(ProcessIdentity process);
 #endif
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__unix__) || defined(__APPLE__)
 Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict = false,
                                       std::set<std::string>* installations = nullptr);
+#endif
+
+#ifdef _WIN32
 bool ActivateGameWindow(const std::set<std::string>& identities);
 std::int64_t AwakeMilliseconds();
 #endif

@@ -214,7 +214,6 @@ struct Options : std::enable_shared_from_this<Options>
         remove->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
         remove->add_flag("--dry-run", preview, "只预览");
         remove->add_flag("--yes", confirmed, "确认移出游戏库");
-#ifdef _WIN32
         auto* launch = AddOperation(game, "launch");
         launch->add_option("--id", id)->required();
         launch->add_option("--installation", request.installation_id, "安装实例 ID");
@@ -227,6 +226,7 @@ struct Options : std::enable_shared_from_this<Options>
             ->add_flag("--yes", request.confirmed,
                        "确认启动，需要 --installation、--if-revision、--preset 和 --preset-review")
             ->excludes(dryRun);
+#ifdef _WIN32
         auto* presets = app.add_subcommand("preset", "管理本机安装实例的启动方案")->require_subcommand(1, 1);
         auto* showPresets = presets->add_subcommand("list", "列出方案、默认方案和最近使用方案");
         auto* showPreset = presets->add_subcommand("show", "显示方案程序、参数、环境和审阅指纹");
@@ -461,7 +461,6 @@ struct Options : std::enable_shared_from_this<Options>
             data["files_deleted"] = 0;
             return data;
         }
-#ifdef _WIN32
         if (action == "launch")
         {
             const auto info = Unwrap(Launch(library, id, request));
@@ -487,7 +486,6 @@ struct Options : std::enable_shared_from_this<Options>
             data["pid"] = info.pid ? Json(*info.pid) : Json(nullptr);
             return data;
         }
-#endif
         throw Error(2, "INVALID_ARGUMENT", "缺少命令");
     }
 };

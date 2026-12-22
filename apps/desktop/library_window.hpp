@@ -115,14 +115,14 @@ class LibraryWindow : public QWidget
 
     QComboBox* launchPresets_;
     QPushButton* reviewPreset_;
-    QPushButton* launch_;
     void AfterLaunch(const std::string& game);
     void ResumeGame(const std::string& id);
+#endif
+    QPushButton* launch_;
     void StartGame();
     void UpdateLaunch();
     std::set<std::string> launching_;
     atri::RunState state_ = atri::RunState::Idle;
-#endif
     void RelocateProgram();
     void AddGame(const QString& path = QString());
     void EditGame(Action action);

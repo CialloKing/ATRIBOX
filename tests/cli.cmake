@@ -13,6 +13,19 @@ foreach(operation IN ITEMS save.restore save.recover)
     endif()
 endforeach()
 
+string(FIND "${operations}" "\"game.launch\"" position)
+if(position EQUAL -1)
+    message(FATAL_ERROR "Missing direct game launch operation")
+endif()
+
+execute_process(COMMAND "${CLI}" schema show --operation game.launch --json
+    RESULT_VARIABLE rc OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics ENCODING UTF-8)
+string(JSON preset_type GET "${output}" data input_schema properties preset type)
+string(JSON digest_type GET "${output}" data input_schema properties preset_review type)
+if(NOT rc EQUAL 0 OR NOT preset_type STREQUAL "string" OR NOT digest_type STREQUAL "string" OR diagnostics)
+    message(FATAL_ERROR "Invalid game launch schema: ${output} ${diagnostics}")
+endif()
+
 if(WIN32)
     foreach(operation IN ITEMS preset.list preset.show preset.import preset.trust preset.revoke preset.default
                                preset.remove)
@@ -28,14 +41,6 @@ if(WIN32)
     string(JSON review_type GET "${output}" data input_schema properties review type)
     if(NOT rc EQUAL 0 OR NOT permission STREQUAL "owner" OR NOT review_type STREQUAL "string" OR diagnostics)
         message(FATAL_ERROR "Unsafe preset trust schema: ${output} ${diagnostics}")
-    endif()
-
-    execute_process(COMMAND "${CLI}" schema show --operation game.launch --json
-        RESULT_VARIABLE rc OUTPUT_VARIABLE output ERROR_VARIABLE diagnostics ENCODING UTF-8)
-    string(JSON preset_type GET "${output}" data input_schema properties preset type)
-    string(JSON digest_type GET "${output}" data input_schema properties preset_review type)
-    if(NOT rc EQUAL 0 OR NOT preset_type STREQUAL "string" OR NOT digest_type STREQUAL "string" OR diagnostics)
-        message(FATAL_ERROR "Launch approval does not bind its preset review: ${output} ${diagnostics}")
     endif()
 
     string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef suffix)

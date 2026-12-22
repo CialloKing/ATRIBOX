@@ -56,7 +56,7 @@ cmake --install "build/$preset" --prefix "build/stage-$preset"
 
 运行 `build/stage-linux-desktop/AtriBox` 或打开 `build/stage-macos-desktop/AtriBox.app`。开发安装依赖原位置的 Qt SDK。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
 
-Linux 和 macOS 可整理作品、查看会话、手动备份和导出快照、管理同步目标。扫描仍识别 Windows 游戏目录和 `.exe`。快捷方式解析、启动游戏、进程计时、目录监听、自动备份、窗口截图、注册表和覆盖恢复依赖 Windows。
+Linux 和 macOS 可整理作品、查看会话、直接启动已登记的本机程序、手动备份和导出快照、管理同步目标。扫描仍识别 Windows 游戏目录和 `.exe`。Steam 协议启动、具名启动方案、进程计时、目录监听、自动备份、窗口截图、注册表和覆盖恢复依赖 Windows。Linux 和 macOS 的直接启动不会自动创建会话或计时。
 
 ## Windows 桌面
 
