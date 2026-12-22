@@ -4,6 +4,7 @@
 #include "sync/snapshots.hpp"
 
 #include <algorithm>
+#include <optional>
 
 namespace atri
 {
@@ -41,6 +42,10 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     state["remote"] = remote;
     state["target"] = target.at("id");
     state["policy"] = target.at("policy_state");
+    if (target.contains("sources"))
+    {
+        state["sources"] = target.at("sources");
+    }
     state["installation"] = request.installation;
     state["progress"] = request.progress;
     // 进度预览一次列出可选路线。确认时必须从同一组已复核的末端快照中选择。
@@ -50,23 +55,29 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     state["bindings"] = target.at("bindings");
     state["requested_game"] = request.remoteGame;
     state["requested_edition"] = request.remoteEdition;
-    auto rows = db.Prepare("SELECT id,revision FROM sessions WHERE edition_id IN (SELECT id FROM editions "
-                           "WHERE game_id=?2) UNION ALL "
-                           "SELECT id,revision FROM snapshots WHERE edition_id=?1 ORDER BY 1");
+    auto rows = db.Prepare(
+        "SELECT id,revision,source_remote FROM sessions WHERE edition_id IN (SELECT id FROM editions "
+        "WHERE game_id=?2) UNION ALL "
+        "SELECT id,revision,source_remote FROM snapshots WHERE edition_id=?1 ORDER BY 1");
     rows.Bind(1, scope.edition);
     rows.Bind(2, scope.game);
     while (rows.Step())
     {
         state["records"][rows.Text(0)] = rows.Number(1);
+        if (!rows.Text(2).empty())
+        {
+            state["origin"][rows.Text(0)] = rows.Text(2);
+        }
     }
-    auto removed =
-        db.Prepare("SELECT id,revision,deleted_by FROM snapshot_removals WHERE edition_id=? ORDER BY id");
+    auto removed = db.Prepare(
+        "SELECT id,revision,deleted_by,source_remote FROM snapshot_removals WHERE edition_id=? ORDER BY id");
     removed.Bind(1, scope.edition);
     while (removed.Step())
     {
         auto& marker = state["removed"][removed.Text(0)];
         marker["revision"] = removed.Number(1);
         marker["deleted_by"] = removed.Text(2);
+        marker["source"] = removed.Text(3);
     }
     const auto digest = Digest(state.dump());
     if (!request.expectedState.empty() && request.expectedState != digest)
@@ -149,7 +160,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     if (request.progress)
     {
         archive = ReadArchive(git, refs, main);
-        MergeRemovals(db, mapping, archive, false, request.tag);
+        MergeRemovals(db, mapping, archive, nullptr, request.tag);
         return Progress(db, scope, target, request, mapping, archive, refs,
                         [&]
                         {
@@ -166,7 +177,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         {
             throw Error(3, "SNAPSHOT_NOT_FOUND", "该快照已移除");
         }
-        MergeRemovals(db, mapping, archive, false, request.tag);
+        MergeRemovals(db, mapping, archive, nullptr, request.tag);
         // 单次下载直接从标签根读取，不依赖汇总分支，也不发布本机记录。
         const auto tree = git.Root(refs.at(tag));
         auto row = ReadTree(git, tree, nullptr, &archive.sizes[request.tag]);
@@ -188,11 +199,11 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
             editions = SessionEditions(db, target, mapping, main);
             for (const auto& item : editions)
             {
-                MergeSessions(main.sessions, LocalSessions(db, item));
+                MergeSessions(main.sessions, LocalSessions(db, item, &target));
             }
-            MergeRemovals(db, mapping, archive, true, "");
+            MergeRemovals(db, mapping, archive, &target, "");
             main.deleted = archive.deleted;
-            local = LocalSnapshots(db, mapping);
+            local = LocalSnapshots(db, mapping, target);
             read.Commit();
         }
         MergeSnapshots(
@@ -234,7 +245,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     {
         Pin(db, target, mapping, main);
     }
-    SaveSnapshots(db, mapping, archive, request.tag);
+    SaveSnapshots(db, mapping, archive, request.tag, target.at("id"));
     RecordSnapshotSync(db, target.at("id"), mapping.remoteEdition, archive, request.tag);
     tx.Commit();
     return result;
@@ -391,6 +402,36 @@ Json CleanHistory(Database& db, const Repository& git, const Json& target, const
     return result;
 }
 
+Json ForwardSources(Database& db, const save::Scope& scope, const Json& target)
+{
+    // 只读取本机已有绑定的来源策略，不联系其他目标，也不向目的地传递这些本机标识。
+    auto rows = db.Prepare(R"sql(
+        SELECT b.edition_id,r.id,CASE WHEN r.kind='git' THEN 'both' ELSE json_extract(r.options,'$.scope') END
+          FROM sync_bindings b JOIN remotes r ON b.remote_id=r.id
+          JOIN editions e ON b.edition_id=e.id JOIN games g ON e.game_id=g.id
+         WHERE g.id=?1 AND r.id<>?2 AND (r.kind='git' OR json_extract(r.options,'$.direction') IN ('both','download'))
+           AND (g.hidden=0 OR EXISTS(SELECT 1 FROM private_sync WHERE game_id=g.id AND remote_id=r.id))
+           AND ((?3 AND (r.kind='git' OR json_extract(r.options,'$.scope') IN ('both','sessions'))
+                 AND EXISTS(SELECT 1 FROM sessions WHERE edition_id=b.edition_id AND source_remote=r.id))
+             OR (?4 AND (r.kind='git' OR json_extract(r.options,'$.scope') IN ('both','saves'))
+                 AND b.edition_id=?5 AND (
+                    EXISTS(SELECT 1 FROM snapshots WHERE edition_id=b.edition_id AND source_remote=r.id)
+                 OR EXISTS(SELECT 1 FROM snapshot_removals WHERE edition_id=b.edition_id AND source_remote=r.id))))
+    )sql");
+    const auto types = target.at("options").value("scope", "both");
+    rows.Bind(1, scope.game);
+    rows.Bind(2, target.at("id").get<std::string>());
+    rows.Bind(3, types != "saves");
+    rows.Bind(4, types != "sessions");
+    rows.Bind(5, scope.edition);
+    auto result = Json::object();
+    while (rows.Step())
+    {
+        result[rows.Text(0)][rows.Text(1)] = rows.Text(2);
+    }
+    return result;
+}
+
 Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool inspect,
                           Diagnosis diagnosis = Diagnosis::None)
 {
@@ -401,7 +442,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
             try
             {
                 const bool merge = !request.mergeSource.empty() || !request.undoMerge.empty();
-                const auto target = Target(db, request.remote, true);
+                auto target = Target(db, request.remote, true);
                 const auto id = target.at("id").get<std::string>();
                 Require(Identifier(id));
                 if (!request.expectedTarget.empty() && request.expectedTarget != id)
@@ -417,6 +458,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 {
                     throw Error(7, "REMOTE_CHANGED", "目标配置已变化，请重试", true);
                 }
+                std::optional<save::Scope> outbound;
                 // 在任何远端访问前复核安装实例和授权。混合目标的全库检查会暴露历史快照。
                 {
                     auto masked = db.Prepare(
@@ -457,6 +499,34 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                             {
                                 throw Error(7, "BINDING_REQUIRED", "请先在同步目标中确认版本关联");
                             }
+                        }
+                        else if (request.tag.empty() && !request.pushGame)
+                        {
+                            const auto direction = target.at("options").value("direction", "both");
+                            if (direction == "both" || direction == "upload")
+                            {
+                                outbound = scope;
+                            }
+                        }
+                    }
+                }
+                std::map<std::string, save::ScopeLock> sourceLocks;
+                if (outbound)
+                {
+                    const auto& sources = target["sources"] = ForwardSources(db, *outbound, target);
+                    if (!request.preview && !sources.empty())
+                    {
+                        // 锁定后重新读取，避免配置变更或解绑与发布交错。来源锁不等待其他目标。
+                        for (const auto& edition : sources)
+                        {
+                            for (const auto& [source, type] : edition.items())
+                            {
+                                sourceLocks.try_emplace(source, file, "remote-" + source);
+                            }
+                        }
+                        if (ForwardSources(db, *outbound, target) != sources)
+                        {
+                            throw Error(7, "PLAN_CHANGED", "转发来源或授权已变化，请重新预览");
                         }
                     }
                 }

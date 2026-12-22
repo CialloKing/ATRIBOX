@@ -33,7 +33,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 移出游戏库保留会话、快照、游戏文件和远端副本。会话或快照的本机移除与同步删除由本机所有者单独确认，不通过 MCP 执行。同步可能携带玩家已确认的删除。区分显式删除 deleted 和单目标淘汰 expired，不要许诺立即释放空间。
 - 备份前用 `rule.show` 核对位置和版本，用 `session.list` 检查运行状态。可用 `save.backup` 传 dry_run 预览各根的 included 和 excluded。如规则为空、范围不明确或游戏仍在写入，先告知用户。备份后报告快照 ID 和是否复用。仅 Windows 提供 `save.restore` 和 `save.recover`，先核对当前授权清单。恢复前用 `save.list`、`save.diff` 核对版本和路线。恢复后保留并报告 `previous_id`。
 - 同步 v2 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。
-- 标准存储先核对 direction、scope、trigger 和 range 中的会话、快照传输量及淘汰数。manual 只处理用户指名的目标，disabled 停止访问。策略变更后重新预览与审批，策略仅由所有者调整。
+- 标准存储先核对 direction、scope、trigger 和 range 中的会话、快照传输量、显式删除数与淘汰数。manual 只处理用户指名的目标，disabled 停止访问。普通同步可能转发此前下载的会话、快照及删除，受来源下载与目的地上传范围共同限制。策略变更后重新预览与审批，策略仅由所有者调整。
 - Windows 启动前的 `sync progress` 由玩家本人选择路线。助手启动不会检查远端，不代选分叉或推断云存档状态。断线时先保留本地进度，重连后重新核对。
 - 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。保留孤立引用和当前存档，修复需另行授权。
 - `save.list` 的 sync 只包含已授权目标上次确认的结果，需同时说明 checked_at。空数组不能证明远端缺少该快照。

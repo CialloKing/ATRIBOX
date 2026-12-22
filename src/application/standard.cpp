@@ -136,7 +136,8 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     auto& archive = catalog.archive;
     Json result;
     const bool changed = Match(db, target, mapping, main, scope, request, upload, result);
-    auto deleted = saves ? MergeRemovals(db, mapping, archive, upload, request.tag) : Json::object();
+    auto deleted =
+        saves ? MergeRemovals(db, mapping, archive, upload ? &target : nullptr, request.tag) : Json::object();
     if (request.progress)
     {
         return Progress(db, scope, target, request, mapping, archive, revision,
@@ -265,7 +266,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         for (const auto& item : editions)
         {
             Records delta;
-            MergeSessions(main.sessions, LocalSessions(db, item), &delta);
+            MergeSessions(main.sessions, LocalSessions(db, item, &target), &delta);
             auto& count = range.at("sessions").at("upload");
             count = count.get<std::size_t>() + delta.size();
             if ((item.remoteEdition == edition && changed) || !delta.empty())
@@ -277,7 +278,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         }
         if (saves)
         {
-            const auto local = LocalSnapshots(db, mapping);
+            const auto local = LocalSnapshots(db, mapping, target);
             auto delta = MergeSaves(store, catalog, mapping, objects, local, target.at("keep"));
             range.at("saves")["upload"] = delta.at("snapshots").size();
             range.at("saves")["expire"] = delta.at("expired").size();
@@ -323,7 +324,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         }
         if (download && syncSaves)
         {
-            SaveSnapshots(db, mapping, archive, request.tag);
+            SaveSnapshots(db, mapping, archive, request.tag, id);
         }
         if (syncSaves)
         {

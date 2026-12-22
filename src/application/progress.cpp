@@ -215,7 +215,7 @@ Json Progress(Database& db, const save::Scope& scope, const Json& target, const 
             protect.Step();
         }
         archive.retained.at(request.tag)["locked"] = true;
-        SaveSnapshots(db, mapping, archive, request.tag);
+        SaveSnapshots(db, mapping, archive, request.tag, target.at("id"));
         RecordSnapshotSync(db, target.at("id"), mapping.remoteEdition, archive, request.tag);
         // 恢复计划必须使用检查时的本机内容，否则下载期间产生的新进度会被当作已确认。
         const auto desired = save::Snapshot(db, request.tag);

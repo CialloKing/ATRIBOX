@@ -45,7 +45,8 @@ void ValidateSession(const Json& record);
 bool MergeDeletion(Json& deleted, const std::string& id, const Json& marker);
 Main ReadMain(const Repository& git, const Index& refs);
 void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes);
-Records LocalSessions(Database& db, const Mapping& mapping);
+bool CanForward(const Json& target, const Mapping& mapping, const std::string& source, const char* type);
+Records LocalSessions(Database& db, const Mapping& mapping, const Json* destination);
 void MergeSessions(Records& into, const Records& from, Records* changes = nullptr);
-void SaveSessions(Database& db, const Mapping& mapping, const Records& records);
+void SaveSessions(Database& db, const Mapping& mapping, const Records& records, const std::string& source);
 } // namespace atri::sync

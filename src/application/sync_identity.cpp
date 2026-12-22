@@ -374,7 +374,7 @@ void ImportSessions(Database& db, const Json& target, const Editions& editions, 
             Conflict();
         }
         Pin(db, target, mapping, main);
-        SaveSessions(db, mapping, records[mapping.remoteEdition]);
+        SaveSessions(db, mapping, records[mapping.remoteEdition], target.at("id"));
     }
     if (added)
     {

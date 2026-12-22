@@ -64,18 +64,18 @@ void ApplyDeletions(Archive& archive)
     }
 }
 
-Json MergeRemovals(Database& db, const Mapping& mapping, Archive& archive, bool upload,
+Json MergeRemovals(Database& db, const Mapping& mapping, Archive& archive, const Json* destination,
                    const std::string& selected)
 {
     auto delta = Json::object();
-    auto rows =
-        db.Prepare("SELECT id,parent_id,revision,deleted_by FROM snapshot_removals WHERE edition_id=?");
+    auto rows = db.Prepare(
+        "SELECT id,parent_id,revision,deleted_by,source_remote FROM snapshot_removals WHERE edition_id=?");
     rows.Bind(1, mapping.edition);
     while (rows.Step())
     {
         const auto id = rows.Text(0);
         archive.omitted.insert(id);
-        if (!upload || rows.Text(3).empty())
+        if (!destination || rows.Text(3).empty() || !CanForward(*destination, mapping, rows.Text(4), "saves"))
         {
             continue;
         }
@@ -421,14 +421,18 @@ Json GitScopes(const Repository& git, const Index& refs, const Main& main, const
     return result;
 }
 
-Records LocalSnapshots(Database& db, const Mapping& mapping)
+Records LocalSnapshots(Database& db, const Mapping& mapping, const Json& target)
 {
-    auto rows = db.Prepare("SELECT id,manifest,locked FROM snapshots WHERE edition_id=? "
+    auto rows = db.Prepare("SELECT id,manifest,locked,source_remote FROM snapshots WHERE edition_id=? "
                            "AND id NOT IN (SELECT id FROM snapshot_removals)");
     rows.Bind(1, mapping.edition);
     Records result;
     while (rows.Step())
     {
+        if (!CanForward(target, mapping, rows.Text(3), "saves"))
+        {
+            continue;
+        }
         auto item = Json::parse(rows.Text(1));
         if (item.at("kind") == "rollback")
         {
@@ -593,7 +597,7 @@ void RecordSnapshotSync(Database& db, const std::string& remote, const std::stri
 
 namespace
 {
-void SaveDeletions(Database& db, const Mapping& mapping, const Json& deleted)
+void SaveDeletions(Database& db, const Mapping& mapping, const Json& deleted, const std::string& source)
 {
     if (deleted.empty())
     {
@@ -604,8 +608,9 @@ void SaveDeletions(Database& db, const Mapping& mapping, const Json& deleted)
         UNION ALL SELECT edition_id,parent_id FROM snapshot_removals WHERE id=?1
     )sql");
     auto save = db.Prepare(R"sql(
-        INSERT INTO snapshot_removals(id,edition_id,parent_id,revision,deleted_by) VALUES(?,?,?,?,?)
-        ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, deleted_by=excluded.deleted_by
+        INSERT INTO snapshot_removals(id,edition_id,parent_id,revision,deleted_by,source_remote) VALUES(?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, deleted_by=excluded.deleted_by,
+            source_remote=excluded.source_remote
         WHERE deleted_by='' OR (revision,deleted_by)<(excluded.revision,excluded.deleted_by)
     )sql");
     // 其他设备不能破坏本机锁定、当前进度、路线或恢复日志。受保护副本不再发布。
@@ -632,6 +637,7 @@ void SaveDeletions(Database& db, const Mapping& mapping, const Json& deleted)
         save.Bind(3, marker.at("parent_id").get<std::string>());
         save.Bind(4, marker.at("revision").get<std::int64_t>());
         save.Bind(5, marker.at("deleted_by").get<std::string>());
+        save.Bind(6, source);
         save.Step();
         save.Reset();
         drop.Bind(1, id);
@@ -641,11 +647,12 @@ void SaveDeletions(Database& db, const Mapping& mapping, const Json& deleted)
 }
 } // namespace
 
-void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag)
+void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag,
+                   const std::string& source)
 {
     if (tag.empty())
     {
-        SaveDeletions(db, mapping, archive.deleted);
+        SaveDeletions(db, mapping, archive.deleted, source);
     }
     auto omitted = db.Prepare("SELECT 1 FROM snapshot_removals WHERE id=? AND edition_id=?");
     for (const auto& [id, item] : archive.snapshots)
@@ -684,11 +691,13 @@ void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive,
             continue;
         }
         // 下载进入时间线，不改动本机当前进度，也不授予远端路径写入权限。
-        auto add = db.Prepare("INSERT INTO snapshots(id,edition_id,manifest,locked) VALUES(?,?,?,?)");
+        auto add = db.Prepare(
+            "INSERT INTO snapshots(id,edition_id,manifest,locked,source_remote) VALUES(?,?,?,?,?)");
         add.Bind(1, id);
         add.Bind(2, mapping.edition);
         add.Bind(3, manifest.dump());
         add.Bind(4, locked);
+        add.Bind(5, source);
         add.Step();
     }
 }

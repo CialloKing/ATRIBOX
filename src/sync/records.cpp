@@ -209,16 +209,37 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, Index
     }
 }
 
-Records LocalSessions(Database& db, const Mapping& mapping)
+bool CanForward(const Json& target, const Mapping& mapping, const std::string& source, const char* type)
+{
+    // 本机新建和原路回传只需要当前目标的上传授权。解绑后保留来源 ID，不能变成本机记录。
+    if (source.empty() || target.at("id") == source)
+    {
+        return true;
+    }
+    const auto& sources = target.at("sources");
+    if (!sources.contains(mapping.edition))
+    {
+        return false;
+    }
+    const auto scope = sources.at(mapping.edition).value(source, "");
+    return scope == "both" || scope == type;
+}
+
+Records LocalSessions(Database& db, const Mapping& mapping, const Json* destination)
 {
     // 运行中会话的最后计时点仍在变化，只发布已封口的记录。
     auto rows = db.Prepare(
-        "SELECT id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by FROM sessions "
-        "WHERE edition_id=? AND state<>'running' AND (state<>'deleted' OR deleted_by IS NOT NULL)");
+        "SELECT id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by,source_remote "
+        "FROM sessions WHERE edition_id=? AND state<>'running' AND (state<>'deleted' OR deleted_by IS NOT "
+        "NULL)");
     rows.Bind(1, mapping.edition);
     Records result;
     while (rows.Step())
     {
+        if (destination && !CanForward(*destination, mapping, rows.Text(8), "sessions"))
+        {
+            continue;
+        }
         auto& row = result[rows.Text(0)];
         row["id"] = rows.Text(0);
         row["device_id"] = rows.Text(1);
@@ -287,9 +308,10 @@ void MergeSessions(Records& into, const Records& from, Records* changes)
     }
 }
 
-void SaveSessions(Database& db, const Mapping& mapping, const Records& records)
+void SaveSessions(Database& db, const Mapping& mapping, const Records& records, const std::string& source)
 {
-    auto current = LocalSessions(db, mapping);
+    // 写回前必须合并全部本机修订，包括不允许向当前目标转发的记录。
+    auto current = LocalSessions(db, mapping, nullptr);
     Records merged = records;
     MergeSessions(merged, current);
     for (const auto& [id, row] : merged)
@@ -313,10 +335,10 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records)
             }
         }
         auto save = db.Prepare(R"sql(
-            INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by)
-            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,CASE WHEN ?7='deleted' THEN ?9 END)
+            INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by,source_remote)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,CASE WHEN ?7='deleted' THEN ?9 END,?10)
             ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, state=excluded.state,
-                elapsed_ms=excluded.elapsed_ms, deleted_by=excluded.deleted_by
+                elapsed_ms=excluded.elapsed_ms, deleted_by=excluded.deleted_by, source_remote=excluded.source_remote
             WHERE sessions.edition_id=excluded.edition_id AND (
                 (sessions.revision<excluded.revision AND sessions.state NOT IN ('running','deleted')) OR
                 (sessions.revision=excluded.revision AND sessions.state='deleted' AND excluded.state='deleted'))
@@ -330,6 +352,7 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records)
         save.Bind(7, last.at("state").get<std::string>());
         save.Bind(8, last.at("elapsed_ms").get<std::int64_t>());
         save.Bind(9, last.value("deleted_by", ""));
+        save.Bind(10, source);
         const auto before = db.Changes();
         save.Step();
         Require(db.Changes() == before + 1);

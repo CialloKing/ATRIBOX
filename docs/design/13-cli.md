@@ -162,7 +162,7 @@ Windows 确认启动时按需启动当前档案的计时后台。monitoring 表�
 
 - `--direction` 取 both、upload、download 或 disabled。常规同步的 `--scope` 取 both、sessions 或 saves。默认双向，传输已结束会话和快照。上传仍要读取目标清单以检查冲突。每次由用户指定安装实例和目标。
 - `--trigger` 默认 normal。设为 manual 后只在明确选择目标时同步，重试须指定 `--remote`。手动模式不改变传输方向或范围。disabled 停止访问，保留队列。调低保留数在下次允许上传存档时生效。
-- `sync run` 和 `sync download` 可在确认时传 `--sync-state` 复核预览。标准存储的 direction、scope 为本次有效授权。range.sessions 列出参与的远端版本，range.saves 限于选定版本。upload 统计待发布记录（含锁定更新），download 统计待合并的新会话或修订及新增快照，expire 为本目标本次淘汰数。有显式删除待发布时，range.saves.delete 单独统计数量。archive.deleted 按快照 ID 列出删除标记。下载快照不覆盖当前存档。
+- `sync run` 和 `sync download` 可在确认时传 `--sync-state` 复核预览。普通同步包含[授权转发](10-sync-protocol.md#跨目标转发)，来源下载权限变化后请重新预览。标准存储的 direction、scope 为本次有效授权。range.sessions 列出参与的远端版本，range.saves 限于选定版本。upload 统计待发布记录（含锁定更新），download 统计待合并的新会话或修订及新增快照，expire 为本目标本次淘汰数。有显式删除待发布时，range.saves.delete 单独统计数量。archive.deleted 按快照 ID 列出删除标记。下载快照不覆盖当前存档。
 - `--limit-kib` 设置每秒 KiB，默认 0 不限速。本地和共享目录按对象大小等待，网络使用 libcurl 限速。
 - `--encrypt` 默认 none，支持 all、sessions、saves、game 和 files（存档与本体）。启用时必须指定 `--key-file`。所有连接同一目标的设备要使用相同加密范围及同一数据密钥。新目标建议单独生成密钥。
 - 创建密钥时从 `ATRIBOX_PASSWORD` 读取密码。将生成的密码保护文件和恢复文件分开存放在限制访问的本地目录。恢复文件单独即可解锁，请离线保管，不要放在游戏、存档或同步目录中。换机可用恢复文件和 `ATRIBOX_NEW_PASSWORD` 执行 `remote rekey`，再用新文件添加目标。若从原密码保护文件换密，另需通过 `ATRIBOX_PASSWORD` 提供原密码。换密不会撤销旧文件或丢失的副本。全部解锁材料丢失时无法恢复。

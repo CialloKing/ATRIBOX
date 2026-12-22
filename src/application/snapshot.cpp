@@ -386,8 +386,8 @@ Result<Saves::Json> Saves::Remove(const std::string& snapshot, std::int64_t revi
                 }
                 // 仅本机移除也需记住 ID，避免下次下载又出现在时间线。保留已接收的删除来源。
                 auto mark = db.Prepare(R"sql(
-                    INSERT INTO snapshot_removals(id,edition_id,parent_id,revision,deleted_by)
-                    SELECT id,edition_id,json_extract(manifest,'$.parent_id'),revision+1,
+                    INSERT INTO snapshot_removals(id,edition_id,source_remote,parent_id,revision,deleted_by)
+                    SELECT id,edition_id,source_remote,json_extract(manifest,'$.parent_id'),revision+1,
                            CASE WHEN ?2 THEN (SELECT id FROM devices) ELSE '' END
                       FROM snapshots WHERE id=?1 ON CONFLICT(id) DO NOTHING
                 )sql");

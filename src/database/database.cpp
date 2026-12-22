@@ -126,6 +126,7 @@ CREATE TABLE sessions (
     elapsed_ms INTEGER NOT NULL DEFAULT 0 CHECK(elapsed_ms >= 0),
     state TEXT NOT NULL DEFAULT 'running' CHECK(state IN ('running','completed','interrupted','deleted')),
     deleted_by TEXT CHECK(deleted_by IS NULL OR state='deleted'),
+    source_remote TEXT NOT NULL DEFAULT '',
     revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
     tick_ms INTEGER NOT NULL DEFAULT 0,
     processes TEXT NOT NULL DEFAULT ''
@@ -164,6 +165,7 @@ CREATE TABLE save_rules (
 CREATE TABLE snapshots (
     id TEXT PRIMARY KEY,
     edition_id TEXT NOT NULL REFERENCES editions(id),
+    source_remote TEXT NOT NULL DEFAULT '',
     manifest TEXT NOT NULL CHECK(json_valid(manifest)),
     created_at TEXT GENERATED ALWAYS AS (json_extract(manifest,'$.created_at')) STORED,
     name TEXT NOT NULL DEFAULT '',
@@ -175,6 +177,7 @@ CREATE INDEX snapshot_time ON snapshots(edition_id,created_at);
 CREATE TABLE snapshot_removals (
     id TEXT PRIMARY KEY,
     edition_id TEXT NOT NULL REFERENCES editions(id),
+    source_remote TEXT NOT NULL DEFAULT '',
     parent_id TEXT NOT NULL,
     revision INTEGER NOT NULL CHECK(revision>1),
     deleted_by TEXT NOT NULL
