@@ -58,6 +58,8 @@ Windows、Linux 和 macOS 均提供 `game_launch`。Linux 和 macOS 只接受 di
 
 标准目标的预览还返回 direction、scope、trigger 与 range。手动目标仍需逐次指名，停用目标拒绝访问。审批后改变策略需要重新预览。目标策略仅由所有者通过 `remote configure` 修改，MCP 不提供修改入口。
 
+启动前选择进度的 `sync progress` 仅供 Windows 所有者使用。MCP 的启动操作不访问远端或恢复进度。取回与恢复仍须按各自权限独立审批。
+
 工具在 `structuredContent` 返回与 CLI 相同的版本化结果，另带兼容用的文本副本。业务失败时 `isError=true`，请读取 `error.code`、`exit_code` 和 `retryable`。未知方法、未知工具或非法协议结构返回 JSON-RPC 错误。使用 `async=true` 提交已开放的业务操作，需同时授权 `task.get`。用 `task_get` 查询已提交任务。当前未协商 MCP 原生 Tasks 扩展。
 
 只有 Windows 能核实游戏进程已退出。Linux 不提供 `save_restore` 和 `save_recover` 工具，仍可按授权列出、比较和备份快照。

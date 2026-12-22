@@ -61,6 +61,7 @@
 | sync merge | 仅所有者，--remote、--source-game、--target-game。以 --dry-run 预览 Git 目标的统计归属，--yes 追加合并记录，返回 event.merge_id |
 | sync unmerge | 仅所有者，--remote、--merge-id。以 --dry-run 预览，--yes 追加撤销记录。保留原版存档和本机档案 |
 | sync download | --remote、--installation、--id 快照 ID，可选 --remote-edition、--dry-run 或 --yes。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
+| sync progress | 仅 Windows 所有者。--installation、--dry-run 列出本机可用目标，指定 --remote 比较进度。确认时指定同一目标、--id、--sync-state 和 --yes，先保护本机进度再恢复。启动仍需另行确认 |
 | sync batch | --installation 与一个或多个 --remote，按给定顺序分别执行常规同步。使用 --dry-run 或 --yes |
 | sync retry | 使用 --dry-run 或 --yes 重算到期的标准目标传输。可重复传 --remote 限定目标，省略时跳过手动目标。停用目标始终跳过 |
 | sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included、excluded 和 transfer.upload_bytes，再用 --yes 上传本体，可附 --sync-state 复核预览 |

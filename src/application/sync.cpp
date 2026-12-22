@@ -42,7 +42,9 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     state["target"] = target.at("id");
     state["policy"] = target.at("policy_state");
     state["installation"] = request.installation;
-    state["snapshot"] = request.tag;
+    state["progress"] = request.progress;
+    // 进度预览一次列出可选路线。确认时必须从同一组已复核的末端快照中选择。
+    state["snapshot"] = request.progress ? "" : request.tag;
     state["push_game"] = request.pushGame;
     state["revision"] = scope.gameRevision;
     state["bindings"] = target.at("bindings");
@@ -113,12 +115,12 @@ namespace fs = std::filesystem;
 Json Transfer(Database& db, const fs::path& file, const Repository& git, const Json& target,
               const SyncRequest& request)
 {
-    auto scope = save::Load(db, file, request.installation, false);
+    auto scope = save::Load(db, file, request.installation, request.progress);
     save::Guard(db, scope.edition);
     auto mapping = Bind(scope, target, request);
-    const auto tag = request.tag.empty() ? "" : Tag(mapping.remoteEdition, request.tag);
+    const auto tag = request.tag.empty() || request.progress ? "" : Tag(mapping.remoteEdition, request.tag);
     const auto refs = git.Fetch(tag);
-    const auto state = ReviewState(db, scope, target, request, refs);
+    const auto state = request.progress ? "" : ReviewState(db, scope, target, request, refs);
     auto main = ReadMain(git, refs);
     const auto pinned = target.at("repository_id").get<std::string>();
     if (!pinned.empty() && (main.repository != pinned || (tag.empty() && !refs.contains(savesRef))))
@@ -130,11 +132,20 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         main.repository = NewId();
     }
     Json result;
-    Match(db, target, mapping, main, scope, request, tag.empty(), result);
+    Match(db, target, mapping, main, scope, request, tag.empty() && !request.progress, result);
     Editions editions;
     Archive archive;
     Index changes;
     const save::Objects objects(file);
+    if (request.progress)
+    {
+        archive = ReadArchive(git, refs, main);
+        return Progress(db, scope, target, request, mapping, archive, refs,
+                        [&]
+                        {
+                            Download(git, objects, mapping, archive, request.tag);
+                        });
+    }
     result["remote"] = request.remote;
     result["edition_id"] = mapping.edition;
     result["remote_edition"] = mapping.remoteEdition;
@@ -419,6 +430,17 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         {
                             throw Error(5, "PERMISSION_DENIED", "隐私同步需要独立授权");
                         }
+                        if (request.progress)
+                        {
+                            if (!scope.steam.empty())
+                            {
+                                throw Error(6, "STEAM_BACKUP_ONLY", "Steam 默认仅备份，不在启动前恢复存档");
+                            }
+                            if (!target.at("bindings").contains(scope.edition))
+                            {
+                                throw Error(7, "BINDING_REQUIRED", "请先在同步目标中确认版本关联");
+                            }
+                        }
                     }
                 }
                 if (target.at("kind") != "git")
@@ -532,6 +554,20 @@ Result<Sync::Json> Sync::Inspect(const std::string& name) const
 
 Result<Sync::Json> Sync::Run(const SyncRequest& request) const
 {
+    if (request.progress)
+    {
+        if (request.remote.empty() || request.installation.empty() || !request.remoteEdition.empty() ||
+            !request.remoteGame.empty() || request.importWork || request.clean || request.pushGame ||
+            !request.gameBatch.empty() || !request.mergeSource.empty() || !request.undoMerge.empty() ||
+            (request.preview && !request.tag.empty()))
+        {
+            return Error(2, "INVALID_ARGUMENT", "启动前检查仅使用已关联的安装实例和同步目标");
+        }
+        if (!request.preview && (request.expectedState.empty() || request.tag.empty()))
+        {
+            return Error(6, "CONFIRMATION_REQUIRED", "请先预览进度，再指定所选快照和预览标识");
+        }
+    }
     if (request.clean &&
         (!sync::Identifier(request.remoteEdition) || request.keep < 0 || request.keep > 10000 ||
          request.importWork || !request.mergeSource.empty() || !request.undoMerge.empty() ||

@@ -66,7 +66,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 {
     const auto& options = target.at("options");
     const auto& direction = options.at("direction");
-    const bool single = !request.tag.empty();
+    const bool single = !request.tag.empty() || request.progress;
     const bool upload = direction != "download" && !single && request.gameBatch.empty();
     const bool download = direction != "upload" && !request.pushGame;
     const bool sessions = options.at("scope") != "saves" && !single && !request.pushGame;
@@ -122,7 +122,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         return ExportGame(store, catalog, profile, target, request);
     }
 
-    const auto scope = save::Load(db, file, request.installation, request.pushGame);
+    const auto scope = save::Load(db, file, request.installation, request.pushGame || request.progress);
     save::Guard(db, scope.edition);
     Json revision;
     if (request.preview || !request.expectedState.empty())
@@ -135,6 +135,14 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     auto& archive = catalog.archive;
     Json result;
     const bool changed = Match(db, target, mapping, main, scope, request, upload, result);
+    if (request.progress)
+    {
+        return Progress(db, scope, target, request, mapping, archive, revision,
+                        [&]
+                        {
+                            ImportFiles(store, catalog, mapping, save::Objects(file), request.tag);
+                        });
+    }
     GameSources sources;
     if (request.pushGame)
     {
@@ -320,8 +328,8 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 Json StandardTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
                     bool inspect, Diagnosis diagnosis)
 {
-    if (inspect || request.preview || request.importWork || request.pushGame || !request.gameBatch.empty() ||
-        !request.tag.empty())
+    if (inspect || request.preview || request.progress || request.importWork || request.pushGame ||
+        !request.gameBatch.empty() || !request.tag.empty())
     {
         return Standard(db, file, target, request, inspect, diagnosis);
     }

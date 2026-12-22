@@ -3,9 +3,14 @@
 #include "application/save_internal.hpp"
 #include "application/sync.hpp"
 #include "sync/records.hpp"
+#include <functional>
 
 namespace atri::sync
 {
+struct Archive;
+Json Progress(Database& db, const save::Scope& scope, const Json& target, const SyncRequest& request,
+              const Mapping& mapping, Archive& archive, const Json& revision,
+              const std::function<void()>& download);
 Json VisibleArchive(Database& db, Json summary, const std::string& edition);
 std::string ReviewState(Database& db, const save::Scope& scope, const Json& target,
                         const SyncRequest& request, const Json& remote);

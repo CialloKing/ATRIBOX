@@ -218,7 +218,8 @@ Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const Sync
     {
         return Error(6, "CONFIRMATION_REQUIRED", "请先核对批次和目标，再确认同步");
     }
-    if (!request.tag.empty() || request.pushGame || !request.gameBatch.empty() || (!retry && names.empty()))
+    if (request.progress || !request.tag.empty() || request.pushGame || !request.gameBatch.empty() ||
+        (!retry && names.empty()))
     {
         return Error(2, "INVALID_BATCH", "批量同步仅支持普通记录");
     }

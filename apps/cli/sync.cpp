@@ -49,6 +49,10 @@ struct SyncOptions
         {
             return Unwrap(service.Inspect(request.remote));
         }
+        if (action == "progress" && request.remote.empty() && request.preview && request.tag.empty())
+        {
+            return Unwrap(service.ProgressTargets(request.installation));
+        }
         if (action == "batch" || action == "retry")
         {
             return Unwrap(service.Batch(names, request, action == "retry"));
@@ -61,6 +65,7 @@ struct SyncOptions
             throw Error(2, "INVALID_IDENTIFIER", "缺少作品、合并记录、快照或批次 ID");
         }
         auto operation = request;
+        operation.progress = action == "progress";
         operation.clean = action == "clean";
         operation.pushGame = action == "push-game";
         operation.importWork = action == "import";
@@ -148,6 +153,11 @@ void RegisterSync(CLI::App& app, Command& command)
     pull->add_option("--batch", request.gameBatch)->required();
     pull->add_option("--directory", options->output)->required();
     auto* download = sync->add_subcommand("download", "从目标取回单份快照到本机时间线");
+#ifdef _WIN32
+    auto* progress = sync->add_subcommand("progress", "启动前比较已关联的存档，确认后备份并恢复选定路线");
+    progress->add_option("--id", request.tag, "预览中可选择的快照 ID");
+    progress->add_option("--sync-state", request.expectedState, "确认时必须指定本次预览返回的 sync_state");
+#endif
     download->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     download->add_option("--id", request.tag, "快照 ID")->required();
     for (auto* sub : sync->get_subcommands(nullptr))
@@ -158,14 +168,14 @@ void RegisterSync(CLI::App& app, Command& command)
         }
         else
         {
-            sub->add_option("--remote", request.remote, "目标名称")->required();
+            sub->add_option("--remote", request.remote, "目标名称")->required(sub->get_name() != "progress");
         }
         if (sub != inspect)
         {
             if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load && sub != clean)
             {
                 sub->add_option("--installation", request.installation)->required();
-                if (sub != batch)
+                if (sub != batch && sub->get_name() != "progress")
                 {
                     sub->add_option("--remote-edition", request.remoteEdition, "另一设备创建的远端版本 ID");
                 }

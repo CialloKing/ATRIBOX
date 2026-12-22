@@ -45,6 +45,7 @@ struct SyncRequest
     bool confirmed = false;
     bool pushGame = false;
     bool importWork = false;
+    bool progress = false;
     bool clean = false;
     int keep = 0;
     std::string gameBatch;
@@ -67,6 +68,7 @@ class Sync
                                         const std::filesystem::path& recovery,
                                         const std::filesystem::path& source, bool confirmed);
     ATRIBOX_API Result<Json> List() const;
+    ATRIBOX_API Result<Json> ProgressTargets(const std::string& installation) const;
     ATRIBOX_API Result<Json> Configure(const std::string& name, const RemotePolicy& policy,
                                        bool confirmed) const;
     ATRIBOX_API Result<Json> Remove(const std::string& name, bool confirmed) const;
