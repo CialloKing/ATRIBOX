@@ -32,6 +32,35 @@ void Baseline(Database& db, const std::string& id, const Names& markers, bool sa
     }
 }
 
+std::size_t IncomingSessions(Database& db, const Main& main, const Mapping& mapping)
+{
+    auto row = db.Prepare("SELECT revision FROM sessions WHERE id=?");
+    std::size_t incoming = 0;
+    for (const auto& [id, session] : main.sessions)
+    {
+        if (main.editions.at(session.at("edition_id").get<std::string>()) == mapping.remoteGame)
+        {
+            row.Bind(1, id);
+            if (!row.Step() || row.Number(0) < session.at("revision").get<std::int64_t>())
+            {
+                ++incoming;
+            }
+            row.Reset();
+        }
+    }
+    return incoming;
+}
+
+std::size_t IncomingSnapshots(Database& db, const Json& snapshots)
+{
+    // 保留策略可能在本轮淘汰部分记录。按筛选后的清单统计会进入本机时间线的新快照。
+    auto count = db.Prepare("SELECT count(*) FROM json_each(?) j WHERE NOT EXISTS "
+                            "(SELECT 1 FROM snapshots WHERE id=json_extract(j.value,'$.id'))");
+    count.Bind(1, snapshots.dump());
+    Require(count.Step());
+    return static_cast<std::size_t>(count.Number(0));
+}
+
 Json Standard(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
               bool inspect, Diagnosis diagnosis = Diagnosis::None)
 {
@@ -133,7 +162,15 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         result["sync_state"] = state;
     }
     result["kind"] = target.at("kind");
-    result["direction"] = direction;
+    result["direction"] = upload && download ? "both" : upload ? "upload" : "download";
+    result["trigger"] = options.at("trigger");
+    result["keep"] = target.at("keep");
+    result["game_id"] = mapping.game;
+    result["installation_id"] = request.installation;
+    result["scope"] = request.pushGame        ? "game"
+                      : sessions && syncSaves ? "both"
+                      : sessions              ? "sessions"
+                                              : "saves";
     result["changes"] = Json::array();
     std::string origin;
     {
@@ -142,6 +179,24 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         origin = device.Text(0);
     }
     const auto editions = sessions ? SessionEditions(db, target, mapping, main) : Editions();
+    auto& range = result["range"] = Json::object();
+    if (sessions)
+    {
+        auto& records = range["sessions"];
+        for (const auto& item : editions)
+        {
+            records["editions"].push_back(item.remoteEdition);
+        }
+        records["download"] = download ? IncomingSessions(db, main, mapping) : 0;
+        records["upload"] = 0;
+    }
+    if (syncSaves)
+    {
+        auto& snapshots = range["saves"];
+        snapshots["edition_id"] = edition;
+        snapshots["upload"] = 0;
+        snapshots["expire"] = 0;
+    }
     auto publish = [&](const Mapping& item, const std::string& domain, Json batch)
     {
         storage::Find(db, scope.game, scope.gameRevision);
@@ -205,6 +260,8 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
                 }
             }
             MergeSessions(main.sessions, local);
+            auto& count = range.at("sessions").at("upload");
+            count = count.get<std::size_t>() + delta.size();
             if ((item.remoteEdition == edition && changed) || !delta.empty())
             {
                 Json batch;
@@ -216,6 +273,8 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         {
             const auto local = LocalSnapshots(db, mapping);
             auto delta = MergeSaves(store, catalog, mapping, objects, local, target.at("keep"));
+            range.at("saves")["upload"] = delta.at("snapshots").size();
+            range.at("saves")["expire"] = delta.at("expired").size();
             if (!delta.at("snapshots").empty() || !delta.at("expired").empty() || (changed && !sessions))
             {
                 publish(mapping, "saves", std::move(delta));
@@ -223,7 +282,12 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         }
     }
     result["transfer"] = store.Counts();
-    result["archive"] = VisibleArchive(db, Statistics(archive), mapping.remoteEdition);
+    result["archive"] = syncSaves ? Statistics(archive, edition, request.tag) : Statistics(Archive());
+    if (syncSaves)
+    {
+        range.at("saves")["download"] =
+            download ? IncomingSnapshots(db, result.at("archive").at("snapshots")) : 0;
+    }
     SessionSummary(main, mapping, result, sessions);
     if (!request.preview)
     {

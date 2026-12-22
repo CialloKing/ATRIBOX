@@ -21,7 +21,7 @@ void AddTree(Archive& archive, const Repository& git, const std::string& id, con
              bool verify = false);
 Archive ReadArchive(const Repository& git, const Index& refs, const Main& main,
                     Diagnosis diagnosis = Diagnosis::None);
-Json Statistics(const Archive& archive);
+Json Statistics(const Archive& archive, const std::string& edition = "", const std::string& selected = "");
 Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive);
 Records LocalSnapshots(Database& db, const Mapping& mapping);
 void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& add, const Mapping& mapping,

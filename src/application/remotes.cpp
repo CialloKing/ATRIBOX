@@ -11,6 +11,20 @@ namespace atri
 using namespace storage;
 namespace sync
 {
+namespace
+{
+std::string PolicyState(const std::string& id, std::int64_t keep, const Json& options)
+{
+    Json policy;
+    policy["id"] = id;
+    policy["keep"] = keep;
+    policy["direction"] = options.value("direction", "both");
+    policy["scope"] = options.value("scope", "both");
+    policy["trigger"] = options.value("trigger", "normal");
+    return Digest(policy.dump());
+}
+} // namespace
+
 Sync::Json Target(Database& db, const std::string& name, bool internal)
 {
     auto row = db.Prepare("SELECT id,kind,location,repository_id,keep,options FROM remotes WHERE name=?");
@@ -27,6 +41,13 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     result["repository_id"] = row.Text(3);
     result["keep"] = row.Number(4);
     result["options"] = Sync::Json::parse(row.Text(5));
+    auto& options = result.at("options");
+    if (row.Text(1) != "git")
+    {
+        options["trigger"] = options.value("trigger", "normal");
+        CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
+    }
+    result["policy_state"] = PolicyState(row.Text(0), row.Number(4), options);
     if (!internal)
     {
         result["options"].erase("key_file");
@@ -119,6 +140,57 @@ Result<Sync::Json> Sync::List() const
                   });
 }
 
+Result<Sync::Json> Sync::Configure(const std::string& name, const RemotePolicy& policy, bool confirmed) const
+{
+    if (!confirmed)
+    {
+        return Error(6, "CONFIRMATION_REQUIRED", "请确认此目标的同步策略");
+    }
+    if (policy.keep < 0 || policy.keep > 10000 ||
+        (!policy.keep && policy.direction.empty() && policy.scope.empty() && policy.trigger.empty()))
+    {
+        return Error(2, "INVALID_ARGUMENT", "请指定方向、范围、触发方式或保留数量（1 到 10000）");
+    }
+    return Invoke(file_, Access::Write,
+                  [&](Database& db)
+                  {
+                      Transaction tx(db);
+                      const auto target = sync::Target(db, name, true);
+                      if (target.at("kind") == "git")
+                      {
+                          throw Error(2, "UNSUPPORTED_OPERATION", "此策略仅适用于标准存储目标");
+                      }
+                      const auto id = target.at("id").get<std::string>();
+                      save::ScopeLock lock(file_, "remote-" + id);
+                      if (!policy.expectedPolicy.empty() &&
+                          target.at("policy_state") != policy.expectedPolicy)
+                      {
+                          throw Error(7, "PLAN_CHANGED", "同步目标或策略已改变，请重新核对");
+                      }
+                      // 断线时也能停用。保留密钥引用、仓库身份、版本绑定和已确认批次。
+                      auto options = target.at("options");
+                      const auto update = [&](const char* key, const std::string& value)
+                      {
+                          if (!value.empty())
+                          {
+                              options[key] = value;
+                          }
+                      };
+                      update("direction", policy.direction);
+                      update("scope", policy.scope);
+                      update("trigger", policy.trigger);
+                      sync::CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
+                      auto write = db.Prepare("UPDATE remotes SET options=?, keep=? WHERE id=?");
+                      write.Bind(1, options.dump());
+                      write.Bind(2, policy.keep ? policy.keep : target.at("keep").get<int>());
+                      write.Bind(3, id);
+                      write.Step();
+                      auto result = sync::Target(db, name);
+                      tx.Commit();
+                      return result;
+                  });
+}
+
 Result<Sync::Json> Sync::Remove(const std::string& name, bool confirmed) const
 {
     if (!confirmed)
@@ -158,13 +230,21 @@ Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const Sync
             [&](Database& db)
             {
                 auto rows = db.Prepare(
-                    "SELECT r.name,t.installation_id,t.remote_edition FROM transfers t "
-                    "JOIN remotes r ON r.id=t.remote_id WHERE retry_after<=unixepoch() ORDER BY retry_after");
+                    "SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options FROM transfers t "
+                    "JOIN remotes r ON r.id=t.remote_id WHERE retry_after<=unixepoch() "
+                    "AND t.installation_id NOT IN private_ids ORDER BY retry_after");
                 while (rows.Step())
                 {
                     if (names.empty() || std::find(names.begin(), names.end(), rows.Text(0)) != names.end())
                     {
+                        const auto options = Json::parse(rows.Text(5));
+                        if (options.at("direction") == "disabled" ||
+                            (names.empty() && options.value("trigger", "normal") == "manual"))
+                        {
+                            continue;
+                        }
                         auto next = request;
+                        next.expectedPolicy = sync::PolicyState(rows.Text(3), rows.Number(4), options);
                         next.remote = rows.Text(0);
                         next.installation = rows.Text(1);
                         next.remoteEdition = rows.Text(2);

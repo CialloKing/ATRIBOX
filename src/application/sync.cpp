@@ -40,6 +40,10 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     Json state;
     state["remote"] = remote;
     state["target"] = target.at("id");
+    state["policy"] = target.at("policy_state");
+    state["installation"] = request.installation;
+    state["snapshot"] = request.tag;
+    state["push_game"] = request.pushGame;
     state["revision"] = scope.gameRevision;
     state["bindings"] = target.at("bindings");
     state["requested_game"] = request.remoteGame;
@@ -56,7 +60,7 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     const auto digest = Digest(state.dump());
     if (!request.expectedState.empty() && request.expectedState != digest)
     {
-        throw Error(7, "PLAN_CHANGED", "本地或远端记录已变化，请重新预览");
+        throw Error(7, "PLAN_CHANGED", "同步范围、策略或记录已变化，请重新预览");
     }
     return digest;
 }
@@ -375,6 +379,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 if (!request.expectedTarget.empty() && request.expectedTarget != id)
                 {
                     throw Error(7, "REMOTE_CHANGED", "目标已被替换，请重新授权");
+                }
+                if (!request.expectedPolicy.empty() && target.at("policy_state") != request.expectedPolicy)
+                {
+                    throw Error(7, "PLAN_CHANGED", "目标或同步策略已变化，请重新核对");
                 }
                 save::ScopeLock lock(file, "remote-" + id);
                 if (Target(db, request.remote, true) != target)

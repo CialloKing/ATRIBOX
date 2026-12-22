@@ -10,6 +10,7 @@ struct RemoteArgs
 {
     std::string name, url, output, recovery, source;
     RemoteOptions options;
+    RemotePolicy policy;
     int keep = -1;
     bool confirmed = false;
     Json Run(const Library& library, const std::string& action) const
@@ -26,6 +27,10 @@ struct RemoteArgs
         if (action == "remove")
         {
             return Unwrap(service.Remove(name, confirmed));
+        }
+        if (action == "configure")
+        {
+            return Unwrap(service.Configure(name, policy, confirmed));
         }
         const auto retention = keep == -1 ? (options.kind == "git" ? 3 : 10) : keep;
         return Unwrap(service.Add(name, url, retention, confirmed, options));
@@ -72,6 +77,7 @@ void RegisterSync(CLI::App& app, Command& command)
     auto& o = args->options;
     auto* list = group->add_subcommand("list", "列出本地同步目标、版本关联及待重试传输");
     auto* add = group->add_subcommand("add", "登记独立的私人同步目标");
+    auto* configure = group->add_subcommand("configure", "调整标准存储目标的同步策略，保留版本关联");
     group->add_subcommand("remove", "解除本地关联，保留远端数据");
     auto* generate =
         group->add_subcommand("keygen", "使用 ATRIBOX_PASSWORD 创建密码保护的密钥文件及独立恢复密钥");
@@ -85,8 +91,17 @@ void RegisterSync(CLI::App& app, Command& command)
     add->add_option("--credential", o.credential, "凭据名称，不传入密码");
     add->add_option("--region", o.region, "S3 区域，默认 us-east-1");
     add->add_option("--host-key", o.hostKey, "SFTP 主机 SHA256 指纹的 Base64 部分");
-    add->add_option("--scope", o.scope, "both、sessions 或 saves");
-    add->add_option("--direction", o.direction, "both、upload、download 或 disabled");
+    auto policy = [](CLI::App* sub, auto& settings)
+    {
+        sub->add_option("--scope", settings.scope, "both、sessions 或 saves");
+        sub->add_option("--direction", settings.direction, "both、upload、download 或 disabled");
+        sub->add_option("--trigger", settings.trigger, "normal 或 manual，手动目标只接受指名重试");
+    };
+    policy(add, o);
+    policy(configure, args->policy);
+    configure->add_option("--keep", args->policy.keep, "每版本自动快照保留数")->check(CLI::Range(1, 10000));
+    configure->add_option("--policy-state", args->policy.expectedPolicy,
+                          "核对 remote list 返回的 policy_state");
     add->add_option("--limit-kib", o.limitKiB, "每秒 KiB，0 不限速");
     add->add_option("--encrypt", o.encrypt, "none、all、sessions、saves、game 或 files（存档和本体）");
     add->add_option("--key-file", o.keyFile, "加密目标所用的本地密钥文件");
@@ -115,6 +130,7 @@ void RegisterSync(CLI::App& app, Command& command)
     clean->add_option("--keep", request.keep, "仅本次调整自动快照保留数")->check(CLI::Range(1, 10000));
     clean->add_option("--sync-state", request.expectedState, "确认清理时必须指定本次预览返回的 sync_state");
     auto* run = sync->add_subcommand("run", "按作品同步会话，按版本同步快照");
+    run->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
     auto* load = sync->add_subcommand("import", "将远端作品、版本和会话导入本机，不下载程序或存档");
     load->add_option("--remote-game", request.remoteGame)->required();
@@ -132,6 +148,7 @@ void RegisterSync(CLI::App& app, Command& command)
     pull->add_option("--batch", request.gameBatch)->required();
     pull->add_option("--directory", options->output)->required();
     auto* download = sync->add_subcommand("download", "从目标取回单份快照到本机时间线");
+    download->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     download->add_option("--id", request.tag, "快照 ID")->required();
     for (auto* sub : sync->get_subcommands(nullptr))
     {

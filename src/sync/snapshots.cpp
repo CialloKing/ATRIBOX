@@ -246,7 +246,7 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main, 
     return archive;
 }
 
-Json Statistics(const Archive& archive)
+Json Statistics(const Archive& archive, const std::string& edition, const std::string& selected)
 {
     Json result;
     result["snapshots"] = Json::array();
@@ -254,12 +254,19 @@ Json Statistics(const Archive& archive)
     result["expired"] = Json::array();
     for (const auto& [id, meta] : archive.expired.items())
     {
-        result["expired"].push_back(id);
+        if ((edition.empty() || meta.at("edition_id") == edition) && (selected.empty() || selected == id))
+        {
+            result["expired"].push_back(id);
+        }
     }
     Sizes objects;
     std::uint64_t logical = 0, unique = 0;
     for (const auto& [id, row] : archive.snapshots)
     {
+        if ((!edition.empty() && row.at("edition_id") != edition) || (!selected.empty() && selected != id))
+        {
+            continue;
+        }
         auto item = archive.retained.at(id);
         item["id"] = id;
         item["kind"] = row.at("kind");

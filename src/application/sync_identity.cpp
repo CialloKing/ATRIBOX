@@ -393,6 +393,7 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
     Json state;
     state["repository"] = main.repository;
     state["target"] = target.at("id");
+    state["policy"] = target.at("policy_state");
     state["identity"] = work;
     Editions editions;
     for (const auto& [edition, owner] : main.editions)

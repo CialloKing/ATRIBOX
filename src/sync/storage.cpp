@@ -149,21 +149,30 @@ class Folder final : public Storage
 };
 } // namespace
 
+void CheckPolicy(const std::string& direction, const std::string& scope, const std::string& trigger)
+{
+    if ((direction != "both" && direction != "upload" && direction != "download" &&
+         direction != "disabled") ||
+        (scope != "sessions" && scope != "saves" && scope != "both") ||
+        (trigger != "normal" && trigger != "manual"))
+    {
+        throw Error(2, "INVALID_REMOTE", "请检查传输方向、常规同步范围和触发方式");
+    }
+}
+
 std::string Location(const fs::path& database, const std::string& url, const RemoteOptions& o, Json& settings)
 {
     if (o.kind == "git")
     {
         if (!o.keyFile.empty() || o.encrypt != "none" || !o.credential.empty() || !o.hostKey.empty() ||
-            o.limitKiB || o.direction != "both" || o.scope != "both")
+            o.limitKiB || o.direction != "both" || o.scope != "both" || o.trigger != "normal")
         {
             Invalid();
         }
         return GitLocation(url);
     }
-    if ((o.direction != "both" && o.direction != "upload" && o.direction != "download" &&
-         o.direction != "disabled") ||
-        (o.scope != "sessions" && o.scope != "saves" && o.scope != "both") ||
-        (!o.credential.empty() && !Token(o.credential)) || o.limitKiB < 0 ||
+    CheckPolicy(o.direction, o.scope, o.trigger);
+    if ((!o.credential.empty() && !Token(o.credential)) || o.limitKiB < 0 ||
         (o.keyFile.empty() != (o.encrypt == "none")) ||
         (o.encrypt != "none" && o.encrypt != "all" && o.encrypt != "sessions" && o.encrypt != "saves" &&
          o.encrypt != "game" && o.encrypt != "files"))
@@ -175,6 +184,7 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     settings["credential"] = o.credential;
     settings["direction"] = o.direction;
     settings["scope"] = o.scope;
+    settings["trigger"] = o.trigger;
     settings["limit_kib"] = o.limitKiB;
     settings["encrypt"] = o.encrypt;
     if (!o.keyFile.empty())

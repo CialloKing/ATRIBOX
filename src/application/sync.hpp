@@ -16,9 +16,20 @@ struct RemoteOptions
     std::string credential;
     std::string direction = "both";
     std::string scope = "both";
+    std::string trigger = "normal";
     std::string encrypt = "none";
     std::string keyFile;
     int limitKiB = 0;
+};
+
+struct RemotePolicy
+{
+    // 只修改明确指定的项，切换触发方式不能放宽原有方向和内容授权。
+    std::string direction;
+    std::string scope;
+    std::string trigger;
+    int keep = 0;
+    std::string expectedPolicy;
 };
 
 struct SyncRequest
@@ -39,6 +50,7 @@ struct SyncRequest
     std::string gameBatch;
     std::string expectedState;
     std::string expectedTarget;
+    std::string expectedPolicy;
     std::int64_t privateRevision = 0;
     std::vector<std::string> exclude;
     std::filesystem::path output;
@@ -55,6 +67,8 @@ class Sync
                                         const std::filesystem::path& recovery,
                                         const std::filesystem::path& source, bool confirmed);
     ATRIBOX_API Result<Json> List() const;
+    ATRIBOX_API Result<Json> Configure(const std::string& name, const RemotePolicy& policy,
+                                       bool confirmed) const;
     ATRIBOX_API Result<Json> Remove(const std::string& name, bool confirmed) const;
     ATRIBOX_API Result<Json> Inspect(const std::string& name) const;
     ATRIBOX_API Result<Json> Batch(const std::vector<std::string>& names, const SyncRequest& request,
