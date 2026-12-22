@@ -181,16 +181,16 @@ Json Catalog(const CLI::App& app)
             item["permission"] = Permission(name);
             item["read_only"] = item.at("permission") == "read" || name == "privacy.list" ||
                                 name == "database.list" || name == "daemon.status" || name == "rule.export" ||
-                                name == "library.watched" || name == "agent.plans" ||
-                                name == "agent.grants" || name == "events.subscribe";
+                                name == "library.watched" || name == "sync.library-list" ||
+                                name == "agent.plans" || name == "agent.grants" || name == "events.subscribe";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");
             item["requires_stopped"] =
                 name == "save.restore" || name == "save.recover" || name == "sync.progress";
-            item["async"] = !name.starts_with("privacy.") && !name.starts_with("database.") &&
-                            name != "stats.export" && !name.starts_with("agent.") &&
-                            !name.starts_with("task.") && !name.starts_with("daemon.") &&
-                            !name.starts_with("remote.") && !name.starts_with("events.") &&
-                            name != "sync.batch" && name != "sync.retry" && name != "sync.library";
+            item["async"] =
+                !name.starts_with("privacy.") && !name.starts_with("database.") && name != "stats.export" &&
+                !name.starts_with("agent.") && !name.starts_with("task.") && !name.starts_with("daemon.") &&
+                !name.starts_with("remote.") && !name.starts_with("events.") && name != "sync.batch" &&
+                name != "sync.retry" && name != "sync.library" && name != "sync.library-list";
             item["undo"] = name == "metadata.set" || name == "game.update";
         }
     }

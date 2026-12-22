@@ -37,6 +37,8 @@ struct LibrarySync
 {
     std::string remote;
     std::string game;
+    std::string collection;
+    std::vector<std::string> exclude;
     bool metadata = false;
     bool personal = false;
     bool cover = false;
@@ -88,6 +90,7 @@ class Sync
     ATRIBOX_API Result<Json> Remove(const std::string& name, bool confirmed) const;
     ATRIBOX_API Result<Json> Inspect(const std::string& name) const;
     ATRIBOX_API Result<Json> Exchange(const LibrarySync& request) const;
+    ATRIBOX_API Result<Json> LibraryItems(const std::string& name) const;
     ATRIBOX_API Result<Json> Batch(const std::vector<std::string>& names, const SyncRequest& request,
                                    bool retry) const;
     ATRIBOX_API Result<Json> Run(const SyncRequest& request) const;

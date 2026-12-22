@@ -18,7 +18,7 @@ class LibraryCover
 
   private:
     std::filesystem::path path_, staged_;
-    std::string bytes_;
+    std::string original_;
     Records files_;
 };
 } // namespace atri::sync

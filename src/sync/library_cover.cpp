@@ -56,7 +56,12 @@ LibraryCover::LibraryCover(const fs::path& profile, const std::string& game, boo
     if (selected)
     {
         path_ = Below(profile, "covers/" + game + ".png");
-        bytes_ = ReadCover(path_);
+        const auto bytes = ReadCover(path_);
+        if (!bytes.empty())
+        {
+            // 分类预览可能包含数千张封面。只保留摘要，用到该作品时再读原件。
+            original_ = Digest(bytes);
+        }
     }
 }
 
@@ -67,9 +72,9 @@ LibraryCover::~LibraryCover()
 
 void LibraryCover::Read(Records& fields) const
 {
-    if (!bytes_.empty())
+    if (!original_.empty())
     {
-        fields["cover"] = Digest(bytes_);
+        fields["cover"] = original_;
     }
 }
 
@@ -102,8 +107,12 @@ void LibraryCover::Prepare(TransferStore& store, const LibraryPlan& plan, bool p
         }
         else
         {
-            Require(!bytes_.empty() && Digest(bytes_) == digest);
-            batch["cover"] = store.UploadBytes("library", bytes_);
+            const auto bytes = ReadCover(path_);
+            if (bytes.empty() || Digest(bytes) != digest)
+            {
+                throw Error(7, "PLAN_CHANGED", "本机封面已变化，请重新预览");
+            }
+            batch["cover"] = store.UploadBytes("library", bytes);
         }
     }
 }
@@ -116,11 +125,12 @@ void LibraryCover::Apply(Transaction& tx)
         return;
     }
     CheckPath(path_);
-    if (fs::exists(path_) != !bytes_.empty() || (!bytes_.empty() && ReadFileBytes(path_, limit) != bytes_))
+    const auto previous = fs::exists(path_) ? ReadFileBytes(path_, limit) : std::string();
+    if (fs::exists(path_) != !original_.empty() || (!original_.empty() && Digest(previous) != original_))
     {
         throw Error(7, "PLAN_CHANGED", "本机封面已变化，请重新预览");
     }
-    if (bytes_.empty())
+    if (original_.empty())
     {
         PublishNew(staged_, path_);
     }
@@ -136,14 +146,14 @@ void LibraryCover::Apply(Transaction& tx)
     catch (...)
     {
         // SQLite 提交失败时还原同一份展示副本，避免基线和封面分离。
-        if (bytes_.empty())
+        if (original_.empty())
         {
             fs::remove(path_);
         }
         else
         {
             staged_ = Below(path_.parent_path(), NewId() + ".partial");
-            WriteNew(staged_, bytes_);
+            WriteNew(staged_, previous);
             fs::rename(staged_, path_);
             staged_.clear();
         }

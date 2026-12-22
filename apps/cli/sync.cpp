@@ -51,6 +51,10 @@ struct SyncOptions
         {
             return Unwrap(service.Inspect(request.remote));
         }
+        if (action == "library-list")
+        {
+            return Unwrap(service.LibraryItems(request.remote));
+        }
         if (action == "library")
         {
             auto selected = librarySync;
@@ -151,8 +155,14 @@ void RegisterSync(CLI::App& app, Command& command)
     auto options = std::make_shared<SyncOptions>();
     auto& request = options->request;
     auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");
-    auto* library = sync->add_subcommand("library", "按作品同步非 Git 目标中的个人游戏库");
-    library->add_option("--game", options->librarySync.game, "作品 ID")->required();
+    auto* libraryList = sync->add_subcommand("library-list", "列出非 Git 目标的资料作品 ID 和标题");
+    auto* library = sync->add_subcommand("library", "按作品或分类同步非 Git 目标中的个人游戏库");
+    auto* game = library->add_option("--game", options->librarySync.game, "作品 ID");
+    auto* collection =
+        library->add_option("--collection", options->librarySync.collection, "本机分类 ID 或 favorites");
+    collection->excludes(game);
+    library->add_option("--exclude", options->librarySync.exclude, "从本次分类选择中排除作品 ID，可重复")
+        ->needs(collection);
     library->add_flag("--metadata", options->librarySync.metadata, "标题、状态、版本名、外部 ID 与资料字段");
     library->add_flag("--personal", options->librarySync.personal, "个人评分、笔记与标签");
     library->add_flag("--cover", options->librarySync.cover, "档案中的 PNG 封面，不含裁剪设置");
@@ -199,7 +209,7 @@ void RegisterSync(CLI::App& app, Command& command)
         {
             sub->add_option("--remote", request.remote, "目标名称")->required(sub->get_name() != "progress");
         }
-        if (sub != inspect)
+        if (sub != inspect && sub != libraryList)
         {
             if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load && sub != clean &&
                 sub != library)
