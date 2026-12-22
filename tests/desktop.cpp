@@ -10,6 +10,7 @@
 #include "import.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
+#include "save_rules.hpp"
 #include "subject.hpp"
 #include "ui.hpp"
 
@@ -111,6 +112,28 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         selected = choices->currentData().toString();
         if (selected.isEmpty() ||
             QFileInfo(choices->currentData(Qt::ToolTipRole).toString()) != QFileInfo(program))
+        {
+            return false;
+        }
+        QDir().mkpath(directory + "/savedata");
+        const atri::Saves saves(library.File());
+        const auto info = std::get<atri::Saves::Json>(saves.Rules(selected.toStdString(), true));
+        bool explicitChoice = false;
+        QTimer::singleShot(0, &window,
+                           [&]
+                           {
+                               auto* dialog = QApplication::activeModalWidget();
+                               auto* roots = dialog->findChild<QListWidget*>("saveRoots");
+                               auto* candidates = dialog->findChild<QComboBox*>("saveCandidates");
+                               const bool empty = roots->count() == 0 && candidates->currentIndex() < 0;
+                               candidates->setCurrentIndex(
+                                   candidates->findText("savedata", Qt::MatchContains));
+                               dialog->findChild<QPushButton*>("selectCandidate")->click();
+                               explicitChoice = empty && roots->count() == 1;
+                               dialog->close();
+                           });
+        if (EditSaveRules(window, saves, info, program) || !explicitChoice ||
+            !std::get<atri::Saves::Json>(saves.Rules(selected.toStdString())).at("rules").is_null())
         {
             return false;
         }

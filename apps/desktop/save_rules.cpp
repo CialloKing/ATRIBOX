@@ -1,7 +1,9 @@
 #include "save_rules.hpp"
+#include "async.hpp"
 #include "ui.hpp"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialog>
 #include <QDir>
 #include <QFileDialog>
@@ -33,6 +35,30 @@ QString Kind(const Json& root)
            : type == "file"   ? Ui("文件", "File", "ファイル")
                               : Ui("目录", "Folder", "フォルダー");
 }
+
+QString CandidateLabel(const Json& item)
+{
+    const auto& category = item.at("category");
+    const QString label = category == "save"         ? Ui("存档", "Save", "セーブ")
+                          : category == "registry"   ? Ui("注册表", "Registry", "レジストリ")
+                          : category == "cache"      ? Ui("缓存", "Cache", "キャッシュ")
+                          : category == "screenshot" ? Ui("截图", "Screenshot", "スクリーンショット")
+                          : category == "settings"   ? Ui("机器设置", "Settings", "環境設定")
+                                                     : Ui("用途未知", "Unknown", "用途不明");
+    const auto confidence =
+        item.at("confidence") == "medium" ? Ui("中", "Medium", "中") : Ui("低", "Low", "低");
+    auto reason = Text(item, "engine") + " · " + Text(item, "evidence");
+    if (item.at("source") == "common")
+    {
+        reason = Ui("常用目录", "Common folder", "一般的なフォルダー");
+    }
+    else if (item.at("source") == "observation")
+    {
+        reason = item.at("evidence") == "created" ? Ui("新建", "Created", "新規")
+                                                  : Ui("已修改", "Modified", "変更あり");
+    }
+    return label + " · " + confidence + " · " + reason + "    " + Text(item.at("root"), "path");
+}
 } // namespace
 
 QString SaveLocations(const Saves::Json& preview)
@@ -52,7 +78,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     const QDir game = QFileInfo(executable).absoluteDir();
     QDialog dialog(&parent);
     dialog.setWindowTitle(Ui("存档规则", "Save rules", "保存ルール"));
-    dialog.resize(690, 460);
+    dialog.resize(780, 550);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
@@ -61,6 +87,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                    "保護する場所を選び、保存前にパスを確認してください。"));
     layout->addWidget(&hint);
     QListWidget list;
+    list.setObjectName("saveRoots");
     list.setAlternatingRowColors(true);
     layout->addWidget(&list, 1);
     auto* controls = new QHBoxLayout;
@@ -75,6 +102,21 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     controls->addWidget(&exclude);
     controls->addWidget(&remove);
     layout->addLayout(controls);
+    auto* suggestions = new QHBoxLayout;
+    QComboBox candidates;
+    candidates.setObjectName("saveCandidates");
+    candidates.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    candidates.setPlaceholderText(
+        Ui("查看候选位置与置信度", "Review candidates and confidence", "候補と信頼度を確認"));
+    QPushButton select(Ui("添加所选候选", "Add selected", "選択した候補を追加"));
+    select.setObjectName("selectCandidate");
+    const auto start = Ui("运行前采样", "Sample before play", "起動前に記録");
+    QPushButton observe(start);
+    observe.setObjectName("observeSaves");
+    suggestions->addWidget(&candidates, 1);
+    suggestions->addWidget(&select);
+    suggestions->addWidget(&observe);
+    layout->addLayout(suggestions);
     auto* switches = new QHBoxLayout;
     QCheckBox exit(Ui("退出后备份", "Back up on exit", "終了時に保存")),
         change(Ui("存档变更时备份", "Back up on change", "変更時に保存")),
@@ -156,29 +198,116 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         keep.setValue(rules.value("keep", 30));
         refresh();
     };
-    if (info.at("rules").is_null())
+    populate(info.at("rules").is_null() ? Json::object() : info.at("rules"));
+    // 只将已确认规则填入待保存列表。检测结果和文件变化都必须由玩家逐项加入。
+    Json choices = Json::array();
+    auto showChoices = [&](const Json& changes)
     {
-        populate(Json::object());
-        QStringList engines;
-        for (const auto& item : info.at("candidates"))
+        candidates.clear();
+        choices.clear();
+        for (const auto* group : {&info.at("candidates"), &changes})
         {
-            roots.push_back(item.at("root"));
-            const auto engine = Text(item, "engine");
-            engines << (engine == "local" ? Ui("常用目录", "Common folders", "主なフォルダー") : engine);
+            for (const auto& item : *group)
+            {
+                if (item.at("source") != "confirmed")
+                {
+                    candidates.addItem(CandidateLabel(item));
+                    candidates.setItemData(candidates.count() - 1, Text(item, "location").toHtmlEscaped(),
+                                           Qt::ToolTipRole);
+                    choices.push_back(item.at("root"));
+                }
+            }
         }
-        if (!engines.isEmpty())
+        candidates.setCurrentIndex(-1);
+        candidates.setEnabled(!choices.empty());
+        select.setEnabled(false);
+    };
+    showChoices(Json::array());
+    QObject::connect(&candidates, &QComboBox::currentIndexChanged, &dialog,
+                     [&](int index)
+                     {
+                         select.setEnabled(index >= 0);
+                         candidates.setToolTip(candidates.currentData(Qt::ToolTipRole).toString());
+                     });
+    QObject::connect(&select, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         const auto& choice = choices.at(candidates.currentIndex());
+                         if (!std::ranges::any_of(roots,
+                                                  [&](const Json& root)
+                                                  {
+                                                      return root.at("base") == choice.at("base") &&
+                                                             root.at("path") == choice.at("path");
+                                                  }))
+                         {
+                             roots.push_back(choice);
+                             refresh();
+                         }
+                         candidates.setCurrentIndex(-1);
+                     });
+    Json baseline;
+    QObject::connect(
+        &observe, &QPushButton::clicked, &dialog,
+        [&]
         {
-            hint.setText(Ui("检测到候选位置，请移除不需要的项目。  ",
-                            "Review detected locations and remove any unwanted ones.  ",
-                            "検出した候補から不要な項目を外してください。  ") +
-                         engines.join(" · "));
-            refresh();
-        }
-    }
-    else
-    {
-        populate(info.at("rules"));
-    }
+            if (baseline.is_null())
+            {
+                QMessageBox prompt(QMessageBox::Question, start,
+                                   Ui("比较游戏目录及下两层子目录的文件大小与修改时间？最多检查 4096 "
+                                      "项。不会启动游戏或读取文件内容。",
+                                      "Compare sizes and modification times up to two folders deep? Checks "
+                                      "up to 4096 items without starting the game or reading file contents.",
+                                      "ゲームフォルダーと下位 2 階層のサイズと更新日時を比較しますか？最大 "
+                                      "4096 件。ゲーム起動や内容の読み込みは行いません。"),
+                                   QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+                prompt.setTextFormat(Qt::PlainText);
+                prompt.setInformativeText(game.absolutePath());
+                prompt.setDefaultButton(QMessageBox::Cancel);
+                if (prompt.exec() != QMessageBox::Yes)
+                {
+                    return;
+                }
+            }
+            observe.setEnabled(false);
+            hint.setText(Ui("正在采样…", "Sampling…", "記録中…"));
+            RunAsync(
+                observe,
+                [saves, installation, baseline]
+                {
+                    return saves.Observe(installation, baseline);
+                },
+                [&](const Result<Json>& result)
+                {
+                    observe.setEnabled(true);
+                    if (const auto* error = std::get_if<Error>(&result))
+                    {
+                        hint.setText(QString::fromStdString(error->message));
+                        baseline = nullptr;
+                        observe.setText(start);
+                        return;
+                    }
+                    const auto& sample = std::get<Json>(result);
+                    if (baseline.is_null())
+                    {
+                        baseline = sample.at("observation");
+                        observe.setText(Ui("比较变化", "Compare changes", "変化を比較"));
+                        hint.setText(
+                            Ui("请手工运行游戏、存档并退出，再点击“比较变化”。",
+                               "Run the game, save and exit, then choose Compare changes.",
+                               "ゲームを起動し、セーブして終了後に「変化を比較」を押してください。"));
+                        return;
+                    }
+                    const auto& changes = sample.at("candidates");
+                    showChoices(changes);
+                    baseline = nullptr;
+                    observe.setText(start);
+                    hint.setText(
+                        QString(Ui("发现 %1 个新增或修改的文件。请在候选中选择需要保护的文件。",
+                                   "%1 files created or modified. Select the files to protect.",
+                                   "新規・変更は %1 件。保護するファイルを候補から選択してください。"))
+                            .arg(changes.size()));
+                });
+        });
     auto add = [&](QString path, const std::string& kind)
     {
         if (path.isEmpty())
