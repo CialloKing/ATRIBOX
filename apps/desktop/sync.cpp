@@ -6,7 +6,9 @@
 #include "history.hpp"
 #include "task_dialog.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QInputDialog>
@@ -41,6 +43,104 @@ bool Read(QWidget& parent, Result<Json> result, Json& data)
     return true;
 }
 
+QString Direction(const QString& mode)
+{
+    if (mode == "both")
+    {
+        return Ui("双向", "Both ways", "双方向");
+    }
+    if (mode == "upload")
+    {
+        return Ui("仅上传", "Upload only", "送信のみ");
+    }
+    if (mode == "download")
+    {
+        return Ui("仅下载", "Download only", "受信のみ");
+    }
+    return Ui("停用", "Disabled", "無効");
+}
+
+QString PolicyText(const Json& options)
+{
+    auto text = Direction(Text(options, "direction"));
+    if (options.at("trigger") == "manual")
+    {
+        text += Ui(" · 手动", " · Manual", " · 手動");
+    }
+    return text;
+}
+
+struct PolicyFields
+{
+    QSpinBox keep;
+    QComboBox direction, scope;
+    QCheckBox manual;
+
+    explicit PolicyFields(QFormLayout& form)
+    {
+        keep.setRange(1, 10000);
+        keep.setValue(3);
+        const QStringList modes = QStringList() << "both" << "upload" << "download" << "disabled";
+        for (const auto& mode : modes)
+        {
+            direction.addItem(Direction(mode), mode);
+        }
+        scope.addItem(Ui("会话和存档", "Sessions and saves", "履歴とセーブ"), "both");
+        scope.addItem(Ui("仅会话", "Sessions only", "履歴のみ"), "sessions");
+        scope.addItem(Ui("仅存档", "Saves only", "セーブのみ"), "saves");
+        manual.setText(Ui("仅手动同步，批量重试时跳过此目标",
+                          "Manual only. Skip retries unless this target is selected.",
+                          "手動のみ。同期先を指定しない再試行から除外します。"));
+        form.addRow(Ui("每个版本保留的自动快照", "Auto snapshots per edition", "各版の自動保存の保持数"),
+                    &keep);
+        form.addRow(Ui("传输方向", "Direction", "方向"), &direction);
+        form.addRow(Ui("常规同步", "Regular sync", "通常同期"), &scope);
+        form.addRow(&manual);
+    }
+
+    template <typename Settings> void Apply(Settings& settings) const
+    {
+        settings.scope = scope.currentData().toString().toStdString();
+        settings.direction = direction.currentData().toString().toStdString();
+        settings.trigger = manual.isChecked() ? "manual" : "normal";
+    }
+};
+
+void Configure(QWidget& parent, const Sync& service, const Json& target)
+{
+    QDialog dialog(&parent);
+    dialog.setWindowTitle(
+        QString(Ui("同步策略 · %1", "Sync settings · %1", "同期設定 · %1")).arg(Text(target, "name")));
+    auto* form = new QFormLayout(&dialog);
+    PolicyFields fields(*form);
+    const auto& options = target.at("options");
+    fields.keep.setValue(target.at("keep").get<int>());
+    fields.direction.setCurrentIndex(fields.direction.findData(Text(options, "direction")));
+    fields.scope.setCurrentIndex(fields.scope.findData(Text(options, "scope")));
+    fields.manual.setChecked(options.at("trigger") == "manual");
+    QLabel note(
+        Ui("保留数在下次上传存档时生效。锁定、手动和分叉快照另计。",
+           "Retention applies on the next save upload. Locked, manual and forked snapshots are extra.",
+           "次回送信時に保持数を適用します。ロック、手動、分岐の保存は対象外です。"));
+    note.setWordWrap(true);
+    form->addRow(&note);
+    QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    buttons.button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
+    buttons.button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
+    form->addRow(&buttons);
+    QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    if (dialog.exec() == QDialog::Accepted)
+    {
+        RemotePolicy policy;
+        fields.Apply(policy);
+        policy.keep = fields.keep.value();
+        policy.expectedPolicy = target.at("policy_state").get<std::string>();
+        Json updated;
+        Read(parent, service.Configure(target.at("name"), policy, true), updated);
+    }
+}
+
 QString Add(QWidget& parent, const Sync& service)
 {
     QDialog dialog(&parent);
@@ -51,26 +151,17 @@ QString Add(QWidget& parent, const Sync& service)
     url.setPlaceholderText(Ui("HTTPS、SSH 地址或本地裸仓库绝对路径",
                               "HTTPS, SSH or absolute path to a bare repository",
                               "HTTPS、SSH またはベアリポジトリの絶対パス"));
-    QSpinBox keep;
-    keep.setRange(1, 10000);
-    keep.setValue(3);
     auto* path = new QHBoxLayout;
     QPushButton choose(Ui("选择目录", "Choose folder", "フォルダー選択"));
     path->addWidget(&url);
     path->addWidget(&choose);
-    QComboBox kind, direction, scope, encrypt;
+    QComboBox kind, encrypt;
     kind.addItem("Git", "git");
     kind.addItem(Ui("本地目录", "Local folder", "ローカル"), "local");
     kind.addItem(Ui("SMB 共享目录", "SMB share", "SMB 共有"), "smb");
     kind.addItem("WebDAV", "webdav");
     kind.addItem("S3", "s3");
     kind.addItem("SFTP", "sftp");
-    direction.addItem(Ui("双向", "Both ways", "双方向"), "both");
-    direction.addItem(Ui("仅上传", "Upload only", "送信のみ"), "upload");
-    direction.addItem(Ui("仅下载", "Download only", "受信のみ"), "download");
-    scope.addItem(Ui("会话和存档", "Sessions and saves", "履歴とセーブ"), "both");
-    scope.addItem(Ui("仅会话", "Sessions only", "履歴のみ"), "sessions");
-    scope.addItem(Ui("仅存档", "Saves only", "セーブのみ"), "saves");
     encrypt.addItem(Ui("不加密", "None", "なし"), "none");
     encrypt.addItem(Ui("全部", "All", "すべて"), "all");
     encrypt.addItem(Ui("存档和本体", "Saves and game", "セーブと本体"), "files");
@@ -96,10 +187,7 @@ QString Add(QWidget& parent, const Sync& service)
     layout->addRow(Ui("类型", "Type", "種類"), &kind);
     layout->addRow(Ui("目标名称", "Target name", "名前"), &name);
     layout->addRow(Ui("地址", "Address", "アドレス"), path);
-    layout->addRow(Ui("每个版本保留的自动快照", "Auto snapshots per edition", "各版の自動保存の保持数"),
-                   &keep);
-    layout->addRow(Ui("传输方向", "Direction", "方向"), &direction);
-    layout->addRow(Ui("常规同步", "Regular sync", "通常同期"), &scope);
+    PolicyFields policy(*layout);
     layout->addRow(Ui("传输速度", "Rate", "転送速度"), &rate);
     layout->addRow(Ui("S3 区域", "S3 region", "S3 リージョン"), &region);
     layout->addRow(Ui("主机指纹", "Host key", "ホスト鍵"), &pin);
@@ -117,8 +205,9 @@ QString Add(QWidget& parent, const Sync& service)
         layout->setRowVisible(&region, type == "s3");
         layout->setRowVisible(&pin, type == "sftp");
         layout->setRowVisible(&credential, network || encrypted);
-        layout->setRowVisible(&direction, !git);
-        layout->setRowVisible(&scope, !git);
+        layout->setRowVisible(&policy.direction, !git);
+        layout->setRowVisible(&policy.scope, !git);
+        layout->setRowVisible(&policy.manual, !git);
         layout->setRowVisible(&rate, !git);
         layout->setRowVisible(&encrypt, !git);
         layout->setRowVisible(keyRow, encrypted);
@@ -157,7 +246,7 @@ QString Add(QWidget& parent, const Sync& service)
     QObject::connect(&kind, &QComboBox::currentIndexChanged, &dialog,
                      [&]
                      {
-                         keep.setValue(kind.currentIndex() ? 10 : 3);
+                         policy.keep.setValue(kind.currentIndex() ? 10 : 3);
                          fields();
                      });
     QObject::connect(&encrypt, &QComboBox::currentIndexChanged, &dialog, fields);
@@ -187,42 +276,42 @@ QString Add(QWidget& parent, const Sync& service)
                          }
                      });
     Json added;
-    QObject::connect(&submit, &QPushButton::clicked, &dialog,
-                     [&]
-                     {
-                         RemoteOptions o;
-                         o.kind = kind.currentData().toString().toStdString();
-                         if (o.kind != "git")
-                         {
-                             o.scope = scope.currentData().toString().toStdString();
-                             o.direction = direction.currentData().toString().toStdString();
-                             o.limitKiB = rate.value();
-                             o.encrypt = encrypt.currentData().toString().toStdString();
-                             if (o.encrypt != "none")
-                             {
-                                 o.keyFile = key.text().toStdString();
-                             }
-                             if (o.kind == "s3")
-                             {
-                                 o.region = region.text().trimmed().toStdString();
-                             }
-                             if (o.kind == "sftp")
-                             {
-                                 o.hostKey = pin.text().trimmed().toStdString();
-                             }
-                             if (credential.isVisible())
-                             {
-                                 o.credential = credential.text().trimmed().toStdString();
-                             }
-                         }
-                         if (Read(dialog,
-                                  service.Add(name.text().trimmed().toStdString(),
-                                              url.text().trimmed().toStdString(), keep.value(), true, o),
-                                  added))
-                         {
-                             dialog.accept();
-                         }
-                     });
+    QObject::connect(
+        &submit, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            RemoteOptions o;
+            o.kind = kind.currentData().toString().toStdString();
+            if (o.kind != "git")
+            {
+                policy.Apply(o);
+                o.limitKiB = rate.value();
+                o.encrypt = encrypt.currentData().toString().toStdString();
+                if (o.encrypt != "none")
+                {
+                    o.keyFile = key.text().toStdString();
+                }
+                if (o.kind == "s3")
+                {
+                    o.region = region.text().trimmed().toStdString();
+                }
+                if (o.kind == "sftp")
+                {
+                    o.hostKey = pin.text().trimmed().toStdString();
+                }
+                if (credential.isVisible())
+                {
+                    o.credential = credential.text().trimmed().toStdString();
+                }
+            }
+            if (Read(dialog,
+                     service.Add(name.text().trimmed().toStdString(), url.text().trimmed().toStdString(),
+                                 policy.keep.value(), true, o),
+                     added))
+            {
+                dialog.accept();
+            }
+        });
     return dialog.exec() == QDialog::Accepted ? Text(added, "name") : QString();
 }
 
@@ -345,17 +434,44 @@ bool Approve(QWidget& parent, const Json& preview)
     if (preview.contains("transfer"))
     {
         const auto& t = preview.at("transfer");
-        const auto mode = Text(preview, "direction");
-        confirm.setInformativeText(
-            QString(
-                Ui("目标  %1    %2\n将上传 %3 个新块，复用 %4 个块。\n下载的存档仅进入时间线。",
-                   "Target  %1    %2\nUpload %3 new chunks and reuse %4.\nDownloads go to the timeline only.",
-                   "同期先  %1    %2\n新規 %3 ブロック、再利用 %4。\n受信先はタイムラインのみです。"))
-                .arg(Text(preview, "remote"), mode == "both"     ? Ui("双向", "Both ways", "双方向")
-                                              : mode == "upload" ? Ui("仅上传", "Upload only", "送信のみ")
-                                                                 : Ui("仅下载", "Download only", "受信のみ"))
-                .arg(t.at("uploaded_chunks").get<int>())
-                .arg(t.at("reused_chunks").get<int>()));
+        const auto& range = preview.at("range");
+        QStringList lines;
+        lines << Text(preview, "remote") + "  ·  " + PolicyText(preview);
+        if (range.contains("sessions"))
+        {
+            const auto& sessions = range.at("sessions");
+            lines << QString(Ui("会话（%1 个版本）  上传 %2，下载 %3",
+                                "Sessions (%1 editions)   Upload %2, download %3",
+                                "履歴（%1 版）  送信 %2、受信 %3"))
+                         .arg(sessions.at("editions").size())
+                         .arg(sessions.at("upload").get<int>())
+                         .arg(sessions.at("download").get<int>());
+        }
+        if (range.contains("saves"))
+        {
+            const auto& saves = range.at("saves");
+            lines << QString(Ui("快照（版本 %1）  上传 %2，下载 %3，淘汰 %4",
+                                "Snapshots (edition %1)   Upload %2, download %3, expire %4",
+                                "保存（版 %1）  送信 %2、受信 %3、期限切れ %4"))
+                         .arg(Text(saves, "edition_id").left(8))
+                         .arg(saves.at("upload").get<int>())
+                         .arg(saves.at("download").get<int>())
+                         .arg(saves.at("expire").get<int>());
+            if (preview.at("direction") != "download")
+            {
+                lines << QString(Ui("新增 %1 个块（%2），复用 %3 个块。", "%1 new chunks (%2), %3 reused.",
+                                    "新規 %1 ブロック（%2）、再利用 %3。"))
+                             .arg(t.at("uploaded_chunks").get<int>())
+                             .arg(QLocale().formattedDataSize(t.at("upload_bytes").get<qint64>()))
+                             .arg(t.at("reused_chunks").get<int>());
+            }
+            if (preview.at("direction") != "upload")
+            {
+                lines << Ui("下载的存档仅进入时间线。", "Downloads go to the timeline only.",
+                            "受信先はタイムラインのみです。");
+            }
+        }
+        confirm.setInformativeText(lines.join("\n"));
     }
     else
     {
@@ -393,9 +509,10 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     auto* header = new QHBoxLayout;
     QComboBox target, versions, tags;
     QPushButton add(Ui("添加目标", "Add target", "同期先追加")), remove(Ui("解除关联", "Unlink", "連携解除")),
-        inspect(Ui("检查目标", "Inspect", "確認"));
+        inspect(Ui("检查目标", "Inspect", "確認")), configure(Ui("同步策略", "Sync settings", "同期設定"));
     header->addWidget(&target, 1);
     header->addWidget(&add);
+    header->addWidget(&configure);
     header->addWidget(&remove);
     header->addWidget(&inspect);
     layout->addLayout(header);
@@ -452,11 +569,25 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         tags.clear();
         const auto index = target.currentIndex();
         remove.setEnabled(index >= 0);
-        inspect.setEnabled(index >= 0);
+        const bool standard = index >= 0 && targets.at(index).at("kind") != "git";
+        configure.setEnabled(standard);
+        const bool disabled = standard && targets.at(index).at("options").at("direction") == "disabled";
+        inspect.setEnabled(index >= 0 && !disabled);
         status.setText(index >= 0
                            ? Text(targets.at(index), "url")
                            : Ui("先添加一个独立的私人同步目标。", "Add a dedicated private target first.",
                                 "専用の同期先を追加してください。"));
+        if (standard)
+        {
+            status.setText(PolicyText(targets.at(index).at("options")) + "    " + status.text());
+        }
+        if (disabled)
+        {
+            details.setPlainText(Ui("目标已停用。可在同步策略中重新选择传输方向。",
+                                    "Target disabled. Select a direction in Sync settings to enable it.",
+                                    "同期先は無効です。同期設定で方向を選択すると有効になります。"));
+            return;
+        }
         if (importing)
         {
             details.setPlainText(Ui("添加或选择目标，检查后选择要导入的作品。只导入身份、版本与会话。关联本机"
@@ -589,6 +720,12 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                              reload(name);
                          }
                      });
+    QObject::connect(&configure, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         Configure(dialog, service, targets.at(target.currentIndex()));
+                         reload(target.currentText());
+                     });
     QObject::connect(&remove, &QPushButton::clicked, &dialog,
                      [&]
                      {
@@ -704,6 +841,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     {
         SyncRequest request;
         request.remote = target.currentText().toStdString();
+        request.expectedPolicy = targets.at(target.currentIndex()).at("policy_state").get<std::string>();
         request.installation = installation;
         request.remoteEdition = versions.currentData().toString().toStdString();
         request.remoteGame = versions.currentData(Qt::UserRole + 1).toString().toStdString();
@@ -843,6 +981,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     {
         SyncRequest request;
         request.remote = target.currentText().toStdString();
+        request.expectedPolicy = targets.at(target.currentIndex()).at("policy_state").get<std::string>();
         request.installation = installation;
         request.remoteEdition = versions.currentData().toString().toStdString();
         request.remoteGame = versions.currentData(Qt::UserRole + 1).toString().toStdString();
