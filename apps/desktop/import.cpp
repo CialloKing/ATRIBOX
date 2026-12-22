@@ -63,8 +63,6 @@ class ImportDialog : public QDialog
   public:
     ImportDialog(QWidget* parent, const Library& library, QSettings& settings, const ImportSources& sources);
     void Select(const QString& path, const QString& program = {});
-    static constexpr int Batch = 2;
-    QString folderPath;
     std::string savedId;
     QImage savedCover;
 
@@ -99,7 +97,7 @@ class ImportDialog : public QDialog
     QLabel progress_;
     unsigned request_ = 0;
     bool autoSearch_ = false;
-    QString program_, localTitle_;
+    QString folderPath_, program_, localTitle_;
     Subjects hits_;
     std::optional<Subject> subject_;
     QImage image_;
@@ -109,7 +107,7 @@ class ImportDialog : public QDialog
     QLabel heading_, hint_, status_, warning_;
     CoverPreview art_;
     QBoxLayout* detailLayout_;
-    QPushButton choose_, folder_, manual_, batch_, search_, local_, link_, skipCover_;
+    QPushButton choose_, folder_, manual_, search_, local_, link_, skipCover_;
     QComboBox programs_, source_, query_;
     QLineEdit title_, edition_;
     QListWidget matches_;
@@ -149,6 +147,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     top->addWidget(&manual_);
     page->addLayout(top);
     page->addWidget(&hint_);
+    programs_.setObjectName("importPrograms");
     programs_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     programs_.hide();
     page->addWidget(&programs_);
@@ -242,10 +241,6 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     link_.setObjectName("primary");
     skipCover_.setText(Ui("跳过封面", "Skip cover", "表紙をスキップ"));
     skipCover_.setObjectName("link");
-    batch_.setText(Ui("批量导入…", "Batch import…", "一括登録…"));
-    batch_.setObjectName("link");
-    batch_.hide();
-    actions->addWidget(&batch_);
     actions->addWidget(&skipCover_);
     actions->addStretch();
     actions->addWidget(cancel);
@@ -267,7 +262,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
             [this]
             {
                 const auto path = QFileDialog::getOpenFileName(
-                    this, choose_.text(), program_.isEmpty() ? folderPath : program_, ScanFilter(), nullptr,
+                    this, choose_.text(), program_.isEmpty() ? folderPath_ : program_, ScanFilter(), nullptr,
                     QFileDialog::DontResolveSymlinks);
                 if (!path.isEmpty())
                 {
@@ -277,7 +272,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     connect(&folder_, &QPushButton::clicked, this,
             [this]
             {
-                const auto path = QFileDialog::getExistingDirectory(this, folder_.text(), folderPath);
+                const auto path = QFileDialog::getExistingDirectory(this, folder_.text(), folderPath_);
                 if (!path.isEmpty())
                 {
                     Select(path);
@@ -286,15 +281,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     connect(&programs_, &QComboBox::activated, this,
             [this]
             {
-                Select(folderPath, programs_.currentData().toString());
-            });
-    connect(&batch_, &QPushButton::clicked, this,
-            [this]
-            {
-                // 批量窗口运行期间本对话框仍存活，阻止旧检索继续加载详情。
-                ++request_;
-                ++batchId_;
-                done(Batch);
+                Select(folderPath_, programs_.currentData().toString());
             });
     connect(&manual_, &QPushButton::clicked, this,
             [this]
@@ -382,7 +369,7 @@ void ImportDialog::Select(const QString& path, const QString& program)
     }
     if (program.isEmpty())
     {
-        folderPath = folder ? path : QString();
+        folderPath_ = folder ? path : QString();
         programs_.clear();
         programs_.hide();
     }
@@ -397,7 +384,6 @@ void ImportDialog::Select(const QString& path, const QString& program)
     localTitle_.clear();
     SetChoosingEnabled(false);
     manual_.hide();
-    batch_.hide();
     local_.hide();
     ShowPath(path);
     fields_.hide();
@@ -414,7 +400,6 @@ void ImportDialog::Select(const QString& path, const QString& program)
         [this, scanning](const Result<ScanResult>& result)
         {
             SetChoosingEnabled(true);
-            batch_.setVisible(!folderPath.isEmpty());
             if (const auto* error = std::get_if<Error>(&result))
             {
                 manual_.show();
@@ -424,18 +409,7 @@ void ImportDialog::Select(const QString& path, const QString& program)
             const auto& candidates = std::get<ScanResult>(result).candidates;
             if (candidates.size() > 1)
             {
-                // 多个子目录通常是游戏库，直接进入离线清单；同目录的多启动器仍先选程序。
-                if (scanning &&
-                    std::ranges::any_of(candidates,
-                                        [&](const Candidate& candidate)
-                                        {
-                                            return FromUtf8(candidate.executable).parent_path() !=
-                                                   FromUtf8(candidates.front().executable).parent_path();
-                                        }))
-                {
-                    done(Batch);
-                    return;
-                }
+                // 游戏也可能同时提供根目录启动器和子目录主程序，交给用户选择。
                 ShowChoices(candidates);
                 return;
             }
@@ -460,12 +434,12 @@ void ImportDialog::Select(const QString& path, const QString& program)
 void ImportDialog::ShowPath(const QString& path, const QString& engine)
 {
     // 多个程序共用同一文件夹，相对路径由下方的程序列表显示。
-    const QDir root(folderPath);
+    const QDir root(folderPath_);
     auto display = path;
-    if (!folderPath.isEmpty() && !root.dirName().isEmpty())
+    if (!folderPath_.isEmpty() && !root.dirName().isEmpty())
     {
         display = root.dirName();
-        if (path != folderPath && programs_.count() == 0)
+        if (path != folderPath_ && programs_.count() == 0)
         {
             display += "/" + root.relativeFilePath(QDir::fromNativeSeparators(path));
         }
@@ -483,7 +457,7 @@ void ImportDialog::ShowChoices(const std::vector<Candidate>& candidates)
     programs_.setPlaceholderText(
         QString(Ui("发现 %1 个程序，请选择…", "%1 programs found. Choose one…", "%1 件のプログラムから選択…"))
             .arg(candidates.size()));
-    const QDir root(folderPath);
+    const QDir root(folderPath_);
     for (const auto& item : candidates)
     {
         const auto path = Text(item.executable);
@@ -498,9 +472,8 @@ void ImportDialog::ShowChoices(const std::vector<Candidate>& candidates)
     programs_.setCurrentIndex(-1);
     programs_.show();
     programs_.setFocus();
-    status_.setText(Ui("请先选择启动程序。若目录中有多部作品，可使用“批量导入”。",
-                       "Select a program first. For several games, use Batch import.",
-                       "起動プログラムを選択してください。複数の作品には一括登録を使えます。"));
+    status_.setText(Ui("请选择这部作品的启动程序。", "Choose the program that starts this game.",
+                       "この作品の起動プログラムを選択してください。"));
 }
 
 void ImportDialog::ShowProgram(const Candidate& item)
@@ -524,7 +497,6 @@ void ImportDialog::ShowProgram(const Candidate& item)
     choose_.setVisible(!manual);
     folder_.setVisible(!manual);
     programs_.setVisible(!manual && programs_.count() > 1);
-    batch_.setVisible(!manual && !folderPath.isEmpty());
     lookup_.setVisible(!manual);
     if (!manual)
     {
@@ -973,12 +945,7 @@ ImportResult ImportGame(QWidget* parent, const Library& library, QSettings& sett
         dialog.Select(path);
     }
     ImportResult result;
-    const auto action = dialog.exec();
-    if (action == ImportDialog::Batch)
-    {
-        result.batchFolder = QDir::toNativeSeparators(dialog.folderPath);
-    }
-    else if (action == QDialog::Accepted)
+    if (dialog.exec() == QDialog::Accepted)
     {
         result.id = dialog.savedId;
         result.cover = dialog.savedCover;
@@ -989,11 +956,6 @@ ImportResult ImportGame(QWidget* parent, const Library& library, QSettings& sett
 void LibraryWindow::AddGame(const QString& path)
 {
     const auto result = ImportGame(this, library_, settings_, path);
-    if (!result.batchFolder.isEmpty())
-    {
-        Scan(result.batchFolder);
-        return;
-    }
     if (result.id.empty())
     {
         return;

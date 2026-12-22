@@ -11,7 +11,6 @@ using ImportSources = atri::MetadataRequests;
 
 struct ImportResult
 {
-    QString batchFolder;
     std::string id;
     QImage cover;
 };

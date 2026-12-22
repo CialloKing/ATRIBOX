@@ -296,9 +296,9 @@ QWidget* LibraryWindow::Header()
     row->addWidget(reload);
     auto* scan = Button(Ui("扫描", "Scan", "スキャン"));
     scan->setProperty("command", "library.scan");
-    scan->setToolTip(Ui("发现程序或 Steam 库，也可直接拖入文件和目录",
-                        "Scan a folder or Steam library, or drop files here",
-                        "フォルダーや Steam ライブラリをスキャン。ドラッグにも対応"));
+    scan->setToolTip(Ui("按目录扫描游戏库或读取 Steam 清单",
+                        "Scan a game library by folder or read Steam manifests",
+                        "フォルダーごとに検索、または Steam の情報を読み込みます"));
     row->addWidget(scan);
     connect(scan, &QPushButton::clicked, this,
             [this]

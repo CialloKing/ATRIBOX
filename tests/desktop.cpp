@@ -165,7 +165,12 @@ bool CheckBatch(const QString& directory)
 
 bool CheckImport(const QString& directory)
 {
-    const auto program = directory + "/Starry Sky.exe";
+    const auto folder = directory + "/Starry Sky";
+    if (!QDir().mkpath(folder + "/bin"))
+    {
+        return false;
+    }
+    const auto program = folder + "/Starry Sky.exe";
     QFile fixture(program);
     if (!fixture.open(QIODevice::WriteOnly))
     {
@@ -173,6 +178,10 @@ bool CheckImport(const QString& directory)
     }
     fixture.write("fixture");
     fixture.close();
+    if (!fixture.copy(folder + "/bin/game.exe"))
+    {
+        return false;
+    }
     QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
     settings.setValue("import/source", "offline");
     settings.setValue("import/sites", QStringList() << "bangumi" << "steam" << "vndb");
@@ -217,7 +226,7 @@ bool CheckImport(const QString& directory)
         image.save(&bytes, "PNG");
         return bytes.data().toStdString();
     };
-    int step = 0;
+    int step = -1;
     QTimer check;
     QObject::connect(
         &check, &QTimer::timeout,
@@ -232,6 +241,14 @@ bool CheckImport(const QString& directory)
             auto* title = dialog->findChild<QLineEdit*>("importTitle");
             auto* list = dialog->findChild<QListWidget*>("importMatches");
             auto* progress = dialog->findChild<QLabel*>("importProgress");
+            auto* programs = dialog->findChild<QComboBox*>("importPrograms");
+            if (step == -1 && programs->isVisible() && programs->count() == 2 &&
+                programs->currentIndex() == -1 && !title->isVisible() && !requests->load())
+            {
+                ++step;
+                programs->setCurrentIndex(0);
+                programs->activated(0);
+            }
             if (step == 0 && title->isVisible() && source->currentData() == "offline" && !requests->load())
             {
                 ++step;
@@ -270,7 +287,7 @@ bool CheckImport(const QString& directory)
                                active->close();
                            }
                        });
-    const auto result = ImportGame(nullptr, library, settings, program, sources);
+    const auto result = ImportGame(nullptr, library, settings, folder, sources);
     check.stop();
     if (step != 3 || !result.id.empty() || requests->load() != 3 || QFileInfo::exists(directory + "/atri.db"))
     {

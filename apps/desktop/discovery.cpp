@@ -40,20 +40,16 @@ void LibraryWindow::dropEvent(QDropEvent* event)
     event->setDropAction(Qt::CopyAction);
     event->accept();
     const auto urls = event->mimeData()->urls();
-    if (urls.size() == 1 && urls.front().isLocalFile())
+    for (const auto& url : urls)
     {
-        const QFileInfo file(urls.front().toLocalFile());
+        if (!url.isLocalFile())
+        {
+            continue;
+        }
+        const QFileInfo file(url.toLocalFile());
         if (file.isDir() || CanScanProgram(file))
         {
             AddGame(file.filePath());
-            return;
-        }
-    }
-    for (const auto& url : urls)
-    {
-        if (url.isLocalFile())
-        {
-            Scan(QDir::toNativeSeparators(url.toLocalFile()));
         }
     }
 }
