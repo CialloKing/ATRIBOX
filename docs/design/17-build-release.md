@@ -6,7 +6,7 @@ C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用�
 
 [构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets 与 Concurrent。Windows 两种预设都带游戏监控后台。在加载工具链前按桌面选项启用 vcpkg 的 `desktop` 特性，构建 Qt Base 与 Qt Image Formats。
 
-Linux 的 `ATRIBOX` 和 macOS 的 `ATRIBOX.app` 在开发安装时保留 SDK 库搜索路径，需要保留对应的 vcpkg 安装树。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录按实际依赖收集 Qt 运行库，另带 Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
+Linux 的 `ATRIBOX` 和 macOS 的 `ATRIBOX.app` 在开发安装时保留 SDK 库搜索路径，需要保留对应的 vcpkg 安装树。macOS 使用动态 Qt 库，关闭 qtbase 的 framework 特性。当前基线将框架内的库名改写成 `@rpath/QtWidgets`，加载器在 SDK 的 lib 目录找不到同名文件。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录按实际依赖收集 Qt 运行库，另带 Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
 
 Windows 配置和增量构建使用同一控制台编码。输入、输出代码页不一致时，Ninja 可能无法识别本地化的 MSVC 头文件列表。若 `ninja -C build/windows-desktop -t deps` 对包含头文件的目标显示零依赖，可在开发者终端执行 `chcp.com 65001`，再用 `cmake --preset windows-desktop --fresh` 和 `cmake --build --preset windows-desktop --clean-first` 重建依赖。
 

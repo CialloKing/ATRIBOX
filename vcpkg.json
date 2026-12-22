@@ -24,7 +24,6 @@
             "opengl", "pcre2", "png", "sessionmanager", "testlib", "thread", "widgets",
             { "name": "windeployqt", "platform": "windows" },
             { "name": "securetransport", "platform": "osx" },
-            { "name": "framework", "platform": "osx" },
             { "name": "openssl", "platform": "linux" },
             { "name": "egl", "platform": "linux" },
             { "name": "fontconfig", "platform": "linux" },
