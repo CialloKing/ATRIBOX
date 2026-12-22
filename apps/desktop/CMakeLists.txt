@@ -16,18 +16,19 @@ set_target_properties(AtriBox PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BIN
 atribox_copy_runtime_dlls(AtriBox)
 
 install(TARGETS AtriBox
-    RUNTIME_DEPENDENCY_SET atribox-runtime
-    RUNTIME DESTINATION .
-    BUNDLE DESTINATION .)
+    RUNTIME_DEPENDENCY_SET atribox-desktop-runtime
+    RUNTIME DESTINATION . COMPONENT Desktop
+    BUNDLE DESTINATION . COMPONENT Desktop)
 # 月幕等来源提供 WebP 封面，部署时只带界面实际使用的插件。
 if(NOT TARGET Qt6::QWebpPlugin)
     message(FATAL_ERROR "Install Qt Image Formats or run cmake -P cmake/prepare-qt.cmake")
 endif()
 if(WIN32)
     # Windows 便携模式要求程序、Qt DLL 与 portable.flag 同目录。
-    install(FILES $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin> DESTINATION platforms)
-    install(FILES $<TARGET_FILE:Qt6::QJpegPlugin> $<TARGET_FILE:Qt6::QWebpPlugin> DESTINATION imageformats)
-    install(FILES qt.conf DESTINATION .)
+    install(FILES $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin> DESTINATION platforms COMPONENT Desktop)
+    install(FILES $<TARGET_FILE:Qt6::QJpegPlugin> $<TARGET_FILE:Qt6::QWebpPlugin>
+        DESTINATION imageformats COMPONENT Desktop)
+    install(FILES qt.conf DESTINATION . COMPONENT Desktop)
 else()
     # 开发安装可复用 SDK，同时从安装目录载入共享核心和 vcpkg 运行库。
     if(APPLE)

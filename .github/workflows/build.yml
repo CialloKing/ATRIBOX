@@ -1,12 +1,26 @@
 name: Core, CLI and Qt desktop
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      headless:
+        description: '仅验证无 Qt 构建，跳过桌面和 Windows 候选包'
+        type: boolean
+        default: false
+  schedule:
+    # 每周独立验证核心和命令行可在没有 Qt SDK 的环境中构建。
+    - cron: '17 3 * * 1'
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: ${{ matrix.platform }} / ${{ (github.event_name == 'schedule' || inputs.headless) && 'headless' || 'desktop' }}
+    env:
+      HEADLESS_ONLY: ${{ github.event_name == 'schedule' || inputs.headless == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -36,11 +50,15 @@ jobs:
           ref: ${{ steps.version.outputs.revision }}
           path: build/tools/vcpkg
           persist-credentials: false
-      - name: Install Linux build tools and Qt dependencies
+      - name: Install Linux build tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends autoconf autoconf-archive automake libtool \
+          sudo apt-get install -y --no-install-recommends autoconf autoconf-archive automake libtool
+      - name: Install Linux Qt dependencies
+        if: runner.os == 'Linux' && env.HEADLESS_ONLY != 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends \
             libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
             libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-xkb1 libfontconfig1 fonts-noto-cjk
       - name: Install macOS build tools
@@ -55,6 +73,7 @@ jobs:
           key: vcpkg-${{ matrix.os }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json') }}
           restore-keys: vcpkg-${{ matrix.os }}-
       - uses: actions/cache@v6
+        if: env.HEADLESS_ONLY != 'true'
         with:
           path: build/qt-6.12.0/*.7z
           key: qt-${{ matrix.os }}-${{ hashFiles('cmake/prepare-qt.cmake') }}
@@ -77,24 +96,43 @@ jobs:
           } else {
             & "$env:VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
           }
-          $release = "$env:PLATFORM-release"
-          cmake --preset $release
-          cmake --build --preset $release
-          ctest --preset $release
-          cmake --install "build/$release" --prefix build/stage
-          $core = if ($IsWindows) { 'atribox-core.dll' } elseif ($IsMacOS) { 'libatribox-core.dylib' } else { 'libatribox-core.so' }
-          if (!(Test-Path -LiteralPath "build/stage/$core" -PathType Leaf)) { throw 'Missing shared core library' }
-          & "./build/stage/atribox-cli" agent capabilities --json
+          $headless = $env:HEADLESS_ONLY -eq 'true'
+          if ($headless) {
+            # 显式禁用查找 Qt，独立检查不依赖构建机预装的 SDK。
+            $env:QTDIR = ''
+            $preset = "$env:PLATFORM-release"
+            cmake --preset $preset -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON
+          } else {
+            $env:QTDIR = ''
+            cmake -P cmake/prepare-qt.cmake
+            $env:QTDIR = (Resolve-Path build/qt-6.12.0).Path
+            $preset = "$env:PLATFORM-desktop"
+            cmake --preset $preset
+          }
+          cmake --build --preset $preset
+          ctest --preset $preset
 
-          cmake -P cmake/prepare-qt.cmake
-          $env:QTDIR = (Resolve-Path build/qt-6.12.0).Path
-          $desktop = "$env:PLATFORM-desktop"
-          cmake --preset $desktop
-          cmake --build --preset $desktop
-          ctest --preset $desktop
-          cmake --install "build/$desktop" --prefix build/stage-desktop
+          # 桌面与无界面安装复用一次构建，组件分别收集各自的动态依赖。
+          cmake --install "build/$preset" --prefix build/stage-headless --component Headless
+          $core = if ($IsWindows) { 'atribox-core.dll' } elseif ($IsMacOS) { 'libatribox-core.dylib' } else { 'libatribox-core.so' }
+          if (!(Test-Path -LiteralPath "build/stage-headless/$core" -PathType Leaf)) { throw 'Missing shared core library' }
+          $files = Get-ChildItem build/stage-headless -Recurse
+          if ($files | Where-Object { $_.Name -cmatch '^(lib)?Qt[56]|^AtriBox(\.exe|\.app)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
+            throw 'Desktop files in headless installation'
+          }
+          if ($files | Where-Object Name -Match '-test(\.exe)?$') { throw 'Test executable installed' }
+          & "./build/stage-headless/atribox-cli" agent capabilities --json
+          if ($headless) { exit 0 }
+
+          cmake --install "build/$preset" --prefix build/stage-desktop
           if (!(Test-Path -LiteralPath "build/stage-desktop/$core" -PathType Leaf)) { throw 'Missing shared core library' }
           & "./build/stage-desktop/atribox-cli" version --json
+          foreach ($file in Get-ChildItem build/stage-headless -File -Recurse) {
+            $relative = [IO.Path]::GetRelativePath((Resolve-Path build/stage-headless).Path, $file.FullName)
+            if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath "build/stage-desktop/$relative").Hash) {
+              throw "Different shared file: $relative"
+            }
+          }
           if (Get-ChildItem build/stage-desktop -File -Recurse -Include '*-test','*-test.exe') {
             throw 'Test executable installed'
           }
@@ -120,7 +158,7 @@ jobs:
             }
           }
       - name: Save verified Windows candidates
-        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch' && env.HEADLESS_ONLY != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: AtriBox-windows-x64

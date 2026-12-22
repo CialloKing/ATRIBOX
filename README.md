@@ -36,6 +36,17 @@ ctest --preset windows-release
 
 从旧版静态构建目录切换时，首次配置加 `--fresh`，清除旧依赖路径缓存。
 
+桌面预设构建一次后，可分别安装无界面版和完整桌面版。`Headless` 包含核心、CLI、Windows 后台、依赖库、文档与 Skill，`Desktop` 追加 Qt 程序和运行库。不指定组件时安装两者。
+
+```powershell
+cmake --install build/windows-desktop --prefix build/stage-headless --component Headless
+cmake --install build/windows-desktop --prefix build/stage-desktop
+```
+
+Linux 和 macOS 使用对应桌面预设的构建目录。两种安装复用同一批核心和 CLI 二进制，无界面目录不包含 Qt。Linux 和 macOS 的桌面开发安装仍需保留 Qt SDK。
+
+日常 CI 将六次预设构建减为三个平台各构建一次桌面预设，再检查两种安装结果。每周单独运行三平台无 Qt 构建，手动运行工作流时也可勾选 `headless`。默认手动运行另生成并验收 Windows 候选包。六个本地构建预设保持可用。
+
 ## Linux 和 macOS 桌面
 
 在 Ubuntu 24.04 安装构建工具和 Qt 所需的系统库。仅构建无界面版时可以省略第二条命令。

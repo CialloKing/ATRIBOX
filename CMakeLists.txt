@@ -117,9 +117,9 @@ target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json unofficia
                       PRIVATE CURL::libcurl BLAKE3::blake3
                               pugixml::pugixml unofficial-sodium::sodium zstd::libzstd)
 install(TARGETS atribox-core
-    RUNTIME_DEPENDENCY_SET atribox-runtime
-    RUNTIME DESTINATION .
-    LIBRARY DESTINATION .)
+    RUNTIME_DEPENDENCY_SET atribox-headless-runtime
+    RUNTIME DESTINATION . COMPONENT Headless
+    LIBRARY DESTINATION . COMPONENT Headless)
 if(WIN32)
     target_link_libraries(atribox-core PRIVATE winhttp version crypt32)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/application/presets_windows.cpp
@@ -130,7 +130,8 @@ if(WIN32)
     add_executable(atriboxd apps/daemon/main.cpp)
     target_link_libraries(atriboxd PRIVATE atribox-core CLI11::CLI11)
     atribox_copy_runtime_dlls(atriboxd)
-    install(TARGETS atriboxd RUNTIME_DEPENDENCY_SET atribox-runtime RUNTIME DESTINATION .)
+    install(TARGETS atriboxd RUNTIME_DEPENDENCY_SET atribox-headless-runtime
+        RUNTIME DESTINATION . COMPONENT Headless)
 elseif(UNIX)
     target_sources(atribox-core PRIVATE src/application/launch_posix.cpp src/platform/process_posix.cpp)
 endif()
@@ -141,14 +142,15 @@ add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sess
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
 atribox_copy_runtime_dlls(atribox-cli)
-install(TARGETS atribox-cli RUNTIME_DEPENDENCY_SET atribox-runtime RUNTIME DESTINATION .)
+install(TARGETS atribox-cli RUNTIME_DEPENDENCY_SET atribox-headless-runtime
+    RUNTIME DESTINATION . COMPONENT Headless)
 install(FILES LICENSE docs/design/13-cli.md docs/design/14-mcp.md docs/design/15-agent.md
-              docs/design/16-error-recovery.md DESTINATION .)
-install(FILES src/core/unihan/LICENSE.txt DESTINATION licenses RENAME Unicode-17.0.0.txt)
-install(FILES skills/atribox/SKILL.md DESTINATION skills/atribox)
+              docs/design/16-error-recovery.md DESTINATION . COMPONENT Headless)
+install(FILES src/core/unihan/LICENSE.txt DESTINATION licenses RENAME Unicode-17.0.0.txt COMPONENT Headless)
+install(FILES skills/atribox/SKILL.md DESTINATION skills/atribox COMPONENT Headless)
 foreach(dependency IN ITEMS blake3 cli11 curl libsodium libssh2 nlohmann-json openssl pugixml sqlite3 zlib zstd)
     install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright"
-            DESTINATION "licenses/${dependency}")
+            DESTINATION "licenses/${dependency}" COMPONENT Headless)
 endforeach()
 
 if(ATRIBOX_DESKTOP)
@@ -168,16 +170,25 @@ elseif(APPLE)
 else()
     list(APPEND _atribox_post_exclude_regexes "^/lib/.*" "^/usr/lib/.*")
 endif()
+set(_atribox_runtime_components Headless)
 if(ATRIBOX_DESKTOP)
-    list(APPEND _atribox_runtime_directories "$<TARGET_FILE_DIR:Qt6::Core>")
+    list(APPEND _atribox_runtime_components Desktop)
 endif()
-install(RUNTIME_DEPENDENCY_SET atribox-runtime
-    PRE_EXCLUDE_REGEXES ${_atribox_pre_exclude_regexes}
-    POST_EXCLUDE_REGEXES ${_atribox_post_exclude_regexes}
-    DIRECTORIES ${_atribox_runtime_directories}
-    RUNTIME DESTINATION .
-    LIBRARY DESTINATION .
-    FRAMEWORK DESTINATION .)
+foreach(component IN LISTS _atribox_runtime_components)
+    # 分开扫描入口的依赖，避免从桌面构建导出无界面包时带入 Qt。
+    string(TOLOWER "${component}" runtime)
+    set(directories ${_atribox_runtime_directories})
+    if(component STREQUAL "Desktop")
+        list(APPEND directories "$<TARGET_FILE_DIR:Qt6::Core>")
+    endif()
+    install(RUNTIME_DEPENDENCY_SET atribox-${runtime}-runtime
+        PRE_EXCLUDE_REGEXES ${_atribox_pre_exclude_regexes}
+        POST_EXCLUDE_REGEXES ${_atribox_post_exclude_regexes}
+        DIRECTORIES ${directories}
+        RUNTIME DESTINATION . COMPONENT ${component}
+        LIBRARY DESTINATION . COMPONENT ${component}
+        FRAMEWORK DESTINATION . COMPONENT ${component})
+endforeach()
 
 if(BUILD_TESTING)
     add_executable(atribox-library-test tests/library.cpp)
