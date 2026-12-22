@@ -5,6 +5,7 @@
 #include "application/worker.hpp"
 #include "async.hpp"
 #include "history.hpp"
+#include "removal.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -254,14 +255,18 @@ void LibraryWindow::ShowSessions()
     {
         const auto row = rows.at(table.currentRow());
         bool ok = false;
+        Removal removal;
         std::int64_t seconds = 0;
         if (erase)
         {
-            ok = QMessageBox::question(&dialog, Ui("移除会话", "Remove session", "記録を削除"),
-                                       Ui("移除选中的游玩记录？", "Remove the selected session?",
-                                          "選択した記録を削除しますか？"),
-                                       QMessageBox::Yes | QMessageBox::Cancel,
-                                       QMessageBox::Cancel) == QMessageBox::Yes;
+            const auto impact = QString(Ui("从本机移除 %1 的会话？累计时长将减少 %2。快照和游戏文件保留。",
+                                           "Remove the session from %1 on this device? Playtime drops by %2. "
+                                           "Snapshots and game files stay intact.",
+                                           "%1 の記録をこの端末から削除しますか？合計時間は %2 "
+                                           "減ります。スナップショットとゲームファイルは保持されます。"))
+                                    .arg(history::Time(row.started_at), history::Duration(row.seconds));
+            removal = ConfirmRemoval(&dialog, Ui("移除会话", "Remove session", "記録を削除"), impact);
+            ok = removal.confirmed;
         }
         else
         {
@@ -271,7 +276,8 @@ void LibraryWindow::ShowSessions()
         }
         if (ok)
         {
-            const auto result = time.Edit(row.id, row.revision, seconds, erase);
+            const auto result =
+                erase ? time.Remove(row.id, row.revision, removal) : time.Edit(row.id, row.revision, seconds);
             if (const auto* error = std::get_if<Error>(&result))
             {
                 Report(*error);

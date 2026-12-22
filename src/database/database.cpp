@@ -125,6 +125,7 @@ CREATE TABLE sessions (
     checked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     elapsed_ms INTEGER NOT NULL DEFAULT 0 CHECK(elapsed_ms >= 0),
     state TEXT NOT NULL DEFAULT 'running' CHECK(state IN ('running','completed','interrupted','deleted')),
+    deleted_by TEXT CHECK(deleted_by IS NULL OR state='deleted'),
     revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
     tick_ms INTEGER NOT NULL DEFAULT 0,
     processes TEXT NOT NULL DEFAULT ''

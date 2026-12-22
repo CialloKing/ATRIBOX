@@ -940,6 +940,18 @@ void CheckSessions(const fs::path& root)
     Require(Value(folders.List()).front().Contains(game.id) && Value(library.List()).size() == 2,
             "collection removal");
     Value(library.Remove(other.id, std::nullopt, false, true));
+    Removal removal;
+    removal.propagate = true;
+    Require(std::get<Error>(restarted.Remove(session.id, 2, removal)).exit_code == 6, "unconfirmed deletion");
+    removal.preview = true;
+    Require(Value(restarted.Remove(session.id, 2, removal)).seconds == 60 &&
+                Value(restarted.List(game.id)).size() == 2,
+            "session deletion preview");
+    removal.preview = false;
+    removal.confirmed = true;
+    Require(Value(restarted.Remove(session.id, 2, removal)).revision == 3 &&
+                Value(restarted.List(game.id)).size() == 1,
+            "session deletion");
     Journal journal(file);
     Route route;
     route.name = "隐藏分支";

@@ -34,14 +34,14 @@ void Baseline(Database& db, const std::string& id, const Names& markers, bool sa
 
 std::size_t IncomingSessions(Database& db, const Main& main, const Mapping& mapping)
 {
-    auto row = db.Prepare("SELECT revision FROM sessions WHERE id=?");
+    auto row = db.Prepare("SELECT revision,state='deleted' AND deleted_by IS NULL FROM sessions WHERE id=?");
     std::size_t incoming = 0;
     for (const auto& [id, session] : main.sessions)
     {
         if (main.editions.at(session.at("edition_id").get<std::string>()) == mapping.remoteGame)
         {
             row.Bind(1, id);
-            if (!row.Step() || row.Number(0) < session.at("revision").get<std::int64_t>())
+            if (!row.Step() || (!row.Number(1) && row.Number(0) < session.at("revision").get<std::int64_t>()))
             {
                 ++incoming;
             }
@@ -259,15 +259,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         for (const auto& item : editions)
         {
             Records delta;
-            const auto local = LocalSessions(db, item);
-            for (const auto& [key, row] : local)
-            {
-                if (!main.sessions.contains(key) || main.sessions.at(key).at("revision") < row.at("revision"))
-                {
-                    delta.emplace(key, row);
-                }
-            }
-            MergeSessions(main.sessions, local);
+            MergeSessions(main.sessions, LocalSessions(db, item), &delta);
             auto& count = range.at("sessions").at("upload");
             count = count.get<std::size_t>() + delta.size();
             if ((item.remoteEdition == edition && changed) || !delta.empty())

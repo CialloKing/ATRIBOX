@@ -212,17 +212,24 @@ Result<Sessions> Playtime::List(const std::string& game) const
                   });
 }
 
-Result<Session> Playtime::Edit(const std::string& id, std::int64_t revision, std::int64_t seconds,
-                               bool remove) const
+namespace
 {
-    return Invoke(file_, Access::Write,
+Result<Session> ChangeSession(const fs::path& file, const std::string& id, std::int64_t revision,
+                              std::int64_t seconds, const Removal* remove)
+{
+    const auto access = remove && remove->preview ? Access::Read : Access::Write;
+    return Invoke(file, access,
                   [&](Database& db)
                   {
+                      if (remove)
+                      {
+                          remove->Validate();
+                      }
                       if (seconds < 0 || seconds > std::numeric_limits<std::int64_t>::max() / 1000)
                       {
                           throw Error(2, "INVALID_DURATION", "时长必须是有效的非负秒数");
                       }
-                      Transaction transaction(db);
+                      Transaction transaction(db, access);
                       const auto rows = ReadSessions(db, "", RequireText(id));
                       if (rows.empty() || rows.front().state == "deleted")
                       {
@@ -237,6 +244,11 @@ Result<Session> Playtime::Edit(const std::string& id, std::int64_t revision, std
                       {
                           throw Error(7, "REVISION_CONFLICT", "会话已变化，请重新读取");
                       }
+                      if (remove && remove->preview)
+                      {
+                          transaction.Commit();
+                          return current;
+                      }
                       if (remove || current.seconds != seconds)
                       {
                           auto history =
@@ -244,19 +256,32 @@ Result<Session> Playtime::Edit(const std::string& id, std::int64_t revision, std
                                          "SELECT id,revision,elapsed_ms,state FROM sessions WHERE id=?");
                           history.Bind(1, id);
                           history.Step();
-                          auto edit =
-                              db.Prepare("UPDATE sessions SET revision=revision+1, "
-                                         "elapsed_ms=CASE WHEN ?1 THEN elapsed_ms ELSE ?2 END, "
-                                         "state=CASE WHEN ?1 THEN 'deleted' ELSE state END WHERE id=?3");
-                          edit.Bind(1, remove);
+                          auto edit = db.Prepare(
+                              "UPDATE sessions SET revision=revision+1, "
+                              "elapsed_ms=CASE WHEN ?1 THEN elapsed_ms ELSE ?2 END, "
+                              "state=CASE WHEN ?1 THEN 'deleted' ELSE state END, "
+                              "deleted_by=CASE WHEN ?4 THEN (SELECT id FROM devices) END WHERE id=?3");
+                          edit.Bind(1, remove != nullptr);
                           edit.Bind(2, seconds * 1000);
                           edit.Bind(3, id);
+                          edit.Bind(4, remove && remove->propagate);
                           edit.Step();
                       }
                       auto result = ReadSessions(db, "", id).front();
                       transaction.Commit();
                       return result;
                   });
+}
+} // namespace
+
+Result<Session> Playtime::Edit(const std::string& id, std::int64_t revision, std::int64_t seconds) const
+{
+    return ChangeSession(file_, id, revision, seconds, nullptr);
+}
+
+Result<Session> Playtime::Remove(const std::string& id, std::int64_t revision, Removal request) const
+{
+    return ChangeSession(file_, id, revision, 0, &request);
 }
 
 Result<bool> Playtime::Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush,

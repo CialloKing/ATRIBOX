@@ -47,7 +47,9 @@ void ValidateSession(const Json& record)
     {
         const auto& state = version.at("state");
         const auto& duration = version.at("elapsed_ms");
-        Require(version.size() == 2 &&
+        const bool source = version.contains("deleted_by");
+        Require(version.size() == (source ? 3 : 2) &&
+                (!source || (state == "deleted" && Identifier(version.at("deleted_by")))) &&
                 (state == "completed" || state == "interrupted" ||
                  (state == "deleted" && &version == &versions.back())) &&
                 duration.is_number_integer() && duration.get<std::int64_t>() >= 0);
@@ -174,9 +176,9 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, Index
 Records LocalSessions(Database& db, const Mapping& mapping)
 {
     // 运行中会话的最后计时点仍在变化，只发布已封口的记录。
-    auto rows =
-        db.Prepare("SELECT id,device_id,started_at,checked_at,revision,state,elapsed_ms FROM sessions "
-                   "WHERE edition_id=? AND state<>'running'");
+    auto rows = db.Prepare(
+        "SELECT id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by FROM sessions "
+        "WHERE edition_id=? AND state<>'running' AND (state<>'deleted' OR deleted_by IS NOT NULL)");
     rows.Bind(1, mapping.edition);
     Records result;
     while (rows.Step())
@@ -197,33 +199,54 @@ Records LocalSessions(Database& db, const Mapping& mapping)
             versions.push_back(Version(history, 0));
         }
         versions.push_back(Version(rows, 5));
+        if (!rows.Text(7).empty())
+        {
+            versions.back()["deleted_by"] = rows.Text(7);
+        }
         ValidateSession(row);
     }
     return result;
 }
 
-void MergeSessions(Records& into, const Records& from)
+void MergeSessions(Records& into, const Records& from, Records* changes)
 {
     for (const auto& [id, row] : from)
     {
         auto [found, inserted] = into.emplace(id, row);
-        if (inserted || found->second == row)
+        if (inserted)
+        {
+            if (changes)
+            {
+                changes->emplace(id, row);
+            }
+            continue;
+        }
+        if (found->second == row)
         {
             continue;
         }
         auto& old = found->second;
         const auto& a = old.at("versions");
         const auto& b = row.at("versions");
-        // 仅接受同一记录的严格后继。两端改了同一修订时不按设备时钟决定胜者。
+        // 两台设备删除同一修订时按来源稳定收敛。时长分歧仍交给用户处理。
+        const bool sameDelete = a.size() == b.size() && a.back().at("state") == "deleted" &&
+                                b.back().at("state") == "deleted" &&
+                                a.back().at("elapsed_ms") == b.back().at("elapsed_ms");
+        const auto shared = std::min(a.size(), b.size()) - (sameDelete ? 1 : 0);
         if (old.at("edition_id") != row.at("edition_id") || old.at("device_id") != row.at("device_id") ||
             old.at("started_at") != row.at("started_at") || old.at("checked_at") != row.at("checked_at") ||
-            !std::equal(a.begin(), a.begin() + std::min(a.size(), b.size()), b.begin()))
+            !std::equal(a.begin(), a.begin() + shared, b.begin()))
         {
             throw Error(7, "SESSION_CONFLICT", "同一会话存在不兼容的修订，保留双方记录");
         }
-        if (b.size() > a.size())
+        if (b.size() > a.size() ||
+            (sameDelete && b.back().value("deleted_by", "") > a.back().value("deleted_by", "")))
         {
             old = row;
+            if (changes)
+            {
+                changes->emplace(id, row);
+            }
         }
     }
 }
@@ -241,12 +264,26 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records)
         }
         const auto& versions = row.at("versions");
         const auto& last = versions.back();
+        // 本机移除不写远端标记，也不能被其他设备仍在使用的同一会话重新导入。
+        if (!current.contains(id))
+        {
+            auto hidden = db.Prepare("SELECT 1 FROM sessions WHERE id=? AND edition_id=? "
+                                     "AND state='deleted' AND deleted_by IS NULL");
+            hidden.Bind(1, id);
+            hidden.Bind(2, mapping.edition);
+            if (hidden.Step())
+            {
+                continue;
+            }
+        }
         auto save = db.Prepare(R"sql(
-            INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms)
-            VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,
-                state=excluded.state, elapsed_ms=excluded.elapsed_ms
-            WHERE sessions.edition_id=excluded.edition_id AND sessions.revision<excluded.revision
-              AND sessions.state NOT IN ('running','deleted')
+            INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,CASE WHEN ?7='deleted' THEN ?9 END)
+            ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, state=excluded.state,
+                elapsed_ms=excluded.elapsed_ms, deleted_by=excluded.deleted_by
+            WHERE sessions.edition_id=excluded.edition_id AND (
+                (sessions.revision<excluded.revision AND sessions.state NOT IN ('running','deleted')) OR
+                (sessions.revision=excluded.revision AND sessions.state='deleted' AND excluded.state='deleted'))
         )sql");
         save.Bind(1, id);
         save.Bind(2, mapping.edition);
@@ -256,6 +293,7 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records)
         save.Bind(6, row.at("revision").get<std::int64_t>());
         save.Bind(7, last.at("state").get<std::string>());
         save.Bind(8, last.at("elapsed_ms").get<std::int64_t>());
+        save.Bind(9, last.value("deleted_by", ""));
         const auto before = db.Changes();
         save.Step();
         Require(db.Changes() == before + 1);

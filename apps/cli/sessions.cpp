@@ -27,7 +27,8 @@ struct Options
     std::string game, installation, id;
     std::vector<std::string> executables;
     std::int64_t revision = 0, seconds = 0;
-    bool reset = false, confirmed = false;
+    bool reset = false;
+    Removal removal;
     Json Run(const Library& library, const std::string& action) const
     {
         Playtime time(library.File());
@@ -40,13 +41,17 @@ struct Options
             }
             return result;
         }
-        if (action == "update" || action == "remove")
+        if (action == "update")
         {
-            if (action == "remove" && !confirmed)
-            {
-                throw Error(6, "CONFIRMATION_REQUIRED", "移除会话需要 --yes 确认");
-            }
-            return Describe(Unwrap(time.Edit(id, revision, seconds, action == "remove")));
+            return Describe(Unwrap(time.Edit(id, revision, seconds)));
+        }
+        if (action == "remove")
+        {
+            auto impact = Describe(Unwrap(time.Remove(id, revision, removal)));
+            impact["dry_run"] = removal.preview;
+            impact["propagate"] = removal.propagate;
+            impact["files_deleted"] = 0;
+            return impact;
         }
         std::vector<std::filesystem::path> paths;
         for (const auto& name : executables)
@@ -91,7 +96,9 @@ void RegisterSessions(CLI::App& app, Command& command)
     auto* update = group->add_subcommand("update", "修正已结束会话的时长");
     update->add_option("--seconds", args->seconds)->required()->check(CLI::NonNegativeNumber);
     auto* remove = group->add_subcommand("remove", "逻辑删除会话");
-    remove->add_flag("--yes", args->confirmed);
+    auto* preview = remove->add_flag("--dry-run", args->removal.preview);
+    remove->add_flag("--yes", args->removal.confirmed)->excludes(preview);
+    remove->add_flag("--propagate", args->removal.propagate, "下次同步时向允许上传会话的目标传递删除");
     for (auto* sub : group->get_subcommands(nullptr))
     {
         if (sub == update || sub == remove)

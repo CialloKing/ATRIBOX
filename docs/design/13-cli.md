@@ -21,7 +21,7 @@
 | session track | --game、--installation、--if-revision，使用一个或多个 --executable 指定实际程序，或 --reset 恢复跟踪启动程序 |
 | session list | installation_id 只在本机能确认实际安装实例时提供，否则为 null。查看最近持久化的会话，可选 --game。运行中时长以最近计时点为准 |
 | session update | --id、--if-revision、--seconds，手工修正已结束会话 |
-| session remove | --id、--if-revision、--yes，逻辑移除已结束会话 |
+| session remove | --id、--if-revision，--dry-run 预览扣除的秒数，--yes 仅本机移除已结束会话。另加 --propagate 才随下次会话上传同步删除 |
 | review show | --game 读取作品级个人记录和当前 revision。rating 为 0 表示未评分 |
 | review set | --game、--if-revision，完整替换个人记录。可传 --rating 1 到 10、多个 --tag 及 --note。省略字段清空，全部清除用 --clear |
 | route list | --game。默认只返回剧透占位，本机所有者可用 --reveal 展开 |

@@ -2,7 +2,7 @@
 
 #include "core/export.hpp"
 
-#include "core/result.hpp"
+#include "application/removal.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -56,8 +56,9 @@ class Playtime
                                             const std::vector<std::filesystem::path>& programs,
                                             std::int64_t revision) const;
     ATRIBOX_API Result<Sessions> List(const std::string& game = "") const;
-    ATRIBOX_API Result<Session> Edit(const std::string& id, std::int64_t revision, std::int64_t seconds,
-                                     bool remove = false) const;
+    ATRIBOX_API Result<Session> Edit(const std::string& id, std::int64_t revision,
+                                     std::int64_t seconds) const;
+    ATRIBOX_API Result<Session> Remove(const std::string& id, std::int64_t revision, Removal request) const;
 
     // 仅由持有当前档案监控权的后台调用。时间参数必须排除系统休眠。
     ATRIBOX_API Result<bool> Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush = false,

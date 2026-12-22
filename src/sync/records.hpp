@@ -44,6 +44,6 @@ void ValidateSession(const Json& record);
 Main ReadMain(const Repository& git, const Index& refs);
 void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes);
 Records LocalSessions(Database& db, const Mapping& mapping);
-void MergeSessions(Records& into, const Records& from);
+void MergeSessions(Records& into, const Records& from, Records* changes = nullptr);
 void SaveSessions(Database& db, const Mapping& mapping, const Records& records);
 } // namespace atri::sync
