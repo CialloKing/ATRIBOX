@@ -103,7 +103,20 @@ inline QStringList SubjectTitles(const atri::Subject& item, const atri::Subject*
 inline QString SubjectLabel(const atri::Subject& item, atri::MetadataLanguage language)
 {
     return SubjectTitles(item, nullptr, language).join("  ·  ") + "\n" +
-           QString::fromStdString(item.external_id) + "   " + SubjectSummary(item, {"released", "developer"});
+           QString::fromStdString(item.external_id) + "   " +
+           SubjectSummary(item, {"released", "developer", "edition"});
+}
+
+inline atri::Subject LocalSubject(const atri::Metadata& info, const std::string& title)
+{
+    atri::Subject item;
+    item.references = info.external_ids;
+    for (const auto& [key, value] : info.fields)
+    {
+        item.fields[key] = value.value;
+    }
+    item.fields["aliases"] += "\n" + title;
+    return item;
 }
 
 inline QStringList FieldLabels()

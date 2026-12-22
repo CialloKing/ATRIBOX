@@ -290,13 +290,8 @@ void BatchDialog::Inspect(int i)
         }
         item.title = std::get<Game>(game).title;
         title->setText(Text(item.title + " · " + item.game.substr(0, 8)));
-        row.anchor.references = row.current.external_ids;
-        for (const auto& [key, value] : row.current.fields)
-        {
-            row.anchor.fields[key] = value.value;
-        }
     }
-    row.anchor.fields["aliases"] += "\n" + item.title;
+    row.anchor = LocalSubject(row.current, item.title);
     if (!item.edition.empty())
     {
         row.anchor.fields["edition"] = item.edition;
