@@ -13,7 +13,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QScrollArea>
@@ -311,27 +310,28 @@ void LibraryWindow::ResumeGame(const std::string& id)
         return;
     }
     const auto& last = sessions.front();
-    if (programs_->count() > 1)
+    const auto edition = QString::fromStdString(last.edition_id);
+    const auto index = programs_->findData(QString::fromStdString(last.installation_id));
+    if (index >= 0 && programs_->itemData(index, editionRole) == edition)
     {
-        programs_->setCurrentIndex(programs_->findData(QString::fromStdString(last.installation_id)));
-        if (programs_->currentIndex() < 0)
+        programs_->setCurrentIndex(index);
+    }
+    else
+    {
+        // 同步来的会话和已解绑的程序没有本机提示，不能沿用其他版本的上次选择。
+        const auto version = programs_->findData(edition, editionRole);
+        if (version >= 0 && !programs_->itemData(version).isValid())
         {
+            programs_->setCurrentIndex(version);
+            EditGame(Action::Install);
+            return;
+        }
+        if (programs_->count() > 1 || version < 0)
+        {
+            programs_->setCurrentIndex(-1);
             programs_->showPopup();
             return;
         }
-    }
-    if (!programs_->currentData().isValid())
-    {
-        EditGame(Action::Install);
-        return;
-    }
-    if (last.installation_id.empty() && Current()->editions.size() > 1)
-    {
-        QMessageBox::information(this, brandName,
-                                 Ui("上次游玩的版本无法确定安装实例，请核对后启动。",
-                                    "Check the installation before launching this edition.",
-                                    "インストール先を確認してから起動してください。"));
-        return;
     }
     if (!QFileInfo(programs_->currentData(Qt::ToolTipRole).toString()).isFile())
     {

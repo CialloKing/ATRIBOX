@@ -592,6 +592,9 @@ QWidget* LibraryWindow::Details()
     menu->addAction(Ui("重新定位所选程序…", "Locate program…", "プログラムの再指定…"), this,
                     &LibraryWindow::RelocateProgram)
         ->setObjectName("game.relocate");
+    menu->addAction(Ui("解绑所选程序…", "Unlink program…", "プログラムの登録解除…"), this,
+                    &LibraryWindow::UnlinkProgram)
+        ->setObjectName("game.unlink");
     menu->addAction(Ui("预览封面", "Preview cover", "表紙のプレビュー"), this, &LibraryWindow::PreviewCover)
         ->setObjectName("ui.preview");
     menu->addAction(Ui("更换或裁剪封面…", "Change or crop cover…", "表紙の変更・切り抜き…"), this,
@@ -701,7 +704,8 @@ QWidget* LibraryWindow::Details()
             });
     programs_ = new QComboBox;
     programs_->setObjectName("installations");
-    programs_->setAccessibleName(Ui("安装实例", "Installation", "インストール先"));
+    programs_->setAccessibleName(
+        Ui("版本与本机安装实例", "Edition and local installation", "バージョンとインストール先"));
     programs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     layout->addWidget(programs_);
 #ifdef Q_OS_WIN
@@ -756,10 +760,18 @@ QWidget* LibraryWindow::Details()
     identity_ = Label("", "small");
     identity_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     identity_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    identity_->setToolTip(Ui("作品 ID", "Game ID", "作品 ID"));
     layout->addWidget(identity_);
     layout->addStretch();
-    connect(programs_, &QComboBox::currentIndexChanged, this, &LibraryWindow::ShowProgram);
+    connect(programs_, &QComboBox::currentIndexChanged, this,
+            [this](int index)
+            {
+                if (index >= 0 && Current())
+                {
+                    const auto role = programs_->currentData().isValid() ? Qt::UserRole : editionRole;
+                    RememberProgram(Current()->id, programs_->currentData(role).toString().toStdString());
+                }
+                ShowProgram();
+            });
     return scroll;
 }
 
@@ -914,6 +926,7 @@ void LibraryWindow::ShowDetails()
         programs_->clear();
         path_->clear();
         identity_->clear();
+        identity_->setToolTip(QString());
         return;
     }
     const bool saved = !collections_.empty() && collections_.front().Contains(game->id);
@@ -964,7 +977,6 @@ void LibraryWindow::ShowDetails()
         QString("color: %1;")
             .arg(
                 QColor(status.color).lighter(palette().base().color().lightness() < 128 ? 155 : 100).name()));
-    identity_->setText(Text(game->id));
     const auto date = QDateTime::fromString(Text(game->created_at), Qt::ISODateWithMs).toLocalTime();
     added_->setText(Ui("添加于  ", "Added  ", "追加日  ") + date.toString("yyyy-MM-dd"));
     QPixmap banner(art_->size() * devicePixelRatioF());
@@ -1030,13 +1042,26 @@ void LibraryWindow::ShowDetails()
         transition->start(QAbstractAnimation::DeleteWhenStopped);
     }
 
-    const auto previous = programs_->currentData();
     {
         const QSignalBlocker block(programs_);
         programs_->clear();
-        programs_->setPlaceholderText(QString());
+        programs_->setPlaceholderText(Ui("请选择版本与安装实例", "Choose an edition or installation",
+                                         "バージョンとインストール先を選択"));
+        const auto previous = settings_.value("installation/" + Text(game->id)).toString();
+        int programIndex = -1;
         for (const auto& edition : game->editions)
         {
+            const auto editionId = Text(edition.id);
+            if (edition.installations.empty())
+            {
+                programs_->addItem(Text(edition.name) +
+                                   Ui("  ·  未安装", "  ·  Not installed", "  ·  未インストール"));
+                programs_->setItemData(programs_->count() - 1, editionId, editionRole);
+                if (previous == editionId)
+                {
+                    programIndex = programs_->count() - 1;
+                }
+            }
             for (const auto& installation : edition.installations)
             {
                 const auto path = Text(installation.executable);
@@ -1046,21 +1071,22 @@ void LibraryWindow::ShowDetails()
                 programs_->addItem(mode + Text(edition.name) + "  ·  " + QFileInfo(path).fileName(),
                                    Text(installation.id));
                 programs_->setItemData(programs_->count() - 1, path, Qt::ToolTipRole);
+                programs_->setItemData(programs_->count() - 1, editionId, editionRole);
+                if (previous == Text(installation.id))
+                {
+                    programIndex = programs_->count() - 1;
+                }
             }
         }
-        if (programs_->count() == 0)
-        {
-            const auto name = game->editions.empty() ? QString() : Text(game->editions.front().name);
-            programs_->addItem(name + Ui("  ·  未安装", "  ·  Not installed", "  ·  未インストール"));
-        }
-        else if (programs_->count() > 1)
-        {
-            programs_->setPlaceholderText(
-                Ui("请选择安装实例", "Choose an installation", "インストール先を選択"));
-            programs_->setCurrentIndex(programs_->findData(previous));
-        }
+        // 列表顺序和程序名都可能重复或改变，只按档案中的稳定 ID 恢复选择。
+        programs_->setCurrentIndex(programs_->count() == 1 ? 0 : programIndex);
     }
     ShowProgram();
+}
+
+void LibraryWindow::RememberProgram(const std::string& game, const std::string& selection)
+{
+    settings_.setValue("installation/" + Text(game), Text(selection));
 }
 
 void LibraryWindow::ShowProgram()
@@ -1070,9 +1096,32 @@ void LibraryWindow::ShowProgram()
     path_->setText(path_->fontMetrics().elidedText(path, Qt::ElideMiddle, 256));
     path_->setVisible(!path.isEmpty());
     programs_->setEnabled(programs_->count() > 1);
+    const auto installation = programs_->currentData().toString().toStdString();
+    for (auto* action : gameMenu_->actions())
+    {
+        if (action->objectName() == "game.relocate" || action->objectName() == "game.unlink")
+        {
+            action->setEnabled(!installation.empty());
+        }
+    }
+    if (const auto* game = Current())
+    {
+        QString ids = Ui("作品 ID", "Game ID", "作品 ID") + QString("  ") + Text(game->id);
+        if (programs_->currentIndex() >= 0)
+        {
+            ids += QString("\n") + Ui("版本 ID", "Edition ID", "バージョン ID") + "  " +
+                   programs_->currentData(editionRole).toString();
+        }
+        if (!installation.empty())
+        {
+            ids += QString("\n") + Ui("安装 ID", "Installation ID", "インストール ID") + "  " +
+                   Text(installation);
+        }
+        identity_->setText(ids);
+        identity_->setToolTip(ids);
+    }
 #ifdef Q_OS_WIN
     launchPresets_->clear();
-    const auto installation = programs_->currentData().toString().toStdString();
     launchPresets_->setEnabled(!installation.empty());
     reviewPreset_->setEnabled(!installation.empty());
     if (!installation.empty())
@@ -1297,6 +1346,8 @@ void LibraryWindow::StartGame()
 #else
     LaunchRequest preview;
     preview.preview = true;
+    preview.installation_id = id;
+    preview.expected_revision = game->revision;
     const auto checked = Launch(library_, game->id, preview);
     if (const auto* error = std::get_if<Error>(&checked))
     {

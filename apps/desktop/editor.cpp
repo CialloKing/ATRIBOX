@@ -59,13 +59,66 @@ void LibraryWindow::RelocateProgram()
     }
 }
 
-void LibraryWindow::EditGame(Action action)
+void LibraryWindow::UnlinkProgram()
 {
-    const auto* game = Current();
-    if (!game)
+    const auto installation = programs_->currentData().toString().toStdString();
+    if (!Current() || installation.empty())
     {
         return;
     }
+    const auto game = *Current();
+    const auto preview = library_.Unlink(game.id, installation, game.revision, true, false);
+    if (const auto* error = std::get_if<Error>(&preview))
+    {
+        Report(*error);
+        Refresh(game.id);
+        return;
+    }
+    const auto& change = std::get<UnlinkResult>(preview);
+    QMessageBox prompt(
+        QMessageBox::Question, Ui("解绑程序", "Unlink program", "プログラムの登録解除"),
+        Ui("仅解除这项安装关联？", "Unlink just this installation?", "この登録だけを解除しますか？"),
+        QMessageBox::Yes | QMessageBox::Cancel, this);
+    prompt.setDefaultButton(QMessageBox::Cancel);
+    prompt.setTextFormat(Qt::PlainText);
+    const auto impact =
+        QString(Ui("将移除启动方案 %1 项、跟踪程序 %2 项、存档规则 %3 项和待重试传输 %4 "
+                   "项。\n保留游戏文件、版本、会话和快照。",
+                   "Remove %1 launch presets, %2 tracked programs, %3 save rules and %4 pending "
+                   "transfers.\nGame files, editions, sessions and snapshots will be kept.",
+                   "起動設定 %1 件、追跡プログラム %2 件、セーブ規則 %3 件、再試行待ちの転送 %4 "
+                   "件を削除します。\nゲームファイル、バージョン、履歴、スナップショットは保持します。"))
+            .arg(change.presets)
+            .arg(change.tracked_programs)
+            .arg(change.rule_revision > 0 ? 1 : 0)
+            .arg(change.pending_transfers);
+    prompt.setInformativeText(QString::fromStdString(game.title) + " · " + programs_->currentText() + "\n" +
+                              programs_->currentData(Qt::ToolTipRole).toString() + "\n" +
+                              QString::fromStdString(installation) + "\n\n" + impact);
+    if (prompt.exec() != QMessageBox::Yes)
+    {
+        return;
+    }
+    const auto result = library_.Unlink(game.id, installation, game.revision, false, true);
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        Report(*error);
+    }
+    else
+    {
+        RememberProgram(game.id, change.edition_id);
+    }
+    Refresh(game.id);
+}
+
+void LibraryWindow::EditGame(Action action)
+{
+    if (!Current())
+    {
+        return;
+    }
+    // 模态窗口期间后台刷新可能替换列表中的作品，提交须沿用打开时的修订。
+    const auto game = *Current();
     QDialog dialog(this);
     dialog.setWindowTitle(action == Action::Edit ? Ui("编辑作品", "Edit game", "作品編集")
                                                  : Ui("关联程序", "Link program", "プログラム登録"));
@@ -75,7 +128,7 @@ void LibraryWindow::EditGame(Action action)
     form->setSpacing(16);
     auto* title = new QLineEdit;
     title->setPlaceholderText(Ui("作品标题", "Game title", "作品タイトル"));
-    title->setText(QString::fromStdString(game->title));
+    title->setText(QString::fromStdString(game.title));
     title->setReadOnly(action == Action::Install);
     form->addRow(Ui("标题", "Title", "タイトル"), title);
 
@@ -85,18 +138,21 @@ void LibraryWindow::EditGame(Action action)
     if (action == Action::Edit)
     {
         AddStatuses(status);
-        status.setCurrentIndex(status.findData(QString::fromStdString(game->status)));
+        status.setCurrentIndex(status.findData(QString::fromStdString(game.status)));
         form->addRow(Ui("状态", "Status", "状態"), &status);
     }
     else
     {
         edition.setEditable(true);
+        edition.setObjectName("linkEdition");
         edition.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        for (const auto& version : game->editions)
+        for (const auto& version : game.editions)
         {
-            edition.addItem(QString::fromStdString(version.name));
+            edition.addItem(QString::fromStdString(version.name), QString::fromStdString(version.id));
         }
+        edition.setCurrentIndex(qMax(0, edition.findData(programs_->currentData(editionRole))));
         form->addRow(Ui("版本", "Edition", "バージョン"), &edition);
+        program.setObjectName("linkProgram");
         program.setPlaceholderText(
             Ui("选择已安装的程序", "Choose an installed program", "インストールしたプログラムを選択"));
         auto* choose = new QPushButton(Ui("浏览…", "Browse…", "参照…"));
@@ -131,20 +187,20 @@ void LibraryWindow::EditGame(Action action)
         const auto path = FilePath(program.text().trimmed());
         if (action == Action::Install)
         {
-            return library_.Install(game->id, version, path, game->revision);
+            return library_.Install(game.id, version, path, game.revision);
         }
         GameChanges changes;
-        changes.expected_revision = game->revision;
+        changes.expected_revision = game.revision;
         changes.title = name;
         changes.status = status.currentData().toString().toStdString();
-        return library_.Update(game->id, changes);
+        return library_.Update(game.id, changes);
     };
 
     std::string savedId;
     connect(buttons, &QDialogButtonBox::accepted, &dialog,
             [&]()
             {
-                if (action == Action::Edit && game->status != "completed" &&
+                if (action == Action::Edit && game.status != "completed" &&
                     status.currentData() == "completed" &&
                     QMessageBox::question(&dialog, brandName,
                                           Ui("确认标记作品已通关？", "Mark this game as completed?",
@@ -163,7 +219,21 @@ void LibraryWindow::EditGame(Action action)
                     }
                     return;
                 }
-                savedId = std::get<Game>(result).id;
+                const auto& updated = std::get<Game>(result);
+                savedId = updated.id;
+                if (action == Action::Install)
+                {
+                    for (const auto& version : updated.editions)
+                    {
+                        for (const auto& item : version.installations)
+                        {
+                            if (programs_->findData(QString::fromStdString(item.id)) < 0)
+                            {
+                                RememberProgram(savedId, item.id);
+                            }
+                        }
+                    }
+                }
                 dialog.accept();
             });
     dialog.exec();

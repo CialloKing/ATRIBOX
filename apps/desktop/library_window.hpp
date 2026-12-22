@@ -103,6 +103,8 @@ class LibraryWindow : public QWidget
     void SearchRelated(const QString& title, const QString& source);
     void ShowMetadata(const QString& query, const QString& source);
     void ShowProgram();
+    static constexpr int editionRole = Qt::UserRole + 1;
+    void RememberProgram(const std::string& game, const std::string& selection);
     void ChooseCover();
     void EditMetadata();
     void ShowSessions();
@@ -128,6 +130,7 @@ class LibraryWindow : public QWidget
     std::set<std::string> launching_;
     atri::RunState state_ = atri::RunState::Idle;
     void RelocateProgram();
+    void UnlinkProgram();
     void AddGame(const QString& path = QString());
     void EditGame(Action action);
     void RemoveGame();

@@ -72,6 +72,68 @@ bool CheckLanguage(const QString& directory)
     return true;
 }
 
+bool CheckInstallations(const QString& directory, const QString& cli)
+{
+    const auto profile = FilePath(directory + "/editions");
+    const atri::Library library(profile / "atri.db");
+    const auto game = std::get<atri::Game>(library.Add("星空", "原版"));
+    const auto installed = std::get<atri::Game>(library.Install(game.id, "新版", FilePath(cli), 1));
+    const auto program = directory + "/original.exe";
+    if (!QFile::copy(cli, program))
+    {
+        return false;
+    }
+    QString selected;
+    {
+        LibraryWindow window(profile);
+        auto* choices = window.findChild<QComboBox*>("installations");
+        choices->setCurrentIndex(choices->findText("原版", Qt::MatchStartsWith));
+        if (choices->count() != 2 || choices->currentData().isValid() ||
+            choices->currentData(Qt::UserRole + 1).toString().toStdString() != game.editions.front().id)
+        {
+            return false;
+        }
+        QTimer::singleShot(0, &window,
+                           [&]
+                           {
+                               auto* dialog = QApplication::activeModalWidget();
+                               if (dialog->findChild<QComboBox*>("linkEdition")->currentText() != "原版")
+                               {
+                                   dialog->close();
+                                   return;
+                               }
+                               dialog->findChild<QLineEdit*>("linkProgram")->setText(program);
+                               dialog->findChild<QPushButton*>("primary")->click();
+                           });
+        window.findChild<QAction*>("game.install")->trigger();
+        selected = choices->currentData().toString();
+        if (selected.isEmpty() ||
+            QFileInfo(choices->currentData(Qt::ToolTipRole).toString()) != QFileInfo(program))
+        {
+            return false;
+        }
+        choices->setCurrentIndex(1 - choices->currentIndex());
+        choices->setCurrentIndex(choices->findData(selected));
+    }
+    LibraryWindow reopened(profile);
+    auto* choices = reopened.findChild<QComboBox*>("installations");
+    if (choices->currentData() != selected)
+    {
+        return false;
+    }
+    QTimer::singleShot(0, &reopened,
+                       []
+                       {
+                           auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                           prompt->button(QMessageBox::Yes)->click();
+                       });
+    reopened.findChild<QAction*>("game.unlink")->trigger();
+    const auto after = std::get<atri::Game>(library.Show(game.id));
+    return choices->count() == 2 && !choices->currentData().isValid() && QFile::exists(program) &&
+           after.editions.size() == installed.editions.size() && after.revision == installed.revision + 2 &&
+           choices->currentData(Qt::UserRole + 1).toString().toStdString() == game.editions.front().id;
+}
+
 bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& id)
 {
     QImage original(320, 180, QImage::Format_RGB32);
@@ -464,6 +526,10 @@ int main(int argc, char** argv)
         return 33;
     }
     const auto cli = app.arguments().at(1);
+    if (!CheckInstallations(profile.path(), cli))
+    {
+        return 35;
+    }
     QProcess add;
     add.start(cli, QStringList() << "--data-dir" << profile.path() << "game" << "add" << "--title"
                                  << "星空" << "--executable" << cli);

@@ -124,12 +124,14 @@ void LibraryWindow::ShowCommands()
     const auto revision = Current() ? Current()->revision : 0;
     const auto multiple = batch_->isVisible();
     const auto installation = programs_->currentData();
+    const auto edition = programs_->currentData(editionRole);
     const auto valid = [&]
     {
         // 隐私通知按秒轮询。打开面板和执行之间再核对一次，避免旧选择指向另一部作品。
         const auto* game = Current();
         if ((game ? game->id != gameId || game->revision != revision : !gameId.empty()) ||
-            batch_->isVisible() != multiple || installation != programs_->currentData())
+            batch_->isVisible() != multiple || installation != programs_->currentData() ||
+            edition != programs_->currentData(editionRole))
         {
             return false;
         }
@@ -156,8 +158,7 @@ void LibraryWindow::ShowCommands()
         {
             return;
         }
-        if ((id == "game.relocate" || id == "save.list" || id == "game.launch") &&
-            installation.toString().isEmpty())
+        if ((id == "save.list" || id == "game.launch") && installation.toString().isEmpty())
         {
             return;
         }
