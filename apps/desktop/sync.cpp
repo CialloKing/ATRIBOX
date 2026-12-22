@@ -73,6 +73,20 @@ QString PolicyText(const Json& options)
 
 QString EncryptionText(const QString& mode)
 {
+    if (mode == "library" || mode.endsWith(",library"))
+    {
+        const QString library = Ui("个人资料和封面", "Library and covers", "個人情報と表紙");
+        if (mode == "library")
+        {
+            return library;
+        }
+        const auto base = mode.chopped(8);
+        const QString other = base == "sessions" ? Ui("会话", "Sessions", "履歴")
+                              : base == "saves"  ? Ui("存档", "Saves", "セーブ")
+                              : base == "game"   ? Ui("本体", "Game files", "本体")
+                                                 : EncryptionText(base);
+        return other + " + " + library;
+    }
     if (mode == "none")
     {
         return Ui("不加密", "None", "なし");
@@ -97,7 +111,8 @@ QString EncryptionText(const QString& mode)
     {
         return Ui("存档和本体", "Saves and game", "セーブと本体");
     }
-    return Ui("全部", "All", "すべて");
+    return Ui("全部（含个人资料和封面）", "All, including library and covers",
+              "すべて（個人情報と表紙を含む）");
 }
 
 struct PolicyFields
@@ -186,6 +201,8 @@ QString Add(QWidget& parent, const Sync& service)
     path->addWidget(&url);
     path->addWidget(&choose);
     QComboBox kind, encrypt;
+    QCheckBox protectLibrary(Ui("加密个人资料、笔记和封面", "Encrypt library data, notes and covers",
+                                "個人情報、メモと表紙を暗号化"));
     kind.addItem("Git", "git");
     kind.addItem(Ui("本地目录", "Local folder", "ローカル"), "local");
     kind.addItem(Ui("SMB 共享目录", "SMB share", "SMB 共有"), "smb");
@@ -235,6 +252,7 @@ QString Add(QWidget& parent, const Sync& service)
     layout->addRow(Ui("主机指纹", "Host key", "ホスト鍵"), &pin);
     layout->addRow(Ui("凭据名", "Credential", "資格情報名"), &credential);
     layout->addRow(Ui("客户端加密", "Encryption", "暗号化"), &encrypt);
+    layout->addRow(&protectLibrary);
     layout->addRow(Ui("本机密钥", "Local key", "ローカル鍵"), keyRow);
     QLabel hint;
     hint.setWordWrap(true);
@@ -246,7 +264,9 @@ QString Add(QWidget& parent, const Sync& service)
     {
         const auto type = kind.currentData().toString();
         const bool git = type == "git", network = kind.currentIndex() >= 3;
-        const bool encrypted = encrypt.currentIndex() > 0;
+        const bool all = encrypt.currentData() == "all";
+        layout->setRowVisible(&protectLibrary, !git && !all);
+        const bool encrypted = encrypt.currentIndex() > 0 || (!git && protectLibrary.isChecked());
         submit.setEnabled(encrypt.currentIndex() >= 0);
         layout->setRowVisible(&region, type == "s3");
         layout->setRowVisible(&pin, type == "sftp");
@@ -315,6 +335,7 @@ QString Add(QWidget& parent, const Sync& service)
                          fields();
                      });
     QObject::connect(&encrypt, &QComboBox::currentIndexChanged, &dialog, fields);
+    QObject::connect(&protectLibrary, &QCheckBox::toggled, &dialog, fields);
     QObject::connect(&pick, &QPushButton::clicked, &dialog,
                      [&]
                      {
@@ -346,6 +367,10 @@ QString Add(QWidget& parent, const Sync& service)
             RemoteOptions o;
             o.kind = kind.currentData().toString().toStdString();
             o.encrypt = encrypt.currentData().toString().toStdString();
+            if (o.kind != "git" && o.encrypt != "all" && protectLibrary.isChecked())
+            {
+                o.encrypt = o.encrypt == "none" ? "library" : o.encrypt + ",library";
+            }
             if (o.encrypt != "none")
             {
                 o.keyFile = key.text().toStdString();
