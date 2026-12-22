@@ -159,7 +159,7 @@ Json ExportGame(TransferStore& store, const Catalog& catalog, const fs::path& pr
             }
             CheckPath(output);
             Require(!fs::exists(output));
-            PublishDirectory(staging, output);
+            PublishNew(staging, output);
         }
         catch (...)
         {

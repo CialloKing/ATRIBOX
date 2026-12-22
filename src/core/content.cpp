@@ -183,9 +183,9 @@ void CheckPath(const fs::path& path)
     }
 }
 
-void PublishDirectory(const fs::path& stage, const fs::path& target)
+void PublishNew(const fs::path& stage, const fs::path& target)
 {
-    // 先检查再 rename 仍可能覆盖并发创建的空目录。发布时由系统原子拒绝重名。
+    // 先检查再 rename 仍可能覆盖并发创建的文件或空目录。发布时由系统原子拒绝重名。
     CheckPath(stage);
     CheckPath(target);
 #ifdef _WIN32
@@ -196,7 +196,7 @@ void PublishDirectory(const fs::path& stage, const fs::path& target)
             return;
         }
         const auto code = GetLastError();
-        // Windows 上新写入的 EXE 可能被短暂占用，只重试最后的目录改名。
+        // Windows 上新写入的文件可能被短暂占用，只重试最后的改名。
         if (delay > 160 || (code != ERROR_SHARING_VIOLATION && code != ERROR_ACCESS_DENIED))
         {
             throw fs::filesystem_error("MoveFileExW", stage, target,
@@ -219,7 +219,7 @@ void PublishDirectory(const fs::path& stage, const fs::path& target)
 #else
     if (fs::exists(target))
     {
-        throw Error(7, "DESTINATION_EXISTS", "目标目录已存在");
+        throw Error(7, "DESTINATION_EXISTS", "目标已存在");
     }
     fs::rename(stage, target);
 #endif

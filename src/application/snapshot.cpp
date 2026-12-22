@@ -361,7 +361,7 @@ Result<Saves::Json> Saves::Export(const std::string& snapshot, const fs::path& d
                      {
                          throw Error(9, "WRITE_FAILED", "无法完成导出");
                      }
-                     PublishDirectory(staging, target);
+                     PublishNew(staging, target);
                      item["directory"] = Utf8(target);
                      return item;
                  });

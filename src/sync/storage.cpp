@@ -67,44 +67,102 @@ std::string NetworkLocation(std::string url, const RemoteOptions& options)
     return url;
 }
 
+// 只有目标目录的 I/O 错误进入离线队列。保留不安全路径和内容校验失败的原有语义。
+template <typename Operation> auto AccessFolder(Operation operation)
+{
+    try
+    {
+        return operation();
+    }
+    catch (const fs::filesystem_error&)
+    {
+        throw Error(8, "REMOTE_UNAVAILABLE", "目标目录不可用，请检查挂载和访问权限", true);
+    }
+    catch (const Error& error)
+    {
+        if (error.code == "PATH_UNAVAILABLE" || error.code == "WRITE_FAILED")
+        {
+            throw Error(error.exit_code, error.code, error.message, true);
+        }
+        throw;
+    }
+}
+
 class Folder final : public Storage
 {
   public:
     explicit Folder(const Json& target)
         : root_(FromUtf8(target.at("url"))), rate_(target.at("options").at("limit_kib").get<int>())
     {
-        CheckPath(root_);
-        if (!fs::is_directory(root_))
-        {
-            throw Error(8, "REMOTE_UNAVAILABLE", "目标目录未挂载或不可用", true);
-        }
     }
     Names List() override
     {
-        CheckPath(root_);
+        return AccessFolder(
+            [&]
+            {
+                CheckPath(root_);
+                if (!fs::is_directory(root_))
+                {
+                    throw Error(8, "REMOTE_UNAVAILABLE", "目标目录未挂载或不可用", true);
+                }
+                return Entries();
+            });
+    }
+    std::string Read(const std::string& name) override
+    {
+        auto bytes = AccessFolder(
+            [&]
+            {
+                return ReadFileBytes(Below(root_, name));
+            });
+        Wait(bytes.size());
+        return bytes;
+    }
+    void Write(const std::string& name, const std::string& bytes) override
+    {
+        AccessFolder(
+            [&]
+            {
+                Publish(name, bytes);
+            });
+    }
+
+  private:
+    Names Entries() const
+    {
+        // 目录迭代没有快照语义。先固定已发布批次，再枚举这些批次依赖的清单和块，
+        // 否则可能先扫过块所在的位置、再读到刚发布的标志，误报内容缺失。
+        Names published;
+        for (const auto& entry : fs::directory_iterator(root_))
+        {
+            const auto name = Utf8(entry.path().filename());
+            if (name.starts_with("a6-d-"))
+            {
+                published.insert(name);
+            }
+        }
         Names result;
         for (const auto& entry : fs::directory_iterator(root_))
         {
             const auto name = Utf8(entry.path().filename());
+            // 写入中的临时文件可能被独占，也可能已重命名。读取方从不打开它。
+            if (name.ends_with(".partial") && Identifier(name.substr(0, name.size() - 8)))
+            {
+                continue;
+            }
             if (Redirected(entry.path()) || !entry.is_regular_file() ||
                 fs::hard_link_count(entry.path()) != 1)
             {
                 throw Error(11, "UNSAFE_PATH", "同步目录包含链接或非普通文件");
             }
-            if (!name.ends_with(".partial"))
+            if (!name.ends_with(".partial") && (!name.starts_with("a6-d-") || published.contains(name)))
             {
                 result.insert(name);
             }
         }
         return result;
     }
-    std::string Read(const std::string& name) override
-    {
-        auto bytes = ReadFileBytes(Below(root_, name));
-        Wait(bytes.size());
-        return bytes;
-    }
-    void Write(const std::string& name, const std::string& bytes) override
+    void Publish(const std::string& name, const std::string& bytes)
     {
         const auto dest = Below(root_, name);
         if (fs::exists(dest))
@@ -117,15 +175,18 @@ class Folder final : public Storage
         WriteNew(temp, bytes);
         try
         {
-            CheckPath(dest);
-            std::error_code ec;
-            fs::rename(temp, dest, ec);
-            if (ec)
+            PublishNew(temp, dest);
+        }
+        catch (const fs::filesystem_error&)
+        {
+            std::error_code ignored;
+            fs::remove(temp, ignored);
+            // 两台设备可同时发布相同内容，只接受逐字节相同的已发布件。
+            if (!fs::exists(dest))
             {
-                // 两台设备可同时发布相同内容，只接受逐字节相同的已发布件。
-                Require(Read(name) == bytes);
-                fs::remove(temp);
+                throw;
             }
+            Require(Read(name) == bytes);
         }
         catch (...)
         {
@@ -135,7 +196,6 @@ class Folder final : public Storage
         }
     }
 
-  private:
     void Wait(std::size_t bytes) const
     {
         if (rate_ > 0)
