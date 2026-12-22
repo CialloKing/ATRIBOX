@@ -41,7 +41,18 @@ struct TotalsByGame
     int count = 0;
 };
 
-Json Annual(Database& db, const YearFilter& filter)
+struct Annual
+{
+    Totals daily, weekly, monthly, devices, tags, developers;
+    std::int64_t total = 0, longest = 0, logical = 0, unique = 0, pictures = 0;
+    int count = 0, completed = 0, best = 0;
+    Json ranks = Json::array();
+
+    void Read(Database& db, const YearFilter& filter);
+    Json Report(const YearFilter& filter);
+};
+
+void Annual::Read(Database& db, const YearFilter& filter)
 {
     const sys_days begin(year(filter.year) / January / 1);
     const sys_days end(year(filter.year + 1) / January / 1);
@@ -62,9 +73,6 @@ Json Annual(Database& db, const YearFilter& filter)
         }
     }
 
-    Totals daily, weekly, monthly, devices, tags, developers;
-    std::int64_t total = 0, longest = 0;
-    int count = 0;
     auto sessions = db.Prepare(R"sql(
         SELECT e.game_id,device_id,unixepoch(started_at),unixepoch(checked_at),elapsed_ms/1000
           FROM sessions s JOIN editions e ON e.id=s.edition_id
@@ -123,10 +131,7 @@ Json Annual(Database& db, const YearFilter& filter)
             }
         }
     }
-    Json result;
-    auto& ranks = result["ranking"] = Json::array();
     const auto order = ReadSourceOrder(db.File());
-    int completed = 0;
     for (const auto& [id, item] : selected)
     {
         if (!item.count)
@@ -166,7 +171,6 @@ Json Annual(Database& db, const YearFilter& filter)
                      {
                          return a.at("seconds") > b.at("seconds");
                      });
-    std::int64_t logical = 0, unique = 0, pictures = 0;
     std::set<std::string> digests;
     auto files = db.Prepare(
         "SELECT e.game_id,json_extract(f.value,'$.digest'),json_extract(f.value,'$.size') "
@@ -190,12 +194,17 @@ Json Annual(Database& db, const YearFilter& filter)
             Add(pictures, shots.Number(1));
         }
     }
-    int streak = 0, best = 0;
+    int streak = 0;
     for (auto day = begin; day < end; day += days(1))
     {
         streak = daily.contains(Date(day)) ? streak + 1 : 0;
         best = std::max(best, streak);
     }
+}
+
+Json Annual::Report(const YearFilter& filter)
+{
+    Json result;
     result["year"] = filter.year;
     result["offset_minutes"] = filter.offsetMinutes;
     result["seconds"] = total;
@@ -210,6 +219,7 @@ Json Annual(Database& db, const YearFilter& filter)
     result["developers"] = developers;
     result["completed"] = completed;
     result["completion_percent"] = ranks.empty() ? 0 : 100.0 * completed / static_cast<double>(ranks.size());
+    result["ranking"] = std::move(ranks);
     result["storage"]["snapshot_bytes"] = logical;
     result["storage"]["unique_bytes"] = unique;
     result["storage"]["screenshot_bytes"] = pictures;
@@ -253,12 +263,21 @@ Result<nlohmann::json> Statistics(const Library& library, const YearFilter& filt
     {
         return Error(2, "INVALID_PERIOD", "请核对年份和 UTC 偏移分钟数");
     }
-    return storage::Invoke(library.File(), Access::Read,
-                           [&](Database& db)
-                           {
-                               Transaction tx(db, Access::Read);
-                               return Annual(db, filter);
-                           });
+    auto result = storage::Invoke(library.File(), Access::Read,
+                                  [&](Database& db)
+                                  {
+                                      Transaction tx(db, Access::Read);
+                                      Annual data;
+                                      data.Read(db, filter);
+                                      return data.Report(filter);
+                                  });
+    // 与作品列表保持一致。首次打开空档案也能预览年度报告，且不会为查询建库。
+    if (const auto* error = std::get_if<Error>(&result);
+        error && error->code == "GAME_NOT_FOUND" && filter.game.empty())
+    {
+        return Annual().Report(filter);
+    }
+    return result;
 }
 
 std::string FormatReport(const Json& report, const std::string& format)

@@ -448,6 +448,12 @@ void CheckLibrary(const fs::path& root)
     std::ofstream(program) << "game-data";
     Library library(file);
     Require(Value(library.List()).empty(), "empty profile");
+    YearFilter emptyYear;
+    emptyYear.year = 2026;
+    const auto emptyReport = Value(Statistics(library, emptyYear));
+    Require(emptyReport.at("seconds") == 0 && emptyReport.at("ranking").empty() &&
+                emptyReport.at("days").is_object() && !fs::exists(file),
+            "empty annual report");
     Require(std::get<Error>(library.Remove("missing", 1, true, false)).exit_code == 3 && !fs::exists(file),
             "preview created database");
     const auto folder = root / u8"[20231224] 星空 2 FD【星光汉化组】 v1.2";

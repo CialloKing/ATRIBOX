@@ -29,7 +29,7 @@
 | route remove | --game、--id、--if-revision、--yes。保留关联快照 |
 | screenshot list | --game。可选 --reveal，返回本机截图的时间、大小和标记。捕获和图片导出在 Windows 桌面执行 |
 | screenshot mark | --game、--id、--if-revision。替换 --spoiler 和 --background 两个互斥标记，均不传则清除 |
-| stats year | --year。可选 --game、--offset-minutes（默认 UTC）、可重复的 --exclude 作品 ID |
+| stats year | --year。可选 --game、--offset-minutes（默认 UTC）、可重复的 --exclude 作品 ID。首次登记前查询全库返回零值和空排行，不创建数据库 |
 | stats export | 同年度查询，另需 --format json、csv 或 html 和 --output 新文件路径。PNG 长图由桌面导出 |
 | privacy hide | --game、--if-revision、--password-stdin。--dry-run 列出绑定，--yes 确认。首次确认设置档案口令 |
 | privacy list | --password-stdin。仅本次响应返回隐藏作品、安装实例和逐目标权限 |
