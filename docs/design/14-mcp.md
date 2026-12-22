@@ -16,7 +16,7 @@
 
 获准读取整个 Git 目标时，`sync_inspect` 的 scopes 按远端版本统计占用。限定作品的授权仅返回仓库身份。独立的 Git 历史清理仅供所有者在桌面或 CLI 预览和确认。
 
-规则导出由所有者在桌面或 CLI 执行。获准使用 `rule_import` 时，核对 resolved 中的本机位置，单个位置的错误用 roots 下标定位。导入仍须遵守授权目录和审批范围。
+规则导出由所有者在桌面或 CLI 执行。获准使用 `rule_import` 时，核对 resolved 中的本机位置和 expire_after_next 中下一次新建自动快照时预计淘汰的 ID，单个位置的错误用 roots 下标定位。导入仍须遵守授权目录和审批范围。
 
 已获备份权限时，`save_backup` 传 dry_run 为 true 可查看当前安装实例各根的 included、excluded 和总字节数。预览省略根的绝对位置，执行时重新采集。
 

@@ -38,7 +38,7 @@
 | privacy sync | --game、--installation、--if-revision、--remote、--password-stdin。用 --dry-run 预览，核对后用 --yes 传输 |
 | rule detect | --installation，检查本机程序旁的引擎标记和存档目录，不绑定候选 |
 | rule show | --installation，返回当前规则、已解析的位置、作品修订和规则修订 |
-| rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置或 --yes 确认 |
+| rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置及下一次新建自动快照时的预计淘汰项 expire_after_next，--yes 确认规则 |
 | rule export | --installation，不带 --json 时直接输出[可交换的 JSON 规则](08-save-management.md#规则文件)。无法用变量表示的本机位置返回 NON_PORTABLE_RULE |
 | save backup | --installation，可选 --name。--dry-run 按根预览 included、excluded 和总字节数。正式备份内容未变时返回原快照且 unchanged 为 true |
 | save list | --installation，按创建时间倒序列出版本的快照 |

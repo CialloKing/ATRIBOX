@@ -83,6 +83,26 @@ void SetHead(Database& db, const std::string& edition, const std::string& id)
     head.Step();
 }
 
+Json ExpiringSnapshots(Database& db, const Scope& scope, const std::string& next)
+{
+    // 新自动快照占一个名额。预览时尚无新 ID，现有进度也应参与下一次淘汰计算。
+    auto rows = db.Prepare(R"sql(
+        SELECT id FROM snapshots WHERE edition_id=?1 AND locked=0 AND id<>?2
+         AND json_extract(manifest,'$.kind')='automatic'
+         AND id NOT IN (SELECT snapshot_id FROM routes WHERE snapshot_id IS NOT NULL)
+         ORDER BY created_at DESC,rowid DESC LIMIT -1 OFFSET ?3
+    )sql");
+    rows.Bind(1, scope.edition);
+    rows.Bind(2, next);
+    rows.Bind(3, scope.definition.at("keep").get<int>() - 1);
+    auto ids = Json::array();
+    while (rows.Step())
+    {
+        ids.push_back(rows.Text(0));
+    }
+    return ids;
+}
+
 Json Record(Database& db, const Scope& scope, const Json& files, const std::string& kind,
             const std::string& name)
 {
@@ -138,18 +158,15 @@ Json Record(Database& db, const Scope& scope, const Json& files, const std::stri
     // 只淘汰本范围内未锁定的自动快照。内容对象仍可能由其他版本和恢复点共享。
     if (kind == "automatic")
     {
-        auto trim = db.Prepare(R"sql(
-            DELETE FROM snapshots WHERE id IN (
-                SELECT id FROM snapshots WHERE edition_id=? AND locked=0
-                 AND json_extract(manifest,'$.kind')='automatic'
-                 AND id NOT IN (SELECT snapshot_id FROM save_heads)
-                 AND id NOT IN (SELECT snapshot_id FROM routes WHERE snapshot_id IS NOT NULL)
-                 ORDER BY created_at DESC,rowid DESC LIMIT -1 OFFSET ?
-            )
-        )sql");
-        trim.Bind(1, scope.edition);
-        trim.Bind(2, scope.definition.at("keep").get<int>() - 1);
-        trim.Step();
+        const auto expired = ExpiringSnapshots(db, scope, id);
+        if (!expired.empty())
+        {
+            auto trim = db.Prepare(
+                "DELETE FROM snapshots WHERE edition_id=? AND id IN (SELECT value FROM json_each(?))");
+            trim.Bind(1, scope.edition);
+            trim.Bind(2, expired.dump());
+            trim.Step();
+        }
     }
     auto result = Snapshot(db, id);
     result["unchanged"] = false;

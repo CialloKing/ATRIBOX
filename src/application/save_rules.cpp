@@ -186,8 +186,8 @@ void Resolve(Scope& scope, const fs::path& file)
     {
         InvalidRule();
     }
-    const auto keep = rules.value("keep", 30);
-    const auto interval = rules.value("interval_minutes", 0);
+    const auto keep = rules.value("keep", std::int64_t(30));
+    const auto interval = rules.value("interval_minutes", std::int64_t(0));
     rules["auto_exit"] = rules.value("auto_exit", true);
     rules["on_change"] = rules.value("on_change", false);
     rules["hotkey"] = rules.value("hotkey", false);
@@ -479,9 +479,13 @@ Result<Saves::Json> Saves::Configure(const std::string& installation, const Json
             }
             auto result = save::Describe(scope);
             result["dry_run"] = preview;
-            if (preview && listFiles)
+            if (preview)
             {
-                result["selection"] = save::Selection(save::Objects(file_), scope);
+                result["expire_after_next"] = save::ExpiringSnapshots(db, scope, "");
+                if (listFiles)
+                {
+                    result["selection"] = save::Selection(save::Objects(file_), scope);
+                }
             }
             return result;
         });

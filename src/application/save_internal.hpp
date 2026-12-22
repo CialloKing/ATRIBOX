@@ -71,6 +71,7 @@ Json Selection(const Objects& objects, const Scope& scope);
 Json Layout(const Scope& scope);
 Json Snapshot(Database& db, const std::string& id);
 Json Changes(const Json& from, const Json& to);
+Json ExpiringSnapshots(Database& db, const Scope& scope, const std::string& next);
 Json Record(Database& db, const Scope& scope, const Json& files, const std::string& kind,
             const std::string& name);
 void SetHead(Database& db, const std::string& edition, const std::string& id);

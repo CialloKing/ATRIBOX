@@ -352,59 +352,76 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             }
         });
     QObject::connect(&cancel, &QPushButton::clicked, &dialog, &QDialog::reject);
-    QObject::connect(&apply, &QPushButton::clicked, &dialog,
-                     [&]
-                     {
-                         Json rules;
-                         rules["schema_version"] = 1;
-                         rules["roots"] = roots;
-                         rules["auto_exit"] = exit.isChecked();
-                         rules["on_change"] = change.isChecked();
-                         rules["hotkey"] = key.isChecked();
-                         rules["interval_minutes"] = interval.value();
-                         rules["keep"] = keep.value();
-                         const auto preview = validate(rules, true, true);
-                         if (preview.is_null())
-                         {
-                             return;
-                         }
-                         QMessageBox confirm(
-                             QMessageBox::Question,
-                             Ui("确认存档范围", "Confirm save locations", "対象の確認"),
-                             Ui("允许备份以下位置并在单独确认后恢复吗？",
-                                "Allow backups here and restoration after separate confirmation?",
-                                "バックアップと個別確認後の復元を許可しますか？"),
-                             QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-                         confirm.setTextFormat(Qt::PlainText);
-                         const auto& selection = preview.at("selection");
-                         confirm.setInformativeText(
-                             SaveLocations(preview) + "\n" +
-                             QString(Ui("包含 %1 项，共 %2。展开详情核对排除项。",
-                                        "%1 items, %2. Expand details to review exclusions.",
-                                        "%1 件、合計 %2。詳細で除外項目を確認できます。"))
-                                 .arg(selection.at("count").get<qulonglong>())
-                                 .arg(QLocale().formattedDataSize(selection.at("size").get<qint64>())));
-                         QStringList files;
-                         for (const auto& [id, group] : selection.at("roots").items())
-                         {
-                             files << QString::fromStdString(id);
-                             for (const auto& [path, bytes] : group.at("included").items())
-                             {
-                                 files << QStringLiteral("  + %1    %2")
-                                              .arg(QString::fromStdString(path),
-                                                   QLocale().formattedDataSize(bytes.get<qint64>()));
-                             }
-                             for (const auto& path : group.at("excluded"))
-                             {
-                                 files << "  − " + QString::fromStdString(path.get<std::string>());
-                             }
-                         }
-                         confirm.setDetailedText(files.join("\n"));
-                         confirm.setDefaultButton(QMessageBox::Cancel);
-                         if (confirm.exec() == QMessageBox::Yes && !validate(rules, false).is_null())
-                         {
-                             dialog.accept();
-                         }
-                     });
+    QObject::connect(
+        &apply, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            Json rules;
+            rules["schema_version"] = 1;
+            rules["roots"] = roots;
+            rules["auto_exit"] = exit.isChecked();
+            rules["on_change"] = change.isChecked();
+            rules["hotkey"] = key.isChecked();
+            rules["interval_minutes"] = interval.value();
+            rules["keep"] = keep.value();
+            const auto preview = validate(rules, true, true);
+            if (preview.is_null())
+            {
+                return;
+            }
+            QMessageBox confirm(QMessageBox::Question,
+                                Ui("确认存档范围", "Confirm save locations", "対象の確認"),
+                                Ui("允许备份以下位置并在单独确认后恢复吗？",
+                                   "Allow backups here and restoration after separate confirmation?",
+                                   "バックアップと個別確認後の復元を許可しますか？"),
+                                QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+            confirm.setTextFormat(Qt::PlainText);
+            const auto& selection = preview.at("selection");
+            confirm.setInformativeText(
+                SaveLocations(preview) + "\n" +
+                QString(Ui("包含 %1 项，共 %2。展开详情核对排除项。",
+                           "%1 items, %2. Expand details to review exclusions.",
+                           "%1 件、合計 %2。詳細で除外項目を確認できます。"))
+                    .arg(selection.at("count").get<qulonglong>())
+                    .arg(QLocale().formattedDataSize(selection.at("size").get<qint64>())));
+            QStringList files;
+            const auto& expired = preview.at("expire_after_next");
+            if (!expired.empty())
+            {
+                confirm.setInformativeText(
+                    confirm.informativeText() + "\n" +
+                    QString(
+                        Ui("下次新建自动快照时预计淘汰 %1 份。保存规则不会立即清理。",
+                           "The next new auto snapshot would expire %1 snapshots. Saving rules keeps them.",
+                           "次の自動保存で %1 件が期限切れになります。ルール保存時には削除しません。"))
+                        .arg(expired.size()));
+                files << Ui("预计淘汰的快照", "Snapshots expected to expire", "期限切れ予定");
+                for (const auto& id : expired)
+                {
+                    files << QString::fromStdString(id.get<std::string>());
+                }
+                files << "";
+            }
+            for (const auto& [id, group] : selection.at("roots").items())
+            {
+                files << QString::fromStdString(id);
+                for (const auto& [path, bytes] : group.at("included").items())
+                {
+                    files << QStringLiteral("  + %1    %2")
+                                 .arg(QString::fromStdString(path),
+                                      QLocale().formattedDataSize(bytes.get<qint64>()));
+                }
+                for (const auto& path : group.at("excluded"))
+                {
+                    files << "  − " + QString::fromStdString(path.get<std::string>());
+                }
+            }
+            confirm.setDetailedText(files.join("\n"));
+            confirm.setDefaultButton(QMessageBox::Cancel);
+            if (confirm.exec() == QMessageBox::Yes && !validate(rules, false).is_null())
+            {
+                dialog.accept();
+            }
+        });
     return dialog.exec() == QDialog::Accepted;
 }
