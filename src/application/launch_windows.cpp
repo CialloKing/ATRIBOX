@@ -308,7 +308,7 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
                                                    [](const auto& action)
                                                    {
                                                        return action.at("phase") == "exit" ||
-                                                              action.at("close_on_exit").get<bool>();
+                                                              action.at("close_on_exit").template get<bool>();
                                                    });
         if (lifecycle && !plan.monitoring)
         {
