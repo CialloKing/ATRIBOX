@@ -38,7 +38,7 @@ ATRIBOX_API Json Manage(const Library& library, const Identity& user, const Json
 ATRIBOX_API Json Execute(const Library& library, const Identity& user, const Json& spec,
                          const Request& request, const Handler& handler);
 ATRIBOX_API Json Diagnose(const Library& library, const std::string& game, bool full,
-                          const std::string& remote);
+                          const std::string& remote, const std::string& expectedTarget = "");
 ATRIBOX_API Json Events(const Library& library, const Identity& user, std::int64_t after,
                         const std::string& kind);
 } // namespace atri::automation

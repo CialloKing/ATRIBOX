@@ -56,6 +56,20 @@ std::string Digest(std::string_view bytes)
     return Finish(hasher);
 }
 
+Content HashParts(std::size_t count, const std::function<std::string(std::size_t)>& read)
+{
+    blake3_hasher hasher;
+    blake3_hasher_init(&hasher);
+    std::uint64_t size = 0;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const auto bytes = read(i);
+        blake3_hasher_update(&hasher, bytes.data(), bytes.size());
+        size += bytes.size();
+    }
+    return Content(Finish(hasher), size);
+}
+
 bool ValidDigest(const std::string& digest)
 {
     return digest.size() == 2 * BLAKE3_OUT_LEN &&

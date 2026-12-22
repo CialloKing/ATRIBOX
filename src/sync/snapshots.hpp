@@ -16,8 +16,10 @@ struct Archive
     std::map<std::string, Sizes> sizes;
 };
 
-void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree);
-Archive ReadArchive(const Repository& git, const Index& refs, const Main& main);
+void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree,
+             bool verify = false);
+Archive ReadArchive(const Repository& git, const Index& refs, const Main& main,
+                    Diagnosis diagnosis = Diagnosis::None);
 Json Statistics(const Archive& archive);
 Records LocalSnapshots(Database& db, const Mapping& mapping);
 void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& add, const Mapping& mapping,

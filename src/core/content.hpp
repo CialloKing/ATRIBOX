@@ -18,6 +18,7 @@ struct Content
 };
 
 std::string Digest(std::string_view bytes);
+Content HashParts(std::size_t count, const std::function<std::string(std::size_t)>& read);
 ATRIBOX_API Content HashFile(const std::filesystem::path& path,
                              const std::function<void(std::string_view)>& consume = nullptr);
 bool ValidDigest(const std::string& digest);

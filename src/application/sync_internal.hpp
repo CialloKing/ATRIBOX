@@ -19,6 +19,7 @@ void ImportSessions(Database& db, const Json& target, const Editions& editions, 
 void SessionSummary(const Main& main, const Mapping& mapping, Json& result, bool include);
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);
 Json StandardTarget(Database& db, const std::filesystem::path& file, const Json& target,
-                    const SyncRequest& request, bool inspect);
+                    const SyncRequest& request, bool inspect, Diagnosis diagnosis);
+Result<Json> CheckTarget(const std::filesystem::path& file, const SyncRequest& request, Diagnosis diagnosis);
 Sync::Json Target(Database& db, const std::string& name, bool internal = false);
 } // namespace atri::sync

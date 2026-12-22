@@ -334,23 +334,52 @@ Json TransferStore::Upload(const std::string& domain, const fs::path& source)
     return file;
 }
 
-void TransferStore::ValidateFile(const std::string& domain, const Json& file)
+std::string TransferStore::ReadPart(const std::string& domain, const Json& part, bool cache)
+{
+    const auto id = part.at("object").get<std::string>();
+    const auto digest = part.at("digest").get<std::string>();
+    auto bytes = Fetch("a6-o-" + domain + "-" + id, id, cache);
+    auto plain = Unpack(cipher_.Decode(domain, repository + "/" + digest, bytes), part.at("size"));
+    Require(Digest(plain) == digest);
+    return plain;
+}
+
+void TransferStore::ValidateFile(const std::string& domain, const Json& file, Diagnosis diagnosis)
 {
     Require(file.size() == 3 && file.at("size").is_number_unsigned() && ValidDigest(file.at("digest")) &&
             file.at("parts").is_array());
     auto left = file.at("size").get<std::uint64_t>();
-    for (const auto& part : file.at("parts"))
+    const auto& parts = file.at("parts");
+    bool missing = false;
+    for (const auto& part : parts)
     {
         const auto id = part.at("object").get<std::string>();
         const auto digest = part.at("digest").get<std::string>();
         const auto n = part.at("size").get<std::uint64_t>();
         Require(part.size() == 3 && part.at("size").is_number_unsigned() && n && n <= maximum && n <= left &&
-                (n == left || n >= minimum) && ValidDigest(id) && ValidDigest(digest) &&
-                names_.contains("a6-o-" + domain + "-" + id));
+                (n == left || n >= minimum) && ValidDigest(id) && ValidDigest(digest));
+        missing |= !names_.contains("a6-o-" + domain + "-" + id);
         left -= n;
         known_.emplace(domain + "/" + digest, id);
     }
     Require(left == 0);
+    if (missing)
+    {
+        throw Error(11, "MISSING_OBJECT", "远端清单引用的分块缺失");
+    }
+    if (diagnosis == Diagnosis::Full)
+    {
+        // 诊断必须读目标本身，不能用已下载的正确副本掩盖远端损坏。
+        const auto actual = HashParts(parts.size(),
+                                      [&](std::size_t index)
+                                      {
+                                          return ReadPart(domain, parts.at(index), false);
+                                      });
+        if (file.at("digest") != actual.digest || file.at("size") != actual.size)
+        {
+            throw Error(11, "DAMAGED_OBJECT", "远端文件校验失败");
+        }
+    }
 }
 
 void TransferStore::Download(const std::string& domain, const Json& file, const fs::path& destination)
@@ -364,11 +393,7 @@ void TransferStore::Download(const std::string& domain, const Json& file, const 
     std::ofstream output(destination, std::ios::binary);
     for (const auto& part : file.at("parts"))
     {
-        const auto id = part.at("object").get<std::string>();
-        const auto digest = part.at("digest").get<std::string>();
-        auto bytes = Fetch("a6-o-" + domain + "-" + id, id, true);
-        auto plain = Unpack(cipher_.Decode(domain, repository + "/" + digest, bytes), part.at("size"));
-        Require(Digest(plain) == digest);
+        const auto plain = ReadPart(domain, part, true);
         output.write(plain.data(), static_cast<std::streamsize>(plain.size()));
     }
     output.close();

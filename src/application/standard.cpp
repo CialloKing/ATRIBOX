@@ -33,7 +33,7 @@ void Baseline(Database& db, const std::string& id, const Names& markers, bool sa
 }
 
 Json Standard(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
-              bool inspect)
+              bool inspect, Diagnosis diagnosis = Diagnosis::None)
 {
     const auto& options = target.at("options");
     const auto& direction = options.at("direction");
@@ -49,9 +49,15 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     }
     const auto profile = fs::canonical(file).parent_path();
     TransferStore store(profile, target, inspect || request.preview);
+    if (diagnosis == Diagnosis::Identity)
+    {
+        Json result;
+        result["repository_id"] = store.fresh ? "" : store.repository;
+        return result;
+    }
     const auto id = target.at("id").get<std::string>();
     Baseline(db, id, store.markers, false);
-    auto catalog = ReadCatalog(store);
+    auto catalog = ReadCatalog(store, diagnosis);
     if (request.importWork)
     {
         if (!download || !sessions)
@@ -244,12 +250,12 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 } // namespace
 
 Json StandardTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
-                    bool inspect)
+                    bool inspect, Diagnosis diagnosis)
 {
     if (inspect || request.preview || request.importWork || request.pushGame || !request.gameBatch.empty() ||
         !request.tag.empty())
     {
-        return Standard(db, file, target, request, inspect);
+        return Standard(db, file, target, request, inspect, diagnosis);
     }
     // 仅普通同步允许离线排队。本体和单次取回始终需要用户重新选择。
     const auto id = target.at("id").get<std::string>();

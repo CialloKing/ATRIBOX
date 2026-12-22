@@ -9,5 +9,5 @@ void ValidateSnapshot(const Json& item);
 std::string StoreTree(const Repository& git, const save::Objects& objects, const Json& manifest);
 using Sizes = std::map<std::string, std::uint64_t>;
 Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination = nullptr,
-              Sizes* sizes = nullptr);
+              Sizes* sizes = nullptr, bool verify = false);
 } // namespace atri::sync

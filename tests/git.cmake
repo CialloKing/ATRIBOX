@@ -57,4 +57,14 @@ if(NOT protocol EQUAL 2 OR NOT steam STREQUAL "42" OR NOT matched STREQUAL owner
    NOT group STREQUAL version OR changes OR count)
     message(FATAL_ERROR "Unexpected identity binding or save sharing")
 endif()
+# 破坏标签后只诊断，不能清理孤立引用，也不能在报告中回显任意引用名。
+run(ignore ${git} update-ref refs/tags/saves/private-label "refs/tags/${tag}")
+run(ignore ${git} update-ref -d "refs/tags/${tag}")
+run(before ${git} show-ref)
+run(report ${cli} doctor run --remote test --full)
+run(after ${git} show-ref)
+if(NOT before STREQUAL after OR report MATCHES "private-label" OR
+   NOT report MATCHES "TAG_MISSING" OR NOT report MATCHES "TAG_ORPHAN")
+    message(FATAL_ERROR "Git diagnosis changed refs or leaked an untrusted tag")
+endif()
 file(REMOVE_RECURSE "${root}")

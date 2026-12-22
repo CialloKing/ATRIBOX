@@ -316,7 +316,8 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
                         throw Error(5, "PERMISSION_DENIED", "深度检查或远端检查需要授权");
                     }
                     return automation::Diagnose(library, user.scope.value("game", ""),
-                                                args.value("full", false), args.value("remote", ""));
+                                                args.value("full", false), args.value("remote", ""),
+                                                user.scope.value("remote_id", ""));
                 }
                 if (name.starts_with("events."))
                 {

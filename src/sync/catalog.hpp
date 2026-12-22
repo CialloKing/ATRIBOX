@@ -12,7 +12,7 @@ struct Catalog
     Records games;
 };
 
-Catalog ReadCatalog(TransferStore& store);
+Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis = Diagnosis::None);
 Json Summary(const Catalog& catalog);
 void ImportFiles(TransferStore& store, const Catalog& catalog, const Mapping& mapping,
                  const save::Objects& objects, const std::string& selected);

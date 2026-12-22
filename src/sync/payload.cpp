@@ -66,6 +66,15 @@ void ValidateSnapshot(const Json& item)
 
 namespace
 {
+std::string ReadPart(const Repository& git, const Index& files, const std::string& digest, const Json& parts,
+                     std::size_t i)
+{
+    auto bytes = git.Read(files.at(Chunk(digest, i)));
+    const auto& part = parts.at(i);
+    Require(part.at("digest") == Digest(bytes) && part.at("size") == bytes.size());
+    return bytes;
+}
+
 void RestoreParts(const Repository& git, const save::Objects& objects, const Json& entry, const Json& parts,
                   const Index& files)
 {
@@ -81,11 +90,9 @@ void RestoreParts(const Repository& git, const save::Objects& objects, const Jso
     try
     {
         std::ofstream output(temp, std::ios::binary);
-        std::size_t i = 0;
-        for (const auto& part : parts)
+        for (std::size_t i = 0; i < parts.size(); ++i)
         {
-            const auto bytes = git.Read(files.at(Chunk(digest, i++)));
-            Require(part.at("digest") == Digest(bytes) && part.at("size") == bytes.size());
+            const auto bytes = ReadPart(git, files, digest, parts, i);
             output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         }
         output.close();
@@ -155,7 +162,8 @@ std::string StoreTree(const Repository& git, const save::Objects& objects, const
     return git.Tree(files);
 }
 
-Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination, Sizes* sizes)
+Json ReadTree(const Repository& git, const std::string& tree, const save::Objects* destination, Sizes* sizes,
+              bool verify)
 {
     const auto files = git.Files(tree);
     Require(files.contains("manifest.json"));
@@ -179,6 +187,11 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
                 sizes->emplace(files.at(name), size);
             }
             ++count;
+            if (verify)
+            {
+                const auto bytes = git.Read(files.at(name));
+                Require(bytes.size() == size && Digest(bytes) == digest);
+            }
             if (destination)
             {
                 if (fs::exists(destination->Path(digest)))
@@ -210,6 +223,15 @@ Json ReadTree(const Repository& git, const std::string& tree, const save::Object
                     sizes->emplace(files.at(Chunk(digest, i - 1)), length);
                 }
                 ++count;
+            }
+            if (verify)
+            {
+                const auto content = HashParts(parts.size(),
+                                               [&](std::size_t index)
+                                               {
+                                                   return ReadPart(git, files, digest, parts, index);
+                                               });
+                Require(content.size == size && content.digest == digest);
             }
             if (destination)
             {

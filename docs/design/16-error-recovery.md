@@ -30,3 +30,18 @@
 每个问题包含 code、object_id、retryable、suggestion 和 repair_preview。按 repair_preview.operation 和 impact 核对操作及影响。诊断不会执行建议、迁移或重建数据库。空档案返回 absent。损坏、结构不匹配和其他应用的库分别返回 INVALID_DATABASE、UNSUPPORTED_SCHEMA 和 FOREIGN_DATABASE，退出码 11，诊断保留在 error.details 中。数据库权限不足返回 DATABASE_ACCESS_DENIED，退出码 5。
 
 安装问题带作品、版本及安装实例 ID。EXECUTABLE_NOT_FOUND 时先检查磁盘，确认移动后预览 game.relocate。EXECUTABLE_ACCESS_DENIED 时核对读取和执行权限，EXECUTABLE_UNAVAILABLE 时检查占用或磁盘状态。均不改写原路径。默认执行 SQLite 快速检查，--full 执行完整检查并核对存档内容摘要。
+
+### 存档与同步
+
+`doctor run --remote home --json` 只检查指定目标。远端问题带 remote_id 和 scope。saves 的 object_id 对应快照，game 对应本体批次，能确认版本时附 edition_id。未知引用名不会出现在报告中。按作品授权时仅核对目标身份和该作品的本机数据。每个目标可单独检查，诊断不发布、不重试队列、不改当前存档。Git 获取可能更新本机缓存。
+
+快速检查核对本机对象大小、标准存储的清单和块是否存在，以及 Git 汇总与标签的对应关系。加 `--full` 会读回标准存储的实际块，解密、解压并核对分块与整件摘要，也会逐件核对 Git 获取的快照内容。大目标可能产生较多流量。
+
+| 问题码 | 建议 |
+| --- | --- |
+| MISSING_OBJECT、DAMAGED_OBJECT | 先对照另一份备份，在独立位置验证，保留现有存档 |
+| OBJECT_ACCESS_DENIED、OBJECT_UNAVAILABLE | 分别检查权限或磁盘与文件占用 |
+| TAG_MISSING、TAG_MISMATCH、SAVES_INDEX_MISSING | 对照汇总、版本和独立标签，保留双方内容 |
+| TAG_ORPHAN、TAG_CLEANUP_PENDING | 分别核对未收录和待清理的引用，不自动删除 |
+| REMOTE_AUTH_FAILED、CREDENTIAL_REQUIRED、PASSWORD_REQUIRED、AUTHENTICATION_FAILED | 核对访问凭据、证书、密码和密钥，修正后重查 |
+| REMOTE_UNAVAILABLE、GIT_REMOTE_UNAVAILABLE、GIT_TIMEOUT | 连接或挂载恢复后，按 retryable 重查该目标 |

@@ -31,7 +31,36 @@ void AddSave(Archive& archive, const Json& row, const Json& meta)
     }
 }
 
-void ReadSaves(TransferStore& store, Catalog& catalog, const Json& batch)
+void CheckFile(TransferStore& store, const std::string& domain, const Json& file, Diagnosis diagnosis,
+               Index& failures)
+{
+    try
+    {
+        store.ValidateFile(domain, file, diagnosis);
+    }
+    catch (const Error& error)
+    {
+        if (diagnosis == Diagnosis::None ||
+            (error.code != "MISSING_OBJECT" && error.code != "DAMAGED_OBJECT"))
+        {
+            throw;
+        }
+        failures[file.at("digest")] = error.code;
+    }
+}
+
+void ObjectIssue(Archive& archive, const std::string& edition, const std::string& id, const std::string& code,
+                 const char* scope)
+{
+    auto& item = archive.anomalies.emplace_back();
+    item["edition_id"] = edition;
+    item["object_id"] = id;
+    item["reason"] = code;
+    item["scope"] = scope;
+}
+
+void ReadSaves(TransferStore& store, Catalog& catalog, const Json& batch, Diagnosis diagnosis,
+               Index& failures)
 {
     auto& archive = catalog.archive;
     Require(batch.at("snapshots").is_object() && batch.at("expired").is_object() &&
@@ -54,18 +83,20 @@ void ReadSaves(TransferStore& store, Catalog& catalog, const Json& batch)
     for (const auto& [digest, file] : batch.at("files").items())
     {
         Require(file.at("digest") == digest);
-        store.ValidateFile("saves", file);
+        CheckFile(store, "saves", file, diagnosis, failures);
         auto [it, added] = catalog.files.emplace(digest, file);
         // 并发加密相同明文可产生不同对象 ID，整件摘要和长度必须一致。
         Require(added || it->second.at("size") == file.at("size"));
     }
 }
 
-void ReadGame(TransferStore& store, Catalog& catalog, const std::string& marker, const Json& batch)
+void ReadGame(TransferStore& store, Catalog& catalog, const std::string& marker, const Json& batch,
+              Diagnosis diagnosis)
 {
     const auto& files = batch.at("files");
     Require(files.is_object() && !files.empty());
     Names paths;
+    Index failures;
     for (const auto& [path, file] : files.items())
     {
         Require(path.size() < 32768 && std::ranges::count(path, '/') < 128);
@@ -84,20 +115,26 @@ void ReadGame(TransferStore& store, Catalog& catalog, const std::string& marker,
         }
         const auto key = storage::PathKey(FromUtf8(path));
         Require(paths.insert(key).second);
-        store.ValidateFile("game", file);
+        CheckFile(store, "game", file, diagnosis, failures);
     }
     for (const auto& key : paths)
     {
         auto next = paths.lower_bound(key + "/");
         Require(next == paths.end() || !next->starts_with(key + "/"));
     }
-    catalog.games.emplace(marker.substr(marker.size() - 64), batch);
+    const auto id = marker.substr(marker.size() - 64);
+    for (const auto& [digest, code] : failures)
+    {
+        ObjectIssue(catalog.archive, batch.at("edition_id"), id, code, "game");
+    }
+    catalog.games.emplace(id, batch);
 }
 } // namespace
 
-Catalog ReadCatalog(TransferStore& store)
+Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis)
 {
     Catalog catalog;
+    Index failures;
     catalog.main.repository = store.repository;
     for (const auto& marker : store.markers)
     {
@@ -122,11 +159,11 @@ Catalog ReadCatalog(TransferStore& store)
         }
         else if (batch.at("type") == "saves")
         {
-            ReadSaves(store, catalog, batch);
+            ReadSaves(store, catalog, batch, diagnosis, failures);
         }
         else
         {
-            ReadGame(store, catalog, marker, batch);
+            ReadGame(store, catalog, marker, batch, diagnosis);
         }
     }
     ValidateIdentities(catalog.main);
@@ -149,6 +186,13 @@ Catalog ReadCatalog(TransferStore& store)
     {
         for (const auto& [digest, size] : sizes)
         {
+            if (diagnosis != Diagnosis::None &&
+                (failures.contains(digest) || !catalog.files.contains(digest)))
+            {
+                ObjectIssue(archive, archive.retained.at(id).at("edition_id"), id,
+                            failures.contains(digest) ? failures.at(digest) : "MISSING_OBJECT", "saves");
+                continue;
+            }
             Require(catalog.files.contains(digest) && catalog.files.at(digest).at("size") == size);
         }
     }

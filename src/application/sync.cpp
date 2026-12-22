@@ -272,7 +272,8 @@ Json ChangeMerge(Database& db, const Repository& git, const Index& refs, Main& m
     return result;
 }
 
-Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool inspect)
+Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool inspect,
+                          Diagnosis diagnosis = Diagnosis::None)
 {
     return storage::Invoke(
         file, inspect || request.preview ? Access::Read : Access::Write,
@@ -331,7 +332,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     {
                         throw Error(2, "UNSUPPORTED_OPERATION", "仅 Git 目标支持合并记录");
                     }
-                    return StandardTarget(db, file, target, request, inspect);
+                    return StandardTarget(db, file, target, request, inspect, diagnosis);
                 }
                 if (request.pushGame || !request.gameBatch.empty())
                 {
@@ -341,11 +342,18 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 Repository git(cache, target.at("url"));
                 if (inspect || merge || request.importWork)
                 {
-                    const auto refs = git.Fetch("", merge || request.importWork);
+                    const auto refs =
+                        git.Fetch("", merge || request.importWork || diagnosis == Diagnosis::Identity);
                     auto main = ReadMain(git, refs);
                     if (target.at("repository_id") != "" && target.at("repository_id") != main.repository)
                     {
                         throw Error(7, "REPOSITORY_CHANGED", "目标仓库身份不符");
+                    }
+                    if (diagnosis == Diagnosis::Identity)
+                    {
+                        Json result;
+                        result["repository_id"] = main.repository;
+                        return result;
                     }
                     if (merge)
                     {
@@ -355,9 +363,22 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     {
                         return ImportWork(db, target, main, request);
                     }
-                    auto result = Statistics(ReadArchive(git, refs, main));
+                    auto result = Statistics(ReadArchive(git, refs, main, diagnosis));
                     result["repository_id"] = main.repository;
                     DescribeIdentities(main, result);
+                    if (storage::ContainsPrivateData(db, result.dump()))
+                    {
+                        throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
+                    }
+                    if (diagnosis != Diagnosis::None)
+                    {
+                        if (!main.repository.empty() && !refs.contains(savesRef))
+                        {
+                            auto& item = result["anomalies"].emplace_back();
+                            item["reason"] = "SAVES_INDEX_MISSING";
+                        }
+                        return result;
+                    }
                     result["reachable_bytes"] = git.Reachable(refs);
                     std::uint64_t bytes = 0;
                     for (const auto& entry : fs::recursive_directory_iterator(cache))
@@ -369,10 +390,6 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     }
                     result["cache_bytes"] = bytes;
                     result["remote_physical_bytes"] = nullptr;
-                    if (storage::ContainsPrivateData(db, result.dump()))
-                    {
-                        throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
-                    }
                     return result;
                 }
                 for (int attempt = 1;; ++attempt)
@@ -399,6 +416,11 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
         });
 }
 } // namespace
+
+Result<sync::Json> sync::CheckTarget(const fs::path& file, const SyncRequest& request, Diagnosis diagnosis)
+{
+    return AccessTarget(file, request, true, diagnosis);
+}
 
 Result<Sync::Json> Sync::Inspect(const std::string& name) const
 {

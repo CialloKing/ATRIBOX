@@ -13,7 +13,7 @@ class TransferStore
     Json Manifest(const std::string& marker);
     std::string Publish(const std::string& domain, Json document);
     Json Upload(const std::string& domain, const std::filesystem::path& source);
-    void ValidateFile(const std::string& domain, const Json& file);
+    void ValidateFile(const std::string& domain, const Json& file, Diagnosis diagnosis);
     void Download(const std::string& domain, const Json& file, const std::filesystem::path& destination);
     Json Counts() const;
 
@@ -31,6 +31,7 @@ class TransferStore
     std::uint64_t sent_ = 0, received_ = 0, reused_ = 0, uploaded_ = 0, downloaded_ = 0;
     std::string Root() const;
     std::string Fetch(const std::string& name, const std::string& id, bool cache);
+    std::string ReadPart(const std::string& domain, const Json& part, bool cache);
     void Put(const std::string& name, const std::string& bytes);
     Json Block(const std::string& domain, std::string_view bytes);
 };

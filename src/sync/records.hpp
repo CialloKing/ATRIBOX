@@ -10,6 +10,14 @@ namespace atri::sync
 using Json = nlohmann::json;
 using Records = std::map<std::string, Json>;
 
+enum class Diagnosis
+{
+    None,
+    Identity,
+    Quick,
+    Full
+};
+
 struct Mapping
 {
     std::string game;

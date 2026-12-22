@@ -1,10 +1,10 @@
 #include "application/automation.hpp"
 #include "application/save_internal.hpp"
-#include "application/sync.hpp"
+#include "application/sync_internal.hpp"
 #include "platform/git.hpp"
 #include "sync/repository.hpp"
 
-#include <set>
+#include <map>
 
 #ifdef _WIN32
 #include "platform/windows.hpp"
@@ -102,9 +102,98 @@ void CheckInstallations(Database& db, Json& report, const std::string& game)
     }
     report["installations_checked"] = count;
 }
+
+void RemoteIssue(Json& report, const std::string& target, const std::string& code, bool retryable,
+                 const std::string& scope = "remote", const std::string& edition = "",
+                 const std::string& object = "")
+{
+    const bool auth = code == "REMOTE_AUTH_FAILED" || code == "AUTHENTICATION_FAILED" ||
+                      code == "PASSWORD_REQUIRED" || code == "CREDENTIAL_REQUIRED";
+    const bool tag = code.starts_with("TAG_");
+    const bool content = code == "DAMAGED_OBJECT" || code == "MISSING_OBJECT";
+    const auto action = auth        ? "check_credentials"
+                        : tag       ? "review_tag"
+                        : content   ? "compare_backup"
+                        : retryable ? "check_connection"
+                                    : "sync.inspect";
+    const auto impact = tag ? "preserve_refs" : content ? "preserve_current_files" : "inspect_target_only";
+    auto& issue = Problem(report, code, object, action, impact, retryable);
+    issue["scope"] = scope;
+    issue["remote_id"] = target;
+    if (!edition.empty())
+    {
+        issue["edition_id"] = edition;
+    }
+}
+
+void CheckRemote(Database& db, const fs::path& file, Json& report, const std::string& remote,
+                 const std::string& expectedTarget, bool full, bool scoped)
+{
+    auto row = db.Prepare("SELECT id,kind FROM remotes WHERE name=?");
+    row.Bind(1, remote);
+    if (!row.Step() || !sync::Identifier(row.Text(0)))
+    {
+        RemoteIssue(report, "", "REMOTE_NOT_FOUND", false);
+        return;
+    }
+    const auto id = row.Text(0);
+    if (!expectedTarget.empty() && expectedTarget != id)
+    {
+        throw Error(5, "PERMISSION_DENIED", "同步目标已被替换");
+    }
+    SyncRequest request;
+    request.remote = remote;
+    request.expectedTarget = id;
+    // 作品授权不覆盖目标中的其他版本，只检查目标身份，不展开或深读远端内容。
+    const auto mode = scoped ? sync::Diagnosis::Identity
+                      : full ? sync::Diagnosis::Full
+                             : sync::Diagnosis::Quick;
+    const auto status = sync::CheckTarget(file, request, mode);
+    if (const auto* error = std::get_if<Error>(&status))
+    {
+        RemoteIssue(report, id, error->code, error->retryable);
+        return;
+    }
+    const auto& result = std::get<Json>(status);
+    auto& summary = report["remote"];
+    summary["repository_id"] = result.at("repository_id");
+    if (scoped)
+    {
+        return;
+    }
+    summary["remote_id"] = id;
+    summary["kind"] = row.Text(1);
+    summary["snapshots_checked"] = result.at("snapshots").size();
+    for (const auto& item : result.at("anomalies"))
+    {
+        const auto reason = item.at("reason").get<std::string>();
+        const auto code = reason == "missing"           ? "TAG_MISSING"
+                          : reason == "mismatch"        ? "TAG_MISMATCH"
+                          : reason == "orphan"          ? "TAG_ORPHAN"
+                          : reason == "cleanup_pending" ? "TAG_CLEANUP_PENDING"
+                                                        : reason;
+        auto edition = item.value("edition_id", "");
+        auto object = item.value("object_id", "");
+        // 未纳入汇总的引用名不可信，禁止将任意文本、路径或凭据送回调用者。
+        const auto ref = item.value("ref", "");
+        const std::string_view prefix = sync::tagPrefix;
+        if (ref.starts_with(prefix) && ref.size() == prefix.size() + 73 && ref[prefix.size() + 36] == '/')
+        {
+            const auto first = ref.substr(prefix.size(), 36);
+            const auto second = ref.substr(prefix.size() + 37);
+            if (sync::Identifier(first) && sync::Identifier(second))
+            {
+                edition = first;
+                object = second;
+            }
+        }
+        RemoteIssue(report, id, code, false, item.value("scope", "saves"), edition, object);
+    }
+}
 } // namespace
 
-Json Diagnose(const Library& library, const std::string& game, bool full, const std::string& remote)
+Json Diagnose(const Library& library, const std::string& game, bool full, const std::string& remote,
+              const std::string& expectedTarget)
 {
     const auto& file = library.File();
     storage::CheckLocalDatabase(file);
@@ -172,63 +261,83 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
     }
     CheckInstallations(db, report, game);
     const save::Objects objects(file);
-    std::set<std::string> verified;
-    auto snaps = db.Prepare("SELECT s.id FROM snapshots s JOIN editions e ON e.id=s.edition_id "
-                            "JOIN accessible_games g ON g.id=e.game_id "
-                            "WHERE g.deleted_at IS NULL AND (?1='' OR e.game_id=?1)");
+    std::map<std::string, std::uint64_t> verified;
+    auto snaps =
+        db.Prepare("SELECT s.id,e.id,e.game_id FROM snapshots s JOIN editions e ON e.id=s.edition_id "
+                   "JOIN accessible_games g ON g.id=e.game_id "
+                   "WHERE g.deleted_at IS NULL AND (?1='' OR e.game_id=?1)");
     snaps.Bind(1, game);
     while (snaps.Step())
     {
+        const auto issue = [&](const std::string& code, bool retryable)
+        {
+            const auto action = code == "OBJECT_ACCESS_DENIED" ? "check_permissions"
+                                : retryable                    ? "check_drive_or_lock"
+                                                               : "compare_backup";
+            auto& item = Problem(report, code, snaps.Text(0), action, "preserve_current_files", retryable);
+            item["scope"] = "saves";
+            item["edition_id"] = snaps.Text(1);
+            item["game_id"] = snaps.Text(2);
+        };
         try
         {
             const auto snap = save::Snapshot(db, snaps.Text(0));
             for (const auto& entry : snap.at("entries"))
             {
                 const auto digest = entry.at("digest").get<std::string>();
+                if (!entry.at("size").is_number_unsigned() || entry.size() != 2)
+                {
+                    throw Error(11, "INVALID_SNAPSHOT", "快照对象记录无效");
+                }
+                const auto size = entry.at("size").get<std::uint64_t>();
                 if (verified.contains(digest))
                 {
+                    if (verified.at(digest) != size)
+                    {
+                        throw Error(11, "INVALID_SNAPSHOT", "同一存档对象的大小不一致");
+                    }
                     continue;
+                }
+                const auto path = objects.Path(digest);
+                auto ec = CheckFile(path, false);
+                if (ec == std::errc::no_such_file_or_directory || ec == std::errc::not_a_directory)
+                {
+                    throw Error(11, "MISSING_OBJECT", "存档对象缺失");
+                }
+                if (ec == std::errc::permission_denied || ec == std::errc::operation_not_permitted)
+                {
+                    throw Error(5, "OBJECT_ACCESS_DENIED", "没有读取存档对象的权限");
+                }
+                const auto actual = ec ? 0 : fs::file_size(path, ec);
+                if (ec)
+                {
+                    throw Error(9, "OBJECT_UNAVAILABLE", "存档对象暂时不可用", true);
+                }
+                if (actual != size)
+                {
+                    throw Error(11, "DAMAGED_OBJECT", "存档对象大小不正确");
                 }
                 if (full)
                 {
                     objects.Verify(entry);
                 }
-                else
-                {
-                    const auto path = objects.Path(digest);
-                    std::error_code ec;
-                    if (!std::filesystem::is_regular_file(path, ec) ||
-                        std::filesystem::file_size(path, ec) != entry.at("size") || ec)
-                    {
-                        throw Error(11, "DAMAGED_OBJECT", "存档对象缺失或大小不正确");
-                    }
-                }
-                verified.insert(digest);
+                verified.emplace(digest, size);
             }
         }
         catch (const Error& error)
         {
-            Problem(report, error.code, snaps.Text(0), "sync.download", "add_to_timeline_only",
-                    error.retryable);
+            issue(error.code, error.retryable);
         }
         catch (const Json::exception&)
         {
-            Problem(report, "INVALID_DOCUMENT", snaps.Text(0), "sync.download", "add_to_timeline_only");
+            issue("INVALID_DOCUMENT", false);
         }
     }
     report["objects_checked"] = verified.size();
     if (!remote.empty())
     {
         // 只在显式指定目标时检查外部服务，不触发同步或队列重试。
-        const auto status = Sync(file).Inspect(remote);
-        if (const auto* error = std::get_if<Error>(&status))
-        {
-            Problem(report, error->code, "", "sync.inspect", "inspect_target_only", error->retryable);
-        }
-        else
-        {
-            report["remote"] = std::get<Json>(status);
-        }
+        CheckRemote(db, file, report, remote, expectedTarget, full, !game.empty());
     }
     return report;
 }

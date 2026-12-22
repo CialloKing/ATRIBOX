@@ -15,10 +15,28 @@ void Anomaly(Archive& archive, const std::string& ref, const std::string& reason
     archive.anomalies.push_back(item);
 }
 
-} // namespace
-void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree)
+bool MatchesTag(const Repository& git, const std::string& commit, const std::string& tree)
 {
-    auto manifest = ReadTree(git, tree, nullptr, &archive.sizes[id]);
+    try
+    {
+        return git.Root(commit) == tree;
+    }
+    catch (const Error& error)
+    {
+        // 标签也可能指向普通提交或 Blob。保留原引用，让其余快照仍可检查。
+        if (error.code != "INVALID_REPOSITORY" && error.code != "GIT_OBJECT_FAILED")
+        {
+            throw;
+        }
+        return false;
+    }
+}
+
+} // namespace
+void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree,
+             bool verify)
+{
+    auto manifest = ReadTree(git, tree, nullptr, &archive.sizes[id], verify);
     Require(manifest.at("id") == id && manifest.at("edition_id") == archive.retained.at(id).at("edition_id"));
     archive.snapshots.emplace(id, std::move(manifest));
     archive.trees.emplace(id, tree);
@@ -117,7 +135,7 @@ std::string Tag(const std::string& edition, const std::string& id)
     return tagPrefix + edition + "/" + id;
 }
 
-Archive ReadArchive(const Repository& git, const Index& refs, const Main& main)
+Archive ReadArchive(const Repository& git, const Index& refs, const Main& main, Diagnosis diagnosis)
 {
     Archive archive;
     std::set<std::string> known;
@@ -132,26 +150,54 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main)
                 manifest.at("expired").is_object());
         archive.retained = manifest.at("snapshots");
         archive.expired = manifest.at("expired");
-        Require(children.size() == archive.retained.size() + 1);
+        Require(diagnosis != Diagnosis::None || children.size() == archive.retained.size() + 1);
         for (const auto& [id, meta] : archive.retained.items())
         {
             const auto edition = meta.at("edition_id").get<std::string>();
-            Require(Identifier(id) && main.editions.contains(edition) && children.contains(id + "/") &&
-                    !archive.expired.contains(id) && meta.size() == 3 && meta.at("locked").is_boolean() &&
-                    meta.at("conflict").is_boolean());
-            const auto tree = children.at(id + "/");
-            AddTree(archive, git, id, tree);
-            Require(archive.snapshots.at(id).at("game_id") == main.editions.at(edition));
+            Require(Identifier(id) && main.editions.contains(edition) && !archive.expired.contains(id) &&
+                    meta.size() == 3 && meta.at("locked").is_boolean() && meta.at("conflict").is_boolean());
             const auto tag = Tag(edition, id);
             known.insert(tag);
+            if (diagnosis != Diagnosis::None && !children.contains(id + "/"))
+            {
+                Anomaly(archive, tag, "MISSING_OBJECT");
+                continue;
+            }
+            Require(children.contains(id + "/"));
+            const auto tree = children.at(id + "/");
+            try
+            {
+                AddTree(archive, git, id, tree, diagnosis == Diagnosis::Full);
+                Require(archive.snapshots.at(id).at("game_id") == main.editions.at(edition));
+            }
+            catch (const Error& error)
+            {
+                if (diagnosis == Diagnosis::None || error.retryable)
+                {
+                    throw;
+                }
+                Anomaly(archive, tag, "DAMAGED_OBJECT");
+            }
+            catch (const Json::exception&)
+            {
+                if (diagnosis == Diagnosis::None)
+                {
+                    throw;
+                }
+                Anomaly(archive, tag, "DAMAGED_OBJECT");
+            }
             if (!refs.contains(tag))
             {
                 Anomaly(archive, tag, "missing");
             }
-            else if (git.Root(refs.at(tag)) != tree)
+            else if (!MatchesTag(git, refs.at(tag), tree))
             {
                 Anomaly(archive, tag, "mismatch");
             }
+        }
+        if (diagnosis != Diagnosis::None && children.size() != archive.retained.size() + 1)
+        {
+            Anomaly(archive, savesRef, "INVALID_REPOSITORY");
         }
         for (const auto& [id, meta] : archive.expired.items())
         {
@@ -162,7 +208,7 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main)
             if (refs.contains(tag))
             {
                 Anomaly(archive, tag,
-                        meta.at("tree") == git.Root(refs.at(tag)) ? "cleanup_pending" : "mismatch");
+                        MatchesTag(git, refs.at(tag), meta.at("tree")) ? "cleanup_pending" : "mismatch");
             }
         }
     }
