@@ -558,6 +558,22 @@ void CheckLibrary(const fs::path& root)
                 Value(library.List("ＳＴＡＲＳ")).at(0).id == second.id &&
                 Value(library.List("42")).at(0).id == second.id,
             "offline title and ID queries");
+    const auto traditional = Value(library.Add("體驗版"));
+    Value(library.EditField(traditional.id, "original", "シュタインズ・ゲート", 1));
+    Value(library.EditField(traditional.id, "aliases", "ファンタジー\nマッチャ", 2));
+    const auto simplified = Value(library.Add("学園"));
+    const auto chained = Value(library.Add("薴"));
+    const auto hiragana = Value(library.Add("さくらのうた"));
+    Value(library.Add("乾"));
+    Require(Value(library.List("体验版")).front().id == traditional.id &&
+                Value(library.List("學園")).front().id == simplified.id &&
+                Value(library.List("苎")).front().id == chained.id && Value(library.List("干")).empty() &&
+                Value(library.List("shutainzugeeto")).front().id == traditional.id &&
+                Value(library.List("stinzgt")).front().id == traditional.id &&
+                Value(library.List("fantajii")).front().id == traditional.id &&
+                Value(library.List("matcha")).front().id == traditional.id &&
+                Value(library.List("sakuranouta")).front().id == hiragana.id,
+            "traditional, simplified, and Japanese romanized title queries");
     Subject steam("steam", "1230140");
     steam.fields["original"] = game.title;
     const auto imported = Value(library.Add("自定标题", game.edition, scan.root, "", steam));
