@@ -64,7 +64,7 @@
 | sync pull-game | --remote、--batch、--directory。用 --dry-run 核对数量和大小，--yes 复核并导出到新目录 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
-| library watched | 列出目录监听、最近状态与未登记的候选路径。后台停止时返回最近一次结果 |
+| library watched | 列出目录监听和最近状态。pending 为每个未登记的目录返回一条代表程序路径。后台停止时返回最近一次结果 |
 | library unwatch | --id 移除该目录的监听，保留游戏库和实际文件 |
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |
@@ -120,7 +120,9 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
-扫描返回 candidates、skipped 和 steam_libraries。候选的 installation_id 非空表示已登记该路径，matching_games 只列同名作品 ID。核对 executable、edition 和可选的 steam_app_id 后，分别用 game add 新建或 game install 关联。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。可将核对后的 title 传给 game add 的 --title。桌面添加时的自动检索不改变 CLI 的必填参数。
+扫描返回 `candidates`、`skipped` 和 `steam_libraries`。每个候选对应一个完整的程序所在目录。`programs` 按评分列出该目录的程序路径，`executable` 是用于预览的建议程序，优先显示已登记的程序。`installation_id` 非空表示已登记，`matching_games` 只列同名作品 ID。
+
+同一目录有多个程序时，请用户指定一个。核对标题、版本和可选的 `steam_app_id` 后，用 `game add` 新建或 `game install` 关联，将选中的路径传给 `--executable`。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。桌面添加时的自动检索不改变 CLI 的必填参数。
 
 game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 Steam 商店资料不会改变启动方式。
 
