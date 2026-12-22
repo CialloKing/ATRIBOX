@@ -212,6 +212,12 @@ QImage CropCover(const QImage& image, const QVariantMap& crop)
                       size.width(), size.height());
 }
 
+void InvalidateCover(const QString& path)
+{
+    QPixmapCache::remove(path);
+    QPixmapCache::remove(path + ":thumb");
+}
+
 bool SaveCrop(const QString& directory, const QString& id, const QVariantMap& crop)
 {
     const auto path = CoverPath(directory, id);
@@ -229,8 +235,7 @@ bool SaveCrop(const QString& directory, const QString& id, const QVariantMap& cr
         settings.setValue("crop/" + id, crop);
     }
     settings.sync();
-    QPixmapCache::remove(path);
-    QPixmapCache::remove(path + ":thumb");
+    InvalidateCover(path);
     return settings.status() == QSettings::NoError;
 }
 

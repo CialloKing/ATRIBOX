@@ -6,7 +6,7 @@ add_library(atribox-desktop STATIC
     artwork.cpp batch_edit.cpp batch_metadata.cpp collections.cpp commands.cpp cover_editor.cpp
     discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
     link_review.cpp metadata.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
-    sessions.cpp statistics.cpp sync.cpp)
+    sessions.cpp statistics.cpp sync.cpp library_sync.cpp)
 if(WIN32)
     target_sources(atribox-desktop PRIVATE capture.cpp login.cpp progress.cpp)
     target_link_libraries(atribox-desktop PRIVATE ole32 shell32)

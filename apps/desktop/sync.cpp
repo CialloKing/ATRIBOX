@@ -631,6 +631,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     gameBar->addWidget(&push);
     layout->addWidget(&games);
     auto* bar = new QHBoxLayout;
+    QPushButton library(Ui("个人游戏库…", "Personal library…", "個人ライブラリ…"));
     QPushButton run(Ui("预览同步", "Preview sync", "同期プレビュー")),
         clean(Ui("预览清理", "Preview cleanup", "整理を確認")),
         download(Ui("取回此快照", "Get snapshot", "取得")), close(Ui("关闭", "Close", "閉じる"));
@@ -641,6 +642,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         run.setText(Ui("预览导入", "Preview import", "追加を確認"));
     }
     run.setObjectName("primary");
+    bar->addWidget(&library);
     bar->addWidget(&tags, 1);
     bar->addWidget(&download);
     bar->addWidget(&clean);
@@ -666,6 +668,8 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         const bool standard = index >= 0 && targets.at(index).at("kind") != "git";
         configure.setEnabled(standard);
         const bool disabled = standard && targets.at(index).at("options").at("direction") == "disabled";
+        library.setVisible(standard);
+        library.setEnabled(standard && !disabled);
         inspect.setEnabled(index >= 0 && !disabled);
         status.setText(index >= 0
                            ? Text(targets.at(index), "url")
@@ -747,6 +751,14 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                  });
     };
     QObject::connect(&target, &QComboBox::currentIndexChanged, &dialog, reset);
+    QObject::connect(&library, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         const auto& options = targets.at(target.currentIndex()).at("options");
+                         SyncLibrary(dialog, file, target.currentText().toStdString(), edition,
+                                     options.at("direction") != "upload");
+                         reload(target.currentText());
+                     });
     QObject::connect(
         &versions, &QComboBox::currentIndexChanged, &dialog,
         [&]
