@@ -86,6 +86,11 @@ bool Difference(QWidget& parent, const Json& result, const QString& action)
     QStringList lines;
     if (restore)
     {
+        if (result.at("shared"))
+        {
+            lines << Ui("从兼容版本恢复", "Restore from a compatible edition", "互換版から復元")
+                  << Text(result, "source_edition_id") + " → " + Text(result, "edition_id") << "";
+        }
         lines << SaveLocations(result) << "";
     }
     for (const auto& change : changes)
@@ -96,10 +101,11 @@ bool Difference(QWidget& parent, const Json& result, const QString& action)
                                               : Ui("替换", "Replace", "置換");
         lines << type + "    " + Text(change, "path");
     }
-    details.setPlainText(
-        changes.empty()
-            ? Ui("内容一致，无需替换。", "Identical contents. No replacement needed.", "内容は同一です。")
-            : lines.join("\n"));
+    if (changes.empty())
+    {
+        lines << Ui("内容一致，无需替换。", "Identical contents. No replacement needed.", "内容は同一です。");
+    }
+    details.setPlainText(lines.join("\n"));
     layout->addWidget(&details);
     const bool steam = restore && result.at("steam_backup_only") && result.at("recovery") == "";
     QCheckBox cloud(Ui("已核对 Steam Cloud 状态，允许覆盖本机存档",
@@ -197,12 +203,13 @@ void LibraryWindow::ShowSaves()
     summary.setTextFormat(Qt::PlainText);
     summary.setWordWrap(true);
     layout->addWidget(&summary);
-    QTableWidget table(0, 7);
+    QTableWidget table(0, 8);
     table.setHorizontalHeaderLabels(
         QStringList() << Ui("创建时间", "Created", "作成日時") << Ui("快照名称", "Snapshot", "名前")
                       << Ui("来源", "Source", "種類") << Ui("游玩时长", "Playtime", "プレイ時間")
                       << Ui("大小", "Size", "サイズ") << Ui("设备", "Device", "デバイス")
-                      << Ui("上次同步", "Last sync", "前回の同期"));
+                      << Ui("上次同步", "Last sync", "前回の同期") << Ui("版本", "Edition", "バージョン"));
+    table.horizontalHeader()->moveSection(7, 2);
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
     table.setSelectionMode(QAbstractItemView::SingleSelection);
     table.setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -253,7 +260,7 @@ void LibraryWindow::ShowSaves()
         const int i = table.currentRow();
         const bool valid = i >= 0 && i < table.rowCount() && static_cast<size_t>(i) < rows.size();
         const bool ready = valid && !info.at("rules").is_null() && info.at("recovery_installation") == "";
-        edit.setEnabled(valid);
+        edit.setEnabled(valid && !rows.at(i).at("shared").get<bool>());
         output.setEnabled(valid);
         compare.setEnabled(ready);
         restore.setEnabled(ready);
@@ -316,19 +323,26 @@ void LibraryWindow::ShowSaves()
                 targets << line;
                 checked << line + "    " + history::Time(entry.at("checked_at"));
             }
-            auto values = QStringList() << history::Time(row.at("created_at")) << name
-                                        << (kind == "automatic" ? Ui("自动", "Auto", "自動")
-                                            : kind == "manual"  ? Ui("手动", "Manual", "手動")
-                                                                : Ui("恢复前", "Pre-restore", "復元前"))
-                                        << history::Duration(row.at("seconds"))
-                                        << QLocale().formattedDataSize(row.at("size").get<qint64>())
-                                        << Text(row, "device_id").left(8)
-                                        << (targets.empty() ? Ui("无记录", "No record", "記録なし")
-                                                            : targets.join("  /  "));
+            auto edition = Text(row, "edition_name");
+            if (row.at("shared"))
+            {
+                edition.prepend(Ui("共享 · ", "Shared · ", "共有 · "));
+            }
+            auto values = QStringList()
+                          << history::Time(row.at("created_at")) << name
+                          << (kind == "automatic" ? Ui("自动", "Auto", "自動")
+                              : kind == "manual"  ? Ui("手动", "Manual", "手動")
+                                                  : Ui("恢复前", "Pre-restore", "復元前"))
+                          << history::Duration(row.at("seconds"))
+                          << QLocale().formattedDataSize(row.at("size").get<qint64>())
+                          << Text(row, "device_id").left(8)
+                          << (targets.empty() ? Ui("无记录", "No record", "記録なし") : targets.join("  /  "))
+                          << edition;
             for (int j = 0; j < table.columnCount(); ++j)
             {
                 auto* item = new QTableWidgetItem(values[j]);
-                item->setToolTip(j == 6   ? checked.join("\n").toHtmlEscaped()
+                item->setToolTip(j == 7   ? edition.toHtmlEscaped() + "\n" + Text(row, "edition_id")
+                                 : j == 6 ? checked.join("\n").toHtmlEscaped()
                                  : j == 5 ? Text(row, "device_id")
                                           : Text(row, "id"));
                 table.setItem(i, j, item);
@@ -486,7 +500,7 @@ void LibraryWindow::ShowSaves()
                     },
                     [&](const Json& item)
                     {
-                        reload(item.at("snapshot_id"));
+                        reload(item.at("current_id"));
                         summary.setText(Ui("恢复完成，已经逐项校验。", "Restore complete and verified.",
                                            "復元と検証が完了しました。"));
                     });

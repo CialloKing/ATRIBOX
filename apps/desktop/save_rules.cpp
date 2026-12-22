@@ -10,6 +10,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSaveFile>
@@ -138,6 +139,34 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     limits->addWidget(new QLabel(Ui("保留自动快照", "Automatic snapshots to keep", "自動保存の保持数")));
     limits->addWidget(&keep);
     limits->addStretch();
+    QPushButton compatibility;
+    compatibility.setObjectName("compatibleEditions");
+    QMenu versions;
+    const auto updateVersions = [&]
+    {
+        int count = 0;
+        for (const auto* action : versions.actions())
+        {
+            count += action->isChecked() ? 1 : 0;
+        }
+        compatibility.setText(
+            QString(Ui("读取兼容版本 (%1)", "Read other editions (%1)", "互換版を読む (%1)")).arg(count));
+    };
+    for (const auto& item : info.at("other_editions"))
+    {
+        auto* version = versions.addAction(Text(item, "name").replace("&", "&&"));
+        version->setData(Text(item, "id"));
+        version->setCheckable(true);
+        const auto& saved = info.at("rules");
+        version->setChecked(saved.contains("compatible_editions") &&
+                            std::ranges::find(saved.at("compatible_editions"), item.at("id")) !=
+                                saved.at("compatible_editions").end());
+        QObject::connect(version, &QAction::toggled, &dialog, updateVersions);
+    }
+    updateVersions();
+    compatibility.setMenu(&versions);
+    limits->addWidget(&compatibility);
+    compatibility.setHidden(versions.isEmpty());
     layout->addLayout(limits);
 #ifndef Q_OS_WIN
     // 导入的规则可能还要交回 Windows，保留后台选项的值但不承诺本机执行。
@@ -438,7 +467,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                                         "読み込み不可または 1 MiB 超過"));
                 return;
             }
-            const auto rules = Json::parse(input.readAll().toStdString(), nullptr, false);
+            auto rules = Json::parse(input.readAll().toStdString(), nullptr, false);
             if (!rules.is_object())
             {
                 QMessageBox::warning(&dialog, Ui("导入规则", "Import rules", "ルールの読み込み"),
@@ -446,6 +475,8 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                                         "有効な JSON を選択してください"));
                 return;
             }
+            // 可交换文件只提供选择器。共享权限始终使用玩家在本机菜单中的显式选择。
+            rules.erase("compatible_editions");
             const auto preview = validate(rules, true);
             if (!preview.is_null())
             {
@@ -493,6 +524,16 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             rules["hotkey"] = key.isChecked();
             rules["interval_minutes"] = interval.value();
             rules["keep"] = keep.value();
+            QStringList shared;
+            for (const auto* action : versions.actions())
+            {
+                if (action->isChecked())
+                {
+                    const auto id = action->data().toString();
+                    rules["compatible_editions"].push_back(id.toStdString());
+                    shared << action->text().replace("&&", "&") + "  ·  " + id;
+                }
+            }
             const auto preview = validate(rules, true, true);
             if (preview.is_null())
             {
@@ -514,6 +555,17 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                     .arg(selection.at("count").get<qulonglong>())
                     .arg(QLocale().formattedDataSize(selection.at("size").get<qint64>())));
             QStringList files;
+            if (!shared.empty())
+            {
+                confirm.setInformativeText(
+                    confirm.informativeText() + "\n\n" +
+                    Ui("允许此安装实例读取以下版本中根 ID 和类型相同的快照。恢复前仍需确认。\n",
+                       "Allow this installation to read snapshots with matching root IDs and types. Restores "
+                       "require confirmation.\n",
+                       "次の互換版でルート ID "
+                       "と種類が一致するスナップショットを読み込みます。復元は別途確認します。\n") +
+                    shared.join("\n"));
+            }
             const auto& expired = preview.at("expire_after_next");
             if (!expired.empty())
             {
