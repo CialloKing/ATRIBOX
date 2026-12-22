@@ -60,7 +60,7 @@
 | sync download | --remote、--installation、--id 快照 ID，可选 --remote-edition、--dry-run 或 --yes。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
 | sync batch | --installation 与一个或多个 --remote，按给定顺序分别执行常规同步。使用 --dry-run 或 --yes |
 | sync retry | 使用 --dry-run 或 --yes 重算到期的标准目标传输。可重复传 --remote 限定目标，省略时处理所有到期项 |
-| sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included，再用 --yes 上传本体 |
+| sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included、excluded 和 transfer.upload_bytes，再用 --yes 上传本体，可附 --sync-state 复核预览 |
 | sync pull-game | --remote、--batch、--directory。用 --dry-run 核对数量和大小，--yes 复核并导出到新目录 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
@@ -169,6 +169,10 @@ $cli = '.\atribox-cli.exe'
 ```
 
 本体按安装程序所在目录采集，需先确认存档规则。跳过规则中的整棵存档根、点号开头的名称、常见存档、设置和截图目录等。额外排除项匹配相对路径或名称，支持 `*` 和 `?`。自动识别无法覆盖所有私有文件，请务必核对预览。程序不经 Git 传输本体，也不会自动执行下载文件。上传返回的 batch 或检查结果 games 中的 batch 可用于导出。
+
+预览的 included 列出待传文件相对路径，excluded 按相对路径标记排除原因。save_root 表示已确认的存档范围，private 表示内置过滤，pattern 表示附加排除规则。跳过整个目录时只列目录本身。size 为所选文件的原始总字节数。transfer.upload_bytes 为去重、压缩和可选加密后仍需上传的块字节数，不含清单、回读与网络开销。
+
+确认时可传 `--sync-state <上次预览的 sync_state>`。目标批次、关联或待传文件的路径、大小、修改时间等发生变化时返回 PLAN_CHANGED，请重新预览。桌面上传自动复核。该复核不比较修改时间和大小均未改变的文件内容，传输仍会独立计算内容摘要。
 
 普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。使用 `remote list` 查看 pending，retry_after 为 Unix 秒。到期后运行 `sync retry --yes`，当前版本不会自行发起后台同步。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
 

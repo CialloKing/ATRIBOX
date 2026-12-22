@@ -279,6 +279,8 @@ Json TransferStore::Block(const std::string& domain, std::string_view bytes)
         else
         {
             ++uploaded_;
+            // 预览和执行使用同一去重结果，按压缩、加密后的实际块长统计。
+            uploadBytes_ += wire.size();
             if (!preview_)
             {
                 Put(name, wire);
@@ -409,6 +411,7 @@ Json TransferStore::Counts() const
 {
     Json result;
     result["uploaded_chunks"] = uploaded_;
+    result["upload_bytes"] = uploadBytes_;
     result["downloaded_chunks"] = downloaded_;
     result["reused_chunks"] = reused_;
     result["published_bytes"] = sent_;

@@ -101,12 +101,17 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         revision["repository"] = store.fresh ? "" : store.repository;
         revision["markers"] = store.markers;
     }
-    const auto state = ReviewState(db, scope, target, request, revision);
     auto mapping = Bind(scope, target, request);
     auto& main = catalog.main;
     auto& archive = catalog.archive;
     Json result;
     const bool changed = Match(db, target, mapping, main, scope, request, upload, result);
+    GameSources sources;
+    if (request.pushGame)
+    {
+        sources = SelectGameFiles(scope, profile, target, request, revision, result);
+    }
+    const auto state = ReviewState(db, scope, target, request, revision);
     auto& edition = mapping.remoteEdition;
     if (single)
     {
@@ -163,21 +168,16 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     }
     if (upload)
     {
-        if (!request.pushGame)
-        {
-            store.Initialize();
-        }
+        store.Initialize();
         if (request.pushGame)
         {
             Json batch;
-            batch["files"] = GameFiles(store, scope, profile, target, request.exclude);
-            result["files"] = batch.at("files").size();
-            if (request.preview)
+            for (const auto& [name, path] : sources)
             {
-                result["included"] = Json::array();
-                for (const auto& [path, entry] : batch.at("files").items())
+                batch["files"][name] = store.Upload("game", path);
+                if (request.preview)
                 {
-                    result["included"].push_back(path);
+                    result["included"].push_back(name);
                 }
             }
             for (const auto& [hash, old] : catalog.games)

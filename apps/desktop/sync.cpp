@@ -795,10 +795,29 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 prompt.setDefaultButton(QMessageBox::Cancel);
                 if (send)
                 {
+                    prompt.setInformativeText(
+                        QString(Ui("文件共 %1，去重后需上传 %2 内容块数据。",
+                                   "Files total %1. New data blocks to upload total %2.",
+                                   "ファイル合計 %1、重複排除後の送信データ %2。"))
+                            .arg(QLocale().formattedDataSize(plan.at("size").get<qint64>()),
+                                 QLocale().formattedDataSize(
+                                     plan.at("transfer").at("upload_bytes").get<qint64>())));
                     QStringList names;
+                    names << Ui("包含", "Included", "送信対象");
                     for (const auto& path : plan.at("included"))
                     {
                         names << QString::fromStdString(path.get<std::string>());
+                    }
+                    if (!plan.at("excluded").empty())
+                    {
+                        names << "" << Ui("排除", "Excluded", "対象外");
+                        for (const auto& [path, reason] : plan.at("excluded").items())
+                        {
+                            const auto why = reason == "save_root" ? Ui("存档", "Save", "セーブ")
+                                             : reason == "private" ? Ui("私有文件", "Private", "個人用")
+                                                                   : Ui("排除规则", "Pattern", "除外ルール");
+                            names << QStringLiteral("[%1] %2").arg(why, QString::fromStdString(path));
+                        }
                     }
                     prompt.setDetailedText(names.join("\n"));
                 }
@@ -810,6 +829,10 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 auto apply = request;
                 apply.preview = false;
                 apply.confirmed = true;
+                if (send)
+                {
+                    apply.expectedState = plan.at("sync_state").get<std::string>();
+                }
                 execute(
                     Ui("正在传输并复核游戏文件…", "Transferring and verifying game files…",
                        "ゲームファイルを転送・検証中…"),

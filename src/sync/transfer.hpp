@@ -29,6 +29,7 @@ class TransferStore
     Names names_;
     Index known_;
     std::uint64_t sent_ = 0, received_ = 0, reused_ = 0, uploaded_ = 0, downloaded_ = 0;
+    std::uint64_t uploadBytes_ = 0;
     std::string Root() const;
     std::string Fetch(const std::string& name, const std::string& id, bool cache);
     std::string ReadPart(const std::string& domain, const Json& part, bool cache);

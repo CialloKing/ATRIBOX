@@ -35,34 +35,50 @@ bool Private(const fs::path& path)
     }
     return name.starts_with(".") || name == "save" || name == "savedata" || name == "saves" ||
            name == "screenshots" || name == "screenshot" || name == "userdata" || name == "config" ||
-           name == "settings" || name.ends_with(".sav") || name.ends_with(".ini") || name.ends_with(".cfg") ||
-           name.ends_with(".db") || name.ends_with(".key") || name.ends_with(".pem") ||
-           name.ends_with(".lnk") || name.ends_with(".url");
+           name == "settings" || name == "preferences" || name == "credentials" ||
+           name == "credentials.json" || name == "token.json" || name == "settings.json" ||
+           name == "config.json" || name.ends_with(".sav") || name.ends_with(".rpgsave") ||
+           name.ends_with(".ini") || name.ends_with(".cfg") || name.ends_with(".db") ||
+           name.ends_with(".db-wal") || name.ends_with(".db-shm") || name.ends_with(".sqlite") ||
+           name.ends_with(".sqlite3") || name.ends_with(".key") || name.ends_with(".pem") ||
+           name.ends_with(".pfx") || name.ends_with(".p12") || name.ends_with(".lnk") ||
+           name.ends_with(".url");
 }
 } // namespace
 
-Json GameFiles(TransferStore& store, const save::Scope& scope, const fs::path& profile, const Json& target,
-               const std::vector<std::string>& exclude)
+GameSources SelectGameFiles(const save::Scope& scope, const fs::path& profile, const Json& target,
+                            const SyncRequest& request, Json& revision, Json& result)
 {
     const auto root = scope.executable.parent_path();
     Separate(root, profile, target);
     save::Root rules;
-    rules.exclude = exclude;
+    rules.exclude = request.exclude;
+    if (request.preview)
+    {
+        result["excluded"] = Json::object();
+    }
     // 整棵已确认存档根都留在本机，不能因存档规则内部的排除项反而上传私有设置。
-    std::map<std::string, fs::path> sources;
+    GameSources sources;
+    std::uint64_t size = 0;
     for (auto it = fs::recursive_directory_iterator(root); it != fs::recursive_directory_iterator(); ++it)
     {
         const auto path = it->path();
         CheckPath(path);
         const auto relative = path.lexically_relative(root).generic_u8string();
         const std::string name(relative.begin(), relative.end());
-        if (Private(path) || save::Excluded(rules, name) ||
+        const bool saveRoot =
             std::ranges::any_of(scope.roots,
                                 [&](const auto& entry)
                                 {
                                     return entry.kind != "registry" && save::Contains(entry.location, path);
-                                }))
+                                });
+        const bool privateFile = Private(path);
+        if (saveRoot || privateFile || save::Excluded(rules, name))
         {
+            if (request.preview)
+            {
+                result["excluded"][name] = saveRoot ? "save_root" : privateFile ? "private" : "pattern";
+            }
             it.disable_recursion_pending();
             continue;
         }
@@ -74,19 +90,25 @@ Json GameFiles(TransferStore& store, const save::Scope& scope, const fs::path& p
         {
             throw Error(11, "UNSAFE_PATH", "本体目录存在链接、非普通文件或过深的子目录");
         }
+        const auto bytes = it->file_size();
+        Require(bytes <= UINT64_MAX - size);
+        size += bytes;
+        if (request.preview || !request.expectedState.empty())
+        {
+            // 先核对预览过的文件清单，避免把确认期间新增的文件直接发往远端。
+            auto& item = revision["game_files"][name];
+            item["size"] = bytes;
+            item["modified"] = it->last_write_time().time_since_epoch().count();
+        }
         sources.emplace(name, path);
     }
     if (!sources.contains(Utf8(scope.executable.filename())))
     {
         throw Error(2, "EXECUTABLE_EXCLUDED", "请检查安装目录和排除规则，游戏程序未包含在内");
     }
-    store.Initialize();
-    Json files = Json::object();
-    for (const auto& [name, path] : sources)
-    {
-        files[name] = store.Upload("game", path);
-    }
-    return files;
+    result["files"] = sources.size();
+    result["size"] = size;
+    return sources;
 }
 
 Json ExportGame(TransferStore& store, const Catalog& catalog, const fs::path& profile, const Json& target,

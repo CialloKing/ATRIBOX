@@ -122,6 +122,7 @@ void RegisterSync(CLI::App& app, Command& command)
     auto* retry = sync->add_subcommand("retry", "重试已到期的普通同步任务");
     auto* push = sync->add_subcommand("push-game", "上传已确认存档规则的安装目录，不适用于 Git");
     push->add_option("--exclude", request.exclude, "附加排除规则，可重复");
+    push->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     auto* pull = sync->add_subcommand("pull-game", "复核并导出本体到新目录，不启动");
     pull->add_option("--batch", request.gameBatch)->required();
     pull->add_option("--directory", options->output)->required();

@@ -3,8 +3,9 @@
 
 namespace atri::sync
 {
-Json GameFiles(TransferStore& store, const save::Scope& scope, const std::filesystem::path& profile,
-               const Json& target, const std::vector<std::string>& exclude);
+using GameSources = std::map<std::string, std::filesystem::path>;
+GameSources SelectGameFiles(const save::Scope& scope, const std::filesystem::path& profile,
+                            const Json& target, const SyncRequest& request, Json& revision, Json& result);
 Json ExportGame(TransferStore& store, const Catalog& catalog, const std::filesystem::path& profile,
                 const Json& target, const SyncRequest& request);
 } // namespace atri::sync
