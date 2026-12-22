@@ -89,6 +89,7 @@ QString ErrorText(const atri::Error& error)
         {"INVALID_QUERY", "Check the search term and its length.", "検索語と文字数を確認してください。"},
         {"INVALID_EXTERNAL_ID", "Check the provider and entry ID.", "取得元と作品 ID を確認してください。"},
         {"SUBJECT_NOT_FOUND", "This entry was not found.", "該当する作品が見つかりません。"},
+        {"SOURCE_FIELD_MISSING", "No value for this field. Saved data kept.", "選択した項目が見つかりません。保存済みの情報を保持しました。"},
         {"SOURCE_TIMEOUT", "The provider timed out. Try again later.", "応答がありません。後で再試行してください。"},
         {"SOURCE_UNAVAILABLE", "Cannot reach the provider.", "情報源に接続できません。"},
         {"SOURCE_UNAUTHORIZED", "The provider rejected the access token.", "トークンが拒否されました。"},

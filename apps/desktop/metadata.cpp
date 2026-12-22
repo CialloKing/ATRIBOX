@@ -5,6 +5,7 @@
 #include "subject.hpp"
 #include "ui.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -373,6 +374,9 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     row->addWidget(&external, 1);
     row->addWidget(&fetch);
     remote->addLayout(row);
+    QCheckBox single;
+    single.setObjectName("refreshOneField");
+    remote->addWidget(&single);
     QTabWidget tabs;
     QPlainTextEdit preview, effective;
     preview.setPlaceholderText(
@@ -399,6 +403,8 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     std::optional<Subject> candidate;
     const auto showField = [&]
     {
+        single.setText(
+            QString(Ui("仅刷新“%1”", "Refresh only %1", "「%1」のみ更新")).arg(field.currentText()));
         const auto key = field.currentData().toString().toStdString();
         const auto current = info.fields.contains(key) ? info.fields.at(key) : MetadataValue();
         editor.setPlainText(Text(current.value));
@@ -450,6 +456,8 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
         matches.clear();
         clearPreview();
         const auto key = source.currentData().toString().toStdString();
+        single.setChecked(false);
+        single.setVisible(!related && info.external_ids.contains(key));
         external.setPlaceholderText(
             key == "bangumi" ? Ui("Bangumi 链接或条目 ID", "Bangumi link or ID", "Bangumi リンクまたは ID")
                              : QString(Ui("外部 ID，例如 %1", "External ID, e.g. %1", "外部 ID（例 %1）"))
@@ -478,7 +486,22 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
         unlock.setEnabled(!wait && info.fields.contains(field.currentData().toString().toStdString()) &&
                           info.fields.at(field.currentData().toString().toStdString()).locked);
     };
-    connect(&field, &QComboBox::currentIndexChanged, &dialog, showField);
+    connect(&field, &QComboBox::currentIndexChanged, &dialog,
+            [&]
+            {
+                showField();
+                if (single.isChecked())
+                {
+                    clearPreview();
+                }
+            });
+    connect(&single, &QCheckBox::toggled, &dialog,
+            [&](bool checked)
+            {
+                clearPreview();
+                bind.setText(checked ? Ui("确认刷新所选字段", "Update selected field", "選択項目を更新")
+                                     : Ui("确认关联并更新资料", "Confirm link and update", "連携して更新"));
+            });
     connect(&copy, &QComboBox::activated, &dialog,
             [&]
             {
@@ -613,63 +636,67 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                 clearPreview();
                 busy(true);
                 preview.setPlainText(Ui("正在读取…", "Loading…", "読み込み中…"));
-                RunAsync(dialog,
-                         ForVisibleGame(library_, info, requests.get_token(),
-                                        [language, site = source.currentData().toString().toStdString(),
-                                         key = external.text().trimmed().toStdString()]
-                                        {
-                                            return FetchSubject(site, key, language);
-                                        }),
-                         [&](const Result<Subject>& result)
-                         {
-                             busy(false);
-                             if (const auto* error = std::get_if<Error>(&result))
-                             {
-                                 preview.setPlainText(ErrorText(*error));
-                                 return;
-                             }
-                             const auto& detail = std::get<Subject>(result);
-                             external.setText(Text(detail.external_id));
-                             QStringList lines;
-                             lines << SourceName(detail.source) + "  ·  " + Text(detail.external_id);
-                             const auto evidence = EvidenceText(CompareSubjects(anchor(), detail), false);
-                             if (!evidence.isEmpty())
-                             {
-                                 lines << evidence;
-                             }
-                             for (int i = 0; i < field.count(); ++i)
-                             {
-                                 const auto name = field.itemData(i).toString().toStdString();
-                                 if (detail.fields.contains(name))
-                                 {
-                                     lines << "" << field.itemText(i)
-                                           << SourceValue(name, detail.source, detail.fields.at(name));
-                                 }
-                             }
-                             if (related)
-                             {
-                                 preview.setPlainText(lines.join("\n"));
-                                 return;
-                             }
-                             const auto existing = info.external_ids.find(detail.source);
-                             if (existing != info.external_ids.end() &&
-                                 existing->second != detail.external_id)
-                             {
-                                 lines.prepend(QString(Ui("已关联同站条目 %1，不能直接改绑。",
-                                                          "Already linked to %1 on this site. Cannot relink.",
-                                                          "このサイトの %1 と連携済みです。変更できません。"))
-                                                   .arg(Text(existing->second)));
-                                 preview.setPlainText(lines.join("\n"));
-                                 return;
-                             }
-                             preview.setPlainText(lines.join("\n"));
-                             candidate = detail;
-                             const auto merged =
-                                 MergeMetadata(info, ReadSourceOrder(library_.File()), Subjects(1, detail));
-                             effective.setPlainText(MetadataPreview(merged));
-                             tabs.setTabEnabled(1, true);
-                             bind.setEnabled(true);
-                         });
+                const auto selected =
+                    single.isChecked() ? field.currentData().toString().toStdString() : std::string();
+                RunAsync(
+                    dialog,
+                    ForVisibleGame(library_, info, requests.get_token(),
+                                   [language, selected, site = source.currentData().toString().toStdString(),
+                                    key = external.text().trimmed().toStdString()]
+                                   {
+                                       return selected.empty()
+                                                  ? FetchSubject(site, key, language)
+                                                  : FetchSubjectField(site, key, selected, language);
+                                   }),
+                    [&](const Result<Subject>& result)
+                    {
+                        busy(false);
+                        if (const auto* error = std::get_if<Error>(&result))
+                        {
+                            preview.setPlainText(ErrorText(*error));
+                            return;
+                        }
+                        const auto& detail = std::get<Subject>(result);
+                        external.setText(Text(detail.external_id));
+                        QStringList lines;
+                        lines << SourceName(detail.source) + "  ·  " + Text(detail.external_id);
+                        const auto evidence = EvidenceText(CompareSubjects(anchor(), detail), false);
+                        if (!evidence.isEmpty())
+                        {
+                            lines << evidence;
+                        }
+                        for (int i = 0; i < field.count(); ++i)
+                        {
+                            const auto name = field.itemData(i).toString().toStdString();
+                            if (detail.fields.contains(name))
+                            {
+                                lines << "" << field.itemText(i)
+                                      << SourceValue(name, detail.source, detail.fields.at(name));
+                            }
+                        }
+                        if (related)
+                        {
+                            preview.setPlainText(lines.join("\n"));
+                            return;
+                        }
+                        const auto existing = info.external_ids.find(detail.source);
+                        if (existing != info.external_ids.end() && existing->second != detail.external_id)
+                        {
+                            lines.prepend(QString(Ui("已关联同站条目 %1，不能直接改绑。",
+                                                     "Already linked to %1 on this site. Cannot relink.",
+                                                     "このサイトの %1 と連携済みです。変更できません。"))
+                                              .arg(Text(existing->second)));
+                            preview.setPlainText(lines.join("\n"));
+                            return;
+                        }
+                        preview.setPlainText(lines.join("\n"));
+                        candidate = detail;
+                        const auto merged =
+                            MergeMetadata(info, ReadSourceOrder(library_.File()), Subjects(1, detail));
+                        effective.setPlainText(MetadataPreview(merged));
+                        tabs.setTabEnabled(1, true);
+                        bind.setEnabled(true);
+                    });
             });
     connect(&bind, &QPushButton::clicked, &dialog,
             [&]

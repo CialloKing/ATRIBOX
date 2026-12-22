@@ -101,7 +101,7 @@
 | metadata show | --id，离线查看 external_ids、当前字段 fields 和来源明细 alternatives |
 | metadata bind | --id、--source、--external-id，可重复 --also 来源:ID。Bangumi 允许用[作品链接](05-metadata.md#已接入的来源)代替条目 ID，预览与保存均使用数字编号。--dry-run 预览，--yes 与 --if-revision 确认整组关联 |
 | metadata order | 仅本机所有者。查看当前档案的来源顺序，可传 --id 预览一部作品。--field 配合 --prefer 调整顺序，--reset 恢复全部默认，只有 --yes 才保存 |
-| metadata refresh | --id、--source，用已关联的外部 ID 刷新，预览与确认同 bind |
+| metadata refresh | --id、--source，用已关联的外部 ID 刷新，预览与确认同 bind。可加 --field 只刷新一个字段。站点未返回该字段时返回 SOURCE_FIELD_MISSING，保留旧值 |
 | metadata set | --id、--field、--if-revision，--value 手工锁定或 --unlock 恢复来源优先级 |
 
 运行 `atribox-cli schema show --operation metadata.search --json` 可从 `data.input_schema.properties.source.enum` 读取本机支持的来源。各来源的标识和 ID 格式如下。

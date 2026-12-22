@@ -340,4 +340,29 @@ Result<Subject> FetchSubject(const std::string& source, const std::string& exter
     }
     return std::move(list.front());
 }
+
+Result<Subject> FetchSubjectField(const std::string& source, const std::string& id, const std::string& field,
+                                  MetadataLanguage language)
+{
+    const auto& names = MetadataFields();
+    if (std::ranges::find(names, field) == names.end())
+    {
+        return Error(2, "INVALID_FIELD", "请选择要刷新的资料字段");
+    }
+    auto fetched = FetchSubject(source, id, language);
+    if (auto* error = std::get_if<Error>(&fetched))
+    {
+        return *error;
+    }
+    // 在合并与审批之前缩小写入范围。未选字段即使在同一响应里有新值也不入库。
+    auto& subject = std::get<Subject>(fetched);
+    auto value = subject.fields.extract(field);
+    if (value.empty())
+    {
+        return Error(3, "SOURCE_FIELD_MISSING", "该站点未提供所选字段，已保留原资料");
+    }
+    subject.fields.clear();
+    subject.fields.insert(std::move(value));
+    return std::move(subject);
+}
 } // namespace atri

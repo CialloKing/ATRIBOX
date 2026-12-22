@@ -17,6 +17,10 @@ struct MetadataSource
 };
 
 ATRIBOX_API std::vector<MetadataSource> MetadataSources();
+ATRIBOX_API Result<Subject> FetchSubjectField(const std::string& source, const std::string& id,
+                                              const std::string& field,
+                                              MetadataLanguage language = MetadataLanguage::Default);
+
 // 数值保留来源原样。没有明确量表的来源不根据某次评分猜测满分。
 inline int RatingMaximum(const std::string& source)
 {

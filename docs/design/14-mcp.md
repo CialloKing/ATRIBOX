@@ -34,7 +34,7 @@
 
 经授权的 `library_scan` 仅扫描授权范围内的目录。每个程序所在目录返回一个候选，包含本地识别的建议标题和路径数组 `programs`。多个程序由用户指定一个，`executable` 只供预览。扫描不会自动联网或创建作品。单独扫描程序或快捷方式请使用桌面或档案所有者 CLI。`game_add` 仍需传入确认后的标题。
 
-`metadata_show` 仅查询本地资料。联网搜索需要授权 `metadata.search`。从 `tools/list` 中 `metadata_search` 的 `inputSchema.properties.source.enum` 读取已注册来源。选择 `erogamescape` 时，查询发送到 NextMoe，返回目录标题和批评空间评分。`touchgal` 需要宿主预先[配置个人令牌](13-cli.md)，不要把凭据作为工具参数。关联和刷新分别需要 `metadata.bind` 和 `metadata.refresh` 权限，按敏感操作流程预览和确认。
+`metadata_show` 仅查询本地资料。联网搜索需要授权 `metadata.search`。从 `tools/list` 中 `metadata_search` 的 `inputSchema.properties.source.enum` 读取已注册来源。选择 `erogamescape` 时，查询发送到 NextMoe，返回目录标题和批评空间评分。`touchgal` 需要宿主预先[配置个人令牌](13-cli.md)，不要把凭据作为工具参数。关联和刷新分别需要 `metadata.bind` 和 `metadata.refresh` 权限，按敏感操作流程预览和确认。`metadata_refresh` 可指定 `field`，候选及审批只含该字段的更新，缺项返回 `SOURCE_FIELD_MISSING`。
 
 桌面关联作品窗口先列出库内同名和别名匹配，联网预览只读。MCP 可用 `game_search` 的 `exact_title` 检查已入库作品。Agent 应按授权调用 `metadata_search`，核对候选后再使用 `metadata_bind` 的预览与审批流程。
 

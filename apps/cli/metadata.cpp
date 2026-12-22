@@ -62,6 +62,7 @@ struct Options
 {
     std::string id, source, query, externalId, field;
     std::optional<std::string> value;
+    std::optional<std::string> refreshField;
     std::optional<std::int64_t> revision;
     bool preview = false;
     bool confirmed = false;
@@ -180,7 +181,8 @@ struct Options
             }
         }
         Subjects subjects;
-        subjects.push_back(Unwrap(FetchSubject(source, targets.at(source))));
+        subjects.push_back(Unwrap(refreshField ? FetchSubjectField(source, targets.at(source), *refreshField)
+                                               : FetchSubject(source, targets.at(source))));
         for (const auto& [site, key] : targets)
         {
             if (site != source)
@@ -224,6 +226,7 @@ void RegisterMetadata(CLI::App& app, Command& command)
     auto* prefer = order->add_option("--prefer", args->preferred, "按优先顺序列出站点");
     order->add_flag("--reset", args->reset)->excludes(field)->excludes(prefer);
     auto* refresh = group->add_subcommand("refresh", "按已有的关联刷新");
+    refresh->add_option("--field", args->refreshField, "仅刷新指定的一个字段，缺失时保留原资料");
     auto* edit = group->add_subcommand("set", "修改并锁定一个字段，或解除锁定");
     edit->add_option("--field", args->field)->required();
     auto* value = edit->add_option("--value", args->value);
