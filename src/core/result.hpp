@@ -8,7 +8,7 @@
 namespace atri
 {
 // CLI、桌面程序和核心库之间会传递该异常。导出类型信息，保证各平台共享库边界上的异常匹配一致。
-struct ATRIBOX_API Error
+struct ATRIBOX_TYPE_API Error
 {
     int exit_code;
     std::string code;
