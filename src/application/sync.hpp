@@ -24,10 +24,14 @@ struct SyncRequest
     std::string remote;
     std::string installation;
     std::string remoteEdition;
+    std::string remoteGame;
+    std::string mergeSource;
+    std::string undoMerge;
     std::string tag;
     bool preview = false;
     bool confirmed = false;
     bool pushGame = false;
+    bool importWork = false;
     std::string gameBatch;
     std::string expectedState;
     std::string expectedTarget;

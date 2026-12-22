@@ -1,22 +1,319 @@
+#include "application/privacy.hpp"
+#include <QtGlobal>
+#ifdef Q_OS_WIN
+#include "application/presets.hpp"
+#endif
+#include "artwork.hpp"
+#include "batch_metadata.hpp"
+#include "import.hpp"
 #include "library_window.hpp"
+#include "link_review.hpp"
 #include "subject.hpp"
+#include "ui.hpp"
 
 #include <QApplication>
+#include <QBuffer>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
+#include <QDir>
+#include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
+#include <QSemaphore>
+#include <QSlider>
+#include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTimer>
+#include <atomic>
+#include <memory>
+
+namespace
+{
+bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& id)
+{
+    QImage original(320, 180, QImage::Format_RGB32);
+    original.fill(Qt::blue);
+    original.setPixelColor(230, 90, Qt::red);
+    QFile file(CoverPath(directory, id));
+    if (!SaveCover(directory, id, original) || !file.open(QIODevice::ReadOnly))
+    {
+        return false;
+    }
+    const auto bytes = file.readAll();
+    file.close();
+    for (int step = 0; step < 2; ++step)
+    {
+        QTimer::singleShot(0, &window,
+                           [step]
+                           {
+                               auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                               if (step == 0)
+                               {
+                                   dialog->findChild<QComboBox*>("aspect")->setCurrentText("1:1");
+                                   dialog->findChild<QSlider*>("zoom")->setValue(200);
+                                   dialog->findChild<QSlider*>("x")->setValue(100);
+                                   dialog->findChild<QSlider*>("y")->setValue(100);
+                               }
+                               else
+                               {
+                                   dialog->findChild<QPushButton*>("resetCrop")->click();
+                               }
+                               dialog->accept();
+                           });
+        window.findChild<QPushButton*>("editCover")->click();
+        const auto image = Cover(directory, id).toImage();
+        if (step == 0 && (image.size() != QSize(90, 90) || image.pixelColor(0, 0) != Qt::red))
+        {
+            return false;
+        }
+    }
+    return Cover(directory, id).size() == original.size() && file.open(QIODevice::ReadOnly) &&
+           file.readAll() == bytes;
+}
+
+bool CheckBatch(const QString& directory)
+{
+    using namespace atri;
+    const Library library(FilePath(directory + "/batch/atri.db"));
+    std::vector<BatchItem> items(2);
+    items[0].game = std::get<Game>(library.Add("A")).id;
+    items[1].game = std::get<Game>(library.Add("B")).id;
+    auto first = std::make_shared<std::atomic<int>>(0);
+    auto offline = std::make_shared<std::atomic<bool>>(true);
+    ImportSources sources;
+    sources.search = [first, offline](const std::string& site, const std::string& title) -> Result<Subjects>
+    {
+        if (title == "A")
+        {
+            ++*first;
+        }
+        else if (offline->exchange(false))
+        {
+            return Error(15, "SOURCE_TIMEOUT", "timeout");
+        }
+        return Subjects(1, Subject(site, title == "A" ? "1" : "2"));
+    };
+    sources.fetch = [](const std::string& site, const std::string& id)
+    {
+        Subject subject(site, id);
+        subject.fields["description"] = "fixed";
+        return subject;
+    };
+    int step = 0;
+    QTimer tick, timeout;
+    QObject::connect(&tick, &QTimer::timeout,
+                     [&]
+                     {
+                         auto* dialog = QApplication::activeModalWidget();
+                         auto* table = dialog->findChild<QTableWidget*>("batchResults");
+                         auto* save = dialog->findChild<QPushButton*>("batchConfirm");
+                         auto* retry = dialog->findChild<QPushButton*>("batchRetry");
+                         if (step == 0)
+                         {
+                             auto* menu = dialog->findChild<QMenu*>("batchSites");
+                             menu->actions().first()->setChecked(true);
+                             dialog->findChild<QPushButton*>("batchLookup")->click();
+                         }
+                         else if (!save->isEnabled())
+                         {
+                             return;
+                         }
+                         else if (step == 1 && retry->isEnabled() &&
+                                  table->item(0, 0)->checkState() == Qt::Unchecked)
+                         {
+                             table->item(0, 0)->setCheckState(Qt::Checked);
+                             save->click();
+                         }
+                         else if (step == 2 && retry->isEnabled())
+                         {
+                             retry->click();
+                             dialog->findChild<QPushButton*>("batchStop")->click();
+                             retry->click();
+                         }
+                         else if (step == 3 && !retry->isEnabled())
+                         {
+                             table->item(1, 0)->setCheckState(Qt::Checked);
+                             save->click();
+                         }
+                         else if (step == 4)
+                         {
+                             dialog->close();
+                         }
+                         else
+                         {
+                             return;
+                         }
+                         ++step;
+                     });
+    QObject::connect(&timeout, &QTimer::timeout,
+                     []
+                     {
+                         QApplication::activeModalWidget()->close();
+                     });
+    tick.start(15);
+    timeout.start(4000);
+    ReviewBatch(nullptr, library, items, true, sources);
+    return step == 5 && *first == 1 && std::get<Game>(library.Show(items[0].game)).revision == 2 &&
+           std::get<Metadata>(library.GetMetadata(items[1].game)).fields.contains("description");
+}
+
+bool CheckImport(const QString& directory)
+{
+    const auto program = directory + "/Starry Sky.exe";
+    QFile fixture(program);
+    if (!fixture.open(QIODevice::WriteOnly))
+    {
+        return false;
+    }
+    fixture.write("fixture");
+    fixture.close();
+    QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
+    settings.setValue("import/source", "offline");
+    settings.setValue("import/sites", QStringList() << "bangumi" << "steam" << "vndb");
+    const atri::Library library(FilePath(directory + "/atri.db"));
+    const auto slow = std::make_shared<QSemaphore>();
+    auto requests = std::make_shared<std::atomic<int>>(0);
+    ImportSources sources;
+    sources.search = [slow, requests](const std::string& site,
+                                      const std::string&) -> atri::Result<atri::Subjects>
+    {
+        ++*requests;
+        if (site == "steam")
+        {
+            return atri::Error(15, "SOURCE_TIMEOUT", "timeout");
+        }
+        atri::Subjects hits;
+        if (site == "vndb")
+        {
+            slow->tryAcquire(1, 3000);
+            hits.emplace_back(site, "v42").fields["original"] = "Sky";
+        }
+        else
+        {
+            hits.emplace_back(site, "1").fields["original"] = "Star";
+            hits.emplace_back(site, "2").fields["original"] = "Sky";
+        }
+        return hits;
+    };
+    sources.fetch = [](const std::string& site, const std::string& id)
+    {
+        atri::Subject item(site, id);
+        item.fields["original"] = id == "1" ? "Star" : "Sky";
+        item.fields["cover"] = id;
+        return item;
+    };
+    sources.cover = [](const std::string& id)
+    {
+        QImage image(id == "1" ? QSize(120, 60) : QSize(60, 120), QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QBuffer bytes;
+        bytes.open(QIODevice::WriteOnly);
+        image.save(&bytes, "PNG");
+        return bytes.data().toStdString();
+    };
+    int step = 0;
+    QTimer check;
+    QObject::connect(
+        &check, &QTimer::timeout,
+        [&]
+        {
+            auto* dialog = QApplication::activeModalWidget();
+            if (!dialog)
+            {
+                return;
+            }
+            auto* source = dialog->findChild<QComboBox*>("importSource");
+            auto* title = dialog->findChild<QLineEdit*>("importTitle");
+            auto* list = dialog->findChild<QListWidget*>("importMatches");
+            auto* progress = dialog->findChild<QLabel*>("importProgress");
+            if (step == 0 && title->isVisible() && source->currentData() == "offline" && !requests->load())
+            {
+                ++step;
+                source->setCurrentIndex(source->findData("mixed"));
+                dialog->findChild<QPushButton*>("importSearch")->click();
+            }
+            for (auto* label : dialog->findChildren<QLabel*>())
+            {
+                if (!label->property("candidateCover").toBool() || label->pixmap().isNull())
+                {
+                    continue;
+                }
+                if (step == 1 && list->currentRow() == 0 && label->pixmap().size() == QSize(120, 60))
+                {
+                    ++step;
+                    title->setText("手填");
+                    title->setModified(true);
+                    list->setCurrentRow(1);
+                    slow->release();
+                }
+                else if (step == 2 && list->count() == 3 && list->currentRow() == 1 &&
+                         title->text() == "手填" && progress->text().contains("timeout") &&
+                         label->pixmap().size() == QSize(60, 120))
+                {
+                    ++step;
+                    dialog->close();
+                }
+            }
+        });
+    check.start(10);
+    QTimer::singleShot(4500, &check,
+                       []
+                       {
+                           if (auto* active = QApplication::activeModalWidget())
+                           {
+                               active->close();
+                           }
+                       });
+    const auto result = ImportGame(nullptr, library, settings, program, sources);
+    check.stop();
+    if (step != 3 || !result.id.empty() || requests->load() != 3 || QFileInfo::exists(directory + "/atri.db"))
+    {
+        return false;
+    }
+    atri::Subject selected("bangumi", "2");
+    selected.fields["original"] = "Sky";
+    selected.references["vndb"] = "v42";
+    LinkReview review(nullptr, sources, atri::DefaultSourceOrder(), selected, QImage(), "手填", true);
+    review.Update("", QSet<QString>() << "vndb", atri::Subjects(1, atri::Subject("vndb", "v43")));
+    auto* candidate = review.findChild<QCheckBox*>("vndb");
+    QObject::disconnect(&check, nullptr, nullptr, nullptr);
+    QObject::connect(&check, &QTimer::timeout,
+                     [&]
+                     {
+                         if (candidate && candidate->isEnabled() && !candidate->isChecked())
+                         {
+                             candidate->click();
+                         }
+                         auto* confirm = review.findChild<QPushButton*>("primary");
+                         if (review.Confirmed().size() == 2 && confirm->isEnabled())
+                         {
+                             confirm->click();
+                         }
+                     });
+    check.start(10);
+    QTimer::singleShot(2500, &review, &QDialog::reject);
+    return review.exec() == QDialog::Accepted && review.Title() == "手填" &&
+           review.Confirmed().back().external_id == "v42" && review.cover.size() == QSize(60, 120);
+}
+} // namespace
 
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    QTemporaryDir profile;
+    QTemporaryDir profile(QDir::tempPath() + "/AtriBox 星空-XXXXXX");
     if (!profile.isValid() || argc != 2)
     {
         return 1;
+    }
+    if (!CheckBatch(profile.path()) || !CheckImport(profile.path()))
+    {
+        return 19;
     }
     const auto cli = app.arguments().at(1);
     QProcess add;
@@ -27,7 +324,42 @@ int main(int argc, char** argv)
         return 2;
     }
 
-    LibraryWindow window(profile.path().toStdWString());
+    const auto directory = FilePath(profile.path());
+    const atri::Library metadataLibrary(directory / "atri.db");
+    const auto metadataGames = std::get<atri::Games>(metadataLibrary.List());
+    atri::Subject relatedSubject("nextmoe", "12");
+    relatedSubject.fields["related"] = "关联作品甲\n关联作品乙\n关联作品甲";
+    if (metadataGames.size() != 1 ||
+        std::holds_alternative<atri::Error>(metadataLibrary.ApplySubject(
+            metadataGames.front().id, relatedSubject, metadataGames.front().revision, true)))
+    {
+        return 30;
+    }
+#ifdef Q_OS_WIN
+    const auto& presetLibrary = metadataLibrary;
+    const auto games = std::get<atri::Games>(presetLibrary.List());
+    if (games.size() != 1 || games.front().editions.front().installations.size() != 1)
+    {
+        return 27;
+    }
+    const auto installation = games.front().editions.front().installations.front().id;
+    const atri::LaunchPresets presets(presetLibrary, installation);
+    atri::LaunchPresets::Json definition;
+    definition["name"] = "桌面审阅";
+    definition["arguments"] = atri::LaunchPresets::Json::array({"--version"});
+    definition["environment"] = {{"GAME_TEST_VALUE", "visible-in-review"}};
+    const auto imported = presets.Import(definition, games.front().revision);
+    if (std::holds_alternative<atri::Error>(imported))
+    {
+        return 28;
+    }
+    const auto presetId = std::get<atri::LaunchPresets::Json>(imported).at("id").get<std::string>();
+    if (std::get<atri::LaunchPresets::Json>(presets.Show(presetId)).at("trusted"))
+    {
+        return 29;
+    }
+#endif
+    LibraryWindow window(directory);
     window.show();
     app.processEvents();
     auto* items = window.findChild<QListWidget*>("libraryGames");
@@ -36,6 +368,106 @@ int main(int argc, char** argv)
     if (items->count() != 1 || items->viewMode() != QListView::IconMode || title->text() != "星空")
     {
         return 3;
+    }
+    QList<QPushButton*> relatedButtons;
+    for (auto* button : window.findChildren<QPushButton*>())
+    {
+        if (button->property("relatedSearch").toBool())
+        {
+            relatedButtons.push_back(button);
+        }
+    }
+    if (relatedButtons.size() != 2 || relatedButtons.front()->text() != "关联作品甲")
+    {
+        return 31;
+    }
+    bool relatedSearchReady = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                           auto* query = dialog ? dialog->findChild<QLineEdit*>("metadataQuery") : nullptr;
+                           auto* source = dialog ? dialog->findChild<QComboBox*>("metadataSource") : nullptr;
+                           relatedSearchReady = query && query->text() == "关联作品甲" && source &&
+                                                source->currentData() == "nextmoe";
+                           if (dialog)
+                           {
+                               dialog->reject();
+                           }
+                       });
+    relatedButtons.front()->click();
+    const auto unchangedMetadata = metadataLibrary.GetMetadata(metadataGames.front().id);
+    const auto* unchanged = std::get_if<atri::Metadata>(&unchangedMetadata);
+    if (!relatedSearchReady || !unchanged || unchanged->external_ids.size() != 1 ||
+        unchanged->external_ids.at("nextmoe") != "12" || !unchanged->fields.contains("related") ||
+        unchanged->fields.at("related").value != "关联作品甲\n关联作品乙\n关联作品甲")
+    {
+        return 32;
+    }
+#ifdef Q_OS_WIN
+    auto* launchPresets = window.findChild<QComboBox*>("launchPresets");
+    auto* reviewPreset = window.findChild<QPushButton*>("reviewLaunchPreset");
+    if (!launchPresets || !reviewPreset || launchPresets->count() != 2 ||
+        launchPresets->currentData().toString() != "direct")
+    {
+        return 27;
+    }
+    launchPresets->setCurrentIndex(launchPresets->findData(QString::fromStdString(presetId)));
+    bool reviewed = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                           if (dialog && dialog->objectName() == "presetTrustReview")
+                           {
+                               reviewed = dialog->detailedText().contains("桌面审阅") &&
+                                          dialog->detailedText().contains("visible-in-review");
+                               dialog->button(QMessageBox::Cancel)->click();
+                           }
+                       });
+    reviewPreset->click();
+    if (!reviewed || std::get<atri::LaunchPresets::Json>(presets.Show(presetId)).at("trusted"))
+    {
+        return 27;
+    }
+#endif
+#ifndef Q_OS_WIN
+    QPushButton* play = nullptr;
+    for (auto* button : window.findChildren<QPushButton*>())
+    {
+        if (button->property("command") == "game.launch")
+        {
+            play = button;
+            break;
+        }
+    }
+    bool reviewedDirectLaunch = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                           reviewedDirectLaunch =
+                               dialog && dialog->text().contains(QFileInfo(cli).absoluteFilePath()) &&
+                               (dialog->text().contains("工作目录") ||
+                                dialog->text().contains("Working directory"));
+                           if (dialog)
+                           {
+                               dialog->button(QMessageBox::No)->click();
+                           }
+                       });
+    if (!play)
+    {
+        return 28;
+    }
+    play->click();
+    if (!reviewedDirectLaunch)
+    {
+        return 29;
+    }
+#endif
+    if (!CheckCrop(window, profile.path(), items->currentItem()->data(Qt::UserRole).toString()))
+    {
+        return 23;
     }
     for (auto* button : window.findChildren<QPushButton*>())
     {
@@ -57,14 +489,14 @@ int main(int argc, char** argv)
     search->clear();
     const auto* program = window.findChild<QComboBox*>("installations");
     if (items->viewMode() != QListView::ListMode || !title->isVisible() ||
-        !program->currentText().contains("atribox-cli.exe"))
+        !program->currentText().contains(QFileInfo(cli).fileName()))
     {
         return 5;
     }
     auto* sort = window.findChild<QComboBox*>("librarySort");
     sort->setCurrentIndex(sort->findData("last_played"));
     window.findChild<QPushButton*>("sortDirection")->click();
-    LibraryWindow reopened(profile.path().toStdWString());
+    LibraryWindow reopened(directory);
     if (reopened.findChild<QComboBox*>("librarySort")->currentData() != "last_played" ||
         !reopened.findChild<QPushButton*>("sortDirection")->isChecked())
     {
@@ -82,7 +514,7 @@ int main(int argc, char** argv)
     {
         return 12;
     }
-    const atri::Library library(std::filesystem::path(profile.path().toStdWString()) / "atri.db");
+    const atri::Library library(directory / "atri.db");
     const auto another = library.Add("另一部作品");
     if (!std::holds_alternative<atri::Game>(another) ||
         !std::holds_alternative<atri::Metadata>(
@@ -91,11 +523,67 @@ int main(int argc, char** argv)
         return 13;
     }
     window.findChild<QPushButton*>("openLibrary")->click();
+    bool previewed = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = QApplication::activeModalWidget();
+                           auto* installed = dialog->findChild<QComboBox*>("installed");
+                           installed->setCurrentIndex(installed->findData("no"));
+                           dialog->findChild<QLineEdit*>("ruleName")->setText("未安装");
+                           previewed = dialog->findChild<QListWidget*>("filterPreview")->count() == 1;
+                           dialog->findChild<QPushButton*>("saveRule")->click();
+                       });
+    window.findChild<QPushButton*>("advancedFilters")->click();
+    if (!previewed || items->count() != 1 || title->text() != "另一部作品")
+    {
+        return 20;
+    }
+    LibraryWindow restored(directory);
+    auto* rules = restored.findChild<QComboBox*>("smartRules");
+    rules->setCurrentIndex(rules->findText("未安装"));
+    rules->activated(rules->currentIndex());
+    if (restored.findChild<QListWidget*>("libraryGames")->count() != 1)
+    {
+        return 21;
+    }
+    window.findChild<QPushButton*>("openLibrary")->click();
     items->selectAll();
     if (items->selectedItems().size() != 2 || title->isVisible() ||
         !window.findChild<QComboBox*>("batchAction")->isVisible())
     {
         return 14;
+    }
+    window.findChild<QPushButton*>("split")->click();
+    sort->setCurrentIndex(sort->findData("title"));
+    window.findChild<QPushButton*>("list")->click();
+    if (items->selectedItems().size() != 2 || sort->currentData() != "last_played")
+    {
+        return 24;
+    }
+    window.findChild<QPushButton*>("split")->click();
+    if (items->selectedItems().size() != 2 || sort->currentData() != "title")
+    {
+        return 25;
+    }
+    bool scoped = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* panel = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                           auto* query = panel->findChild<QLineEdit*>();
+                           auto* actions = panel->findChild<QListWidget*>("commands");
+                           query->setText("game.launch");
+                           const bool noLaunch = !actions->currentItem();
+                           query->setText("ui.batch");
+                           scoped = noLaunch && actions->currentItem() &&
+                                    actions->currentItem()->data(Qt::UserRole) == "ui.batch";
+                           panel->reject();
+                       });
+    window.findChild<QPushButton*>("commands")->click();
+    if (!scoped || items->selectedItems().size() != 2)
+    {
+        return 26;
     }
     auto* developers = window.findChild<QListWidget*>("developers");
     if (developers->count() != 1)
@@ -133,6 +621,44 @@ int main(int argc, char** argv)
     if (SubjectTitles(detail).value(0) != "ATRI -My Dear Moments-")
     {
         return 9;
+    }
+    window.findChild<QPushButton*>("openLibrary")->click();
+    items->selectAll();
+    auto* panel = window.findChild<QComboBox*>("batchAction")->parentWidget();
+    bool hidden = false;
+    QTimer::singleShot(50, &window,
+                       [&]
+                       {
+                           atri::PrivacyRequest hide;
+                           hide.action = "hide";
+                           hide.game = std::get<atri::Game>(another).id;
+                           hide.revision = 2;
+                           hide.confirmed = true;
+                           hidden = QApplication::activeModalWidget() &&
+                                    !std::holds_alternative<atri::Error>(
+                                        atri::Privacy(library.File(), hide, "test-only"));
+                       });
+    // 旧预览必须由隐私通知关闭。为回归失败保留有界退出时间。
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &window,
+                     []
+                     {
+                         if (auto* active = QApplication::activeModalWidget())
+                         {
+                             active->close();
+                         }
+                     });
+    timeout.start(4500);
+    panel->findChild<QPushButton*>("primary")->click();
+    if (!hidden || !timeout.isActive())
+    {
+        return 18;
+    }
+    rules->activated(rules->currentIndex());
+    if (restored.findChild<QListWidget*>("libraryGames")->count() != 0)
+    {
+        return 22;
     }
     return 0;
 }

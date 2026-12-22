@@ -163,7 +163,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
                     dialog,
                     [backups, id, path]
                     {
-                        return backups.Restore(id, path.toStdWString(), false, true);
+                        return backups.Restore(id, FilePath(path), false, true);
                     },
                     finish);
             }

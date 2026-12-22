@@ -5,9 +5,12 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QScrollBar>
+#include <QSet>
+#include <QSettings>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
 #include <QWheelEvent>
@@ -59,6 +62,7 @@ class GameDelegate : public QStyledItemDelegate
         const auto rect = option.rect.adjusted(3, 3, -3, -3);
         const auto& status = StatusFor(index.data(PlayStatus).toString());
         const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool focus = option.state.testFlag(QStyle::State_HasFocus);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(selected ? QPen(QColor("#368ceb"), 2) : QPen(Qt::NoPen));
@@ -70,11 +74,25 @@ class GameDelegate : public QStyledItemDelegate
             painter->drawRoundedRect(rect, 12, 12);
         }
 
+        if (focus)
+        {
+            // Ctrl 移动时焦点与选择可以分离，两者必须能独立辨认。
+            painter->setPen(QPen(option.palette.text().color(), 2, Qt::DashLine));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(rect.adjusted(4, 4, -4, -4), 9, 9);
+        }
         const auto inner = rect.adjusted(9, 9, -9, -9);
-        const auto art = grid ? inner.adjusted(0, 0, 0, -48) : QRect(inner.topLeft(), QSize(42, 56));
-        PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString()));
-        const int x = grid ? inner.left() : art.right() + 16;
-        const int y = grid ? art.bottom() + 6 : inner.top() + 4;
+        const bool compact = list_->Compact();
+        const auto art = grid ? inner.adjusted(0, 0, 0, -48)
+                              : QRect(inner.topLeft(), QSize(inner.height() * 3 / 4, inner.height()));
+        if (!compact)
+        {
+            const auto pixels = art.size() * painter->device()->devicePixelRatioF();
+            const bool small = pixels.boundedTo(ThumbnailSize) == pixels;
+            PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small));
+        }
+        const int x = grid || compact ? inner.left() : art.right() + 16;
+        const int y = grid ? art.bottom() + 6 : inner.top() + (inner.height() - (compact ? 22 : 42)) / 2;
         const int width = inner.right() - x + 1;
         QFont font = option.font;
         font.setBold(true);
@@ -82,6 +100,11 @@ class GameDelegate : public QStyledItemDelegate
         painter->setPen(option.palette.text().color());
         painter->drawText(QRect(x, y, width, 22), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
+        if (compact)
+        {
+            painter->restore();
+            return;
+        }
         font.setBold(false);
         font.setPixelSize(12);
         painter->setFont(font);
@@ -191,7 +214,7 @@ void OrderedList::mouseReleaseEvent(QMouseEvent* event)
     }
 }
 
-GameList::GameList(const QString& directory)
+GameList::GameList(const QString& directory, QSettings& settings) : settings_(settings)
 {
     setObjectName("libraryGames");
     setAccessibleName(Ui("作品", "Games", "作品"));
@@ -201,11 +224,19 @@ GameList::GameList(const QString& directory)
     setVerticalScrollMode(ScrollPerPixel);
     setUniformItemSizes(true);
     setMouseTracking(true);
-    SetGrid(true);
 }
 
-void GameList::SetGrid(bool enabled)
+bool GameList::Compact() const
 {
+    return view_ == "split";
+}
+
+void GameList::SetLayout(const QString& view)
+{
+    view_ = view;
+    const bool enabled = view == "covers";
+    const auto value = settings_.value(view + "/extent", enabled ? 166 : 80).toInt();
+    extent_ = enabled ? std::clamp(value, 128, 292) : std::clamp(value, 76, 144);
     setViewMode(enabled ? IconMode : ListMode);
     setMovement(Static);
     setDragEnabled(false);
@@ -228,38 +259,52 @@ void GameList::ResizeCells()
     const int width = viewport()->width();
     if (viewMode() == IconMode)
     {
-        const int cell = width / std::max(1, width / cellWidth_);
+        const int cell = width / std::max(1, width / extent_);
         setGridSize(QSize(cell, (cell - 24) * 4 / 3 + 72));
     }
     else
     {
-        setGridSize(QSize(width, 80));
+        setGridSize(QSize(width, Compact() ? 48 : extent_));
     }
 }
 
 void GameList::wheelEvent(QWheelEvent* event)
 {
-    if (viewMode() != IconMode || !event->modifiers().testFlag(Qt::ControlModifier))
+    if (Compact() || !event->modifiers().testFlag(Qt::ControlModifier))
     {
         QListWidget::wheelEvent(event);
         return;
     }
-    cellWidth_ = std::clamp(cellWidth_ + event->angleDelta().y() / 6, 128, 292);
+    const int delta = event->angleDelta().y();
+    extent_ = viewMode() == IconMode ? std::clamp(extent_ + delta / 6, 128, 292)
+                                     : std::clamp(extent_ + delta / 15, 76, 144);
+    settings_.setValue(view_ + "/extent", extent_);
     ResizeCells();
     scrollToItem(currentItem());
     event->accept();
 }
 
-void GameList::SetGames(atri::Games games, const std::string& selectId)
+void GameList::SetGames(atri::Games games, const std::string& selectId, bool preserveSelection)
 {
+    QSet<QString> ids;
+    if (preserveSelection)
+    {
+        for (auto* selected : selectedItems())
+        {
+            ids.insert(selected->data(GameId).toString());
+        }
+    }
+    const auto focus = preserveSelection && currentItem() ? currentItem()->data(GameId).toString()
+                                                          : QString::fromStdString(selectId);
     // 视图和数据按行对应，重建时不让中间选择触发详情更新。
     const QSignalBlocker block(this);
     clear();
     games_ = std::move(games);
-    int selected = 0;
+    int selected = -1;
     for (const auto& game : games_)
     {
-        if (game.id == selectId)
+        const auto id = QString::fromStdString(game.id);
+        if (id == focus)
         {
             selected = count();
         }
@@ -267,7 +312,7 @@ void GameList::SetGames(atri::Games games, const std::string& selectId)
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title), this);
         item->setToolTip(Qt::convertFromPlainText(
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title)));
-        item->setData(GameId, QString::fromStdString(game.id));
+        item->setData(GameId, id);
         item->setData(PlayStatus, QString::fromStdString(game.status));
         item->setData(
             EditionName,
@@ -275,7 +320,32 @@ void GameList::SetGames(atri::Games games, const std::string& selectId)
                 ? QString::fromStdString(game.editions.front().name)
                 : QString(Ui("%1 个版本", "%1 editions", "%1 バージョン")).arg(game.editions.size()));
     }
-    setCurrentRow(selected);
+    if (preserveSelection)
+    {
+        // 排序后按作品身份重建连续区间，全选时只提交一个区间。
+        QItemSelection ranges;
+        int start = -1;
+        for (int i = 0; i <= count(); ++i)
+        {
+            if (i < count() && ids.contains(item(i)->data(GameId).toString()))
+            {
+                start = start < 0 ? i : start;
+            }
+            else if (start >= 0)
+            {
+                ranges.select(model()->index(start, 0), model()->index(i - 1, 0));
+                start = -1;
+            }
+        }
+        selectionModel()->select(ranges, QItemSelectionModel::ClearAndSelect);
+        setCurrentRow(selected, QItemSelectionModel::NoUpdate);
+    }
+    else
+    {
+        setCurrentRow(std::max(0, selected));
+    }
+    anchor_ = currentIndex();
+    scrollToItem(currentItem());
 }
 
 const atri::Game* GameList::Current() const
@@ -309,26 +379,95 @@ void GameList::mousePressEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton && index.isValid() &&
         event->modifiers().testFlag(Qt::ShiftModifier))
     {
-        // 图标视图的矩形选择会跳过换行处的作品。两个视图都按当前排序选择连续行。
-        if (!anchor_.isValid())
-        {
-            anchor_ = currentIndex();
-        }
-        if (anchor_.isValid())
-        {
-            const auto first = std::min(anchor_.row(), index.row());
-            const auto last = std::max(anchor_.row(), index.row());
-            selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
-            selectionModel()->select(QItemSelection(model()->index(first, 0), model()->index(last, 0)),
-                                     event->modifiers().testFlag(Qt::ControlModifier)
-                                         ? QItemSelectionModel::Select
-                                         : QItemSelectionModel::ClearAndSelect);
-            event->accept();
-            return;
-        }
+        ExtendSelection(index, event->modifiers().testFlag(Qt::ControlModifier));
+        event->accept();
+        return;
     }
     anchor_ = index;
     OrderedList::mousePressEvent(event);
+}
+
+void GameList::ExtendSelection(const QModelIndex& index, bool append)
+{
+    if (!index.isValid())
+    {
+        return;
+    }
+    // 图标视图的矩形选择会跳过换行处的作品。鼠标和键盘都按显示顺序连选。
+    if (!anchor_.isValid())
+    {
+        anchor_ = currentIndex().isValid() ? currentIndex() : index;
+    }
+    const auto first = std::min(anchor_.row(), index.row());
+    const auto last = std::max(anchor_.row(), index.row());
+    selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+    selectionModel()->select(QItemSelection(model()->index(first, 0), model()->index(last, 0)),
+                             append ? QItemSelectionModel::Select : QItemSelectionModel::ClearAndSelect);
+    scrollTo(index);
+}
+
+void GameList::keyPressEvent(QKeyEvent* event)
+{
+    const auto key = event->key();
+    const auto mods = event->modifiers();
+    if (key == Qt::Key_Return || key == Qt::Key_Enter)
+    {
+        if (!event->isAutoRepeat() && (mods & ~Qt::KeypadModifier) == Qt::NoModifier && CanActivate())
+        {
+            itemActivated(currentItem());
+        }
+        return;
+    }
+    if (key == Qt::Key_Space && mods == Qt::ControlModifier)
+    {
+        if (!event->isAutoRepeat() && currentItem())
+        {
+            anchor_ = currentIndex();
+            currentItem()->setSelected(!currentItem()->isSelected());
+        }
+        return;
+    }
+    if (mods.testFlag(Qt::ShiftModifier))
+    {
+        CursorAction action;
+        switch (key)
+        {
+        case Qt::Key_Left:
+            action = MoveLeft;
+            break;
+        case Qt::Key_Right:
+            action = MoveRight;
+            break;
+        case Qt::Key_Up:
+            action = MoveUp;
+            break;
+        case Qt::Key_Down:
+            action = MoveDown;
+            break;
+        case Qt::Key_Home:
+            action = MoveHome;
+            break;
+        case Qt::Key_End:
+            action = MoveEnd;
+            break;
+        case Qt::Key_PageUp:
+            action = MovePageUp;
+            break;
+        case Qt::Key_PageDown:
+            action = MovePageDown;
+            break;
+        default:
+            OrderedList::keyPressEvent(event);
+            return;
+        }
+        ExtendSelection(moveCursor(action, Qt::NoModifier), mods.testFlag(Qt::ControlModifier));
+        return;
+    }
+    OrderedList::keyPressEvent(event);
+    if (!mods.testFlag(Qt::ControlModifier))
+    {
+        anchor_ = currentIndex();
+    }
 }
 
 void GameList::mouseDoubleClickEvent(QMouseEvent* event)

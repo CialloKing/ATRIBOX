@@ -14,6 +14,8 @@
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <stdio.h>
 #elif defined(__linux__)
 #include <fcntl.h>
 #include <stdio.h>
@@ -187,6 +189,12 @@ void PublishDirectory(const fs::path& stage, const fs::path& target)
                                        std::error_code(code, std::system_category()));
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+    }
+#elif defined(__APPLE__)
+    if (renamex_np(stage.c_str(), target.c_str(), RENAME_EXCL) != 0)
+    {
+        throw fs::filesystem_error("renamex_np", stage, target,
+                                   std::error_code(errno, std::generic_category()));
     }
 #elif defined(__linux__)
     if (renameat2(AT_FDCWD, stage.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE) != 0)

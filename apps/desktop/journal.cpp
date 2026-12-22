@@ -336,7 +336,7 @@ void LibraryWindow::ShowGallery()
         {
             try
             {
-                original.load(QString::fromStdWString(journal.Picture(item.at("id")).wstring()));
+                original.load(PathText(journal.Picture(item.at("id"))));
             }
             catch (const Error& e)
             {

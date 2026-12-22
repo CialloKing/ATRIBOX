@@ -1,5 +1,7 @@
 #pragma once
 
+#include "application/metadata.hpp"
+
 #include <string>
 #include <vector>
 
@@ -13,5 +15,5 @@ struct MetadataSource
 };
 
 std::vector<MetadataSource> MetadataSources();
-int SourcePriority(const std::string& field, const std::string& source);
+int SourcePriority(const SourceOrder& order, const std::string& field, const std::string& source);
 } // namespace atri

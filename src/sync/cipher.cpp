@@ -2,6 +2,7 @@
 
 #include "application/store.hpp"
 #include "core/content.hpp"
+#include "core/formats.hpp"
 #include "core/path.hpp"
 #include "platform/remote.hpp"
 #include <sodium.h>
@@ -194,7 +195,7 @@ bool Cipher::Enabled(const std::string& domain) const
 
 std::string Cipher::Identity(const std::string& repository) const
 {
-    const auto text = "atribox/1/" + repository + "/" + policy_;
+    const auto text = "atribox/" + std::to_string(sync_protocol_version) + "/" + repository + "/" + policy_;
     if (key_.empty())
     {
         return Digest(text);

@@ -2,6 +2,8 @@
 
 命令名为 atribox-cli，按领域和动作分层。标准输出只放结果，诊断与进度走标准错误。机器输出 UTF-8，无颜色。JSON 模式每次一个结果，JSONL 每行一个对象。没有交互终端时不得悬停等待输入。
 
+桌面命令面板复用部分操作名。视图、封面裁剪等 `ui.*` 动作仅供桌面使用，自动化以当前身份的 `schema list` 为准。
+
 ## 已交付命令
 
 | 命令 | 参数与行为 |
@@ -50,9 +52,12 @@
 | remote rekey | --key-file 原密钥或恢复文件、--out 新密钥文件和 --yes。只重新保护数据密钥，保留原文件 |
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
 | remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
-| sync inspect | --remote 目标名，列出版本 ID、快照、过期记录、异常标签、去重容量和缓存占用 |
-| sync run | --remote、--installation，首次连接其他设备的版本须指定 --remote-edition。--dry-run 预览，--yes 合并该版本的已结束会话和快照 |
-| sync download | 参数同 sync run，另传 --id 快照 ID。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
+| sync inspect | --remote 目标名，列出作品 identities、版本 releases、归属 editions、作品时长 playtime、快照、过期记录、异常标签、去重容量和缓存占用 |
+| sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。v2 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
+| sync import | 仅所有者，--remote、--remote-game 作品 ID，--dry-run 预览或 --yes 导入标题、外部 ID、版本和会话。不创建安装实例或下载存档，拒绝重复导入。标准目标须允许下载会话 |
+| sync merge | 仅所有者，--remote、--source-game、--target-game。以 --dry-run 预览 Git 目标的统计归属，--yes 追加合并记录，返回 event.merge_id |
+| sync unmerge | 仅所有者，--remote、--merge-id。以 --dry-run 预览，--yes 追加撤销记录。保留原版存档和本机档案 |
+| sync download | --remote、--installation、--id 快照 ID，可选 --remote-edition、--dry-run 或 --yes。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
 | sync batch | --installation 与一个或多个 --remote，按给定顺序分别执行常规同步。使用 --dry-run 或 --yes |
 | sync retry | 使用 --dry-run 或 --yes 重算到期的标准目标传输。可重复传 --remote 限定目标，省略时处理所有到期项 |
 | sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included，再用 --yes 上传本体 |
@@ -72,13 +77,22 @@
 | game developers | 离线列出有效开发商，返回 name、count、game_ids。只统计当前可见作品 |
 | game list | 列出有效作品，允许 --status 和 --developer 开发商全名筛选。与 game search 共用 --sort，可取 title、created_at、last_played、play_seconds、released，前缀 - 表示降序，如 --sort=-last_played |
 | game search | --query 离线检索原文、标题拼音或首字母，支持按空格分隔的有序标题片段。完整命中优先，同一等级沿用作品排序。可叠加 --status 和 --developer 筛选 |
+| game list / search 组合条件 | --installed yes/no 按本机登记，--source 按已关联站点。--rating-min/max（个人 1–10）、--seconds-min/max（累计秒）、--released-from/to（YYYY、YYYY-MM 或 YYYY-MM-DD）为闭区间，可只给一端，忽略未评分或未知日期。--personal-tag 和 --site-tag 可重复，分别用 --personal-mode 和 --site-mode 指定 all（默认）、any、exclude。不同条件取交集 |
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
-| game launch | 仅 Windows。--id 与 --dry-run 预览，多实例时指定 --installation。确认时以 --yes 替换 --dry-run，并传入 --installation 和 --if-revision |
+| game launch | Windows、Linux、macOS。--id 与 --dry-run 预览，多实例时指定 --installation。Linux 和 macOS 仅支持 direct；Windows 还支持 Steam 和具名启动方案。预览返回 preset_id、preset_name、preset_review 和 working_directory。确认时传相同的 --installation、--if-revision、--preset、--preset-review 和 --yes |
+| preset list | 仅 Windows。--installation，列出方案、默认方案和最近成功使用的方案 |
+| preset show | 仅 Windows。--installation、--id，返回完整定义、程序内容哈希、trusted 和 review 指纹 |
+| preset import | 仅 Windows。--installation、--if-revision、--file，可用 --replace 指定要替换的方案。导入后处于未信任状态 |
+| preset trust | 仅 Windows。--installation、--if-revision、--id、--review 和 --yes。review 必须来自本机当前方案审阅 |
+| preset revoke | 仅 Windows。--installation、--if-revision、--id 和 --yes。撤销后清除默认与最近选择 |
+| preset default | 仅 Windows。--installation、--if-revision、--id 和 --yes。自定义方案须先信任，使用 direct 恢复直接启动 |
+| preset remove | 仅 Windows。--installation、--if-revision、--id 和 --yes |
 | metadata search | --source 和 --query，联网查候选，不写入本地档案 |
 | metadata show | --id，离线查看 external_ids、当前字段 fields 和来源明细 alternatives |
-| metadata bind | --id、--source、--external-id，--dry-run 查看当前资料和候选，--yes 与 --if-revision 确认关联 |
+| metadata bind | --id、--source、--external-id，可重复 --also 来源:ID。--dry-run 预览，--yes 与 --if-revision 确认整组关联 |
+| metadata order | 仅本机所有者。查看当前档案的来源顺序，可传 --id 预览一部作品。--field 配合 --prefer 调整顺序，--reset 恢复全部默认，只有 --yes 才保存 |
 | metadata refresh | --id、--source，用已关联的外部 ID 刷新，预览与确认同 bind |
 | metadata set | --id、--field、--if-revision，--value 手工锁定或 --unlock 恢复来源优先级 |
 
@@ -96,21 +110,31 @@
 
 检索词和外部 ID 只发送到上表中所选来源对应的服务。同一作品可逐站关联，刷新只读取所选来源已绑定的 ID。站点评分分别位于 alternatives.rating 下，标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
 
+桌面详情面板可点击 `related` 字段中的作品标题，打开预填标题和来源的资料搜索。该入口不自动联网或关联。CLI 仍需显式调用 `metadata search`，再审阅并确认 `metadata bind`。
+
+多站关联示例为 `metadata bind --id <作品ID> --source bangumi --external-id 297264 --also vndb:v27448 --dry-run`。核对 `candidates` 中每个来源的详情和 `merged` 的字段来源。`candidate` 仍是首个指定的条目。`references` 是站点返回的可核对编号，空字符串表示存在多个编号，不会自动加入确认范围。任一指定站点失败时整组不写入，排除该站后需重新预览。
+
+离线预览示例为 `metadata order --id <作品ID> --field developer --prefer steam --prefer vndb --dry-run`。未指定的站点依照该字段的默认顺序排在后面。将 `--dry-run` 改为 `--yes` 后对整个档案生效，其他字段不变。`metadata order --reset --yes` 恢复七个字段的默认顺序。可调整字段为 name_cn、original、cover、description、developer、released 和 background。
+
 Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当前用户的系统代理设置。`NO_PROXY` 指定的站点直连。使用系统设置时，Windows 按站点处理代理例外和自动配置，返回多个代理时使用首选项。此规则不改变同步目标的连接方式。
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
 扫描返回 candidates、skipped 和 steam_libraries。候选的 installation_id 非空表示已登记该路径，matching_games 只列同名作品 ID。核对 executable、edition 和可选的 steam_app_id 后，分别用 game add 新建或 game install 关联。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。可将核对后的 title 传给 game add 的 --title。桌面添加时的自动检索不改变 CLI 的必填参数。
 
-game add 和 game install 登记本机程序时可指定 --steam-app-id。确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。仅绑定 Steam 商店资料不会改变启动方式。
+game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 Steam 商店资料不会改变启动方式。
 
-启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
+启动预览返回 id、revision、edition、installation_id、executable、working_directory、preset_id、preset_name、preset_review、dry_run 和空 pid。确认时原样传回安装实例、作品修订、方案 ID 与审阅标记。Linux 和 macOS 的 direct 方案 ID 为 `direct`，审阅标记绑定本机可执行文件内容，这两平台不执行具名方案。方案或关联程序在预览后变化会返回 `PRESET_CHANGED`。Windows 未信任方案返回 `PRESET_UNTRUSTED`，缺少转区程序或辅助程序分别返回 `LOCALE_TOOL_NOT_FOUND` 或 `ACTION_NOT_FOUND`。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 `AMBIGUOUS_INSTALLATION`，缺少确认信息返回 `CONFIRMATION_REQUIRED`，修订已变化返回 `REVISION_CONFLICT`。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
+
+启动方案只能由本机所有者管理。导入不会执行动作。审阅会显示程序路径、参数、环境变量和可执行文件内容哈希。环境变量存于本机 SQLite 且未加密，请勿保存凭据。只有本机所有者明确审阅并使用 `preset trust --yes` 后，方案才能启动。撤销或移除当前默认方案会恢复 `direct` 并清空最近选择。数据库恢复会清除方案信任。
+
+自定义参数按独立值传递。转区程序的参数排在游戏 EXE 路径和方案参数之前，工作目录留空时使用游戏程序目录。Steam 安装实例不支持自定义参数、工作目录、环境、转区工具或辅助动作。退出动作或需要随游戏退出清理辅助进程的方案要求后台可用，后台无法启动时会在运行游戏前返回 `WORKER_REQUIRED`。后台异常退出后不能保证退出动作和辅助进程清理。启动后或退出阶段发生 `abort` 时只停止后续动作，已经启动的游戏不会被回滚关闭。
 
 按 last_played 或 play_seconds 排序的列表另附这两个字段，未游玩时分别为 null 和 0。
 
-启动预览的 `run_state` 为 `idle`、`starting` 或 `running`。发出启动请求后返回 `starting`。重复启动返回 `GAME_STARTING` 或 `GAME_RUNNING`，并发操作也可能返回 `SAVE_BUSY`。CLI 和 MCP 不切换窗口。
+启动预览的 `run_state` 为 `idle`、`starting` 或 `running`。发出启动请求后返回 `starting`。重复启动返回 `GAME_STARTING` 或 `GAME_RUNNING`，并发操作也可能返回 `SAVE_BUSY`。Linux 和 macOS 按本机用户、程序路径、PID 和创建时刻检查直接启动的进程。CLI 和 MCP 不切换窗口。
 
-确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用。后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。手动停止后台会结束当前计时。
+Windows 确认启动时按需启动当前档案的计时后台。monitoring 表示后台是否可用，Windows 后台不可用时仍可离线启动。临时后台默认等待实际游戏进程出现，首次等待约 60 秒，最后一个游戏进程退出后延迟约 5 秒退出。需要从资源管理器或 Steam 独立启动时可先执行 daemon start 保持监听。Linux 和 macOS 目前返回 `monitoring=false`，启动不会自动创建会话或计时。
 
 ## 标准存储与密钥
 

@@ -38,6 +38,7 @@ erDiagram
 
 | 阶段 | 表与键 | 约束 |
 |---|---|---|
+| 启动 | installations.default_preset、last_preset 和 launch_presets | 同一安装实例内方案名唯一。定义包含本机参数和环境，仅保存在档案及其数据库备份中。恢复副本时清除本机信任和交接等待，恢复内置默认方案 |
 | P2 | external_ids、metadata_fields、steam_apps | 同一来源的外部 ID 不能静默改绑。锁定字段不能刷新覆盖。移除安装实例时解除对应的 Steam 关联 |
 | P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, state, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。最新计时点和进程集合随会话一起更新，修订前保存旧值 |
 | P4 | rule_catalog、save_rules、snapshots、save_heads、restore_journal | 规则绑定安装实例，自动备份按运行事件去重。快照清单记录版本、逻辑父快照和条目，恢复日志记录前后快照与每步进度 |

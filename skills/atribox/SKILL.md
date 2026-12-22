@@ -13,20 +13,24 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 
 ## 常见工作
 
-- 定位作品时先按标题搜索，取 `id,title,status,revision`，按 `meta.next_cursor` 翻页。重名时列出候选，请用户区分作品和版本。用作品详情中的安装实例 ID 选择本机程序。
+- 定位作品时先按标题搜索，取 `id,title,status,revision`，按 `meta.next_cursor` 翻页。标题支持繁简对应、中文拼音和日文罗马音查询，可用原文复核结果。重名时列出候选，请用户区分作品和版本。用作品详情中的安装实例 ID 选择本机程序。
 - 导入时先用 `library.scan` 检查授权范围内的指定目录。助手不能直接扫描程序或快捷方式。扫描只做本地识别，`title` 是建议标题。跳过已登记的路径，单列同名、疑似工具和无法确认的候选。用户选定后，新作品用 `game.add` 传入核对后的标题，已有作品用 `game.install` 和当前作品修订。不要根据标题自动合并。
 - 个人评价独立于站点和路线。获授权后先用 `review.show` 读回完整记录，再用 `review.set` 和 if_revision 完整替换，保留未修改的字段。把返回的 tags 数组作为 tag 传入，空数组省略。整条清除使用 clear。
 - 按授权用 `collection.list` 核对分类 ID，收藏夹使用 `favorites`。用 `collection.add` 或 `collection.drop` 调整单部作品的成员关系，限定作品时查询也要传 game。批量整理前按作品 ID 预览差异，确认后逐项带上 if_revision。冲突时只重新读取和确认失败项。
 - `game.search` 只查本地。可用中文全拼、首字母或用空格隔开的标题片段。精确命中优先，模糊结果需要按作品 ID 核实，不据此自动关联或合并。
 - 开发商自动分类只读。在授权范围内用 `game.developers` 获取开发商全名，用 `game.list` 或 `game.search` 的 developer 参数精确筛选。
+- 封面裁剪、视图布局、智能分类管理、扫描清单联网核对和整库补全是桌面操作。命令面板中的 `ui.*` 没有对应的自动化操作。CLI 与 MCP 可复用组合条件查询和单部作品资料操作，不得在后台逐站轮询或自动确认候选。
+- 组合筛选可叠加 installed（yes/no）、status、developer、source、rating_min/max、seconds_min/max 和 released_from/to。个人与站点标签分别传 personal_tag、site_tag 数组，用 personal_mode、site_mode 选择 all、any、exclude。未评分与未知日期不匹配范围。
 - 对 `game.list` 和 `game.search` 使用 `sort` 指定 title、created_at、last_played、play_seconds 或 released。降序在字段名前加 `-`，翻页保持相同条件。
-- 启动前检查 `game.launch` 预览的 `run_state`。若已启动或正在交接，不重复发起启动。切换游戏窗口由玩家在桌面操作。继续游玩时用 `session.list` 的 installation_id 核对本机实例。缺失或有歧义时让玩家选择。
+- 启动前检查 `game.launch` 预览的 `run_state`。若已启动或正在交接，不重复发起启动。记录返回的 `preset_id` 和 `preset_review`，确认时用原值传 `preset`、`preset_review`、`installation` 和 `if_revision`，再按启动审批流程执行。Linux 和 macOS 只支持 direct，审阅标记绑定本机程序内容；Steam 安装实例会返回 `STEAM_LAUNCH_UNSUPPORTED`。遇到 `PRESET_UNTRUSTED` 或 `PRESET_CHANGED` 时停止并交由本机用户审阅。助手不得导入或信任方案。切换游戏窗口由玩家在桌面操作。Linux 和 macOS 的启动不自动创建会话或计时，不要根据 PID 推断已写入游玩记录。继续游玩时用 `session.list` 的 installation_id 核对本机实例。缺失或有歧义时让玩家选择。
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。不要按同名自动关联其他站点。
+- 桌面详情中的相关作品标题可打开预填检索词和来源的资料搜索。该入口在玩家点击联网搜索前不发送请求，候选仍须由玩家核对和确认。CLI 与 MCP 自动化继续用 `metadata.search`、`metadata.bind`，不得替玩家自动关联。
+- 同一作品要关联多个已确认的来源时，在 `metadata.bind` 的 `also` 数组中逐项提供额外的 `来源:ID`。核对 `candidates` 和 `merged` 后再审批。`references` 仅是线索，存在多个编号、版本差异或证据冲突时让玩家核对。出现 `BINDING_CONFLICT` 时停止，不改绑。档案级字段来源顺序由本机所有者调整。
 - 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。遇到版本冲突，重新读取并展示变化。
 - 授权清单允许时，用 `route.list` 和 `screenshot.list` 读取作品进度，保留剧透占位。不要请求解锁口令、展开剧透或从旧回执推断隐藏作品。通关和隐私同步由玩家本人确认。
 - 用 `stats.year` 指定年份和 UTC 偏移分钟 `offset_minutes`，按需传 `exclude` 作品 ID 数组。限定单部作品的凭据必须传 `game`。区分年内有效时长和当前存储占用。导出文件由玩家在本机完成。
 - 备份前用 `rule.show` 核对位置和版本，用 `session.list` 检查运行状态。如规则为空、范围不明确或游戏仍在写入，先告知用户。备份后报告快照 ID 和是否复用。仅 Windows 提供 `save.restore` 和 `save.recover`，先核对当前授权清单。恢复前用 `save.list`、`save.diff` 核对版本和路线。恢复后保留并报告 `previous_id`。
-- 同步前确认用户指定的同步目标、版本和传输方向，不自行改绑远端版本。诊断先用 `doctor.run`，给出问题码和拟修复范围，取得相应授权后再修复。
+- 同步 v2 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。诊断先用 `doctor.run`，给出问题码和拟修复范围，取得相应授权后再修复。
 - 数据库故障或返回 `UNSUPPORTED_SCHEMA` 时保留原库及相关日志，报告错误码。仅在档案所有者选择匹配的程序或新档案后继续。整库备份、恢复和程序升级由档案所有者在本机操作，助手不能获取备份或代为恢复。恢复到新档案后需重新授权。
 
 ## 审批与重试

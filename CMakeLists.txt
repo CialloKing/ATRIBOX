@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
-option(ATRIBOX_DESKTOP "Build the Windows desktop library" OFF)
+option(ATRIBOX_DESKTOP "Build the Qt desktop application" OFF)
 
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(blake3 CONFIG REQUIRED)
@@ -30,6 +30,7 @@ add_library(atribox-core STATIC
     src/application/automation.cpp
     src/application/backups.cpp
     src/application/batch_edit.cpp
+    src/application/batch_metadata.cpp
     src/application/collections.cpp
     src/application/doctor.cpp
     src/application/tasks.cpp
@@ -39,6 +40,7 @@ add_library(atribox-core STATIC
     src/application/search.cpp
     src/application/library.cpp
     src/application/journal.cpp
+    src/application/filter.cpp
     src/application/game_transfer.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
@@ -49,6 +51,7 @@ add_library(atribox-core STATIC
     src/application/save_files.cpp
     src/application/restore.cpp
     src/application/sessions.cpp
+    src/application/source_order.cpp
     src/application/sources.cpp
     src/application/sources/json.cpp
     src/application/sources/page.cpp
@@ -74,6 +77,8 @@ add_library(atribox-core STATIC
     src/platform/remote.cpp
     src/sync/repository.cpp
     src/sync/records.cpp
+    src/sync/identity.cpp
+    src/application/sync_identity.cpp
     src/sync/payload.cpp
     src/sync/snapshots.cpp
     src/sync/storage.cpp
@@ -87,14 +92,17 @@ target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json
                       PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3
                               pugixml::pugixml unofficial-sodium::sodium zstd::libzstd_static)
 if(WIN32)
-    target_link_libraries(atribox-core PRIVATE winhttp version)
-    target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/platform/process_windows.cpp
+    target_link_libraries(atribox-core PRIVATE winhttp version crypt32)
+    target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/application/presets_windows.cpp
+                                        src/platform/process_windows.cpp
                                         src/platform/registry_windows.cpp
                                         src/application/autosave_windows.cpp
                                         src/application/worker_windows.cpp src/application/watch_windows.cpp)
     add_executable(atriboxd apps/daemon/main.cpp)
     target_link_libraries(atriboxd PRIVATE atribox-core CLI11::CLI11)
     install(TARGETS atriboxd RUNTIME DESTINATION .)
+elseif(UNIX)
+    target_sources(atribox-core PRIVATE src/application/launch_posix.cpp src/platform/process_posix.cpp)
 endif()
 
 add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sessions.cpp apps/cli/saves.cpp
@@ -113,16 +121,24 @@ foreach(dependency IN ITEMS blake3 cli11 curl libsodium libssh2 nlohmann-json op
 endforeach()
 
 if(ATRIBOX_DESKTOP)
-    if(NOT WIN32)
-        message(FATAL_ERROR "The desktop client currently requires Windows")
-    endif()
     add_subdirectory(apps/desktop)
 endif()
 
 if(BUILD_TESTING)
     add_executable(atribox-library-test tests/library.cpp)
     target_link_libraries(atribox-library-test PRIVATE atribox-core)
+    if(WIN32)
+        add_dependencies(atribox-library-test atriboxd)
+    endif()
     add_test(NAME library.lifecycle COMMAND atribox-library-test)
+    if(UNIX)
+        add_executable(atribox-launch-fixture tests/launch_fixture.cpp)
+        add_executable(atribox-launch-test tests/launch.cpp)
+        target_link_libraries(atribox-launch-test PRIVATE atribox-core)
+        add_dependencies(atribox-launch-test atribox-launch-fixture)
+        add_test(NAME launch.lifecycle COMMAND atribox-launch-test $<TARGET_FILE:atribox-launch-fixture>)
+        set_tests_properties(launch.lifecycle PROPERTIES TIMEOUT 15)
+    endif()
     add_test(NAME cli.contract COMMAND ${CMAKE_COMMAND}
         "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
     add_test(NAME automation.contract COMMAND ${CMAKE_COMMAND}

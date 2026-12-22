@@ -1,0 +1,18 @@
+#pragma once
+
+#include "import.hpp"
+
+struct BatchItem
+{
+    std::string title;
+    std::string game;
+    std::string edition;
+    QString context;
+    atri::Subjects confirmed;
+    QString result;
+    QImage cover;
+};
+
+// 扫描只返回核对过的关联。已有作品补全在对话框中逐项确认和提交。
+bool ReviewBatch(QWidget* parent, const atri::Library& library, std::vector<BatchItem>& items, bool fill,
+                 const ImportSources& sources = ImportSources());

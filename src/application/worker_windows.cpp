@@ -1,6 +1,7 @@
 #include "application/store.hpp"
 #include "application/watch.hpp"
 #include "application/worker.hpp"
+#include "core/path.hpp"
 #include "platform/process.hpp"
 #include "platform/windows.hpp"
 
@@ -90,7 +91,7 @@ bool Send(HANDLE pipe, const Json& value)
 {
     const auto data = value.dump();
     DWORD sent = 0;
-    return data.size() <= 4096 &&
+    return data.size() <= 1024 * 1024 &&
            WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), &sent, nullptr) &&
            sent == data.size();
 }
@@ -107,7 +108,11 @@ Json Receive(HANDLE pipe, DWORD timeout)
         }
         if (available)
         {
-            std::array<char, 4096> data;
+            if (available > 1024 * 1024)
+            {
+                break;
+            }
+            std::vector<char> data(available);
             DWORD length = 0;
             if (!ReadFile(pipe, data.data(), static_cast<DWORD>(data.size()), &length, nullptr))
             {
@@ -134,7 +139,7 @@ bool Compatible(const Json& msg, const Endpoint& address)
            msg.contains("profile") && msg.at("profile") == address.profile;
 }
 
-std::optional<WorkerStatus> Exchange(const Endpoint& address, WorkerAction action)
+std::optional<WorkerStatus> Exchange(const Endpoint& address, WorkerAction action, const Json& payload)
 {
     const auto until = GetTickCount64() + 3000;
     auto pipe = Own(nullptr);
@@ -169,6 +174,10 @@ std::optional<WorkerStatus> Exchange(const Endpoint& address, WorkerAction actio
     }
     auto request = Envelope(address);
     request["action"] = static_cast<int>(action);
+    if (action == WorkerAction::Register)
+    {
+        request["payload"] = payload;
+    }
     const auto reply = Send(pipe.get(), request) ? Receive(pipe.get(), 5000) : Json(nullptr);
     if (!Compatible(reply, address) || !reply.contains("active") || !reply.contains("persistent"))
     {
@@ -250,6 +259,13 @@ class Monitor
         Value(time_.Sample(running, now, flush || installations != installations_, activeByEdition));
         if (version != version_ || installations != installations_)
         {
+            for (const auto& id : installations_)
+            {
+                if (!installations.contains(id))
+                {
+                    Finish(id);
+                }
+            }
             for (const auto& id : installations)
             {
                 if (!installations_.contains(id))
@@ -313,6 +329,15 @@ class Monitor
             {
                 Sample(true);
             }
+            else if (action == static_cast<int>(WorkerAction::Register))
+            {
+                if (!msg.contains("payload") || !Register(msg.at("payload")))
+                {
+                    DisconnectNamedPipe(pipe);
+                    return;
+                }
+                Sample(true);
+            }
             else if (action != static_cast<int>(WorkerAction::Status))
             {
                 DisconnectNamedPipe(pipe);
@@ -339,6 +364,101 @@ class Monitor
     }
 
   private:
+    struct Cleanup
+    {
+        std::vector<ProcessIdentity> auxiliaries;
+        Json actions;
+    };
+
+    void Finish(const std::string& installation)
+    {
+        const auto found = cleanup_.find(installation);
+        if (found == cleanup_.end())
+        {
+            return;
+        }
+        for (const auto process : found->second.auxiliaries)
+        {
+            StopProcess(process);
+        }
+        for (const auto& action : found->second.actions)
+        {
+            if (action.at("phase") != "exit")
+            {
+                continue;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(action.at("delay_ms").get<int>()));
+            const auto result = StartProcess(FromUtf8(action.at("program").get<std::string>()),
+                                             action.at("arguments").get<std::vector<std::string>>(), {}, {},
+                                             action.at("wait").get<bool>());
+            if (std::holds_alternative<Error>(result) && action.at("on_failure") == "abort")
+            {
+                break;
+            }
+            if (const auto* started = std::get_if<ProcessResult>(&result); started && started->exit_code &&
+                                                                           *started->exit_code != 0 &&
+                                                                           action.at("on_failure") == "abort")
+            {
+                break;
+            }
+        }
+        cleanup_.erase(found);
+    }
+
+    bool Register(const Json& payload)
+    {
+        if (!payload.is_object() || !payload.contains("installation") ||
+            !payload.at("installation").is_string() || !payload.contains("auxiliaries") ||
+            !payload.at("auxiliaries").is_array() || !payload.contains("actions") ||
+            !payload.at("actions").is_array())
+        {
+            return false;
+        }
+        const auto installation = payload.at("installation").get<std::string>();
+        Cleanup cleanup;
+        cleanup.actions = payload.at("actions");
+        for (const auto& item : payload.at("auxiliaries"))
+        {
+            if (!item.is_object() || !item.contains("pid") || !item.contains("created") ||
+                !item.at("pid").is_number_unsigned() || !item.at("created").is_number_unsigned())
+            {
+                return false;
+            }
+            const ProcessIdentity identity(item.at("pid").get<std::uint32_t>(),
+                                           item.at("created").get<std::uint64_t>());
+            if (!ProcessMatches(identity))
+            {
+                return false;
+            }
+            cleanup.auxiliaries.push_back(identity);
+        }
+        if (!cleanup.actions.is_array() || cleanup.actions.size() > 32)
+        {
+            return false;
+        }
+        for (const auto& action : cleanup.actions)
+        {
+            if (!action.is_object() || !action.contains("phase") || !action.contains("program") ||
+                !action.contains("arguments") || !action.contains("delay_ms") || !action.contains("wait") ||
+                !action.contains("on_failure") ||
+                (action.at("phase") != "before" && action.at("phase") != "after" &&
+                 action.at("phase") != "exit"))
+            {
+                return false;
+            }
+        }
+        if (cleanup_.contains(installation))
+        {
+            return false;
+        }
+        cleanup_.emplace(installation, std::move(cleanup));
+        if (!installations_.contains(installation))
+        {
+            Finish(installation);
+        }
+        return true;
+    }
+
     Playtime time_;
     Database& db_;
     Targets targets_;
@@ -350,10 +470,11 @@ class Monitor
     std::size_t active = 0;
     std::size_t visible_ = 0;
     std::set<std::string> hidden_;
+    std::map<std::string, Cleanup> cleanup_;
 };
 } // namespace
 
-Result<WorkerStatus> ControlWorker(const fs::path& file, WorkerAction action)
+Result<WorkerStatus> ControlWorker(const fs::path& file, WorkerAction action, const Json& payload)
 {
     try
     {
@@ -365,7 +486,7 @@ Result<WorkerStatus> ControlWorker(const fs::path& file, WorkerAction action)
         }
         auto db = OpenLibrary(file, launch ? Access::Create : Access::Read);
         const auto address = Address(file, db);
-        if (const auto result = Exchange(address, action))
+        if (const auto result = Exchange(address, action, payload))
         {
             return *result;
         }
@@ -378,7 +499,7 @@ Result<WorkerStatus> ControlWorker(const fs::path& file, WorkerAction action)
         while (GetTickCount64() < until)
         {
             const auto exited = WaitForSingleObject(child.get(), 30) == WAIT_OBJECT_0;
-            if (const auto result = Exchange(address, action))
+            if (const auto result = Exchange(address, action, payload))
             {
                 return *result;
             }

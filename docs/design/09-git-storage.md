@@ -15,17 +15,48 @@ git init --bare $repo
 & $cli sync inspect --remote private --json
 ```
 
-第二台设备上登记同一目标后，用 sync inspect 核对 editions 中的版本 ID。首次同步时在预览和执行命令中都传入 --remote-edition 及该 ID。未指定时默认采用本机版本 ID。成功后记住映射和目标身份。预览会读取远端并构建独立的本地 Git 缓存，不向远端发布或改动时间线。
+## 同步协议 v2
+
+使用新的空目标。遇到旧协议返回 `UNSUPPORTED_SYNC_PROTOCOL`，保留旧仓库及引用。仍需在原设备上保留旧版程序和本地档案，以便取回仅存在于旧仓库的记录。v2 不原地迁移旧数据。
+
+第二台设备独立登记作品后，先运行 `sync run --dry-run`。已有绑定、同一 UUID 和已确认的外部 ID 必须指向同一作品。任何来源出现矛盾都返回 `IDENTITY_CONFLICT`。同名、别名、开发商和日期、程序摘要仅供核对。用 `--remote-game <作品 ID>` 确认同一作品并保留独立版本，或用 `--remote-game new` 确认分开。仅在确定存档兼容时传入 `--remote-edition <版本 ID>` 共用该远端版本。成功后保存映射。预览只使用本地 Git 缓存，不发布或修改时间线。
+
+- `atribox.json` 只含 format、protocol_version 和 repository_id。
+- `games/<作品 UUID>/identity.json` 包含标题、原名、别名、开发商、发行日期、创建时间和已确认的外部 ID。沿用 11 个资料源的校验规则，鲲 Galgame 的本机 nextmoe 对应协议 kungal。ID 数组目前每来源接收一个字符串，缺失的来源可以在后续同步补齐。
+- `games/<作品 UUID>/editions/<版本 UUID>.json` 保存版本名、Steam AppID、独立的 save_compatibility_id 和可用的程序 BLAKE3 摘要、长度。仅尝试读取不超过 128 MiB 的已登记程序。无摘要时照常同步。
+- `sessions/<设备 UUID>/<年月>.jsonl` 继续按版本索引原始会话，保留修订与删除标记。同步所选版本及该作品已在目标登记的其他版本的会话。载入外来会话时登记缺少的版本，不创建安装实例。仅当前所选版本交换快照。首次并发发布失败会重新读取目标并重新匹配。
+- `sync inspect` 返回 identities、releases、版本归属 editions 和按作品计的 playtime。elapsed_ms 累加每条未删除会话的最新修订。只按会话 UUID 去重，不按时长猜测来源。
 
 sync download 另接收 --id 快照 ID，可在汇总分支不可用时只读取 main 和指定标签。下载进入时间线，恢复到游戏目录仍需[单独确认](08-save-management.md)。自动和手动快照参与同步，恢复前生成的回滚点留在本机。冲突分支受保护，手动锁定的快照也不参与普通数量淘汰。
 
 sync inspect 返回 logical_bytes、按内容 Blob 去重的 unique_bytes、引用可达对象的本地磁盘占用 reachable_bytes 和全部缓存文件的 cache_bytes。未取得托管方统计时 remote_physical_bytes 为 null。anomalies 中 missing 表示标签缺失，mismatch 表示内容冲突，orphan 表示未被汇总确认，cleanup_pending 表示尚未清理。
 
+## 新设备导入作品
+
+桌面打开“设置 → 从同步目标导入作品”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。
+
+~~~powershell
+& $cli sync import --remote private --remote-game $game --dry-run --json
+~~~
+
+导入按原始作品身份读取标题、外部 ID、版本和会话。已有作品请使用普通同步。导入不下载存档，不创建安装实例。用“关联程序”将本机程序登记到对应版本后再取回快照。
+
+## 重复作品的统计归属
+
+Git 目标已有两条独立作品时，本机所有者可先用以下命令预览，核对后将最后的预览开关替换为 --yes。
+
+~~~powershell
+& $cli sync merge --remote private --source-game $source --target-game $target --dry-run --json
+& $cli sync unmerge --remote private --merge-id $merge --dry-run --json
+~~~
+
+正式合并返回 event.merge_id。main 的 merges 目录每次追加一份以事件 UUID 命名的 JSON，撤销记录用 undo_of 指向生效的合并。sync inspect 的 canonical_games 表示最终归属，playtime 按归属汇总。不会移动本机记录、改绑外部 ID、合并存档或重写历史。存在互相指向、重复归属或无效撤销时停止。
+
 ## 引用不变量
 
 | 引用 | 可达内容 |
 |---|---|
-| main | 按设备和月份组织的会话记录、相应修订与删除标记、仓库和作品版本 UUID |
+| main | 按设备和月份组织的会话记录、相应修订与删除标记、仓库、作品与版本身份 |
 | saves | 单个无父根提交。汇总清单和所有保留快照的完整子树 |
 | saves 范围下的每个 Tag | 一个不可变无父提交。其根树等于汇总中该快照的子树 |
 
@@ -41,7 +72,7 @@ refs/tags/saves/<edition-id>/<snapshot-id>   B  (parents = 0) ── tree B
 
 示例中 A 与 B 的 snapshot-id 不同。逻辑分叉写在快照清单，不给 Git 提交加父链。汇总直接复用快照树对象，只记录 Tag 名或提交 ID 不足以让内容从 saves 可达。只拉取 saves 可读取全部保留文件，重建 Tag 索引时仍须显式枚举命名空间。不得把旧根作为新根的父提交。对象 ID 按仓库格式处理，不假定固定长度。
 
-Git 排除本体、绝对路径、完整元数据、评分、笔记、凭据、截图与封面。需要时只同步 UUID 并手工绑定。普通小存档保持可读文件布局，大文件默认切为 16 MiB 块，清单指示顺序、长度及校验值。禁用 Git LFS。相同内容复用 Blob，加密后以实际密文对象为准。
+Git 排除本体、绝对路径、完整元数据、评分、笔记、凭据、截图与封面。标题和上述身份字段在私人 Git 目标中可读。普通小存档保持可读文件布局，大文件默认切为 16 MiB 块，清单指示顺序、长度及校验值。禁用 Git LFS。相同内容复用 Blob，加密后以实际密文对象为准。
 
 ## 发布一次变更
 

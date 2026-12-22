@@ -97,6 +97,17 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     limits->addWidget(&keep);
     limits->addStretch();
     layout->addLayout(limits);
+#ifndef Q_OS_WIN
+    // 导入的规则可能还要交回 Windows，保留后台选项的值但不承诺本机执行。
+    registry.hide();
+    exit.setEnabled(false);
+    change.setEnabled(false);
+    key.setEnabled(false);
+    interval.setEnabled(false);
+    keep.setEnabled(false);
+    layout->addWidget(new QLabel(Ui("本机仅支持手动备份。", "Only manual backups are available here.",
+                                    "この環境では手動バックアップのみ使用できます。")));
+#endif
     auto* bottom = new QHBoxLayout;
     QPushButton load(Ui("导入 JSON", "Import JSON", "JSON 読み込み")),
         output(Ui("导出已保存规则", "Export saved rules", "保存済みルールを書き出す")),

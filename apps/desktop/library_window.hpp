@@ -10,9 +10,12 @@
 
 class QComboBox;
 class QScrollArea;
+class QSplitter;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QListWidget;
+class QVBoxLayout;
 class GameList;
 class OrderedList;
 class QPushButton;
@@ -25,11 +28,15 @@ class LibraryWindow : public QWidget
     explicit LibraryWindow(const std::filesystem::path& directory);
     void Scan(const QString& root);
 
+#ifdef Q_OS_WIN
     ~LibraryWindow() override;
+#endif
 
   protected:
     void closeEvent(QCloseEvent* event) override;
+#ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
+#endif
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
@@ -44,7 +51,6 @@ class LibraryWindow : public QWidget
     void Appearance();
     void Preferences();
     void UpdateTray();
-    void AfterLaunch(const std::string& game);
     void ShowJournal();
     void EditReview();
     QPushButton* review_;
@@ -53,8 +59,6 @@ class LibraryWindow : public QWidget
     void ShowStatistics();
     void HideGame();
     void Unlock();
-    void CaptureWindow();
-    void RegisterCapture();
     QWidget* Header();
     QWidget* Browser();
     QWidget* Navigation();
@@ -75,7 +79,7 @@ class LibraryWindow : public QWidget
     QPushButton* favorite_;
     QLabel* manualOrder_;
     void ShowHome();
-    void OpenGame(const std::string& id, bool resume);
+    void OpenGame(const std::string& id);
     std::string homeStamp_;
     QPushButton* homeButton_;
     QPushButton* libraryButton_;
@@ -90,14 +94,34 @@ class LibraryWindow : public QWidget
     QComboBox* batchCollection_;
     QLineEdit* batchTag_;
     QWidget* Details();
-    void Refresh(const std::string& selectId = "");
+    void Refresh(const std::string& selectId = "", bool preserveSelection = false);
+    void SetLayout(const QString& view);
+    QSplitter* panes_;
+    QString view_;
     void ShowDetails();
+    void SearchRelated(const QString& title, const QString& source);
+    void ShowMetadata(const QString& query, const QString& source);
     void ShowProgram();
     void ChooseCover();
     void EditMetadata();
     void ShowSessions();
     void ShowSaves();
     void PreviewCover();
+    void ShowCommands();
+    QMenu* gameMenu_;
+#ifdef Q_OS_WIN
+    void RegisterCapture();
+    void CaptureWindow();
+    bool ReviewPreset(bool launch, atri::LaunchRequest* request = nullptr);
+    bool hotkey_ = false;
+    bool capturing_ = false;
+
+    QComboBox* launchPresets_;
+    QPushButton* reviewPreset_;
+    void AfterLaunch(const std::string& game);
+    void ResumeGame(const std::string& id);
+#endif
+    QPushButton* launch_;
     void StartGame();
     void UpdateLaunch();
     std::set<std::string> launching_;
@@ -107,6 +131,15 @@ class LibraryWindow : public QWidget
     void EditGame(Action action);
     void RemoveGame();
     void ClearFilters();
+    void EditFilters();
+    bool Filtered() const;
+    void LoadRule(const QVariantMap& rule);
+    void UpdateRules();
+    QComboBox* rules_;
+    QPushButton* advanced_;
+    QString ruleId_;
+    QVariantMap conditions_;
+    atri::LibraryFilter criteria_;
     void Report(const atri::Error& error);
     const atri::Game* Current() const;
 
@@ -115,8 +148,6 @@ class LibraryWindow : public QWidget
     QSettings settings_;
     QSystemTrayIcon tray_;
     QWidget* content_ = nullptr;
-    bool hotkey_ = false;
-    bool capturing_ = false;
     std::int64_t privacyGeneration_ = 0;
     QLineEdit* search_;
     QComboBox* filter_;
@@ -132,9 +163,10 @@ class LibraryWindow : public QWidget
     QLabel* title_;
     QLabel* subtitle_;
     QLabel* status_;
+    QWidget* relatedPanel_;
+    QVBoxLayout* relatedLayout_;
     QComboBox* programs_;
     QLabel* path_;
-    QPushButton* launch_;
     QLabel* added_;
     QLabel* identity_;
 };

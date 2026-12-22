@@ -1,5 +1,13 @@
 #include "platform/process.hpp"
 
+#include "core/path.hpp"
+#include "platform/windows.hpp"
+
+#include <cwchar>
+#include <map>
+#include <string>
+#include <vector>
+
 #include "application/store.hpp"
 #include "core/path.hpp"
 #include "platform/windows.hpp"
@@ -135,6 +143,184 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict,
             return Error(9, "PROCESS_SCAN_FAILED", "进程列表读取中断", true);
         }
         return running;
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+}
+namespace
+{
+std::uint64_t Created(HANDLE process)
+{
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(process, &created, &exited, &kernel, &user))
+    {
+        throw Error(5, "PROCESS_UNVERIFIED", "无法确认子进程身份");
+    }
+    return (static_cast<std::uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+}
+
+std::wstring Quote(std::wstring_view value)
+{
+    std::wstring result = L"\"";
+    std::size_t slashes = 0;
+    for (const auto character : value)
+    {
+        if (character == L'\\')
+        {
+            ++slashes;
+            continue;
+        }
+        result.append(character == L'"' ? slashes * 2 + 1 : slashes, L'\\');
+        result += character;
+        slashes = 0;
+    }
+    result.append(slashes * 2, L'\\');
+    return result + L'"';
+}
+
+struct EnvironmentLess
+{
+    bool operator()(const std::wstring& left, const std::wstring& right) const
+    {
+        return CompareStringOrdinal(left.data(), static_cast<int>(left.size()), right.data(),
+                                    static_cast<int>(right.size()), TRUE) == CSTR_LESS_THAN;
+    }
+};
+
+std::wstring Environment(const std::map<std::string, std::string>& changes)
+{
+    std::map<std::wstring, std::wstring, EnvironmentLess> values;
+    auto block = std::unique_ptr<wchar_t, decltype(&FreeEnvironmentStringsW)>(GetEnvironmentStringsW(),
+                                                                              FreeEnvironmentStringsW);
+    if (!block)
+    {
+        throw Error(9, "ENVIRONMENT_UNAVAILABLE", "无法读取当前进程环境");
+    }
+    for (auto* entry = block.get(); *entry; entry += wcslen(entry) + 1)
+    {
+        const auto delimiter = wcschr(entry + (entry[0] == L'='), L'=');
+        if (delimiter)
+        {
+            values[std::wstring(entry, delimiter)] = delimiter + 1;
+        }
+    }
+    for (const auto& [key, value] : changes)
+    {
+        values[FromUtf8(key).wstring()] = FromUtf8(value).wstring();
+    }
+    std::wstring result;
+    for (const auto& [key, value] : values)
+    {
+        result += key + L"=" + value + L'\0';
+    }
+    result += L'\0';
+    return result;
+}
+
+Error Failure(const char* code, const char* message, DWORD native)
+{
+    return Error(native == ERROR_ACCESS_DENIED || native == ERROR_ELEVATION_REQUIRED ? 5 : 1, code, message);
+}
+} // namespace
+
+Result<ProcessResult> StartProcess(const std::filesystem::path& executable,
+                                   const std::vector<std::string>& arguments,
+                                   const std::filesystem::path& directory,
+                                   const std::map<std::string, std::string>& environment, bool wait)
+{
+    try
+    {
+        std::wstring command = Quote(executable.native());
+        for (const auto& argument : arguments)
+        {
+            command += L" " + Quote(FromUtf8(argument).wstring());
+        }
+        auto block = Environment(environment);
+        auto startup = STARTUPINFOW();
+        startup.cb = sizeof(startup);
+        auto process = PROCESS_INFORMATION();
+        if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE,
+                            CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT, block.data(),
+                            directory.empty() ? nullptr : directory.c_str(), &startup, &process))
+        {
+            return Failure("PROCESS_START_FAILED", "无法启动本机程序，请检查路径和权限", GetLastError());
+        }
+        auto thread = win::Own(process.hThread);
+        auto child = win::Own(process.hProcess);
+        ProcessResult result;
+        result.process = ProcessIdentity(process.dwProcessId, Created(child.get()));
+        if (wait)
+        {
+            if (WaitForSingleObject(child.get(), INFINITE) != WAIT_OBJECT_0)
+            {
+                return Failure("PROCESS_WAIT_FAILED", "等待辅助程序结束失败", GetLastError());
+            }
+            DWORD code = 0;
+            if (!GetExitCodeProcess(child.get(), &code))
+            {
+                return Failure("PROCESS_WAIT_FAILED", "无法读取辅助程序退出码", GetLastError());
+            }
+            result.exit_code = code;
+        }
+        return result;
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+}
+
+bool ProcessMatches(ProcessIdentity identity)
+{
+    auto process =
+        win::Own(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, identity.pid));
+    if (!process)
+    {
+        return false;
+    }
+    try
+    {
+        return Created(process.get()) == identity.created && win::IsCurrentUser(process.get()) &&
+               WaitForSingleObject(process.get(), 0) != WAIT_OBJECT_0;
+    }
+    catch (const Error&)
+    {
+        return false;
+    }
+}
+
+Result<bool> StopProcess(ProcessIdentity identity)
+{
+    auto process = win::Own(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE,
+                                        FALSE, identity.pid));
+    if (!process)
+    {
+        return GetLastError() == ERROR_INVALID_PARAMETER
+                   ? Result<bool>(false)
+                   : Result<bool>(Error(5, "PROCESS_UNVERIFIED", "无法确认辅助进程身份"));
+    }
+    try
+    {
+        if (Created(process.get()) != identity.created)
+        {
+            return false;
+        }
+        if (!win::IsCurrentUser(process.get()))
+        {
+            return Error(5, "PROCESS_UNVERIFIED", "辅助进程用户已变化");
+        }
+        if (WaitForSingleObject(process.get(), 0) == WAIT_OBJECT_0)
+        {
+            return false;
+        }
+        if (!TerminateProcess(process.get(), 0))
+        {
+            return Error(5, "PROCESS_STOP_FAILED", "无法关闭本次启动的辅助进程");
+        }
+        WaitForSingleObject(process.get(), 5000);
+        return true;
     }
     catch (const Error& error)
     {

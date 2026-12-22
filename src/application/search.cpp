@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <utility>
 
 namespace atri::storage
 {
@@ -14,6 +15,19 @@ struct Reading
 {
     Text syllable;
     Text characters;
+};
+
+struct Variant
+{
+    char32_t source;
+    char32_t simplified;
+};
+
+struct KanaPair
+{
+    char32_t base;
+    char32_t small;
+    Text syllable;
 };
 
 Text Pinyin(char32_t ch)
@@ -46,6 +60,24 @@ Text Pinyin(char32_t ch)
         return indices;
     }();
     return ch < lookup.size() && lookup[ch] ? readings[lookup[ch] - 1].syllable : Text();
+}
+
+char32_t Simplified(char32_t ch)
+{
+    if (ch < 0x3400)
+    {
+        return ch;
+    }
+    // Keep only one-target mappings so word-dependent traditional forms remain searchable as written.
+    static constexpr Variant variants[] = {
+#include "core/unihan/simplified.inc"
+    };
+    const auto found = std::lower_bound(std::begin(variants), std::end(variants), ch,
+                                        [](const Variant& variant, char32_t value)
+                                        {
+                                            return variant.source < value;
+                                        });
+    return found != std::end(variants) && found->source == ch ? found->simplified : ch;
 }
 
 char32_t Next(std::string_view& bytes)
@@ -127,6 +159,172 @@ std::u32string Fold(std::string_view bytes)
     return text;
 }
 
+std::u32string SearchFold(std::string_view bytes)
+{
+    auto text = Fold(bytes);
+    for (auto& ch : text)
+    {
+        ch = Simplified(ch);
+    }
+    return text;
+}
+
+Text KanaSyllable(char32_t ch)
+{
+    if (ch >= 0x3041 && ch <= 0x3096)
+    {
+        ch += 0x60;
+    }
+    // Hepburn readings cover common kana and voiced forms without adding a runtime dependency.
+    static constexpr Reading readings[] = {
+        {U"a", U"アァ"},  {U"i", U"イィ"},  {U"u", U"ウゥ"},  {U"e", U"エェ"},  {U"o", U"オォ"},
+        {U"ka", U"カ"},   {U"ki", U"キ"},   {U"ku", U"ク"},   {U"ke", U"ケ"},   {U"ko", U"コ"},
+        {U"ga", U"ガ"},   {U"gi", U"ギ"},   {U"gu", U"グ"},   {U"ge", U"ゲ"},   {U"go", U"ゴ"},
+        {U"sa", U"サ"},   {U"shi", U"シ"},  {U"su", U"ス"},   {U"se", U"セ"},   {U"so", U"ソ"},
+        {U"za", U"ザ"},   {U"ji", U"ジヂ"}, {U"zu", U"ズヅ"}, {U"ze", U"ゼ"},   {U"zo", U"ゾ"},
+        {U"ta", U"タ"},   {U"chi", U"チ"},  {U"tsu", U"ツ"},  {U"te", U"テ"},   {U"to", U"ト"},
+        {U"da", U"ダ"},   {U"de", U"デ"},   {U"do", U"ド"},   {U"na", U"ナ"},   {U"ni", U"ニ"},
+        {U"nu", U"ヌ"},   {U"ne", U"ネ"},   {U"no", U"ノ"},   {U"ha", U"ハ"},   {U"hi", U"ヒ"},
+        {U"fu", U"フ"},   {U"he", U"ヘ"},   {U"ho", U"ホ"},   {U"ba", U"バ"},   {U"bi", U"ビ"},
+        {U"bu", U"ブ"},   {U"be", U"ベ"},   {U"bo", U"ボ"},   {U"pa", U"パ"},   {U"pi", U"ピ"},
+        {U"pu", U"プ"},   {U"pe", U"ペ"},   {U"po", U"ポ"},   {U"ma", U"マ"},   {U"mi", U"ミ"},
+        {U"mu", U"ム"},   {U"me", U"メ"},   {U"mo", U"モ"},   {U"ya", U"ヤャ"}, {U"yu", U"ユュ"},
+        {U"yo", U"ヨョ"}, {U"ra", U"ラ"},   {U"ri", U"リ"},   {U"ru", U"ル"},   {U"re", U"レ"},
+        {U"ro", U"ロ"},   {U"wa", U"ワ"},   {U"o", U"ヲ"},    {U"n", U"ン"},    {U"vu", U"ヴ"},
+        {U"ka", U"ヵ"},   {U"ke", U"ヶ"},
+    };
+    for (const auto& reading : readings)
+    {
+        if (reading.characters.find(ch) != Text::npos)
+        {
+            return reading.syllable;
+        }
+    }
+    return Text();
+}
+
+Text KanaCombination(char32_t base, char32_t small)
+{
+    if (base >= 0x3041 && base <= 0x3096)
+    {
+        base += 0x60;
+    }
+    if (small >= 0x3041 && small <= 0x3096)
+    {
+        small += 0x60;
+    }
+    static constexpr KanaPair pairs[] = {
+        {U'ウ', U'ィ', U"wi"},  {U'ウ', U'ェ', U"we"},  {U'ウ', U'ォ', U"wo"},  {U'ヴ', U'ァ', U"va"},
+        {U'ヴ', U'ィ', U"vi"},  {U'ヴ', U'ェ', U"ve"},  {U'ヴ', U'ォ', U"vo"},  {U'シ', U'ェ', U"she"},
+        {U'ジ', U'ェ', U"je"},  {U'チ', U'ェ', U"che"}, {U'ツ', U'ァ', U"tsa"}, {U'ツ', U'ィ', U"tsi"},
+        {U'ツ', U'ェ', U"tse"}, {U'ツ', U'ォ', U"tso"}, {U'テ', U'ィ', U"ti"},  {U'テ', U'ュ', U"tyu"},
+        {U'デ', U'ィ', U"di"},  {U'デ', U'ュ', U"dyu"}, {U'ト', U'ゥ', U"tu"},  {U'ド', U'ゥ', U"du"},
+        {U'フ', U'ァ', U"fa"},  {U'フ', U'ィ', U"fi"},  {U'フ', U'ェ', U"fe"},  {U'フ', U'ォ', U"fo"},
+        {U'イ', U'ェ', U"ye"},
+    };
+    for (const auto& pair : pairs)
+    {
+        if (pair.base == base && pair.small == small)
+        {
+            return pair.syllable;
+        }
+    }
+    return Text();
+}
+
+std::pair<std::u32string, std::u32string> KanaReadings(Text text)
+{
+    std::u32string full;
+    std::u32string initials;
+    bool geminate = false;
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        auto ch = text[i];
+        if (ch >= 0x3041 && ch <= 0x3096)
+        {
+            ch += 0x60;
+        }
+        if (ch == U'ッ')
+        {
+            geminate = true;
+            continue;
+        }
+        if (ch == U'ー')
+        {
+            const auto vowel = std::find_if(full.rbegin(), full.rend(),
+                                            [](char32_t value)
+                                            {
+                                                return value == U'a' || value == U'e' || value == U'i' ||
+                                                       value == U'o' || value == U'u';
+                                            });
+            if (vowel != full.rend())
+            {
+                full.push_back(*vowel);
+            }
+            continue;
+        }
+        if ((ch < 0x3041 || ch > 0x3096) && (ch < 0x30a1 || ch > 0x30f6))
+        {
+            geminate = false;
+            full.push_back(ch);
+            initials.push_back(ch);
+            continue;
+        }
+        auto syllable = std::u32string(KanaSyllable(ch));
+        if (syllable.empty())
+        {
+            geminate = false;
+            full.push_back(ch);
+            initials.push_back(ch);
+            continue;
+        }
+        if (i + 1 < text.size())
+        {
+            auto small = text[i + 1];
+            if (small >= 0x3041 && small <= 0x3096)
+            {
+                small += 0x60;
+            }
+            const auto combined = KanaCombination(ch, small);
+            if (!combined.empty())
+            {
+                syllable = std::u32string(combined);
+                ++i;
+            }
+            else if ((small == U'ャ' || small == U'ュ' || small == U'ョ') && syllable.back() == U'i')
+            {
+                syllable.back() = small == U'ャ' ? U'a' : small == U'ュ' ? U'u' : U'o';
+                ++i;
+            }
+        }
+        if (geminate)
+        {
+            if (syllable.size() > 1 && syllable[0] == U'c' && syllable[1] == U'h')
+            {
+                full.push_back(U't');
+            }
+            else
+            {
+                const auto consonant = std::find_if(syllable.begin(), syllable.end(),
+                                                    [](char32_t value)
+                                                    {
+                                                        return value != U'a' && value != U'e' &&
+                                                               value != U'i' && value != U'o' &&
+                                                               value != U'u';
+                                                    });
+                if (consonant != syllable.end())
+                {
+                    full.push_back(*consonant);
+                }
+            }
+            geminate = false;
+        }
+        full.append(syllable);
+        initials.push_back(syllable.front());
+    }
+    return {std::move(full), std::move(initials)};
+}
+
 enum Match
 {
     Exact,
@@ -139,7 +337,7 @@ enum Match
 class Query
 {
   public:
-    explicit Query(std::string_view query) : literal_(query), key_(Fold(query))
+    explicit Query(std::string_view query) : literal_(query), key_(SearchFold(query))
     {
         // 单字母只查原文，避免一个声母命中几乎整个游戏库。
         roman_ = key_.size() >= 2 && std::ranges::all_of(key_,
@@ -151,7 +349,7 @@ class Query
         while (!query.empty())
         {
             const auto end = query.find(' ');
-            auto word = Fold(query.substr(0, end));
+            auto word = SearchFold(query.substr(0, end));
             if (!word.empty())
             {
                 words_.push_back(std::move(word));
@@ -174,7 +372,7 @@ class Query
         {
             return value.find(literal_) != std::string_view::npos ? Substring : Missing;
         }
-        const auto folded = Fold(value);
+        const auto folded = SearchFold(value);
         if (folded == key_)
         {
             return Normalized;
@@ -226,6 +424,11 @@ class Query
             {
                 return Fuzzy;
             }
+            const auto [kana, kanaInitials] = KanaReadings(folded);
+            if (kana.find(key_) != Text::npos || kanaInitials.find(key_) != Text::npos)
+            {
+                return Fuzzy;
+            }
         }
         return Missing;
     }
@@ -237,6 +440,11 @@ class Query
     bool roman_;
 };
 } // namespace
+
+std::u32string TitleKey(std::string_view text)
+{
+    return Fold(text);
+}
 
 void SearchGames(Database& db, Games& games, const std::string& query)
 {

@@ -1,6 +1,7 @@
 #include "application/sessions.hpp"
 #include "artwork.hpp"
 #include "library_window.hpp"
+#include "sync.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
@@ -62,17 +63,30 @@ void LibraryWindow::Preferences()
                                                  "省負荷モード・キャッシュ削減と効果の無効化"));
     effects->setDisabled(performance->isChecked());
     connect(performance, &QCheckBox::toggled, effects, &QCheckBox::setDisabled);
+#ifdef Q_OS_WIN
     option("capture", Ui("Ctrl+Alt+F9 截取前台游戏窗口", "Ctrl+Alt+F9 captures the foreground game",
                          "Ctrl+Alt+F9 で手前のゲームを撮影"));
     option("spoiler",
            Ui("新截图默认标记为剧透", "Mark new screenshots as spoilers", "新しい画像をネタバレにする"));
+#endif
     option("startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
     option("tray", Ui("关闭窗口时保留在托盘", "Close to tray", "閉じるとトレイに格納"));
+#ifdef Q_OS_WIN
     option("hideOnLaunch", Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
                               "プレイ中に隠し、終了後に再表示"));
+#endif
     auto* privacy = new QPushButton(Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"));
     privacy->setObjectName("unlock");
     form->addRow(privacy);
+    auto* imports =
+        new QPushButton(Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"));
+    form->addRow(imports);
+    connect(imports, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                ManageSync(dialog, library_.File(), "", "");
+                Refresh();
+            });
     auto* backups =
         new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
     form->addRow(backups);
@@ -164,6 +178,7 @@ void LibraryWindow::closeEvent(QCloseEvent* event)
     QWidget::closeEvent(event);
 }
 
+#ifdef Q_OS_WIN
 void LibraryWindow::AfterLaunch(const std::string& game)
 {
     if (!tray_.isVisible() || !settings_.value("hideOnLaunch").toBool())
@@ -199,3 +214,4 @@ void LibraryWindow::AfterLaunch(const std::string& game)
             });
     poll->start(1000);
 }
+#endif

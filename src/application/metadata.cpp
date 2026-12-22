@@ -23,10 +23,8 @@ const std::vector<std::string>& MetadataFields()
     return names;
 }
 
-namespace
-{
 // 部分站点只有年份或年月，缺失的部分排在同一时期的具体日期之前。
-int ReleaseDay(std::string_view date)
+int storage::ReleaseDay(std::string_view date)
 {
     using namespace std::chrono;
     int yearValue = 0, monthValue = 0, dayValue = 0;
@@ -73,54 +71,90 @@ int ReleaseDay(std::string_view date)
     return yearValue * 10000 + monthValue * 100 + dayValue;
 }
 
-void PreferField(MetadataValue& current, const std::string& field, const std::string& source,
-                 const std::string& value, bool locked)
+namespace
+{
+void PreferField(const SourceOrder& order, MetadataValue& current, const std::string& field,
+                 const std::string& source, const std::string& value, bool locked)
 {
     if (locked || current.source.empty() ||
-        (!current.locked && SourcePriority(field, source) > SourcePriority(field, current.source)))
+        (!current.locked &&
+         SourcePriority(order, field, source) > SourcePriority(order, field, current.source)))
     {
         current = MetadataValue(value, source, locked);
     }
 }
 
-void MergeFields(Statement& rows, Metadata& result)
+Metadata ReadFields(Statement& rows, Metadata result, const SourceOrder& order)
 {
-    std::set<std::string> tags;
     while (rows.Step())
     {
         const auto field = rows.Text(0);
         const auto source = rows.Text(1);
         const auto value = rows.Text(2);
         result.alternatives[field][source] = value;
-        // 站点评分的量表不同，不能取最大值或合成个人评分。
-        if (field == "rating" && source != "manual")
+        if (rows.Number(3))
         {
-            continue;
+            result.fields[field] = MetadataValue(value, source, true);
         }
-        if (field == "tags" && source != "manual")
+    }
+    return MergeMetadata(std::move(result), order);
+}
+} // namespace
+
+Metadata MergeMetadata(Metadata data, const SourceOrder& order, const Subjects& subjects)
+{
+    // 预览和持久化读取共用同一套规则。先保留锁定字段，再从各站原值重新选择。
+    std::erase_if(data.fields,
+                  [](const auto& entry)
+                  {
+                      return !entry.second.locked;
+                  });
+    for (const auto& subject : subjects)
+    {
+        data.external_ids[subject.source] = subject.external_id;
+        for (const auto& [field, value] : subject.fields)
         {
-            std::istringstream lines(value);
-            for (std::string line; std::getline(lines, line);)
+            if (value.find_first_not_of(" \t\r\n") != value.npos)
             {
-                if (!line.empty())
-                {
-                    tags.insert(line);
-                }
+                data.alternatives[field][subject.source] = RequireText(value);
             }
         }
-        PreferField(result.fields[field], field, source, value, rows.Number(3) != 0);
     }
-    if (!tags.empty() && !result.fields.at("tags").locked)
+    std::set<std::string> tags;
+    for (const auto& [field, sources] : data.alternatives)
     {
-        auto& merged = result.fields.at("tags");
+        for (const auto& [source, value] : sources)
+        {
+            // 各站量表不同，不能取最大值或合成个人评分。
+            if (field == "rating" && source != "manual")
+            {
+                continue;
+            }
+            if (field == "tags" && source != "manual")
+            {
+                std::istringstream lines(value);
+                for (std::string line; std::getline(lines, line);)
+                {
+                    if (line.find_first_not_of(" \t\r") != line.npos)
+                    {
+                        tags.insert(RequireText(line));
+                    }
+                }
+            }
+            PreferField(order, data.fields[field], field, source, value, false);
+        }
+    }
+    if (!tags.empty() && !data.fields.at("tags").locked)
+    {
+        auto& merged = data.fields.at("tags");
         merged = MetadataValue("", "merged");
         for (const auto& tag : tags)
         {
             merged.value += (merged.value.empty() ? "" : "\n") + tag;
         }
     }
+    return data;
 }
-} // namespace
 
 DeveloperGroups storage::ReadDevelopers(Database& db, const std::string& game)
 {
@@ -131,6 +165,7 @@ DeveloperGroups storage::ReadDevelopers(Database& db, const std::string& game)
         ORDER BY m.game_id,m.source
     )sql");
     rows.Bind(1, game);
+    const auto order = ReadSourceOrder(db.File());
     DeveloperGroups groups;
     std::string id;
     MetadataValue developer;
@@ -154,7 +189,7 @@ DeveloperGroups storage::ReadDevelopers(Database& db, const std::string& game)
             id = rows.Text(0);
             developer = MetadataValue();
         }
-        PreferField(developer, "developer", rows.Text(1), rows.Text(2), rows.Number(3) != 0);
+        PreferField(order, developer, "developer", rows.Text(1), rows.Text(2), rows.Number(3) != 0);
     }
     group();
     return groups;
@@ -174,7 +209,7 @@ Result<DeveloperGroups> Library::Developers(const std::string& game) const
     return result;
 }
 
-Metadata storage::ReadMetadata(Database& db, const Game& game)
+Metadata storage::ReadMetadata(Database& db, const Game& game, const SourceOrder& order)
 {
     Metadata result;
     result.game_id = game.id;
@@ -187,8 +222,7 @@ Metadata storage::ReadMetadata(Database& db, const Game& game)
     }
     auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields WHERE game_id=?");
     rows.Bind(1, game.id);
-    MergeFields(rows, result);
-    return result;
+    return ReadFields(rows, std::move(result), order);
 }
 
 void storage::ReadDisplayFields(Database& db, Games& games, const std::string& primary,
@@ -197,14 +231,14 @@ void storage::ReadDisplayFields(Database& db, Games& games, const std::string& p
     // 列表只读展示和排序依赖的字段。复用同一条语句，避免逐部加载简介、角色和站点 ID。
     auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields "
                            "WHERE game_id=?1 AND field IN (?2,?3,?4)");
+    const auto order = ReadSourceOrder(db.File());
     rows.Bind(2, primary);
     rows.Bind(3, secondary);
     rows.Bind(4, release ? "released" : "");
     for (auto& game : games)
     {
         rows.Bind(1, game.id);
-        Metadata metadata;
-        MergeFields(rows, metadata);
+        const auto metadata = ReadFields(rows, Metadata(), order);
         rows.Reset();
         const auto text = [&](const std::string& field) -> const std::string&
         {
@@ -264,7 +298,7 @@ Result<Metadata> Modify(const std::filesystem::path& file, const std::string& id
                           Touch(db, game.id);
                           ++game.revision;
                       }
-                      auto result = ReadMetadata(db, game);
+                      auto result = ReadMetadata(db, game, ReadSourceOrder(file));
                       transaction.Commit();
                       return result;
                   });
@@ -277,10 +311,27 @@ Result<Metadata> Library::GetMetadata(const std::string& id) const
                   [&](Database& db)
                   {
                       Transaction transaction(db, Access::Read);
-                      auto result = ReadMetadata(db, Find(db, id));
+                      auto result = ReadMetadata(db, Find(db, id), ReadSourceOrder(file_));
                       transaction.Commit();
                       return result;
                   });
+}
+
+std::optional<Error> storage::ValidateSubjects(const Subjects& subjects)
+{
+    std::set<std::string> sites;
+    for (const auto& subject : subjects)
+    {
+        if (!ValidExternalId(subject.source, subject.external_id))
+        {
+            return Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
+        }
+        if (!sites.insert(subject.source).second)
+        {
+            return Error(7, "BINDING_CONFLICT", "同一来源只能确认一个条目");
+        }
+    }
+    return std::nullopt;
 }
 
 void storage::StoreSubject(Database& db, const std::string& game, const Subject& subject)
@@ -315,18 +366,27 @@ void storage::StoreSubject(Database& db, const std::string& game, const Subject&
 Result<Metadata> Library::ApplySubject(const std::string& id, const Subject& subject,
                                        std::int64_t expected_revision, bool confirmed) const
 {
-    if (!confirmed)
+    return ApplySubjects(id, Subjects(1, subject), expected_revision, confirmed);
+}
+
+Result<Metadata> Library::ApplySubjects(const std::string& id, const Subjects& subjects,
+                                        std::int64_t expected_revision, bool confirmed) const
+{
+    if (!confirmed || subjects.empty())
     {
         return Error(6, "CONFIRMATION_REQUIRED", "请核对来源与条目后确认关联");
     }
-    if (!ValidExternalId(subject.source, subject.external_id))
+    if (const auto error = ValidateSubjects(subjects))
     {
-        return Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
+        return *error;
     }
     return Modify(file_, id, expected_revision,
                   [&](Database& db, const std::string& game)
                   {
-                      StoreSubject(db, game, subject);
+                      for (const auto& subject : subjects)
+                      {
+                          StoreSubject(db, game, subject);
+                      }
                   });
 }
 

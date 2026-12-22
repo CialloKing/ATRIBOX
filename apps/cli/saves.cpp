@@ -117,7 +117,7 @@ void RegisterSaves(CLI::App& app, Command& command)
     auto* save = app.add_subcommand("save", "本地存档快照")->require_subcommand(1, 1);
     auto* backup = save->add_subcommand("backup", "备份已确认的存档范围，内容不变时复用快照");
     backup->add_option("--name", args->name);
-    auto* list = save->add_subcommand("list", "查看版本的快照时间线");
+    auto* list = AddOperation(save, "list");
     auto* diff = save->add_subcommand("diff", "比较本机内容或指定快照与目标快照");
     diff->add_option("--from", args->from);
     auto* output = save->add_subcommand("export", "将指定快照导出到新目录");

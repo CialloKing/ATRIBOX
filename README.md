@@ -6,7 +6,7 @@
 
 **P9 · 1.0.0 候选版**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/AtriBox/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
-Windows 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品。桌面提供封面墙、列表、详情和存档快照时间线。独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
+Qt 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品。桌面提供封面墙、列表、分栏、命令面板和存档快照时间线。Windows 独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
 
 ## Windows x64 候选包
 
@@ -24,7 +24,39 @@ cmake --build --preset windows-release
 ctest --preset windows-release
 ```
 
-Linux 将预设名换成 `linux-release`。在 Ubuntu 上先运行 `sudo apt-get install autoconf autoconf-archive automake libtool`，供 vcpkg 构建 libsodium。构建路径为 `build/<预设名>`。这两个预设都不需要 Qt。
+各平台都能单独构建无界面版，无需 Qt。桌面版额外启用 `ATRIBOX_DESKTOP=ON`。构建目录为 `build/<预设名>`。
+
+| 平台 | 无界面版 | Qt 桌面版 |
+|---|---|---|
+| Windows x64 | `windows-release` | `windows-desktop` |
+| Linux x64 | `linux-release` | `linux-desktop` |
+| macOS Apple Silicon | `macos-release` | `macos-desktop` |
+
+## Linux 和 macOS 桌面
+
+在 Ubuntu 24.04 安装构建工具和 Qt 所需的系统库。仅构建无界面版时可以省略第二条命令。
+
+```sh
+sudo apt-get install autoconf autoconf-archive automake libtool
+sudo apt-get install libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 \
+  libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-xkb1 libfontconfig1 fonts-noto-cjk
+```
+
+macOS 安装 Xcode 命令行工具并运行 `brew install autoconf autoconf-archive automake libtool cmake ninja`。两个平台均可执行以下步骤。已有 Qt 6.12.0 和 Qt Image Formats 时可直接设置 `QTDIR`，跳过下载。
+
+```sh
+cmake -P cmake/prepare-qt.cmake
+export QTDIR="$PWD/build/qt-6.12.0"
+preset=linux-desktop   # macOS 改为 macos-desktop
+cmake --preset "$preset"
+cmake --build --preset "$preset"
+ctest --preset "$preset"
+cmake --install "build/$preset" --prefix "build/stage-$preset"
+```
+
+运行 `build/stage-linux-desktop/AtriBox` 或打开 `build/stage-macos-desktop/AtriBox.app`。开发安装依赖原位置的 Qt SDK。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
+
+Linux 和 macOS 可整理作品、查看会话、直接启动已登记的本机程序、手动备份和导出快照、管理同步目标。扫描仍识别 Windows 游戏目录和 `.exe`。Steam 协议启动、具名启动方案、进程计时、目录监听、自动备份、窗口截图、注册表和覆盖恢复依赖 Windows。Linux 和 macOS 的直接启动不会自动创建会话或计时。
 
 ## Windows 桌面
 
@@ -46,11 +78,14 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 
 1. 把一个游戏文件夹、`.exe` 或 `.lnk` 拖入游戏库或“添加作品”窗口，也可在窗口中选择程序或文件夹。只有一个可用程序时自动识别标题和版本，有多个时先按相对路径选择启动程序。
 2. 搜索完成后自动预览第一项的封面和简介。点击其他候选可切换预览，也可以换来源、从检索词下拉框选择其他识别结果，或修改检索词再搜索。
-3. 选择“确认添加并关联”保存作品和资料。也可随时选“仅本地添加”，稍后从“资料与来源”补全。还没有安装时，选择“手动建档”只填标题即可。
+3. 同时查多个站点时，选择“混合搜索”，勾选站点并搜索。选定主条目后点击“核对多站关联”，查看匹配依据，勾选其他条目并检查合并预览。
+4. 选择“确认添加并关联”保存作品和资料。也可随时选“仅本地添加”，稍后从“资料与来源”补全。还没有安装时，选择“手动建档”只填标题即可。
 
 预览时保留英文原名。日文原名优先用中文译名，没有中文译名时依次用英文名、原名。标题和版本可单独修改，切换候选时保留手动改过的标题。
 
-已有作品可在详情中用“关联程序”选择版本或输入新版本名。多个安装实例需要先选择一个。封面支持本地 PNG、JPEG、WebP，原文件保持不变。右键菜单可预览封面、编辑作品或移出库。
+已有作品可在详情中用“关联程序”选择版本或输入新版本名。多个安装实例需要先选择一个。右键菜单可预览封面、编辑作品或移出库。
+
+在详情中点“封面…”选择本地 PNG、JPEG 或 WebP。可预览 3:4、2:3、1:1、16:9 或原始比例，调整缩放和位置后点“保存”。“撤销裁剪”恢复完整画面，保存后生效。更换图片会重置取景。裁剪保存在当前档案，不修改原文件。
 
 在“设置”中单独选择界面语言、主副标题、主题、动效和托盘行为。详情页的“路线与笔记”可关联同一作品的快照，路线通关与作品通关分别确认。启用截图后，在已登记的游戏窗口按 Ctrl+Alt+F9。截图保存在本机，可在图库缩放、导出、标记剧透或设为详情背景。
 
@@ -64,17 +99,31 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 
 在搜索框输入标题、别名、全拼或拼音首字母。例如，输入 `xingkong` 或 `xk` 都能找到“星空”。只记得标题中的几段文字时，用空格分开，按原顺序输入。搜索在本机完成，多音字采用单字默认读音。
 
+点击“筛选”可组合关键词、状态、安装、来源、开发商、评分、时长、发售时间和标签。填写名称后“另存为”智能分类，之后可从左侧重新打开。在筛选窗口修改条件或名称后点击“保存修改”。删除规则会保留作品。
+
 左侧“开发商”按已保存的资料自动分组。点选后可继续搜索和排序，点击“全部作品”返回。没有厂商资料的作品仍在全部作品中。
 
-在封面墙或列表里按住 Ctrl 点选、Shift 连选，或按 Ctrl+A 选择当前结果。选中多部作品后，右侧可批量修改游玩状态、收藏、分类和个人标签。预览时按作品核对差异，确认后可单独勾选失败项重新预览。
+在封面墙、列表或分栏中按住 Ctrl 点选、Shift 连选，或按 Ctrl+A 选择当前结果。选中多部作品后，右侧可批量修改游玩状态、收藏、分类和个人标签。预览时按作品核对差异，确认后可单独勾选失败项重新预览。
 
-封面墙和列表共用排序方式。可按登记标题、添加时间、最近游玩、累计时长或发售日期升降序排列，当前档案会记住选择。
+三种视图切换时保留选择，分别记住排序字段和方向。可按登记标题、添加时间、最近游玩、累计时长或发售日期升降序排列。首次切换沿用当前排序。按住 Ctrl 滚动可调整封面大小或列表行高，分栏可拖动中间的分隔条。普通分类仍保留手动顺序。
 
-按 Ctrl+F 搜索，Ctrl+N 添加，Ctrl 加滚轮调整封面尺寸。选中作品后按空格预览封面。点击“启动游戏”、双击作品或按 Enter 会直接启动所选程序，无需再次确认。正在启动时会阻止连击，运行中可点击切回游戏。CLI 修改后按 F5 刷新。
+点击“命令”或按 Ctrl+K，在当前可用操作中搜索名称或 ID，例如 `game.update`。按上下键选择，Enter 执行，Esc 取消。面板只调用桌面已有的按钮和菜单。其他[键盘操作](docs/design/12-gui.md#键盘与命令面板)如下。
 
-文件夹里有多部作品时，点击“批量导入…”进入“扫描与导入”。也可以从主窗口直接点击“扫描”。可限制深度、忽略指定名称，或读取所选 Steam 库的清单。核对路径、标题和版本后选择要导入的行。关联已有作品时请单选。移动游戏后，在详情的更多操作中选择“重新定位所选程序”。
+| 快捷键 | 操作 |
+|---|---|
+| Ctrl+1 / Ctrl+2 | 打开首页 / 全部作品 |
+| Ctrl+F / Ctrl+N / F5 | 搜索 / 添加 / 刷新。在搜索框按 Enter 将焦点移到结果 |
+| Shift+方向键 / Ctrl+方向键 | 连选 / 只移动焦点，Ctrl+空格切换焦点项的选中状态 |
+| 空格 / Esc | 预览单部作品封面 / 关闭预览、退出多选或返回 |
+| Enter | Windows 下在作品列表中启动已选的单个安装实例，运行中请求切回游戏 |
 
-在“资料与来源”中选择[资料站点](docs/design/05-metadata.md)，搜索作品或输入外部 ID，预览后确认关联。同一作品可分别关联多个来源，在“各来源的内容”中逐字段比较。
+Windows 下点击“启动游戏”、双击作品和按 Enter 都会直接启动，无需再次确认。正在启动时会阻止连击。
+
+拖入包含多部作品的目录，或点击“扫描”。可设置深度和忽略项、读取 Steam 清单、更换程序、修改标题和版本，并逐行选择新建或关联已有作品。需要资料时点击“联网匹配所选…”，选择站点并预览，逐项核对候选后勾选关联。回到清单选中要登记的行，点击“确认导入所选”。未确认的匹配可改为“仅本地添加”。移动游戏后，在详情的更多操作中选择“重新定位所选程序”。
+
+左侧“补全资料”可检查所选作品或全部可见作品。选择站点和字段后联网预览，默认只填缺项。核对原值和建议值，勾选确认后逐部写入。可以停止任务并单独重试失败及已取消的作品。手填资料和本地展示封面会保留。
+
+在“资料与来源”中选择[资料站点](docs/design/05-metadata.md)，搜索作品或输入外部 ID，预览后确认关联。同一作品可分别关联多个来源，在“各来源的内容”中逐字段比较。打开“档案字段来源顺序”可离线预览、调整或恢复七个字段的来源顺序，保存后对当前档案生效。
 
 - Bangumi、VNDB、Steam、CnGal、鲲 Galgame / NextMoe、月幕 Galgame、Hikarinagi、DLsite 和 2DFan 都可按名称或 ID 查询。月幕开放接口仅限非商业用途。
 - 选择“批评空间（经 NextMoe）”时，检索词或 ErogameScape ID 会发给 NextMoe。可在“评分”中查看该目录收录的批评空间分数。
@@ -90,7 +139,9 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 
 在“存档与快照”中打开“同步目标”，添加并检查独立的私人目标。换机时先选择同一发行版本，再预览同步。不同存档路线会分别保留，下载的快照进入时间线，游戏目录保持原样。
 
-[Git 数据仓库](docs/design/09-git-storage.md)仅存储必要身份、会话和快照。请勿使用源码仓库或公开仓库。使用其他目标时，可按需启用[客户端加密](docs/design/13-cli.md#标准存储与密钥)。常规同步不包含本体。如需上传本体，请先确认存档规则，再展开预览详情核对文件。下载只导出到新目录，不会启动程序。
+在新设备上可从“设置 → 从同步目标导入作品”取回作品、版本和会话，再关联本机程序。
+
+[Git 数据仓库](docs/design/09-git-storage.md)采用同步协议 v2。首次使用请登记新的空目标，保留 v1 仓库。标题、资料来源 ID、程序摘要等身份信息随记录同步，跨设备按作品汇总时长，存档按版本隔离。请勿使用源码仓库或公开仓库。使用其他目标时，可按需启用[客户端加密](docs/design/13-cli.md#标准存储与密钥)。常规同步不包含本体。如需上传本体，请先确认存档规则，再展开预览详情核对文件。下载只导出到新目录，不会启动程序。
 
 ## 试用本地游戏库
 

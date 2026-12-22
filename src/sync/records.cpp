@@ -1,4 +1,5 @@
 #include "sync/records.hpp"
+#include "sync/identity.hpp"
 
 #include "core/formats.hpp"
 #include "core/result.hpp"
@@ -7,8 +8,6 @@
 #include <sstream>
 
 namespace atri::sync
-{
-namespace
 {
 bool Timestamp(const std::string& text)
 {
@@ -27,6 +26,8 @@ bool Timestamp(const std::string& text)
     return true;
 }
 
+namespace
+{
 std::string Path(const Json& row)
 {
     return "sessions/" + row.at("device_id").get<std::string>() + "/" +
@@ -78,20 +79,42 @@ Main ReadMain(const Repository& git, const Index& refs)
         throw Error(7, "FOREIGN_REPOSITORY", "目标缺少 AtriBox 数据标识，拒绝接管现有仓库");
     }
     const auto identity = Json::parse(git.Read(files.at("atribox.json")));
-    Require(identity.size() == 4 && identity.at("format") == "atribox/git" &&
-            identity.at("protocol_version") == sync_protocol_version &&
-            Identifier(identity.at("repository_id")) && identity.at("editions").is_object());
+    Require(identity.at("format") == "atribox/git" && Identifier(identity.at("repository_id")));
+    CheckProtocol(identity);
+    Require(identity.size() == 3);
     main.repository = identity.at("repository_id");
-    for (const auto& [edition, game] : identity.at("editions").items())
-    {
-        Require(Identifier(edition) && Identifier(game));
-        main.editions.emplace(edition, game);
-    }
+    main.original["atribox.json"] = identity.dump();
     files.erase("atribox.json");
-    for (const auto& [path, blob] : files)
+    main.original.merge(git.ReadBlobs(files));
+    for (const auto& [path, bytes] : main.original)
     {
-        Require(path.starts_with("sessions/") && path.ends_with(".jsonl"));
-        std::istringstream lines(git.Read(blob));
+        if (path.starts_with("games/"))
+        {
+            const auto document = Json::parse(bytes);
+            Require(IdentityPath(document) == path);
+            AddIdentity(main, document);
+        }
+        else if (path.starts_with("merges/"))
+        {
+            auto row = Json::parse(bytes);
+            const auto id = row.at("merge_id").get<std::string>();
+            Require(Identifier(id) && path == "merges/" + id + ".json" &&
+                    main.merges.emplace(id, std::move(row)).second);
+        }
+        else
+        {
+            Require(path == "atribox.json" || (path.starts_with("sessions/") && path.ends_with(".jsonl")));
+        }
+    }
+    ValidateIdentities(main);
+    ResolveMerges(main);
+    for (const auto& [path, bytes] : main.original)
+    {
+        if (!path.starts_with("sessions/"))
+        {
+            continue;
+        }
+        std::istringstream lines(bytes);
         for (std::string line; std::getline(lines, line);)
         {
             auto row = Json::parse(line);
@@ -110,9 +133,28 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, Index
     identity["format"] = "atribox/git";
     identity["protocol_version"] = sync_protocol_version;
     identity["repository_id"] = main.repository;
-    identity["editions"] = main.editions;
-    Index files;
-    files["atribox.json"] = git.Blob(identity.dump());
+    Index edits;
+    auto put = [&](const std::string& path, const std::string& bytes)
+    {
+        if (!main.original.contains(path) || main.original.at(path) != bytes)
+        {
+            edits[path] = git.Blob(bytes);
+        }
+    };
+    put("atribox.json", identity.dump());
+    const auto write = [&](const Records& documents)
+    {
+        for (const auto& [id, document] : documents)
+        {
+            put(IdentityPath(document), document.dump());
+        }
+    };
+    write(main.identities);
+    write(main.releases);
+    for (const auto& [id, event] : main.merges)
+    {
+        put("merges/" + id + ".json", event.dump());
+    }
     Index months;
     for (const auto& [id, row] : main.sessions)
     {
@@ -120,9 +162,9 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, Index
     }
     for (const auto& [name, bytes] : months)
     {
-        files[name] = git.Blob(bytes);
+        put(name, bytes);
     }
-    const auto root = git.Tree(files);
+    const auto root = git.UpdateTree(main.root, edits);
     if (root != main.root)
     {
         changes[mainRef] = git.Commit(root, Lookup(refs, mainRef));

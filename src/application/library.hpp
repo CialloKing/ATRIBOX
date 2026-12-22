@@ -43,11 +43,30 @@ struct Game
     int release_day = 0;
 };
 
+struct TagFilter
+{
+    std::vector<std::string> tags;
+    std::string mode = "all";
+    bool operator==(const TagFilter&) const = default;
+};
+
+struct LibraryFilter
+{
+    std::string installed;
+    std::string source;
+    std::optional<int> rating_min, rating_max;
+    std::optional<std::int64_t> seconds_min, seconds_max;
+    std::string released_from, released_to;
+    TagFilter personal, site;
+    bool operator==(const LibraryFilter&) const = default;
+};
+
 struct LibraryView
 {
     std::string sort = "title";
     std::string game = "";
     std::string developer = "";
+    LibraryFilter filter = LibraryFilter();
 };
 
 struct GameChanges
@@ -69,10 +88,12 @@ class Library
     Result<Game> Add(std::string title, std::string edition = "默认版",
                      const std::filesystem::path& executable = "", const std::string& steamAppId = "",
                      const std::optional<Subject>& confirmedSubject = std::nullopt) const;
+    Result<Game> Add(std::string title, std::string edition, const std::filesystem::path& executable,
+                     const std::string& steamAppId, const Subjects& confirmedSubjects) const;
     Result<Game> Install(const std::string& id, const std::string& edition,
                          const std::filesystem::path& executable,
-                         std::optional<std::int64_t> expected_revision,
-                         const std::string& steamAppId = "") const;
+                         std::optional<std::int64_t> expected_revision, const std::string& steamAppId = "",
+                         const Subjects& confirmedSubjects = Subjects()) const;
     Result<Game> Relocate(const std::string& id, const std::string& installationId,
                           const std::filesystem::path& executable, std::int64_t expected_revision,
                           bool preview, bool confirmed) const;
@@ -89,6 +110,8 @@ class Library
     Result<Metadata> GetMetadata(const std::string& id) const;
     Result<Metadata> ApplySubject(const std::string& id, const Subject& subject,
                                   std::int64_t expected_revision, bool confirmed) const;
+    Result<Metadata> ApplySubjects(const std::string& id, const Subjects& subjects,
+                                   std::int64_t expected_revision, bool confirmed) const;
     Result<Metadata> EditField(const std::string& id, const std::string& field,
                                const std::optional<std::string>& value, std::int64_t expected_revision) const;
 

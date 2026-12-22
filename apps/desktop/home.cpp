@@ -2,6 +2,7 @@
 
 #include "application/sessions.hpp"
 #include "artwork.hpp"
+#include "batch_metadata.hpp"
 #include "game_list.hpp"
 #include "ui.hpp"
 
@@ -10,6 +11,8 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRandomGenerator>
@@ -46,6 +49,10 @@ QWidget* LibraryWindow::Navigation()
     homeButton_->setObjectName("openHome");
     libraryButton_ = new QPushButton(Ui("全部作品", "All games", "すべての作品"));
     libraryButton_->setObjectName("openLibrary");
+    homeButton_->setProperty("command", "ui.home");
+    libraryButton_->setProperty("command", "game.list");
+    homeButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
+    libraryButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_2));
     QList<QPushButton*> buttons;
     buttons << homeButton_ << libraryButton_;
     for (auto* button : buttons)
@@ -60,10 +67,64 @@ QWidget* LibraryWindow::Navigation()
                     developer_.clear();
                     ClearFilters();
                     Refresh();
+                    if (homeButton_->isChecked())
+                    {
+                        homeButton_->setFocus(Qt::ShortcutFocusReason);
+                    }
+                    else
+                    {
+                        (items_->isVisible() ? static_cast<QWidget*>(items_) : search_)
+                            ->setFocus(Qt::ShortcutFocusReason);
+                    }
                 });
     }
     libraryButton_->setChecked(true);
     column->addSpacing(14);
+    auto* fill = new QPushButton(Ui("补全资料", "Fill metadata", "資料補完"));
+    auto* scope = new QMenu(fill);
+    fill->setMenu(scope);
+    column->addWidget(fill);
+    auto* selection = scope->addAction(Ui("所选作品…", "Selected games…", "選択作品…"));
+    scope->addAction(Ui("全部可见作品…", "All visible games…", "表示可能な全作品…"));
+    connect(scope, &QMenu::aboutToShow, this,
+            [this, selection]
+            {
+                selection->setEnabled(!items_->selectedItems().empty());
+            });
+    connect(scope, &QMenu::triggered, this,
+            [this, selection](QAction* action)
+            {
+                std::vector<BatchItem> targets;
+                if (action == selection)
+                {
+                    for (const auto& item : items_->Selection())
+                    {
+                        auto& target = targets.emplace_back();
+                        target.game = item.id;
+                        target.context = QString::fromStdString(item.id);
+                    }
+                }
+                else
+                {
+                    const auto games = library_.List();
+                    if (const auto* error = std::get_if<Error>(&games))
+                    {
+                        Report(*error);
+                        return;
+                    }
+                    for (const auto& game : std::get<Games>(games))
+                    {
+                        auto& target = targets.emplace_back();
+                        target.game = game.id;
+                        target.context = QString::fromStdString(game.id);
+                    }
+                }
+                if (!targets.empty())
+                {
+                    ReviewBatch(this, library_, targets, true);
+                    Refresh();
+                }
+            });
     column->addWidget(CollectionPanel(), 1);
     return sidebar;
 }
@@ -133,7 +194,7 @@ void LibraryWindow::ShowHome()
                 {
                     const auto index =
                         QRandomGenerator::global()->bounded(static_cast<quint32>(visible.size()));
-                    OpenGame(visible[index].id, false);
+                    OpenGame(visible[index].id);
                 }
                 else
                 {
@@ -151,7 +212,7 @@ void LibraryWindow::ShowHome()
         row->setContentsMargins(18, 16, 24, 16);
         row->setSpacing(20);
         auto* art = new QLabel;
-        art->setPixmap(Cover(directory_, QString::fromStdString(latest.id))
+        art->setPixmap(Cover(directory_, QString::fromStdString(latest.id), true)
                            .scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation));
         row->addWidget(art);
         auto* info = new QVBoxLayout;
@@ -164,15 +225,17 @@ void LibraryWindow::ShowHome()
         auto* time = new QLabel(date.toString("yyyy-MM-dd  hh:mm"));
         time->setObjectName("caption");
         info->addWidget(time);
+#ifdef Q_OS_WIN
         auto* resume = new QPushButton(Ui("继续游玩", "Continue playing", "続きをプレイ"));
         resume->setObjectName("primary");
         resume->setMinimumWidth(146);
         connect(resume, &QPushButton::clicked, this,
                 [this, id = latest.id]
                 {
-                    OpenGame(id, true);
+                    ResumeGame(id);
                 });
         info->addWidget(resume, 0, Qt::AlignLeft);
+#endif
         row->addLayout(info, 1);
         column->addWidget(hero);
     }
@@ -194,14 +257,14 @@ void LibraryWindow::ShowHome()
             open->setObjectName("homeGame");
             open->setStyleSheet("text-align: left; padding: 6px 12px;");
             open->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-            open->setIcon(QIcon(Cover(directory_, QString::fromStdString(game.id))));
+            open->setIcon(QIcon(Cover(directory_, QString::fromStdString(game.id), true)));
             open->setIconSize(QSize(40, 52));
             open->setText(Title(game).replace("&", "&&"));
             open->setToolTip(Qt::convertFromPlainText(Title(game)));
             connect(open, &QPushButton::clicked, this,
                     [this, id = game.id]
                     {
-                        OpenGame(id, false);
+                        OpenGame(id);
                     });
             group->addWidget(open);
         }
@@ -219,14 +282,20 @@ void LibraryWindow::ShowHome()
     column->addStretch();
 }
 
-void LibraryWindow::OpenGame(const std::string& id, bool resume)
+void LibraryWindow::OpenGame(const std::string& id)
 {
     collection_.clear();
     developer_.clear();
     ClearFilters();
     Refresh(id);
+}
+
+#ifdef Q_OS_WIN
+void LibraryWindow::ResumeGame(const std::string& id)
+{
+    OpenGame(id);
     // 展示期间作品可能已被移除或隐藏，不能继续启动刷新后自动选中的另一部作品。
-    if (!resume || !Current() || Current()->id != id)
+    if (!Current() || Current()->id != id)
     {
         return;
     }
@@ -271,3 +340,4 @@ void LibraryWindow::OpenGame(const std::string& id, bool resume)
     }
     StartGame();
 }
+#endif

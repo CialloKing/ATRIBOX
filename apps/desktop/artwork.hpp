@@ -2,11 +2,18 @@
 
 #include <QIcon>
 #include <QPixmap>
+#include <QVariantMap>
 #include <string>
 
+inline constexpr QSize ThumbnailSize(300, 400);
+
 QIcon BrandIcon();
-void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image);
-QPixmap Cover(const QString& directory, const QString& id);
+void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, bool fill = false);
+QString CoverPath(const QString& directory, const QString& id);
+QImage ReadCover(const QString& path);
+QImage CropCover(const QImage& image, const QVariantMap& crop);
+QPixmap Cover(const QString& directory, const QString& id, bool thumbnail = false);
 QImage DecodeCover(const std::string& bytes);
-bool SaveCover(const QString& directory, const QString& id, const QImage& image);
-bool SaveCover(const QString& directory, const QString& id, const QString& source);
+bool SaveCover(const QString& directory, const QString& id, const QImage& image,
+               const QVariantMap& crop = QVariantMap());
+bool SaveCrop(const QString& directory, const QString& id, const QVariantMap& crop);

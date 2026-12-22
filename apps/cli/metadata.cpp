@@ -1,6 +1,8 @@
 #include "application/sources.hpp"
 #include "commands.hpp"
 
+#include <algorithm>
+
 namespace atri::cli
 {
 namespace
@@ -29,6 +31,7 @@ Json Describe(const Subject& subject)
     result["source"] = subject.source;
     result["external_id"] = subject.external_id;
     result["fields"] = subject.fields;
+    result["references"] = subject.references;
     return result;
 }
 
@@ -40,9 +43,58 @@ struct Options
     bool preview = false;
     bool confirmed = false;
     bool unlock = false;
+    bool reset = false;
+    std::vector<std::string> also, preferred;
+
+    Json Order(const Library& library) const
+    {
+        auto order = ReadSourceOrder(library.File());
+        if (reset)
+        {
+            order = DefaultSourceOrder();
+        }
+        else if (!field.empty() || !preferred.empty())
+        {
+            if (!order.contains(field) || preferred.empty())
+            {
+                throw Error(2, "INVALID_SOURCE_ORDER", "请指定可调整的 --field 和 --prefer 来源");
+            }
+            auto remaining = DefaultSourceOrder().at(field);
+            for (const auto& site : preferred)
+            {
+                if (!std::erase(remaining, site))
+                {
+                    throw Error(2, "INVALID_SOURCE_ORDER", "请检查来源标识是否重复或未注册");
+                }
+            }
+            auto& sites = order.at(field);
+            sites = preferred;
+            sites.insert(sites.end(), remaining.begin(), remaining.end());
+        }
+        Json result;
+        result["order"] = order;
+        if (!id.empty())
+        {
+            result["merged"] = Describe(MergeMetadata(Unwrap(library.GetMetadata(id)), order));
+        }
+        if (confirmed)
+        {
+            if (!reset && preferred.empty())
+            {
+                throw Error(2, "INVALID_SOURCE_ORDER", "请指定要更改的字段或 --reset");
+            }
+            Unwrap(SaveSourceOrder(library.File(), order));
+        }
+        result["dry_run"] = !confirmed;
+        return result;
+    }
 
     Json Run(const Library& library, const std::string& action) const
     {
+        if (action == "order")
+        {
+            return Order(library);
+        }
         if (action == "search")
         {
             auto matches = Json::array();
@@ -82,15 +134,49 @@ struct Options
             }
             target = current.external_ids.at(source);
         }
-        const auto subject = Unwrap(FetchSubject(source, target));
+        Fields targets;
+        targets[source] = target;
+        for (const auto& item : also)
+        {
+            const auto colon = item.find(':');
+            if (colon == item.npos || !targets.emplace(item.substr(0, colon), item.substr(colon + 1)).second)
+            {
+                throw Error(2, "INVALID_ARGUMENT", "请按 来源:ID 指定额外条目，各站最多一个");
+            }
+        }
+        for (const auto& [site, key] : targets)
+        {
+            if (!ValidExternalId(site, key))
+            {
+                throw Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
+            }
+            if (current.external_ids.contains(site) && current.external_ids.at(site) != key)
+            {
+                throw Error(7, "BINDING_CONFLICT", "该作品已关联同站其他条目");
+            }
+        }
+        Subjects subjects;
+        subjects.push_back(Unwrap(FetchSubject(source, target)));
+        for (const auto& [site, key] : targets)
+        {
+            if (site != source)
+            {
+                subjects.push_back(Unwrap(FetchSubject(site, key)));
+            }
+        }
         if (preview)
         {
             auto result = Describe(current);
-            result["candidate"] = Describe(subject);
+            result["candidate"] = Describe(subjects.front());
+            for (const auto& subject : subjects)
+            {
+                result["candidates"].push_back(Describe(subject));
+            }
+            result["merged"] = Describe(MergeMetadata(current, ReadSourceOrder(library.File()), subjects));
             result["dry_run"] = true;
             return result;
         }
-        return Describe(Unwrap(library.ApplySubject(id, subject, current.revision, confirmed)));
+        return Describe(Unwrap(library.ApplySubjects(id, subjects, current.revision, confirmed)));
     }
 };
 } // namespace
@@ -101,9 +187,15 @@ void RegisterMetadata(CLI::App& app, Command& command)
     auto args = std::make_shared<Options>();
     auto* search = group->add_subcommand("search", "联网检索，不写入本地档案");
     search->add_option("--query", args->query)->required();
-    auto* show = group->add_subcommand("show", "离线查看来源、锁定和有效字段");
+    AddOperation(group, "show");
     auto* bind = group->add_subcommand("bind", "按外部 ID 预览或确认关联");
     bind->add_option("--external-id", args->externalId)->required();
+    bind->add_option("--also", args->also, "额外关联的来源和 ID，例如 vndb:v27448");
+    auto* order = group->add_subcommand("order", "离线查看或调整当前档案的字段来源顺序");
+    order->add_option("--id", args->id, "预览此作品合并后的资料");
+    auto* field = order->add_option("--field", args->field);
+    auto* prefer = order->add_option("--prefer", args->preferred, "按优先顺序列出站点");
+    order->add_flag("--reset", args->reset)->excludes(field)->excludes(prefer);
     auto* refresh = group->add_subcommand("refresh", "按已有的关联刷新");
     auto* edit = group->add_subcommand("set", "修改并锁定一个字段，或解除锁定");
     edit->add_option("--field", args->field)->required();
@@ -120,21 +212,21 @@ void RegisterMetadata(CLI::App& app, Command& command)
     }
     for (auto* sub : group->get_subcommands(nullptr))
     {
-        if (sub != search)
+        if (sub != search && sub != order)
         {
             sub->add_option("--id", args->id)->required();
         }
-        if (sub != show && sub != edit)
+        if (sub == refresh || sub == bind || sub == search)
         {
             sub->add_option("--source", args->source, sources)->required();
         }
-        if (sub != show && sub != search)
+        if (sub == refresh || sub == bind || sub == edit)
         {
             sub->add_option("--if-revision", args->revision)
                 ->check(CLI::PositiveNumber)
                 ->required(sub == edit);
         }
-        if (sub == refresh || sub == bind)
+        if (sub == refresh || sub == bind || sub == order)
         {
             auto* dry = sub->add_flag("--dry-run", args->preview);
             sub->add_flag("--yes", args->confirmed)->excludes(dry);

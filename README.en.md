@@ -10,23 +10,29 @@ Drop one game folder, `.exe` or Windows `.lnk` onto the library or the **Add gam
 
 AtriBox detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** in **Add game** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
+For **Mixed search**, select the sites to query. Results arrive independently. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
+
 The first result’s cover and description load automatically. Select another result to change the preview. Review the entry, then choose **Add and link**. You can choose **Add locally** while the search is running. Use **Link program** on an existing game to register another installation.
 
 The preview keeps English originals. For Japanese originals, it prefers a Chinese translation, then an English title, then the original. You can edit the title and edition independently. Changing the result, search term or source preserves your title edits.
 
 Open **Home** to continue playing, browse recently played or added games, or use **Pick a game** to open a random visible game’s details. **Continue playing** uses the last known local installation. If several installations are possible, you can choose one.
 
-In **All games**, sort by title, date added, last played, play time or release date. The profile remembers the field and direction for both views. Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. In **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
+In **All games**, sort by title, date added, last played, play time or release date. Covers, List and Split remember their sort fields and directions independently. Switching views keeps the current selection. Ctrl+wheel adjusts the cover size or list row height. Drag the divider in Split to resize the details pane. Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. In **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
 
 Search offline by title, alias, pinyin or initials. For example, `xingkong` and `xk` both match 星空. Separate fragments with spaces to find them in order. Characters with multiple pronunciations use a single default reading.
 
 Choose a developer in the sidebar to browse its games offline. The groups follow the current metadata and manual overrides. Games without a developer remain in **All games**.
 
-In either view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+A for all current results. Select multiple games to change their status, favorites, collection membership or personal tags. Preview the changes before applying them. If some edits fail, select those rows to review and retry them.
+Choose **Cover…** in Details to import a local PNG, JPEG or WebP. Preview the aspect ratio, zoom and position, then save. **Reset crop** brings back the whole image. Cropping updates the profile’s `desktop.ini` and leaves the source image and display copy intact.
+
+Press Ctrl+1 for Home and Ctrl+2 for All games. Ctrl+K opens **Commands**. Filter by action name or ID, choose with the arrow keys and press Enter. In the game list, Space previews the cover and Esc returns. On Windows, Enter launches the selected installation or switches to the running game.
+
+In any view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+A for all current results. Select multiple games to change their status, favorites, collection membership or personal tags. Preview the changes before applying them. If some edits fail, select those rows to review and retry them.
 
 If a game has multiple installations, select one in the details panel first. Click **Play**, double-click the game or press Enter to start it without a second prompt. AtriBox blocks repeated requests for the same installation while it starts. Once running, choose **Switch to game** to bring its window to the foreground if Windows allows it.
 
-In Metadata, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. Select Cover to download a replacement.
+In Metadata, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. Select Cover to download a replacement. **Profile source priority…** lets you preview, reorder or reset the sources for seven fields offline.
 
 - Search Bangumi, VNDB, Steam, CnGal, Kun Galgame / NextMoe, YMGal, Hikarinagi, DLsite or 2DFan. The YMGal API is for noncommercial use only.
 - ErogameScape lookups send the query or EGS ID to NextMoe. The Rating field shows the EGS score indexed by NextMoe.
@@ -34,7 +40,7 @@ In Metadata, search by title or enter an external ID, then preview the entry bef
 
 On Windows, metadata lookups and cover downloads follow the system proxy and its exceptions. Setting `HTTPS_PROXY` or `ALL_PROXY` overrides the system proxy. Use `NO_PROXY` to connect directly to specific hosts.
 
-Use a separate private [Git data repository](docs/design/09-git-storage.md) to sync completed sessions and snapshots manually. Check the remote edition ID when linking another device. Downloads appear in the timeline and leave active game files untouched. You can also use a private local folder, mounted SMB share, WebDAV, S3 or SFTP. These targets support optional client-side encryption. Use `sync push-game` separately to back up game files after reviewing the exclusions. Use `sync pull-game` to export a verified batch into a new folder. See the [CLI guide](docs/design/13-cli.md) for key management and transfer options.
+Use a separate private [Git data repository](docs/design/09-git-storage.md) to sync completed sessions and snapshots manually. Start protocol v2 in an empty target and keep v1 repositories intact. Titles, confirmed external IDs and available program fingerprints travel with the records. A unique, consistent ID match combines playtime across editions. Link an existing remote edition only after confirming save compatibility. Downloads appear in the timeline and leave active game files untouched. You can also use a private local folder, mounted SMB share, WebDAV, S3 or SFTP. These targets support optional client-side encryption. Use `sync push-game` separately to back up game files after reviewing the exclusions. Use `sync pull-game` to export a verified batch into a new folder. See the [CLI guide](docs/design/13-cli.md) for key management and transfer options.
 
 Choose English, Simplified Chinese or Japanese in Settings. The main and secondary titles have separate language preferences. Record routes and notes, link a snapshot, or enable Ctrl+Alt+F9 to capture the foreground game on Windows. The annual report excludes hidden games and any games you check in the exclusion list. Export a PNG, HTML, JSON or CSV file.
 
@@ -42,7 +48,9 @@ Hide a game from the context menu. The first use sets a local passphrase. Unlock
 
 The 1.0.0 candidate includes a [local MCP server](docs/design/14-mcp.md) and an [AtriBox Skill](skills/atribox/SKILL.md). Run `atribox-cli --data-dir <directory> mcp serve` over stdio. MCP defaults to read-only local queries. The standalone CLI defaults to owner access. Use a controlled host and [scoped grants](docs/design/15-agent.md) for assistants. Inspect available operations with `agent capabilities --json` and `schema show --operation game.list --json`. Run `version --json` to check the application, database, sync protocol, snapshot, CLI and Agent API versions.
 
-Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x64 Visual Studio developer shell on Windows. Configure, build and test with the commands in the [build guide](README.md#构建). Choose the `linux-release` preset on Linux. On Ubuntu, run `sudo apt-get install autoconf autoconf-archive automake libtool` first so vcpkg can build libsodium.
+Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x64 Visual Studio developer shell on Windows. Configure, build and test with the commands in the [build guide](README.md#构建). The Qt-free presets are `windows-release`, `linux-release` and `macos-release`. On Ubuntu, run `sudo apt-get install autoconf autoconf-archive automake libtool` first so vcpkg can build libsodium.
+
+For Linux x64 and Apple Silicon, follow the [desktop build steps](README.md#linux-和-macos-桌面) with `linux-desktop` or `macos-desktop`. Keep the Qt 6.12.0 SDK in place after installation. Both platforms support catalog management, play history, manual snapshots, export and sync. Scanning still targets Windows games. Shortcut resolution, game launching, monitoring, automatic backups, window capture, registry access and in-place save restoration require Windows.
 
 On Windows, the optional `windows-desktop` preset needs Qt 6.12.0 MSVC x64 with Qt Image Formats. See the [desktop build steps](README.md#windows-桌面). Run `AtriBox.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
 

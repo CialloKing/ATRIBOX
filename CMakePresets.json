@@ -13,6 +13,14 @@
       }
     },
     {
+      "name": "desktop",
+      "cacheVariables": {
+        "ATRIBOX_DESKTOP": "ON",
+        "CMAKE_PREFIX_PATH": "$env{QTDIR}"
+      },
+      "hidden": true
+    },
+    {
       "name": "windows-release",
       "inherits": "base",
       "cacheVariables": {
@@ -21,11 +29,10 @@
     },
     {
       "name": "windows-desktop",
-      "inherits": "windows-release",
-      "cacheVariables": {
-        "ATRIBOX_DESKTOP": "ON",
-        "CMAKE_PREFIX_PATH": "$env{QTDIR}"
-      }
+      "inherits": [
+        "windows-release",
+        "desktop"
+      ]
     },
     {
       "name": "linux-release",
@@ -33,47 +40,95 @@
       "cacheVariables": {
         "VCPKG_TARGET_TRIPLET": "x64-linux"
       }
+    },
+    {
+      "name": "linux-desktop",
+      "inherits": [
+        "linux-release",
+        "desktop"
+      ]
+    },
+    {
+      "name": "macos-release",
+      "inherits": "base",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "arm64-osx"
+      }
+    },
+    {
+      "name": "macos-desktop",
+      "inherits": [
+        "macos-release",
+        "desktop"
+      ]
     }
   ],
   "buildPresets": [
-    {
-      "name": "windows-desktop",
-      "configurePreset": "windows-desktop"
-    },
     {
       "name": "windows-release",
       "configurePreset": "windows-release"
     },
     {
+      "name": "windows-desktop",
+      "configurePreset": "windows-desktop"
+    },
+    {
       "name": "linux-release",
       "configurePreset": "linux-release"
+    },
+    {
+      "name": "linux-desktop",
+      "configurePreset": "linux-desktop"
+    },
+    {
+      "name": "macos-release",
+      "configurePreset": "macos-release"
+    },
+    {
+      "name": "macos-desktop",
+      "configurePreset": "macos-desktop"
     }
   ],
   "testPresets": [
     {
-      "name": "windows-desktop",
-      "inherits": "windows-release",
-      "configurePreset": "windows-desktop"
+      "name": "checks",
+      "hidden": true,
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
     },
     {
       "name": "windows-release",
-      "configurePreset": "windows-release",
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
+      "inherits": "checks",
+      "configurePreset": "windows-release"
+    },
+    {
+      "name": "windows-desktop",
+      "inherits": "checks",
+      "configurePreset": "windows-desktop"
     },
     {
       "name": "linux-release",
-      "configurePreset": "linux-release",
-      "output": {
-        "outputOnFailure": true
-      },
-      "execution": {
-        "noTestsAction": "error"
-      }
+      "inherits": "checks",
+      "configurePreset": "linux-release"
+    },
+    {
+      "name": "linux-desktop",
+      "inherits": "checks",
+      "configurePreset": "linux-desktop"
+    },
+    {
+      "name": "macos-release",
+      "inherits": "checks",
+      "configurePreset": "macos-release"
+    },
+    {
+      "name": "macos-desktop",
+      "inherits": "checks",
+      "configurePreset": "macos-desktop"
     }
   ]
 }

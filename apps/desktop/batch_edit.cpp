@@ -182,6 +182,7 @@ QWidget* LibraryWindow::BatchPanel()
             });
     auto* preview = new QPushButton(Ui("预览批量编辑…", "Preview edits…", "一括編集の確認…"));
     preview->setObjectName("primary");
+    preview->setProperty("command", "ui.batch");
     layout->addWidget(preview);
     connect(preview, &QPushButton::clicked, this, &LibraryWindow::EditBatch);
     layout->addStretch();

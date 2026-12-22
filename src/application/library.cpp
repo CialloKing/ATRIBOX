@@ -164,9 +164,20 @@ const fs::path& Library::File() const
 Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable,
                           const std::string& steamAppId, const std::optional<Subject>& confirmedSubject) const
 {
-    if (confirmedSubject && !ValidExternalId(confirmedSubject->source, confirmedSubject->external_id))
+    Subjects subjects;
+    if (confirmedSubject)
     {
-        return Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
+        subjects.push_back(*confirmedSubject);
+    }
+    return Add(std::move(title), std::move(edition), executable, steamAppId, subjects);
+}
+
+Result<Game> Library::Add(std::string title, std::string edition, const fs::path& executable,
+                          const std::string& steamAppId, const Subjects& confirmedSubjects) const
+{
+    if (const auto error = ValidateSubjects(confirmedSubjects))
+    {
+        return *error;
     }
     return Invoke(file_, Access::Create,
                   [&](Database& db)
@@ -184,10 +195,10 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
 
                       const auto editionId = AddEdition(db, id, editionName);
                       RegisterProgram(db, editionId, program, steamAppId);
-                      if (confirmedSubject)
+                      for (const auto& subject : confirmedSubjects)
                       {
                           // 外部 ID 可能已在预览期间被其他作品占用。冲突时连同安装登记一起回滚。
-                          StoreSubject(db, id, *confirmedSubject);
+                          StoreSubject(db, id, subject);
                       }
                       auto result = Find(db, id);
                       transaction.Commit();
@@ -196,9 +207,13 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
 }
 
 Result<Game> Library::Install(const std::string& id, const std::string& edition, const fs::path& executable,
-                              std::optional<std::int64_t> expected_revision,
-                              const std::string& steamAppId) const
+                              std::optional<std::int64_t> expected_revision, const std::string& steamAppId,
+                              const Subjects& confirmedSubjects) const
 {
+    if (const auto error = ValidateSubjects(confirmedSubjects))
+    {
+        return *error;
+    }
     return Invoke(file_, Access::Write,
                   [&](Database& db)
                   {
@@ -211,6 +226,10 @@ Result<Game> Library::Install(const std::string& id, const std::string& edition,
                       const auto editionId =
                           found == game.editions.end() ? AddEdition(db, game.id, name) : found->id;
                       RegisterProgram(db, editionId, program, steamAppId);
+                      for (const auto& subject : confirmedSubjects)
+                      {
+                          StoreSubject(db, game.id, subject);
+                      }
                       Touch(db, game.id);
                       auto result = Find(db, game.id);
                       transaction.Commit();
@@ -350,6 +369,14 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
     {
         return Error(2, "INVALID_STATUS", "未知的游玩状态");
     }
+    try
+    {
+        CheckFilter(view.filter);
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
     return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
@@ -369,8 +396,11 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                                             return !found->second.contains(game.id);
                                         });
                       }
-                      const bool byRelease = view.sort.ends_with("released");
-                      if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds"))
+                      const auto& filter = view.filter;
+                      const bool byRelease = view.sort.ends_with("released") ||
+                                             !filter.released_from.empty() || !filter.released_to.empty();
+                      if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds") ||
+                          filter.seconds_min || filter.seconds_max)
                       {
                           ReadActivity(db, games, view.game);
                       }
@@ -378,6 +408,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                       {
                           ReadDisplayFields(db, games, primary, secondary, byRelease);
                       }
+                      FilterGames(db, games, filter);
                       if (view.sort != "title")
                       {
                           OrderGames(games, view.sort);

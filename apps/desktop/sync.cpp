@@ -129,15 +129,28 @@ QString Add(QWidget& parent, const Sync& service)
                 ? Ui("https://主机/桶/前缀/", "https://host/bucket/prefix/", "https://host/bucket/prefix/")
             : network ? Ui("https://主机/目录/", "https://host/path/", "https://host/path/")
                       : Ui("已存在的独立目录", "Existing dedicated folder", "既存の専用フォルダー"));
-        hint.setText(git ? Ui("请使用独立的私人仓库。凭据交由系统 Git 管理。",
-                              "Use a dedicated private repository. Git manages credentials.",
-                              "専用の非公開リポジトリを使用してください。資格情報は Git が管理します。")
-                         : Ui("请使用独立目录。凭据名对应 Windows 通用凭据 AtriBox/名称，密钥密码对应 "
-                              "AtriBox/名称/key。",
-                              "Use a dedicated folder. Windows credentials use AtriBox/name and "
-                              "AtriBox/name/key for the key passphrase.",
-                              "専用フォルダーを使用してください。Windows 資格情報は "
-                              "AtriBox/名前、鍵のパスワードは AtriBox/名前/key です。"));
+        if (git)
+        {
+            hint.setText(Ui("请使用独立的私人仓库。凭据交由系统 Git 管理。",
+                            "Use a dedicated private repository. Git manages credentials.",
+                            "専用の非公開リポジトリを使用してください。資格情報は Git が管理します。"));
+            return;
+        }
+#ifdef Q_OS_WIN
+        hint.setText(Ui("请使用独立目录。凭据名对应 Windows 通用凭据 AtriBox/名称，密钥密码对应 "
+                        "AtriBox/名称/key。",
+                        "Use a dedicated folder. Windows credentials use AtriBox/name and "
+                        "AtriBox/name/key for the key passphrase.",
+                        "専用フォルダーを使用してください。Windows 資格情報は "
+                        "AtriBox/名前、鍵のパスワードは AtriBox/名前/key です。"));
+#else
+        hint.setText(Ui("请使用独立目录。从环境变量 ATRIBOX_名称_USER、ATRIBOX_名称_SECRET 和 "
+                        "ATRIBOX_名称_PASSWORD 读取用户名、凭据和密钥密码。",
+                        "Use a dedicated folder. Set ATRIBOX_name_USER, ATRIBOX_name_SECRET and "
+                        "ATRIBOX_name_PASSWORD for the user, credential and key passphrase.",
+                        "専用フォルダーを使用してください。環境変数 ATRIBOX_名前_USER、ATRIBOX_名前_SECRET、"
+                        "ATRIBOX_名前_PASSWORD でユーザー名、認証情報、鍵のパスワードを設定します。"));
+#endif
     };
     QObject::connect(&kind, &QComboBox::currentIndexChanged, &dialog,
                      [&]
@@ -238,6 +251,18 @@ QString Description(const Json& stats, const QString& edition)
                  .arg(stats.at("sessions").get<int>())
                  .arg(stats.at("snapshots").size())
                  .arg(stats.at("expired").size());
+    const auto key = edition.toStdString();
+    if (stats.at("editions").contains(key))
+    {
+        const auto owner = stats.at("editions").at(key).get<std::string>();
+        const auto id = stats.at("canonical_games").at(owner).get<std::string>();
+        const auto& time = stats.at("playtime").at(id);
+        lines << QString(Ui("%1  ·  %2 条有效会话  ·  %3 小时", "%1  ·  %2 sessions  ·  %3 hours",
+                            "%1  ·  %2 件  ·  %3 時間"))
+                     .arg(Text(stats.at("identities").at(id), "title"))
+                     .arg(time.at("sessions").get<qint64>())
+                     .arg(QLocale().toString(time.at("elapsed_ms").get<qint64>() / 3600000.0, 'f', 2));
+    }
     for (const auto& anomaly : stats.at("anomalies"))
     {
         lines << Text(anomaly, "reason") + "    " + Text(anomaly, "ref");
@@ -300,6 +325,7 @@ bool Approve(QWidget& parent, const Json& preview)
                 .arg(changes.size())
                 .arg(expired));
     }
+    confirm.setInformativeText(Text(preview, "remote_title") + "\n" + confirm.informativeText());
     confirm.setDetailedText(changes.join("\n"));
     confirm.setDefaultButton(QMessageBox::Cancel);
     return confirm.exec() == QMessageBox::Yes;
@@ -310,7 +336,10 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 const std::string& edition)
 {
     TaskDialog dialog(&parent);
-    dialog.setWindowTitle(Ui("同步目标", "Sync targets", "同期先"));
+    const bool importing = installation.empty();
+    dialog.setWindowTitle(importing
+                              ? Ui("从同步目标导入作品", "Import from sync target", "同期先から作品を追加")
+                              : Ui("同步目标", "Sync targets", "同期先"));
     dialog.resize(795, 520);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
@@ -347,6 +376,12 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     auto* bar = new QHBoxLayout;
     QPushButton run(Ui("预览同步", "Preview sync", "同期プレビュー")),
         download(Ui("取回此快照", "Get snapshot", "取得")), close(Ui("关闭", "Close", "閉じる"));
+    if (importing)
+    {
+        tags.hide();
+        download.hide();
+        run.setText(Ui("预览导入", "Preview import", "追加を確認"));
+    }
     run.setObjectName("primary");
     bar->addWidget(&tags, 1);
     bar->addWidget(&download);
@@ -373,16 +408,30 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                            ? Text(targets.at(index), "url")
                            : Ui("先添加一个独立的私人同步目标。", "Add a dedicated private target first.",
                                 "専用の同期先を追加してください。"));
+        if (importing)
+        {
+            details.setPlainText(Ui("添加或选择目标，检查后选择要导入的作品。只导入身份、版本与会话。关联本机"
+                                    "程序后再单独取回存档。",
+                                    "Inspect a target and select a work. Import identities, editions and "
+                                    "sessions only. Link a local program before retrieving saves.",
+                                    "同期先を確認し、作品を選んでください。作品、版と履歴を追加します。セーブ"
+                                    "はプログラム登録後に取得できます。"));
+            return;
+        }
         details.setPlainText(
-            Ui("先检查目标，再选择同一发行版本。其他设备上的版本需要手动关联。\n\n常规同步仅传输版本标识、已"
-               "结束会话与已备份的存档内容。\n作品名称、快照备注和本机路径留在本机。游戏本体须另行确认。",
-               "Inspect the target, then select the same edition. Link other devices manually.\n\nRegular "
-               "sync transfers edition IDs, finished sessions and backed-up saves.\nTitles, notes and local "
-               "paths stay here. Game files require separate confirmation.",
-               "同期先を確認し、同じ版を選択してください。他のデバイスの版は手動で連携します。\n\n通常の同期"
-               "では版 "
-               "ID、終了したセッションと保存済みデータを転送します。\n作品名、メモ、パスは手元に残ります。本"
-               "体は別途確認します。"));
+            Ui("先检查目标。默认按外部 ID 识别作品，汇总各版本时长，存档保持独立。\n"
+               "只有确定存档兼容时才选择共享版本。\n\n同步会传输标题、别名、开发商、发行日期、外部 "
+               "ID、版本名与程序摘要。"
+               "本机路径和快照备注留在本机。游戏本体须另行确认。",
+               "Inspect the target first. External IDs match works across editions. Saves stay separate "
+               "unless you select a compatible edition.\n\nSync includes names, aliases, developers, release "
+               "dates, IDs and program digests. Paths and snapshot notes stay local. Game files require "
+               "separate approval.",
+               "外部 ID "
+               "で作品を照合し、プレイ時間を集計します。セーブの互換性を確認した場合のみ版を共有してください"
+               "。\n\n"
+               "作品名、別名、開発元、発売日、ID、版名、プログラムの要約値を送信します。パスとメモは送信しま"
+               "せん。ゲーム本体は別途確認します。"));
     };
     auto reload = [&](const QString& selected = QString())
     {
@@ -432,6 +481,20 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 return;
             }
             const auto chosen = versions.currentData().toString();
+            if (importing)
+            {
+                QStringList names;
+                for (const auto& [id, release] : stats.at("releases").items())
+                {
+                    if (Text(release, "game_id") == chosen)
+                    {
+                        names << Text(release, "name");
+                    }
+                }
+                details.setPlainText(names.join("\n"));
+                run.setEnabled(true);
+                return;
+            }
             for (const auto& row : stats.at("snapshots"))
             {
                 if (Text(row, "edition_id") == chosen)
@@ -507,31 +570,76 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 {
                     stats = data;
                     const auto& remote = targets.at(target.currentIndex());
+                    if (importing)
+                    {
+                        const auto& options = remote.at("options");
+                        if (options.value("direction", "both") == "upload" ||
+                            options.value("scope", "both") == "saves")
+                        {
+                            status.setText(Ui("该目标未允许下载会话。", "Session downloads are disabled.",
+                                              "履歴の受信が無効です。"));
+                            return;
+                        }
+                        versions.setEnabled(true);
+                        for (const auto& [id, work] : stats.at("identities").items())
+                        {
+                            versions.addItem(Text(work, "title") + "  ·  " +
+                                                 QString::fromStdString(id.substr(0, 8)),
+                                             QString::fromStdString(id));
+                        }
+                        status.setText(versions.count()
+                                           ? Ui("请选择要导入的作品。", "Select a work to import.",
+                                                "作品を選択してください。")
+                                           : Ui("暂无作品。", "No works found.", "作品がありません。"));
+                        return;
+                    }
                     const auto& bindings = remote.at("bindings");
                     const auto local = QString::fromStdString(edition);
-                    if (bindings.contains(edition))
+                    const auto editionLabel = [&](const std::string& id)
                     {
-                        const auto id = QString::fromStdString(bindings.at(edition).get<std::string>());
-                        versions.addItem(Ui("已关联    ", "Linked    ", "連携済み    ") + id, id);
+                        if (!stats.at("editions").contains(id))
+                        {
+                            return QString::fromStdString(id);
+                        }
+                        const auto game = stats.at("editions").at(id).get<std::string>();
+                        return Text(stats.at("identities").at(game), "title") + "  ·  " +
+                               Text(stats.at("releases").at(id), "name") + "  ·  " +
+                               QString::fromStdString(id.substr(0, 8));
+                    };
+                    if (bindings.contains(edition) || stats.at("editions").contains(edition))
+                    {
+                        const auto id = bindings.value(edition, edition);
+                        versions.addItem(Ui("已关联    ", "Linked    ", "連携済み    ") + editionLabel(id),
+                                         QString::fromStdString(id));
                     }
                     else
                     {
                         versions.setEnabled(true);
-                        versions.addItem(
-                            stats.at("editions").contains(edition)
-                                ? Ui("同一版本    ", "Same edition    ", "同じ版    ") + local
-                                : Ui("新建远端版本    ", "New remote edition    ", "新規作成    ") + local,
-                            local);
+                        versions.addItem(Ui("自动识别作品，存档独立",
+                                            "Match work automatically, keep saves separate",
+                                            "作品を自動照合、セーブは個別"),
+                                         local);
+                        for (const auto& [id, game] : stats.at("identities").items())
+                        {
+                            versions.addItem(Ui("仅关联作品    ", "Link work only    ", "作品のみ連携    ") +
+                                                 Text(game, "title") + "  ·  " +
+                                                 QString::fromStdString(id.substr(0, 8)),
+                                             local);
+                            versions.setItemData(versions.count() - 1, QString::fromStdString(id),
+                                                 Qt::UserRole + 1);
+                        }
+                        if (!stats.at("identities").empty())
+                        {
+                            versions.addItem(Ui("新建独立作品", "Create a separate work", "別作品として登録"),
+                                             local);
+                            versions.setItemData(versions.count() - 1, "new", Qt::UserRole + 1);
+                        }
                         for (const auto& [id, game] : stats.at("editions").items())
                         {
-                            if (id != edition)
-                            {
-                                const auto name = QString::fromStdString(id);
-                                versions.addItem(Ui("关联现有版本    ", "Link existing edition    ",
-                                                    "既存の版に連携    ") +
-                                                     name,
-                                                 name);
-                            }
+                            versions.addItem(
+                                Ui("共享兼容存档    ", "Share compatible saves    ", "セーブを共有    ") +
+                                    editionLabel(id),
+                                QString::fromStdString(id));
                         }
                     }
                     status.setText(QString(Ui("本机版本  %1    ·    每个版本保留 %2 份普通快照",
@@ -547,6 +655,13 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         request.remote = target.currentText().toStdString();
         request.installation = installation;
         request.remoteEdition = versions.currentData().toString().toStdString();
+        request.remoteGame = versions.currentData(Qt::UserRole + 1).toString().toStdString();
+        if (importing)
+        {
+            request.importWork = true;
+            request.remoteGame = versions.currentData().toString().toStdString();
+            request.remoteEdition.clear();
+        }
         if (single)
         {
             request.tag = tags.currentData().toString().toStdString();
@@ -560,8 +675,32 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             },
             [&, request, single](const Json& preview)
             {
+                if (preview.contains("candidates") && !preview.at("candidates").empty())
+                {
+                    QStringList names;
+                    for (const auto& candidate : preview.at("candidates"))
+                    {
+                        names << Text(candidate, "title") + "  ·  " + Text(candidate, "game_id").left(8);
+                    }
+                    details.setPlainText(names.join("\n"));
+                    status.setText(Ui(
+                        "发现相似作品。请在上方选择仅关联作品或新建独立作品，再预览。",
+                        "Possible matches below. Choose a work or create a separate one, then preview again.",
+                        "候補を確認し、作品の連携または新規登録を選んで再度プレビューしてください。"));
+                    return;
+                }
                 const bool accepted =
-                    single
+                    importing
+                        ? QMessageBox::question(
+                              &dialog, Ui("导入作品", "Import work", "作品を追加"),
+                              QString(Ui("导入 %1 个版本与 %2 条会话？不会下载存档或程序。",
+                                         "Import %1 editions and %2 sessions? No saves or programs will be "
+                                         "downloaded.",
+                                         "%1 版と %2 件の履歴を追加しますか？セーブと本体は取得しません。"))
+                                  .arg(preview.at("editions").get<int>())
+                                  .arg(preview.at("sessions").get<int>()),
+                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes
+                    : single
                         ? QMessageBox::question(&dialog, Ui("取回快照", "Get snapshot", "取得"),
                                                 Ui("将所选快照下载到本机时间线并锁定？",
                                                    "Download and lock the selected snapshot on the timeline?",
@@ -579,6 +718,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 auto apply = request;
                 apply.preview = false;
                 apply.confirmed = true;
+                apply.expectedState = preview.at("sync_state").get<std::string>();
                 execute(
                     Ui("正在传输并复核…", "Transferring and verifying…", "転送と確認中…"),
                     [=]
@@ -588,6 +728,12 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                     [&](const Json& result)
                     {
                         reload(target.currentText());
+                        if (importing)
+                        {
+                            status.setText(Ui("已导入作品    ", "Imported    ", "追加済み    ") +
+                                           Text(result, "title"));
+                            return;
+                        }
                         const auto& archive = result.at("archive");
                         int conflicts = 0;
                         for (const auto& row : archive.at("snapshots"))
@@ -614,6 +760,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         request.remote = target.currentText().toStdString();
         request.installation = installation;
         request.remoteEdition = versions.currentData().toString().toStdString();
+        request.remoteGame = versions.currentData(Qt::UserRole + 1).toString().toStdString();
         request.pushGame = send;
         if (!send)
         {
@@ -624,7 +771,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             {
                 return;
             }
-            request.output = folder.toStdWString();
+            request.output = FilePath(folder);
         }
         request.preview = true;
         execute(

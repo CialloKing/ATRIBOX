@@ -1,3 +1,4 @@
+#include "application/operations.hpp"
 #include "application/sources.hpp"
 #include "commands.hpp"
 
@@ -97,26 +98,27 @@ Json Output()
 
 std::string Permission(const std::string& name)
 {
+    if (const auto* operation = FindOperation(name))
+    {
+        return operation->permission;
+    }
     // 新命令默认只对本机用户开放，避免注册命令时意外扩大已有授权。
     // clang-format off
     static const std::set<std::string> read =
     {
-        "game.list",    "game.search",      "game.show",   "metadata.show", "metadata.search",
-        "session.list", "session.programs", "rule.show",   "rule.detect",   "save.list",
-        "save.diff",    "library.scan",     "remote.list", "sync.inspect",  "doctor.run",
-        "route.list", "screenshot.list", "stats.year", "collection.list", "review.show", "game.developers",
-        "task.list",    "task.get",         "events.list", "agent.audit"
+        "game.show",    "metadata.search", "session.programs", "rule.show", "rule.detect",
+        "save.diff",    "remote.list",     "sync.inspect",     "doctor.run",
+        "collection.list", "game.developers", "task.list", "task.get", "events.list", "agent.audit"
     };
     static const std::set<std::string> write =
     {
-        "game.add",    "game.install", "game.update", "metadata.set", "session.update", "save.backup",
-        "collection.add", "collection.drop", "review.set",
+        "metadata.set", "session.update", "save.backup", "collection.add", "collection.drop", "review.set",
         "save.update", "task.pause",   "task.resume", "task.cancel",  "task.retry"
     };
     static const std::set<std::string> sensitive =
     {
-        "game.remove", "game.relocate", "game.launch", "save.restore",  "save.recover",
-        "sync.run",    "sync.download", "rule.import", "metadata.bind", "metadata.refresh"
+        "save.restore", "save.recover", "sync.run", "sync.download", "rule.import", "metadata.bind",
+        "metadata.refresh"
     };
     // clang-format on
     return read.contains(name)        ? "read"
@@ -130,6 +132,16 @@ std::string Permission(const std::string& name)
     throw Error(2, "INVALID_ARGUMENT", "参数与操作定义不匹配，请查看 schema show");
 }
 } // namespace
+
+CLI::App* AddOperation(CLI::App* group, const std::string& verb)
+{
+    const auto* operation = FindOperation(group->get_name() + "." + verb);
+    if (!operation)
+    {
+        throw Error(3, "OPERATION_NOT_FOUND", "找不到该操作");
+    }
+    return group->add_subcommand(verb, operation->description);
+}
 
 void RegisterOperations(CLI::App& app, Command& command, const LibraryView& view)
 {
@@ -161,7 +173,7 @@ Json Catalog(const CLI::App& app)
             item["output_schema"] = Output();
             item["api_version"] = 1;
             item["permission"] = Permission(name);
-            item["read_only"] = Permission(name) == "read" || name == "privacy.list" ||
+            item["read_only"] = item.at("permission") == "read" || name == "privacy.list" ||
                                 name == "database.list" || name == "daemon.status" || name == "rule.export" ||
                                 name == "library.watched" || name == "agent.plans" ||
                                 name == "agent.grants" || name == "events.subscribe";

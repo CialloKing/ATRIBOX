@@ -36,7 +36,7 @@ endif()
 # 通知没有回执。关闭输入后只应得到初始化、只读查询和越权拒绝三行协议响应。
 file(WRITE "${root}/requests" [=[{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"game_list"}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"game_list","arguments":{"installed":"no","seconds_max":0,"personal_tag":["other"],"personal_mode":"exclude"}}}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"game_add","arguments":{"title":"forbidden"}}}
 ]=])
 execute_process(COMMAND "${CLI}" --data-dir "${root}" mcp serve INPUT_FILE "${root}/requests"

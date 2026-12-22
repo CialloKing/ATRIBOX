@@ -1,4 +1,5 @@
 #include "application/recognition.hpp"
+#include "application/store.hpp"
 #include "core/path.hpp"
 
 #include <algorithm>
@@ -139,7 +140,113 @@ bool Matches(const Subject& subject, const std::string& key)
     }
     return false;
 }
+
+using Keys = std::set<std::u32string>;
+
+void AddKeys(Keys& keys, const Subject& subject, const char* field)
+{
+    const auto found = subject.fields.find(field);
+    if (found == subject.fields.end())
+    {
+        return;
+    }
+    std::istringstream lines(found->second);
+    for (std::string line; std::getline(lines, line);)
+    {
+        auto key = storage::TitleKey(line);
+        if (!key.empty())
+        {
+            keys.insert(std::move(key));
+        }
+    }
+}
+
+Evidence Compare(const Keys& first, const Keys& second)
+{
+    if (first.empty() || second.empty())
+    {
+        return Evidence::Unknown;
+    }
+    for (const auto& value : first)
+    {
+        if (second.contains(value))
+        {
+            return Evidence::Same;
+        }
+    }
+    return Evidence::Different;
+}
+
+Evidence Reference(const Subject& from, const Subject& to)
+{
+    const auto found = from.references.find(to.source);
+    if (found == from.references.end())
+    {
+        return Evidence::Unknown;
+    }
+    if (!ValidExternalId(to.source, found->second))
+    {
+        return Evidence::Ambiguous;
+    }
+    return found->second == to.external_id ? Evidence::Same : Evidence::Different;
+}
+
 } // namespace
+
+MatchEvidence CompareSubjects(const Subject& selected, const Subject& candidate)
+{
+    MatchEvidence match;
+    const auto forward = Reference(selected, candidate);
+    const auto reverse = Reference(candidate, selected);
+    match.reference = forward == Evidence::Unknown ? reverse : forward;
+    if (reverse == Evidence::Different || forward == Evidence::Different)
+    {
+        match.reference = Evidence::Different;
+    }
+    const auto compare = [&](auto... fields)
+    {
+        Keys first, second;
+        (AddKeys(first, selected, fields), ...);
+        (AddKeys(second, candidate, fields), ...);
+        return Compare(first, second);
+    };
+    match.title = compare("original", "name_cn", "english", "aliases");
+    match.differentOriginal = compare("original") == Evidence::Different;
+    match.differentEdition = compare("edition") == Evidence::Different;
+    match.developer = compare("developer");
+    if (selected.fields.contains("released") && candidate.fields.contains("released"))
+    {
+        const auto left = storage::ReleaseDay(selected.fields.at("released"));
+        const auto right = storage::ReleaseDay(candidate.fields.at("released"));
+        if (left && right)
+        {
+            // 只有年份的资料不能证明两个发行日相同。
+            const int unit = left % 10000 == 0 || right % 10000 == 0 ? 10000
+                             : left % 100 == 0 || right % 100 == 0   ? 100
+                                                                     : 1;
+            if (left / unit != right / unit)
+            {
+                match.release = Evidence::Different;
+            }
+            else if (left == right && unit == 1)
+            {
+                match.release = Evidence::Same;
+            }
+        }
+    }
+    return match;
+}
+
+int MatchEvidence::Rank() const
+{
+    // 只用于站内排序，不据此自动勾选。明确的跨站编号优先于所有文字证据。
+    const auto score = [](Evidence value)
+    {
+        return value == Evidence::Same ? 1 : value == Evidence::Different ? -1 : 0;
+    };
+    return 16 * score(reference) + 4 * score(title) + score(developer) + score(release) -
+           2 * differentEdition - differentOriginal;
+}
 
 std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
                                        const std::filesystem::path& selected,

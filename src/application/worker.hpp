@@ -1,6 +1,8 @@
 #pragma once
 
 #include "core/result.hpp"
+#include "platform/process.hpp"
+#include <nlohmann/json.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -13,7 +15,8 @@ enum class WorkerAction
     Start,
     Ensure,
     Checkpoint,
-    Stop
+    Stop,
+    Register
 };
 
 struct WorkerStatus
@@ -24,7 +27,8 @@ struct WorkerStatus
 };
 
 #ifdef _WIN32
-Result<WorkerStatus> ControlWorker(const std::filesystem::path& file, WorkerAction action);
+Result<WorkerStatus> ControlWorker(const std::filesystem::path& file, WorkerAction action,
+                                   const nlohmann::json& payload = nlohmann::json::object());
 Result<bool> RunWorker(const std::filesystem::path& file, bool persistent);
 #endif
 } // namespace atri

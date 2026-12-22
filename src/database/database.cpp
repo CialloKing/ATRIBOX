@@ -61,6 +61,8 @@ CREATE TABLE installations (
     executable TEXT NOT NULL,
     path_key TEXT NOT NULL,
     launch_requested INTEGER NOT NULL DEFAULT 0,
+    default_preset TEXT NOT NULL DEFAULT 'direct',
+    last_preset TEXT NOT NULL DEFAULT '',
     UNIQUE(device_id, path_key)
 ) STRICT;
 
@@ -85,6 +87,15 @@ CREATE TABLE metadata_fields (
 CREATE TABLE steam_apps (
     installation_id TEXT PRIMARY KEY REFERENCES installations(id) ON DELETE CASCADE,
     app_id INTEGER NOT NULL CHECK(app_id BETWEEN 1 AND 4294967295)
+) STRICT;
+
+CREATE TABLE launch_presets (
+    id TEXT PRIMARY KEY,
+    installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
+    definition TEXT NOT NULL CHECK(json_valid(definition)),
+    approval TEXT NOT NULL DEFAULT '',
+    name TEXT GENERATED ALWAYS AS (json_extract(definition,'$.name')) STORED NOT NULL,
+    UNIQUE(installation_id, name)
 ) STRICT;
 
 CREATE TABLE tracked_programs (
@@ -520,6 +531,11 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
         transaction.Commit();
     }
     Check(sqlite3_db_config(db_.get(), SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 0, nullptr));
+}
+
+std::filesystem::path Database::File() const
+{
+    return FromUtf8(sqlite3_db_filename(db_.get(), "main"));
 }
 
 bool Database::CheckIdentity()

@@ -8,10 +8,9 @@
 #include <QPixmapCache>
 #include <QRandomGenerator>
 #include <QSaveFile>
+#include <QSettings>
 #include <QUuid>
 
-namespace
-{
 QString CoverPath(const QString& directory, const QString& id)
 {
     // 数据库中读到的 ID 不能直接用作相对路径。
@@ -23,10 +22,13 @@ QString CoverPath(const QString& directory, const QString& id)
     return QDir(directory).filePath("covers/" + uuid.toString(QUuid::WithoutBraces) + ".png");
 }
 
+namespace
+{
 // 仅在可见时绘制，颜色和地形由作品身份决定，重命名或切换排序不会改变封面。
 QPixmap Landscape(const QString& id)
 {
     QRandomGenerator random(static_cast<quint32>(qHash(id, 0)));
+    // clang-format off
     static constexpr const char* palettes[][4] =
     {
         {"#164d9b", "#70cbee", "#ffe9cb", "#16345e"},
@@ -36,6 +38,7 @@ QPixmap Landscape(const QString& id)
         {"#362e78", "#937dd5", "#ffd4cd", "#281b54"},
         {"#ad495c", "#ffad75", "#ffedb7", "#512d51"}
     };
+    // clang-format on
     const auto& colors = palettes[random.bounded(int(std::size(palettes)))];
     QPixmap image(450, 600);
     QPainter painter(&image);
@@ -115,23 +118,39 @@ QPixmap Landscape(const QString& id)
 }
 } // namespace
 
-QPixmap Cover(const QString& directory, const QString& id)
+QPixmap Cover(const QString& directory, const QString& id, bool thumbnail)
 {
     const auto path = CoverPath(directory, id);
     if (path.isEmpty())
     {
         return Landscape(id);
     }
+    const auto key = thumbnail ? path + ":thumb" : path;
     QPixmap image;
-    if (!QPixmapCache::find(path, &image))
+    if (QPixmapCache::find(key, &image))
     {
-        image = QPixmap::fromImage(QImageReader(path, "png").read());
+        return image;
+    }
+    if (!thumbnail || !QPixmapCache::find(path, &image))
+    {
+        const auto source = ReadCover(path);
+        if (!source.isNull())
+        {
+            QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
+            image = QPixmap::fromImage(CropCover(source, settings.value("crop/" + id).toMap()));
+        }
         if (image.isNull())
         {
             image = Landscape(id);
         }
-        QPixmapCache::insert(path, image);
     }
+    // 滚动时只缓存可见项需要的尺寸。缩放共用一档缩略图，不为每个窗口宽度保留一份。
+    if (thumbnail && image.size().boundedTo(ThumbnailSize) != image.size())
+    {
+        const auto size = image.size().scaled(ThumbnailSize, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+        image = image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    QPixmapCache::insert(key, image);
     return image;
 }
 
@@ -141,14 +160,14 @@ QImage ReadCover(QImageReader& reader)
 {
     reader.setAutoTransform(true);
     const auto format = reader.format();
-    if ((format != "png" && format != "jpeg" && format != "webp") || !reader.size().isValid())
+    if ((format != "png" && format != "jpeg" && format != "webp") || reader.size().isEmpty())
     {
         return QImage();
     }
     const QSize limit(600, 800);
     if (reader.size().width() > limit.width() || reader.size().height() > limit.height())
     {
-        reader.setScaledSize(reader.size().scaled(limit, Qt::KeepAspectRatio));
+        reader.setScaledSize(reader.size().scaled(limit, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
     }
     return reader.read();
 }
@@ -163,17 +182,59 @@ QImage DecodeCover(const std::string& bytes)
     return ReadCover(reader);
 }
 
-bool SaveCover(const QString& directory, const QString& id, const QString& source)
+QImage ReadCover(const QString& path)
 {
-    if (QFileInfo(CoverPath(directory, id)) == QFileInfo(source))
+    QImageReader reader(path);
+    return ReadCover(reader);
+}
+
+QImage CropCover(const QImage& image, const QVariantMap& crop)
+{
+    if (image.isNull())
+    {
+        return QImage();
+    }
+    const auto ratio = crop.value("ratio", "3:4").toString();
+    const auto aspect = ratio == "original" ? image.size()
+                        : ratio == "16:9"   ? QSize(16, 9)
+                        : ratio == "1:1"    ? QSize(1, 1)
+                        : ratio == "2:3"    ? QSize(2, 3)
+                                            : QSize(3, 4);
+    // 偏移以可移动距离的百分比表示，缩放后边缘仍落在原图内。
+    const auto zoom = qBound(100, crop.value("zoom", 100).toInt(), 400);
+    const auto size =
+        (aspect.scaled(image.size(), Qt::KeepAspectRatio) * (100.0 / zoom)).expandedTo(QSize(1, 1));
+    const auto offset = [&](const QString& axis, int space)
+    {
+        return qRound(space * (qBound(0, crop.value(axis, 50).toInt(), 100) / 100.0));
+    };
+    return image.copy(offset("x", image.width() - size.width()), offset("y", image.height() - size.height()),
+                      size.width(), size.height());
+}
+
+bool SaveCrop(const QString& directory, const QString& id, const QVariantMap& crop)
+{
+    const auto path = CoverPath(directory, id);
+    if (path.isEmpty())
     {
         return false;
     }
-    QImageReader reader(source);
-    return SaveCover(directory, id, ReadCover(reader));
+    QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
+    if (crop.isEmpty())
+    {
+        settings.remove("crop/" + id);
+    }
+    else
+    {
+        settings.setValue("crop/" + id, crop);
+    }
+    settings.sync();
+    QPixmapCache::remove(path);
+    QPixmapCache::remove(path + ":thumb");
+    return settings.status() == QSettings::NoError;
 }
 
-bool SaveCover(const QString& directory, const QString& id, const QImage& image)
+bool SaveCover(const QString& directory, const QString& id, const QImage& image, const QVariantMap& crop)
 {
     const auto path = CoverPath(directory, id);
     const QDir profile(directory);
@@ -193,21 +254,35 @@ bool SaveCover(const QString& directory, const QString& id, const QImage& image)
     {
         return false;
     }
-    QPixmapCache::remove(path);
-    return true;
+    // 从资料页下载的新封面也必须清除旧图的取景参数。
+    return SaveCrop(directory, id, crop);
 }
 
-void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image)
+void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, bool fill)
 {
+    if (rect.isEmpty() || image.isNull())
+    {
+        return;
+    }
+    QRect target = rect;
+    QRect source = image.rect();
+    if (fill)
+    {
+        source.setSize(rect.size().scaled(image.size(), Qt::KeepAspectRatio));
+        source.moveCenter(image.rect().center());
+    }
+    else
+    {
+        // 已确认的取景在列表、墙和详情中均完整显示，不再按控件比例二次裁剪。
+        target.setSize(image.size().scaled(rect.size(), Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
+        target.moveCenter(rect.center());
+    }
     painter.save();
     QPainterPath crop;
-    crop.addRoundedRect(rect, 9, 9);
+    crop.addRoundedRect(target, 9, 9);
     painter.setClipPath(crop);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    const auto scaled = rect.size().scaled(image.size(), Qt::KeepAspectRatio);
-    QRect source(QPoint(), scaled);
-    source.moveCenter(image.rect().center());
-    painter.drawPixmap(rect, image, source);
+    painter.drawPixmap(target, image, source);
     painter.restore();
 }
 

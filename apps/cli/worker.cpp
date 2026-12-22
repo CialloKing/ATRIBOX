@@ -10,6 +10,9 @@
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 namespace atri::cli
@@ -57,6 +60,19 @@ void Runtime::Start(const std::string& id) const
     auto thread = win::Own(process.hThread);
     auto child = win::Own(process.hProcess);
 #else
+    // macOS 没有 /proc，先取当前 CLI 的实际路径，避免从 PATH 启动另一个版本。
+#ifdef __APPLE__
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string exe(size, '\0');
+    if (!size || _NSGetExecutablePath(exe.data(), &size) != 0)
+    {
+        Failed();
+    }
+    const auto* executable = exe.c_str();
+#else
+    const auto* executable = "/proc/self/exe";
+#endif
     const auto pid = fork();
     if (pid == 0)
     {
@@ -79,7 +95,7 @@ void Runtime::Start(const std::string& id) const
         {
             close(fd);
         }
-        execl("/proc/self/exe", "atribox-cli", "--data-dir", dir.c_str(), "task", "work", "--id", id.c_str(),
+        execl(executable, "atribox-cli", "--data-dir", dir.c_str(), "task", "work", "--id", id.c_str(),
               static_cast<char*>(nullptr));
         _exit(1);
     }

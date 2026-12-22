@@ -2,10 +2,13 @@
 #include "application/collections.hpp"
 #include "application/discovery.hpp"
 #include "application/launch.hpp"
+#include "application/presets.hpp"
 #include "application/worker.hpp"
 #include "core/path.hpp"
 
 #include "commands.hpp"
+
+#include <fstream>
 
 namespace atri::cli
 {
@@ -155,17 +158,17 @@ struct Options : std::enable_shared_from_this<Options>
     void Register(CLI::App& app, Command& command)
     {
         auto* game = app.add_subcommand("game", "离线游戏库")->require_subcommand(1, 1);
-        auto* add = game->add_subcommand("add", "登记作品，可选本机程序");
+        auto* add = AddOperation(game, "add");
         add->add_option("--title", title)->required();
         add->add_option("--edition", edition);
         add->add_option("--executable", executable);
         add->add_option("--steam-app-id", steamAppId);
-        auto* install = game->add_subcommand("install", "为已有作品登记本机程序，不复制文件");
+        auto* install = AddOperation(game, "install");
         install->add_option("--id", id)->required();
         install->add_option("--edition", edition, "已有或新版本名")->required();
         install->add_option("--executable", executable)->required();
         install->add_option("--steam-app-id", steamAppId);
-        auto* relocate = game->add_subcommand("relocate", "更新已移动的程序路径，保留安装实例和版本");
+        auto* relocate = AddOperation(game, "relocate");
         relocate->add_option("--id", id)->required();
         relocate->add_option("--installation", installationId)->required();
         relocate->add_option("--executable", executable)->required();
@@ -176,34 +179,81 @@ struct Options : std::enable_shared_from_this<Options>
         relocate->add_flag("--yes", confirmed)->excludes(checkPath);
         install->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
         game->add_subcommand("developers", "按本地有效资料列出开发商和可见作品");
-        auto* list = game->add_subcommand("list", "列出作品");
-        list->add_option("--developer", view.developer, "按开发商全名筛选");
-        list->add_option("--status", status);
-        auto* search = game->add_subcommand("search", "离线搜索标题、别名、拼音、来源 ID 及相关资料");
+        auto* list = AddOperation(game, "list");
+        auto* search = AddOperation(game, "search");
         search->add_option("--query", query)->required();
-        search->add_option("--status", status);
-        search->add_option("--developer", view.developer, "按开发商全名筛选");
+        auto& f = view.filter;
+        const auto filters = [&](CLI::App* op)
+        {
+            op->add_option("--status", status);
+            op->add_option("--developer", view.developer, "按开发商全名筛选");
+            op->add_option("--installed", f.installed, "本机已登记安装实例 yes/no");
+            op->add_option("--source", f.source, "已关联的站点代号");
+            op->add_option("--rating-min", f.rating_min, "个人评分下限 1–10");
+            op->add_option("--rating-max", f.rating_max, "个人评分上限 1–10");
+            op->add_option("--seconds-min", f.seconds_min, "累计游玩秒数下限");
+            op->add_option("--seconds-max", f.seconds_max, "累计游玩秒数上限");
+            op->add_option("--released-from", f.released_from, "最早发售 YYYY[-MM[-DD]]");
+            op->add_option("--released-to", f.released_to, "最晚发售 YYYY[-MM[-DD]]");
+            op->add_option("--personal-tag", f.personal.tags, "个人标签，可重复");
+            op->add_option("--personal-mode", f.personal.mode, "all/any/exclude");
+            op->add_option("--site-tag", f.site.tags, "站点标签，可重复");
+            op->add_option("--site-mode", f.site.mode, "all/any/exclude");
+        };
+        filters(list);
+        filters(search);
         auto* show = game->add_subcommand("show", "读取作品详情");
         show->add_option("--id", id)->required();
-        auto* update = game->add_subcommand("update", "修改标题或游玩状态");
+        auto* update = AddOperation(game, "update");
         update->add_option("--id", id)->required();
         update->add_option("--title", changes.title);
         update->add_option("--status", changes.status, "unplayed/wishlist/playing/completed/paused/dropped");
         update->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
-        auto* remove = game->add_subcommand("remove", "移出游戏库，保留磁盘文件");
+        auto* remove = AddOperation(game, "remove");
         remove->add_option("--id", id)->required();
         remove->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
         remove->add_flag("--dry-run", preview, "只预览");
         remove->add_flag("--yes", confirmed, "确认移出游戏库");
-#ifdef _WIN32
-        auto* launch = game->add_subcommand("launch", "预览或确认启动本机已登记的程序");
+        auto* launch = AddOperation(game, "launch");
         launch->add_option("--id", id)->required();
         launch->add_option("--installation", request.installation_id, "安装实例 ID");
         launch->add_option("--if-revision", request.expected_revision, "预览中的作品修订")
             ->check(CLI::PositiveNumber);
         auto* dryRun = launch->add_flag("--dry-run", request.preview, "只检查并展示启动方案");
-        launch->add_flag("--yes", request.confirmed, "确认启动，需要 --installation 和 --if-revision")
+        launch->add_option("--preset", request.preset_id, "dry-run 返回的方案 ID，direct 表示直接启动");
+        launch->add_option("--preset-review", request.preset_review, "dry-run 返回的方案内容指纹");
+        launch
+            ->add_flag("--yes", request.confirmed,
+                       "确认启动，需要 --installation、--if-revision、--preset 和 --preset-review")
             ->excludes(dryRun);
+#ifdef _WIN32
+        auto* presets = app.add_subcommand("preset", "管理本机安装实例的启动方案")->require_subcommand(1, 1);
+        auto* showPresets = presets->add_subcommand("list", "列出方案、默认方案和最近使用方案");
+        auto* showPreset = presets->add_subcommand("show", "显示方案程序、参数、环境和审阅指纹");
+        auto* importPreset = presets->add_subcommand("import", "从 JSON 文件导入禁用状态的方案");
+        auto* trustPreset = presets->add_subcommand("trust", "由本机用户确认审阅指定方案");
+        auto* revokePreset = presets->add_subcommand("revoke", "撤销方案信任并恢复直接启动");
+        auto* defaultPreset = presets->add_subcommand("default", "设置或恢复该安装实例的默认方案");
+        auto* removePreset = presets->add_subcommand("remove", "移除该安装实例的方案");
+        showPresets->add_option("--installation", request.installation_id)->required();
+        showPreset->add_option("--installation", request.installation_id)->required();
+        showPreset->add_option("--id", request.preset_id)->required();
+        for (auto* op : {importPreset, trustPreset, revokePreset, defaultPreset, removePreset})
+        {
+            op->add_option("--installation", request.installation_id)->required();
+            op->add_option("--if-revision", request.expected_revision)
+                ->required()
+                ->check(CLI::PositiveNumber);
+        }
+        importPreset->add_option("--file", root)->required();
+        importPreset->add_option("--replace", request.preset_id);
+        for (auto* op : {trustPreset, revokePreset, defaultPreset, removePreset})
+        {
+            op->add_option("--id", request.preset_id)->required();
+            op->add_flag("--yes", confirmed, "确认本机启动方案变更");
+        }
+        trustPreset->add_option("--review", request.preset_review)->required();
+        BindGroup(presets, command);
 #endif
 
 #ifdef _WIN32
@@ -215,7 +265,7 @@ struct Options : std::enable_shared_from_this<Options>
         BindGroup(daemon, command);
 #endif
         auto* catalog = app.add_subcommand("library", "发现本机安装")->require_subcommand(1, 1);
-        auto* scan = catalog->add_subcommand("scan", "只读扫描指定位置，返回待确认的程序");
+        auto* scan = AddOperation(catalog, "scan");
         scan->add_option("--root", root)->required();
         scan->add_option("--depth", options.depth, "递归层数，默认 3");
         scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
@@ -238,6 +288,43 @@ struct Options : std::enable_shared_from_this<Options>
     Json Run(const Library& library, [[maybe_unused]] const std::string& domain, const std::string& action)
     {
 #ifdef _WIN32
+        if (domain == "preset")
+        {
+            LaunchPresets presets(library, request.installation_id);
+            if (action == "list")
+            {
+                return Unwrap(presets.List());
+            }
+            if (action == "show")
+            {
+                return Unwrap(presets.Show(request.preset_id));
+            }
+            if (action == "import")
+            {
+                const auto path = FromUtf8(root);
+                if (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) > 256 * 1024)
+                {
+                    throw Error(2, "INVALID_PRESET", "请选择不超过 256 KiB 的 JSON 方案文件");
+                }
+                std::ifstream input(path, std::ios::binary);
+                const auto definition = Json::parse(input, nullptr, false);
+                if (!definition.is_object())
+                {
+                    throw Error(2, "INVALID_PRESET", "无法解析 JSON 方案");
+                }
+                return Unwrap(presets.Import(definition, *request.expected_revision, request.preset_id));
+            }
+            if (!confirmed)
+            {
+                throw Error(6, "CONFIRMATION_REQUIRED", "修改本机启动方案需要 --yes 确认");
+            }
+            const auto change = action == "trust"     ? PresetChange::Trust
+                                : action == "revoke"  ? PresetChange::Revoke
+                                : action == "default" ? PresetChange::SetDefault
+                                                      : PresetChange::Remove;
+            return Unwrap(
+                presets.Change(change, request.preset_id, *request.expected_revision, request.preset_review));
+        }
         if (domain == "daemon")
         {
 
@@ -374,7 +461,6 @@ struct Options : std::enable_shared_from_this<Options>
             data["files_deleted"] = 0;
             return data;
         }
-#ifdef _WIN32
         if (action == "launch")
         {
             const auto info = Unwrap(Launch(library, id, request));
@@ -385,6 +471,9 @@ struct Options : std::enable_shared_from_this<Options>
             data["installation_id"] = info.installation.id;
             data["executable"] = info.installation.executable;
             data["working_directory"] = info.working_directory;
+            data["preset_id"] = info.preset_id;
+            data["preset_name"] = info.preset_name;
+            data["preset_review"] = info.preset_review;
             if (!info.installation.steam_app_id.empty())
             {
                 data["steam_app_id"] = info.installation.steam_app_id;
@@ -397,7 +486,6 @@ struct Options : std::enable_shared_from_this<Options>
             data["pid"] = info.pid ? Json(*info.pid) : Json(nullptr);
             return data;
         }
-#endif
         throw Error(2, "INVALID_ARGUMENT", "缺少命令");
     }
 };
