@@ -3,18 +3,22 @@
 #include "report_image.hpp"
 #include "ui.hpp"
 
+#include <QCalendarWidget>
 #include <QDateTime>
 #include <QDialog>
 #include <QFileDialog>
 #include <QLabel>
 #include <QListWidget>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QTextCharFormat>
 #include <QTextDocument>
 #include <QVBoxLayout>
 
@@ -36,6 +40,8 @@ void LibraryWindow::ShowStatistics()
     auto* box = new QVBoxLayout(&dialog);
     auto* tools = new QHBoxLayout;
     QSpinBox year, offset;
+    year.setKeyboardTracking(false);
+    offset.setKeyboardTracking(false);
     year.setRange(1000, 9998);
     year.setValue(QDate::currentDate().year());
     offset.setRange(-720, 840);
@@ -71,6 +77,28 @@ void LibraryWindow::ShowStatistics()
     scroll.setWidget(preview);
     scroll.setAlignment(Qt::AlignHCenter);
     tabs.addTab(&scroll, Ui("概览", "Overview", "概要"));
+    QWidget calendarPage;
+    auto* calendarLayout = new QVBoxLayout(&calendarPage);
+    QCalendarWidget calendar;
+    calendar.setLocale(QLocale(Ui("zh_CN", "en_US", "ja_JP")));
+    calendar.setFirstDayOfWeek(Qt::Monday);
+    calendar.setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
+    calendarLayout->addWidget(&calendar);
+    QLabel dayTotal;
+    dayTotal.setTextFormat(Qt::PlainText);
+    dayTotal.setAlignment(Qt::AlignCenter);
+    calendarLayout->addWidget(&dayTotal);
+    tabs.addTab(&calendarPage, Ui("日历", "Calendar", "カレンダー"));
+    Json daily;
+    const auto showDay = [&]
+    {
+        const auto date = calendar.selectedDate().toString(Qt::ISODate);
+        const auto it = daily.find(date.toStdString());
+        dayTotal.setText(date + "    " +
+                         (it == daily.end() ? QString(Ui("没有游玩记录", "No playtime", "プレイ記録なし"))
+                                            : ReportDuration(*it)));
+    };
+    connect(&calendar, &QCalendarWidget::selectionChanged, &calendarPage, showDay);
     QPlainTextEdit details;
     details.setReadOnly(true);
     tabs.addTab(&details, Ui("分布与明细", "Breakdown", "内訳"));
@@ -101,6 +129,9 @@ void LibraryWindow::ShowStatistics()
         if (auto* error = std::get_if<Error>(&result))
         {
             preview->clear();
+            daily.clear();
+            dayTotal.clear();
+            calendar.setDateTextFormat(QDate(), QTextCharFormat());
             details.clear();
             Report(*error);
             return;
@@ -110,6 +141,22 @@ void LibraryWindow::ShowStatistics()
         {
             preview->setPixmap(QPixmap::fromImage(ReportPreview(report)));
             preview->adjustSize();
+            // 日历和热力图共用本次过滤后的逐日合计，浏览日期不再查询整个游戏库。
+            daily = report.at("days");
+            const QSignalBlocker guard(calendar);
+            calendar.setDateTextFormat(QDate(), QTextCharFormat());
+            calendar.setDateRange(QDate(query.year, 1, 1), QDate(query.year, 12, 31));
+            for (const auto& [date, value] : daily.items())
+            {
+                const auto seconds = value.get<qint64>();
+                QTextCharFormat cell;
+                cell.setBackground(ReportDayColor(seconds));
+                cell.setForeground(QColor(seconds >= 3600 ? "#ffffff" : "#102e50"));
+                cell.setFontWeight(QFont::Bold);
+                calendar.setDateTextFormat(QDate::fromString(QString::fromStdString(date), Qt::ISODate),
+                                           cell);
+            }
+            showDay();
             QString lines = QString(Ui("完整排行", "All games", "全作品の順位")) + "\n";
             for (const auto& game : report.at("ranking"))
             {
@@ -156,9 +203,12 @@ void LibraryWindow::ShowStatistics()
     {
         render();
     };
-    connect(&year, &QSpinBox::editingFinished, &dialog, refresh);
-    connect(&offset, &QSpinBox::editingFinished, &dialog, refresh);
+    connect(&year, &QSpinBox::valueChanged, &dialog, refresh);
+    connect(&offset, &QSpinBox::valueChanged, &dialog, refresh);
     connect(&exclude, &QListWidget::itemChanged, &dialog, refresh);
+    auto* reload = new QPushButton(Ui("刷新", "Refresh", "更新"));
+    tools->addWidget(reload);
+    connect(reload, &QPushButton::clicked, &dialog, refresh);
     const QStringList formats = QStringList() << "png" << "html" << "json" << "csv";
     for (const auto& format : formats)
     {

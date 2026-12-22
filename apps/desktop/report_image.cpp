@@ -16,6 +16,15 @@ QString ReportDuration(const Json& time)
     return QString("%1h %2m %3s").arg(seconds / 3600).arg(seconds / 60 % 60).arg(seconds % 60);
 }
 
+QColor ReportDayColor(qint64 seconds)
+{
+    return QColor(seconds >= 7200   ? "#1355b5"
+                  : seconds >= 3600 ? "#206ec4"
+                  : seconds >= 900  ? "#78baf8"
+                  : seconds         ? "#b2d9fa"
+                                    : "#dfeaf7");
+}
+
 namespace
 {
 constexpr int width = 1440, header = 442, footer = 64, rowHeight = 44;
@@ -82,12 +91,7 @@ QImage Card(const Json& stats, int first, int rows, int total)
                 print(x, 216, 12, QString::number(month), "#637e9c");
             }
             const auto seconds = stats.at("days").value(day.toString(Qt::ISODate).toStdString(), qint64(0));
-            const char* color = seconds >= 7200   ? "#1355b5"
-                                : seconds >= 3600 ? "#3184df"
-                                : seconds >= 900  ? "#78baf8"
-                                : seconds         ? "#b2d9fa"
-                                                  : "#dfeaf7";
-            p.fillRect(x, 228 + (day.dayOfWeek() - 1) * 12, 10, 10, QColor(color));
+            p.fillRect(x, 228 + (day.dayOfWeek() - 1) * 12, 10, 10, ReportDayColor(seconds));
         }
         print(32, 340, 13,
               QString(Ui("最长单次  %1    ·    %2 台设备", "Longest session  %1    ·    Devices  %2",
