@@ -3,6 +3,7 @@
 #include "core/export.hpp"
 
 #include "application/library.hpp"
+#include "application/removal.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -35,6 +36,8 @@ class Saves
                                      const std::string& to) const;
     ATRIBOX_API Result<Json> Edit(const std::string& snapshot, std::int64_t revision,
                                   const Json& changes) const;
+    ATRIBOX_API Result<Json> Remove(const std::string& snapshot, std::int64_t revision,
+                                    Removal request) const;
     ATRIBOX_API Result<Json> Export(const std::string& snapshot,
                                     const std::filesystem::path& directory) const;
     ATRIBOX_API Result<Json> Restore(const RestoreRequest& request) const;

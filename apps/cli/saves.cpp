@@ -55,6 +55,7 @@ struct Rules
 struct Snapshots
 {
     RestoreRequest request;
+    Removal removal;
     std::string installation, id, from, directory;
     std::optional<std::string> name, note;
     std::int64_t revision = 0;
@@ -89,6 +90,10 @@ struct Snapshots
         if (action == "export")
         {
             return Unwrap(saves.Export(id, FromUtf8(directory)));
+        }
+        if (action == "remove")
+        {
+            return Unwrap(saves.Remove(id, revision, removal));
         }
         Json changes;
         if (name)
@@ -137,6 +142,11 @@ void RegisterSaves(CLI::App& app, Command& command)
     auto* output = save->add_subcommand("export", "将指定快照导出到新目录");
     output->add_option("--directory", args->directory)->required();
     auto* edit = save->add_subcommand("update", "编辑快照说明或锁定状态");
+    auto* remove = save->add_subcommand("remove", "移除时间线中的快照，保留实际存档和共享内容对象");
+    remove->add_option("--if-revision", args->revision, "快照修订")->required()->check(CLI::PositiveNumber);
+    auto* dryRemove = remove->add_flag("--dry-run", args->removal.preview);
+    remove->add_flag("--yes", args->removal.confirmed)->excludes(dryRemove);
+    remove->add_flag("--propagate", args->removal.propagate, "下次同步时向允许上传快照的目标传递删除");
     edit->add_option("--if-revision", args->revision)->required()->check(CLI::PositiveNumber);
     edit->add_option("--name", args->name);
     edit->add_option("--note", args->note);
@@ -153,7 +163,7 @@ void RegisterSaves(CLI::App& app, Command& command)
 #endif
     for (auto* sub : save->get_subcommands(nullptr))
     {
-        if (sub != edit && sub != output)
+        if (sub != edit && sub != output && sub != remove)
         {
             sub->add_option("--installation", args->installation)->required();
         }

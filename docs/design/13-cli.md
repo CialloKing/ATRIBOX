@@ -45,6 +45,7 @@
 | save list | --installation，按创建时间倒序列出快照。edition_name 标明版本，shared 表示由兼容版本提供，此时 current 恒为 false。sync 按目标列出 remote、remote_id、state（present 或 expired）和最后确认时间 checked_at，空数组表示没有可见记录 |
 | save diff | --installation、--id 目标快照，可选 --from 起点快照，默认以当前本地进度为起点 |
 | save update | --id、--if-revision 快照修订，以及 --name、--note、--lock 或 --unlock |
+| save remove | --id、--if-revision 快照修订。--dry-run 核对 count、size、protected 和 can_propagate。--yes 仅本机移除，另加 --propagate 才随下次快照上传同步删除 |
 | save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |
 | save restore | 仅 Windows。--installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam。source_edition_id 和 snapshot_id 标明来源，执行成功返回接收方的 current_id 与恢复前的 previous_id |
 | save recover | 仅 Windows。--installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
@@ -85,7 +86,7 @@
 | game list / search 组合条件 | --installed yes/no 按本机登记，--source 按已关联站点。--rating-min/max（个人 1–10）、--seconds-min/max（累计秒）、--released-from/to（YYYY、YYYY-MM 或 YYYY-MM-DD）为闭区间，可只给一端，忽略未评分或未知日期。--personal-tag 和 --site-tag 可重复，分别用 --personal-mode 和 --site-mode 指定 all（默认）、any、exclude。不同条件取交集 |
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision 和 --dry-run。预览返回当前作品、修订及有变化字段的 changes |
-| game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
+| game remove | --id，仅本机移出库并解除安装关联，--dry-run 预览，--yes 明确确认，支持 --if-revision。保留会话、快照、磁盘文件及远端副本 |
 | game launch | Windows、Linux、macOS。--id 与 --dry-run 预览，多实例时指定 --installation。Linux 和 macOS 仅支持 direct；Windows 还支持 Steam 和具名启动方案。预览返回 preset_id、preset_name、preset_review 和 working_directory。确认时传相同的 --installation、--if-revision、--preset、--preset-review 和 --yes |
 | preset list | 仅 Windows。--installation，列出方案、默认方案和最近成功使用的方案 |
 | preset show | 仅 Windows。--installation、--id，返回完整定义、程序内容哈希、trusted 和 review 指纹 |

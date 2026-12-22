@@ -271,6 +271,8 @@ void Filter(const Identity& user, const std::string& op, Json& data)
         const auto target = user.scope.value("remote_id", "");
         for (auto& item : data)
         {
+            // 本机保留标志是跨目标汇总，不能泄露未获授权的远端删除。
+            item.erase("remote_deleted");
             auto& results = item.at("sync");
             results.erase(std::remove_if(results.begin(), results.end(),
                                          [&](const Json& row)

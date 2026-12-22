@@ -254,7 +254,8 @@ Result<Saves::Json> Saves::List(const std::string& installation) const
                                   'remote_id',r.id,'remote',r.name,'state',t.state,'checked_at',t.checked_at)
                                   ORDER BY r.name)
                               FROM snapshot_sync t JOIN remotes r ON r.id=t.remote_id
-                             WHERE t.snapshot_id=s.id),e.name
+                             WHERE t.snapshot_id=s.id),e.name,
+                             EXISTS(SELECT 1 FROM snapshot_removals WHERE id=s.id)
                          FROM snapshots s JOIN editions e ON e.id=s.edition_id
                          WHERE s.edition_id=?1 OR s.edition_id IN (SELECT value FROM json_each(?2))
                          ORDER BY s.created_at DESC,s.rowid DESC
@@ -270,6 +271,7 @@ Result<Saves::Json> Saves::List(const std::string& installation) const
                              continue;
                          }
                          item["edition_name"] = rows.Text(2);
+                         item["remote_deleted"] = rows.Number(3) != 0;
                          item["shared"] = item.at("edition_id") != scope.edition;
                          if (item.at("shared"))
                          {
@@ -332,6 +334,73 @@ Result<Saves::Json> Saves::Edit(const std::string& snapshot, std::int64_t revisi
                      tx.Commit();
                      return result;
                  });
+}
+
+Result<Saves::Json> Saves::Remove(const std::string& snapshot, std::int64_t revision, Removal request) const
+{
+    const auto access = request.preview ? Access::Read : Access::Write;
+    return Apply(
+        file_, access,
+        [&](Database& db)
+        {
+            request.Validate();
+            Transaction tx(db, access);
+            auto impact = Snapshot(db, snapshot);
+            if (impact.at("revision") != revision)
+            {
+                throw Error(7, "REVISION_CONFLICT", "快照已变化，请刷新时间线");
+            }
+            const auto edition = impact.at("edition_id").get<std::string>();
+            auto refs = db.Prepare(R"sql(
+                SELECT EXISTS(SELECT 1 FROM routes WHERE snapshot_id=?1),
+                       EXISTS(SELECT 1 FROM restore_journal WHERE edition_id=?2 OR previous_id=?1 OR target_id=?1),
+                       EXISTS(SELECT 1 FROM snapshot_removals WHERE id=?1)
+            )sql");
+            refs.Bind(1, snapshot);
+            refs.Bind(2, edition);
+            if (!refs.Step())
+            {
+                throw Error(11, "INVALID_DATABASE", "无法核对快照引用");
+            }
+            impact["route_linked"] = refs.Number(0) != 0;
+            impact["recovery"] = refs.Number(1) != 0;
+            impact["can_propagate"] = impact.at("kind") != "rollback" && !refs.Number(2);
+            impact["protected"] =
+                impact.at("locked") || impact.at("current") || refs.Number(0) || refs.Number(1);
+            impact["count"] = impact.at("entries").size();
+            impact.erase("entries");
+            impact.erase("roots");
+            impact["dry_run"] = request.preview;
+            impact["removed"] = !request.preview;
+            impact["propagate"] = request.propagate;
+            impact["files_deleted"] = 0;
+            if (!request.preview)
+            {
+                if (impact.at("protected"))
+                {
+                    throw Error(7, "SNAPSHOT_PROTECTED", "当前进度、锁定、关联路线或恢复中的快照不能移除");
+                }
+                if (request.propagate && !impact.at("can_propagate"))
+                {
+                    throw Error(7, "LOCAL_SNAPSHOT_ONLY", "回滚点或远端已删除的受保护副本只能在本机移除");
+                }
+                // 仅本机移除也需记住 ID，避免下次下载又出现在时间线。保留已接收的删除来源。
+                auto mark = db.Prepare(R"sql(
+                    INSERT INTO snapshot_removals(id,edition_id,parent_id,revision,deleted_by)
+                    SELECT id,edition_id,json_extract(manifest,'$.parent_id'),revision+1,
+                           CASE WHEN ?2 THEN (SELECT id FROM devices) ELSE '' END
+                      FROM snapshots WHERE id=?1 ON CONFLICT(id) DO NOTHING
+                )sql");
+                mark.Bind(1, snapshot);
+                mark.Bind(2, request.propagate);
+                mark.Step();
+                auto remove = db.Prepare("DELETE FROM snapshots WHERE id=?");
+                remove.Bind(1, snapshot);
+                remove.Step();
+            }
+            tx.Commit();
+            return impact;
+        });
 }
 
 Result<Saves::Json> Saves::Export(const std::string& snapshot, const fs::path& directory) const

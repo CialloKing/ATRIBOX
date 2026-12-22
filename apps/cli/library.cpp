@@ -498,6 +498,9 @@ struct Options : std::enable_shared_from_this<Options>
             data["dry_run"] = preview;
             data["removed"] = !preview;
             data["files_deleted"] = 0;
+            data["propagate"] = false;
+            data["sessions_deleted"] = 0;
+            data["snapshots_deleted"] = 0;
             return data;
         }
         if (action == "launch")

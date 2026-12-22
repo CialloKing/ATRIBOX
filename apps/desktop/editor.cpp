@@ -260,10 +260,12 @@ void LibraryWindow::RemoveGame()
                            Ui("」移出游戏库？", "」 from the library?", "」をライブラリから外しますか？"),
                        QMessageBox::NoButton, this);
     dialog.setTextFormat(Qt::PlainText);
-    dialog.setInformativeText(Ui("将解除该作品的所有安装关联，保留游戏文件和存档。\n\n",
-                                 "The installations will be unlinked. Files and saves will be kept.\n\n",
-                                 "登録を解除します。ゲームとセーブは保持されます。\n\n") +
-                              QString::fromStdString(target.id));
+    dialog.setInformativeText(
+        Ui("将解除本机安装关联，保留游戏文件、存档、会话和快照。远端副本不变。\n\n",
+           "Unlink local installations. Keep game files, saves, sessions, snapshots and remote copies.\n\n",
+           "この端末の登録を解除します。ゲーム、セーブ、履歴、スナップショット、同期先のコピーは保持されます"
+           "。\n\n") +
+        QString::fromStdString(target.id));
     dialog.setDefaultButton(dialog.addButton(Ui("取消", "Cancel", "キャンセル"), QMessageBox::RejectRole));
     const auto* remove = dialog.addButton(Ui("移出", "Remove", "外す"), QMessageBox::DestructiveRole);
     dialog.exec();

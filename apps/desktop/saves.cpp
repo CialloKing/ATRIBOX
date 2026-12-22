@@ -3,6 +3,7 @@
 
 #include "async.hpp"
 #include "history.hpp"
+#include "removal.hpp"
 #include "save_rules.hpp"
 #include "sync.hpp"
 #include "task_dialog.hpp"
@@ -219,11 +220,12 @@ void LibraryWindow::ShowSaves()
     auto* bar = new QHBoxLayout;
     QPushButton edit(Ui("名称与备注", "Name and note", "名前とメモ")), compare(Ui("比较", "Compare", "比較")),
         output(Ui("导出", "Export", "書き出し")), restore(Ui("恢复…", "Restore…", "復元…")),
-        close(Ui("关闭", "Close", "閉じる"));
+        remove(Ui("移除快照…", "Remove snapshot…", "保存を削除…")), close(Ui("关闭", "Close", "閉じる"));
     bar->addWidget(&edit);
     bar->addWidget(&compare);
     bar->addWidget(&output);
     bar->addWidget(&restore);
+    bar->addWidget(&remove);
 #ifndef Q_OS_WIN
     // 核心仅在能核实进程已退出时允许覆盖，其他平台仍可导出到新目录。
     restore.hide();
@@ -250,6 +252,7 @@ void LibraryWindow::ShowSaves()
         const bool valid = i >= 0 && i < table.rowCount() && static_cast<size_t>(i) < rows.size();
         const bool ready = valid && !info.at("rules").is_null() && info.at("recovery_installation") == "";
         edit.setEnabled(valid && !rows.at(i).at("shared").get<bool>());
+        remove.setEnabled(edit.isEnabled());
         output.setEnabled(valid);
         compare.setEnabled(ready);
         restore.setEnabled(ready);
@@ -297,6 +300,10 @@ void LibraryWindow::ShowSaves()
             if (row.at("locked"))
             {
                 name.prepend(Ui("锁定 · ", "Locked · ", "ロック · "));
+            }
+            if (row.at("remote_deleted"))
+            {
+                name.prepend(Ui("仅本机保留 · ", "Local copy only · ", "端末のみ · "));
             }
             if (row.at("current"))
             {
@@ -412,6 +419,52 @@ void LibraryWindow::ShowSaves()
                 if (!changes.is_null() && read(saves.Edit(selected(), row.at("revision"), changes), result))
                 {
                     reload(result.at("id"));
+                }
+            });
+    connect(&remove, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                const auto id = selected();
+                const auto revision = rows.at(table.currentRow()).at("revision").get<std::int64_t>();
+                Removal preview;
+                preview.preview = true;
+                Json plan;
+                if (!read(saves.Remove(id, revision, preview), plan))
+                {
+                    reload();
+                    return;
+                }
+                const auto caption = Ui("移除快照", "Remove snapshot", "保存を削除");
+                if (plan.at("protected"))
+                {
+                    const auto reason =
+                        plan.at("recovery") ? Ui("请先完成恢复或回滚。", "Finish recovery or rollback first.",
+                                                 "先に復元またはロールバックを完了してください。")
+                        : plan.at("current")
+                            ? Ui("当前进度不能移除。", "The current snapshot cannot be removed.",
+                                 "現在の保存は削除できません。")
+                        : plan.at("locked") ? Ui("请先解除快照锁定。", "Unlock the snapshot first.",
+                                                 "先にロックを解除してください。")
+                                            : Ui("请先解除路线关联。", "Unlink the route first.",
+                                                 "先にルートの関連付けを解除してください。");
+                    QMessageBox::information(&dialog, caption, reason);
+                    return;
+                }
+                const auto impact =
+                    QString(Ui("从本机时间线移除 %1 的快照？\n%2 个文件，共 %3。保留实际存档和共享内容。\n%4",
+                               "Remove the snapshot from %1 on this device?\n%2 files, %3. Keep live saves "
+                               "and shared content.\n%4",
+                               "%1 の保存をこの端末の履歴から削除しますか？\n%2 "
+                               "ファイル、%3。セーブと共有データは保持されます。\n%4"))
+                        .arg(history::Time(plan.at("created_at")))
+                        .arg(plan.at("count").get<qulonglong>())
+                        .arg(QLocale().formattedDataSize(plan.at("size").get<qint64>()),
+                             QString::fromStdString(id));
+                const auto request = ConfirmRemoval(&dialog, caption, impact, plan.at("can_propagate"));
+                if (request.confirmed)
+                {
+                    read(saves.Remove(id, revision, request), plan);
+                    reload();
                 }
             });
     connect(&compare, &QPushButton::clicked, &dialog,
