@@ -17,6 +17,8 @@ struct LaunchRequest
     std::optional<std::int64_t> expected_revision;
     bool preview = false;
     bool confirmed = false;
+    std::string preset_id;
+    std::string preset_review;
 };
 
 struct LaunchInfo
@@ -25,6 +27,9 @@ struct LaunchInfo
     std::int64_t revision;
     std::string edition;
     Installation installation;
+    std::string preset_id;
+    std::string preset_name;
+    std::string preset_review;
     std::string working_directory;
     std::optional<std::uint32_t> pid;
     bool monitoring = false;

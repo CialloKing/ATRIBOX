@@ -1,4 +1,5 @@
 #include "application/launch.hpp"
+#include "application/presets.hpp"
 #include "application/save_internal.hpp"
 #include "application/worker.hpp"
 
@@ -6,7 +7,9 @@
 #include "platform/process.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <memory>
+#include <thread>
 #include <windows.h>
 
 #include <shellapi.h>
@@ -32,7 +35,8 @@ Result<LaunchInfo> Prepare(const Game& game, const std::string& installationId)
             {
                 return Error(4, "AMBIGUOUS_INSTALLATION", "有多个安装实例，请明确选择要启动的程序");
             }
-            plan.emplace(game.id, game.revision, edition.name, installed, "", std::nullopt);
+            plan.emplace(
+                LaunchInfo{game.id, game.revision, edition.name, installed, "", "", "", "", std::nullopt});
         }
     }
     if (!plan)
@@ -102,6 +106,52 @@ void Handoff(Database& db, const std::string& installation, bool pending)
     update.Bind(2, installation);
     update.Step();
 }
+
+std::vector<ProcessIdentity> Actions(const nlohmann::json& actions, std::string_view phase)
+{
+    std::vector<ProcessIdentity> children;
+    for (const auto& action : actions)
+    {
+        if (action.at("phase").get<std::string>() != phase)
+        {
+            continue;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(action.at("delay_ms").get<int>()));
+        const auto process = StartProcess(FromUtf8(action.at("program").get<std::string>()),
+                                          action.at("arguments").get<std::vector<std::string>>(), {}, {},
+                                          action.at("wait").get<bool>());
+        if (const auto* error = std::get_if<Error>(&process))
+        {
+            if (action.at("on_failure") == "abort")
+            {
+                for (const auto child : children)
+                {
+                    StopProcess(child);
+                }
+                throw *error;
+            }
+            continue;
+        }
+        const auto& started = std::get<ProcessResult>(process);
+        if (started.exit_code && *started.exit_code != 0)
+        {
+            if (action.at("on_failure") == "abort")
+            {
+                for (const auto child : children)
+                {
+                    StopProcess(child);
+                }
+                throw Error(1, "ACTION_FAILED", "辅助程序返回非零状态，已停止后续动作");
+            }
+            continue;
+        }
+        if (!started.exit_code && action.at("close_on_exit").get<bool>())
+        {
+            children.push_back(started.process);
+        }
+    }
+    return children;
+}
 } // namespace
 
 Result<RunState> GameState(const Library& library, const std::string& installation, bool activate)
@@ -135,6 +185,30 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         }
 
         auto& plan = std::get<LaunchInfo>(result);
+        const LaunchPresets presets(library, plan.installation.id);
+        const auto selected = presets.Show(request.preset_id);
+        if (const auto* error = std::get_if<Error>(&selected))
+        {
+            return *error;
+        }
+        const auto& profile = std::get<nlohmann::json>(selected);
+        if (profile.contains("error"))
+        {
+            return Error(3, profile.at("error").get<std::string>(), profile.at("message").get<std::string>());
+        }
+        if (!profile.at("trusted").get<bool>())
+        {
+            return Error(5, "PRESET_UNTRUSTED", "该方案尚未由本机用户审阅并信任");
+        }
+        if (!request.preview &&
+            (request.preset_id.empty() || request.preset_id != profile.at("id").get<std::string>() ||
+             request.preset_review != profile.at("review").get<std::string>()))
+        {
+            return Error(7, "PRESET_CHANGED", "启动方案已变化，请重新预览并确认同一方案");
+        }
+        plan.preset_id = profile.at("id").get<std::string>();
+        plan.preset_name = profile.value("name", plan.preset_id);
+        plan.preset_review = profile.at("review").get<std::string>();
         auto db = storage::OpenLibrary(library.File(), request.preview ? Access::Read : Access::Write);
         if (request.preview)
         {
@@ -164,9 +238,38 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
             return Error(10, "GAME_STARTING", "已请求启动，正在等待实际游戏进程");
         }
         plan.state = RunState::Starting;
+        const auto locked = presets.Show(plan.preset_id);
+        if (const auto* error = std::get_if<Error>(&locked))
+        {
+            return *error;
+        }
+        const auto& lockedProfile = std::get<nlohmann::json>(locked);
+        if (lockedProfile.contains("error"))
+        {
+            return Error(3, lockedProfile.at("error").get<std::string>(),
+                         lockedProfile.at("message").get<std::string>());
+        }
+        if (!lockedProfile.at("trusted").get<bool>() ||
+            lockedProfile.at("review").get<std::string>() != plan.preset_review ||
+            (!request.preview && request.preset_review != lockedProfile.at("review").get<std::string>()))
+        {
+            return Error(7, "PRESET_CHANGED", "启动方案或其程序在预览后发生变化，请重新审阅");
+        }
+        plan.preset_name = lockedProfile.value("name", plan.preset_id);
+        plan.working_directory = lockedProfile.value("working_directory", "");
+        const auto& definition = lockedProfile.value("definition", nlohmann::json::object());
+        const auto actions = definition.value("actions", nlohmann::json::array());
+        if (request.preview)
+        {
+            return result;
+        }
         if (!plan.installation.steam_app_id.empty())
         {
-            // 只发出已登记 AppID 的启动请求。客户端的 PID 不能作为游戏 PID。
+            if (!actions.empty())
+            {
+                return Error(2, "STEAM_PRESET_UNSUPPORTED",
+                             "Steam 启动暂不支持辅助动作，请改用本机 EXE 安装实例");
+            }
             const auto uri = L"steam://run/" + FromUtf8(plan.installation.steam_app_id).wstring();
             auto open = SHELLEXECUTEINFOW();
             open.cbSize = sizeof(open);
@@ -180,15 +283,71 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
                 Handoff(db, plan.installation.id, false);
                 return Error(1, "STEAM_LAUNCH_FAILED", "无法请求 Steam 启动，请检查本机客户端");
             }
+            auto remember = db.Prepare("UPDATE installations SET last_preset=? WHERE id=?");
+            remember.Bind(1, plan.preset_id);
+            remember.Bind(2, plan.installation.id);
+            remember.Step();
             return result;
         }
-        const auto path = FromUtf8(plan.installation.executable);
-        auto command = L"\"" + path.native() + L"\"";
-        auto startup = STARTUPINFOW();
-        startup.cb = sizeof(startup);
-        auto process = PROCESS_INFORMATION();
+        const auto game = FromUtf8(plan.installation.executable);
+        auto executable = game;
+        auto arguments = definition.value("arguments", std::vector<std::string>());
+        if (!definition.value("locale_tool", nlohmann::json()).is_null())
+        {
+            const auto& tool = definition.at("locale_tool");
+            auto wrapped = tool.value("arguments", std::vector<std::string>());
+            wrapped.push_back(plan.installation.executable);
+            wrapped.insert(wrapped.end(), arguments.begin(), arguments.end());
+            arguments = std::move(wrapped);
+            executable = FromUtf8(tool.at("program").get<std::string>());
+        }
+        const auto environment = definition.value("environment", std::map<std::string, std::string>());
+        const auto directory = definition.value("working_directory", std::string());
+        const auto folder = directory.empty() ? game.parent_path() : FromUtf8(directory);
+        const bool lifecycle = std::ranges::any_of(actions,
+                                                   [](const auto& action)
+                                                   {
+                                                       return action.at("phase") == "exit" ||
+                                                              action.at("close_on_exit").get<bool>();
+                                                   });
+        if (lifecycle && !plan.monitoring)
+        {
+            const auto* failure = std::get_if<Error>(&worker);
+            const auto reason = failure ? " 后台错误 " + failure->code : "";
+            return Error(15, "WORKER_REQUIRED",
+                         "此方案需要后台跟踪，启动后台不可用，因此未运行游戏或辅助程序。" + reason, true);
+        }
+        const auto before = Actions(actions, "before");
+        // 前置动作可改写程序文件，因此在创建游戏进程前重新核对已审阅的内容指纹。
+        const auto currentProfile = presets.Show(plan.preset_id);
+        const auto stopBefore = [&before]
+        {
+            for (const auto child : before)
+            {
+                StopProcess(child);
+            }
+        };
+        if (const auto* error = std::get_if<Error>(&currentProfile))
+        {
+            stopBefore();
+            return *error;
+        }
+        const auto& currentProfileJson = std::get<nlohmann::json>(currentProfile);
+        if (currentProfileJson.contains("error"))
+        {
+            stopBefore();
+            return Error(3, currentProfileJson.at("error").get<std::string>(),
+                         currentProfileJson.at("message").get<std::string>());
+        }
+        if (!currentProfileJson.at("trusted").get<bool>() ||
+            currentProfileJson.at("review").get<std::string>() != plan.preset_review)
+        {
+            stopBefore();
+            return Error(7, "PRESET_CHANGED", "启动前置动作后方案或程序内容发生变化，已停止本次启动");
+        }
         const auto targets = storage::ReadPrograms(db, plan.installation.id);
         const bool launcher =
+            executable != game ||
             std::ranges::none_of(targets,
                                  [&](const auto& target)
                                  {
@@ -198,31 +357,62 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         {
             Handoff(db, plan.installation.id, true);
         }
-        // 明确指定映像路径，命令行仅提供 argv[0]，不经 shell，也不继承 CLI 的管道句柄。
-        if (!CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
-                            path.parent_path().c_str(), &startup, &process))
+        const auto started = StartProcess(executable, arguments, folder, environment, false);
+        if (const auto* error = std::get_if<Error>(&started))
         {
-            const auto code = GetLastError();
-            if (launcher)
+            Handoff(db, plan.installation.id, false);
+            for (const auto child : before)
             {
-                Handoff(db, plan.installation.id, false);
+                StopProcess(child);
             }
-            if (code == ERROR_ELEVATION_REQUIRED || code == ERROR_ACCESS_DENIED)
-            {
-                return Error(5, "LAUNCH_DENIED", "系统拒绝启动，请检查程序权限。AtriBox 不会自动提权");
-            }
-            return Error(1, "LAUNCH_FAILED", "无法创建游戏进程，Windows 错误码 " + std::to_string(code));
+            return *error;
         }
-        std::unique_ptr<void, decltype(&CloseHandle)> thread(process.hThread, CloseHandle);
-        std::unique_ptr<void, decltype(&CloseHandle)> child(process.hProcess, CloseHandle);
-        plan.pid = process.dwProcessId;
+        plan.pid = std::get<ProcessResult>(started).process.pid;
         if (plan.monitoring)
         {
-            // 缩短直接启动到首次采样的间隔。启动器的交接仍由后台继续观察。
             const auto sampled = ControlWorker(library.File(), WorkerAction::Checkpoint);
             plan.monitoring =
                 std::holds_alternative<WorkerStatus>(sampled) && std::get<WorkerStatus>(sampled).pid != 0;
         }
+        std::vector<ProcessIdentity> after;
+        try
+        {
+            after = Actions(actions, "after");
+        }
+        catch (const Error& error)
+        {
+            for (const auto child : before)
+            {
+                StopProcess(child);
+            }
+            return error;
+        }
+        auto auxiliaries = before;
+        auxiliaries.insert(auxiliaries.end(), after.begin(), after.end());
+        if (lifecycle)
+        {
+            nlohmann::json payload;
+            payload["installation"] = plan.installation.id;
+            payload["auxiliaries"] = nlohmann::json::array();
+            for (const auto identity : auxiliaries)
+            {
+                payload["auxiliaries"].push_back({{"pid", identity.pid}, {"created", identity.created}});
+            }
+            payload["actions"] = actions;
+            const auto tracked = ControlWorker(library.File(), WorkerAction::Register, payload);
+            if (std::holds_alternative<Error>(tracked))
+            {
+                for (const auto identity : auxiliaries)
+                {
+                    StopProcess(identity);
+                }
+                return Error(15, "WORKER_REQUIRED", "无法将辅助进程交给本档案后台跟踪", true);
+            }
+        }
+        auto remember = db.Prepare("UPDATE installations SET last_preset=? WHERE id=?");
+        remember.Bind(1, plan.preset_id);
+        remember.Bind(2, plan.installation.id);
+        remember.Step();
         return result;
     }
     catch (const Error& error)

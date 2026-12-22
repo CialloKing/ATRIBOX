@@ -1,4 +1,8 @@
 #include "application/privacy.hpp"
+#include <QtGlobal>
+#ifdef Q_OS_WIN
+#include "application/presets.hpp"
+#endif
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
 #include "import.hpp"
@@ -18,6 +22,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMenu>
+#include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
 #include <QSemaphore>
@@ -320,6 +325,30 @@ int main(int argc, char** argv)
     }
 
     const auto directory = FilePath(profile.path());
+#ifdef Q_OS_WIN
+    const atri::Library presetLibrary(directory / "atri.db");
+    const auto games = std::get<atri::Games>(presetLibrary.List());
+    if (games.size() != 1 || games.front().editions.front().installations.size() != 1)
+    {
+        return 27;
+    }
+    const auto installation = games.front().editions.front().installations.front().id;
+    const atri::LaunchPresets presets(presetLibrary, installation);
+    atri::LaunchPresets::Json definition;
+    definition["name"] = "桌面审阅";
+    definition["arguments"] = atri::LaunchPresets::Json::array({"--version"});
+    definition["environment"] = {{"GAME_TEST_VALUE", "visible-in-review"}};
+    const auto imported = presets.Import(definition, games.front().revision);
+    if (std::holds_alternative<atri::Error>(imported))
+    {
+        return 28;
+    }
+    const auto presetId = std::get<atri::LaunchPresets::Json>(imported).at("id").get<std::string>();
+    if (std::get<atri::LaunchPresets::Json>(presets.Show(presetId)).at("trusted"))
+    {
+        return 29;
+    }
+#endif
     LibraryWindow window(directory);
     window.show();
     app.processEvents();
@@ -330,6 +359,33 @@ int main(int argc, char** argv)
     {
         return 3;
     }
+#ifdef Q_OS_WIN
+    auto* launchPresets = window.findChild<QComboBox*>("launchPresets");
+    auto* reviewPreset = window.findChild<QPushButton*>("reviewLaunchPreset");
+    if (!launchPresets || !reviewPreset || launchPresets->count() != 2 ||
+        launchPresets->currentData().toString() != "direct")
+    {
+        return 27;
+    }
+    launchPresets->setCurrentIndex(launchPresets->findData(QString::fromStdString(presetId)));
+    bool reviewed = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                           if (dialog && dialog->objectName() == "presetTrustReview")
+                           {
+                               reviewed = dialog->detailedText().contains("桌面审阅") &&
+                                          dialog->detailedText().contains("visible-in-review");
+                               dialog->button(QMessageBox::Cancel)->click();
+                           }
+                       });
+    reviewPreset->click();
+    if (!reviewed || std::get<atri::LaunchPresets::Json>(presets.Show(presetId)).at("trusted"))
+    {
+        return 27;
+    }
+#endif
     if (!CheckCrop(window, profile.path(), items->currentItem()->data(Qt::UserRole).toString()))
     {
         return 23;

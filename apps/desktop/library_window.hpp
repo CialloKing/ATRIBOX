@@ -109,9 +109,12 @@ class LibraryWindow : public QWidget
 #ifdef Q_OS_WIN
     void RegisterCapture();
     void CaptureWindow();
+    bool ReviewPreset(bool launch, atri::LaunchRequest* request = nullptr);
     bool hotkey_ = false;
     bool capturing_ = false;
 
+    QComboBox* launchPresets_;
+    QPushButton* reviewPreset_;
     QPushButton* launch_;
     void AfterLaunch(const std::string& game);
     void ResumeGame(const std::string& id);

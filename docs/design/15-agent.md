@@ -24,10 +24,12 @@ $grant = (& $cli --data-dir $profileDir agent grant --game $gameId --ttl 1800 --
 
 ## 一次性审批
 
-1. 助手以 `--dry-run` 预览，例如 `game remove --id <作品ID> --if-revision 3 --dry-run --json`。保存返回的 `plan_id`、`expires` 和 `approval_state`。启动还需指定安装实例。
+1. 助手以 `--dry-run` 预览，例如 `game remove --id <作品ID> --if-revision 3 --dry-run --json`。保存返回的 `plan_id`、`expires` 和 `approval_state`。启动还需指定安装实例。Windows 启动预览另返回 `preset_id` 和 `preset_review`，确认时将它们作为 `--preset` 与 `--preset-review` 原样带回。未信任或已变化的方案须由本机用户先审阅处理。
 2. 所有者在独立终端用 `agent plans --json` 查看请求、对象、变更和有效期。用 `agent approve --id <计划ID> --yes` 批准，或用 `agent deny --id <计划ID> --yes` 拒绝。已预授权的计划直接进入 approved。
 3. 助手保持原参数，移除 `--dry-run`，传 `--approval <计划ID> --yes`。只有同一授权能使用计划。凭据与计划同时有效才可执行，计划最长 600 秒。缺权限退出 5，缺批准退出 6，参数或数据变化退出 7。执行前先核销计划，执行失败后需重新预览。
 4. 恢复额外核对存档内容、规则和目标快照。本机用户继续使用 `save restore` 或 `save recover` 返回的 `plan` 和 `--plan`。助手的 `plan_id` 由审批服务另行签发。同步复核本地记录修订和目标批次或 Git 引用。预览后的新变化需要再次确认。
+
+启动方案管理命令仅限本机 CLI 所有者。`preset import` 保存为未信任方案，`preset trust`、`preset revoke`、`preset default` 和 `preset remove` 都要求 `--yes`。Agent 无权信任方案；遇到 `PRESET_UNTRUSTED` 时停止启动并请本机用户处理。助手的启动审批还绑定方案 ID 和审阅指纹，预览后发生变化时必须重新开始。
 
 ## 幂等、任务和事件
 

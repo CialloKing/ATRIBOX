@@ -1,6 +1,7 @@
 #include "library_window.hpp"
 
 #include "application/journal.hpp"
+#include "application/presets.hpp"
 #include "application/privacy.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
@@ -655,6 +656,23 @@ QWidget* LibraryWindow::Details()
     programs_->setAccessibleName(Ui("安装实例", "Installation", "インストール先"));
     programs_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     layout->addWidget(programs_);
+#ifdef Q_OS_WIN
+    auto* presetRow = new QHBoxLayout;
+    launchPresets_ = new QComboBox;
+    launchPresets_->setObjectName("launchPresets");
+    launchPresets_->setAccessibleName(Ui("启动方案", "Launch preset", "起動設定"));
+    launchPresets_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    reviewPreset_ = Button(Ui("审阅", "Review", "確認"), "link");
+    reviewPreset_->setObjectName("reviewLaunchPreset");
+    presetRow->addWidget(launchPresets_, 1);
+    presetRow->addWidget(reviewPreset_);
+    layout->addLayout(presetRow);
+    connect(reviewPreset_, &QPushButton::clicked, this,
+            [this]
+            {
+                ReviewPreset(false);
+            });
+#endif
     path_ = Label("");
     path_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     path_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -969,6 +987,53 @@ void LibraryWindow::ShowProgram()
     path_->setVisible(!path.isEmpty());
     programs_->setEnabled(programs_->count() > 1);
 #ifdef Q_OS_WIN
+    launchPresets_->clear();
+    const auto installation = programs_->currentData().toString().toStdString();
+    launchPresets_->setEnabled(!installation.empty());
+    reviewPreset_->setEnabled(!installation.empty());
+    if (!installation.empty())
+    {
+        const LaunchPresets presets(library_, installation);
+        const auto result = presets.List();
+        if (const auto* error = std::get_if<Error>(&result))
+        {
+            launchPresets_->addItem(Text(error->code));
+            launchPresets_->setEnabled(false);
+            reviewPreset_->setEnabled(false);
+        }
+        else
+        {
+            const auto& info = std::get<LaunchPresets::Json>(result);
+            const auto defaultPreset = info.at("default_preset").get<std::string>();
+            const auto lastPreset = info.at("last_preset").get<std::string>();
+            QString direct = Ui("直接启动", "Direct", "直接起動");
+            if (defaultPreset == "direct")
+            {
+                direct += Ui(" · 默认", " · Default", " · 既定");
+            }
+            if (lastPreset == "direct")
+            {
+                direct += Ui(" · 最近", " · Recent", " · 最近");
+            }
+            launchPresets_->addItem(direct, "direct");
+            for (const auto& preset : info.at("presets"))
+            {
+                const auto id = preset.at("id").get<std::string>();
+                auto name = Text(preset.at("name").get<std::string>());
+                if (id == defaultPreset)
+                {
+                    name += Ui(" · 默认", " · Default", " · 既定");
+                }
+                if (id == lastPreset)
+                {
+                    name += Ui(" · 最近", " · Recent", " · 最近");
+                }
+                launchPresets_->addItem(name, Text(id));
+            }
+            const auto selected = lastPreset.empty() ? defaultPreset : lastPreset;
+            launchPresets_->setCurrentIndex(qMax(0, launchPresets_->findData(Text(selected))));
+        }
+    }
     UpdateLaunch();
 #endif
 }
@@ -1007,6 +1072,98 @@ void LibraryWindow::Report(const Error& error)
 }
 
 #ifdef Q_OS_WIN
+bool LibraryWindow::ReviewPreset(bool launch, LaunchRequest* request)
+{
+    const auto* game = Current();
+    const auto installation = programs_->currentData().toString().toStdString();
+    const auto id = launchPresets_->currentData().toString().toStdString();
+    if (!game || installation.empty() || id.empty())
+    {
+        return false;
+    }
+    const LaunchPresets presets(library_, installation);
+    const auto result = presets.Show(id);
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        Report(*error);
+        return false;
+    }
+    const auto& profile = std::get<LaunchPresets::Json>(result);
+    if (profile.contains("error"))
+    {
+        Report(Error(3, profile.at("error").get<std::string>(), profile.at("message").get<std::string>()));
+        return false;
+    }
+    const auto details = Text(profile.dump(2));
+    if (profile.at("trusted").get<bool>())
+    {
+        if (!launch)
+        {
+            QMessageBox dialog(QMessageBox::Information,
+                               Ui("启动方案审阅", "Launch preset review", "起動設定の確認"),
+                               Ui("此方案已由本机用户信任。", "This preset is trusted by the local user.",
+                                  "この設定はローカルユーザーが信頼済みです。"),
+                               QMessageBox::Close, this);
+            dialog.setDetailedText(details);
+            dialog.exec();
+            return false;
+        }
+        if (request)
+        {
+            request->installation_id = installation;
+            request->expected_revision = game->revision;
+            request->confirmed = true;
+            request->preset_id = profile.at("id").get<std::string>();
+            request->preset_review = profile.at("review").get<std::string>();
+        }
+        return true;
+    }
+
+    QMessageBox dialog(QMessageBox::Warning,
+                       Ui("审阅并信任启动方案", "Review and trust launch preset", "起動設定を確認して信頼"),
+                       Ui("方案中的程序和动作会在本机运行。请先检查下面的内容。",
+                          "Programs and actions in this preset will run locally. Review the details first.",
+                          "設定内のプログラムと動作は本機で実行されます。内容を確認してください。"),
+                       QMessageBox::NoButton, this);
+    dialog.setObjectName("presetTrustReview");
+    dialog.setInformativeText(Ui("环境变量会保存在本机档案并传给启动进程，请勿填写密码或令牌。",
+                                 "Environment values are stored in this local profile and passed to launched "
+                                 "processes. Avoid passwords and tokens.",
+                                 "環境変数は本機のプロファイルに保存され、起動プロセスへ渡されます。パスワー"
+                                 "ドやトークンは入力しないでください。"));
+    dialog.setDetailedText(details);
+    auto* trust = dialog.addButton(launch ? Ui("信任并启动", "Trust and launch", "信頼して起動")
+                                          : Ui("信任方案", "Trust preset", "設定を信頼"),
+                                   QMessageBox::AcceptRole);
+    dialog.addButton(QMessageBox::Cancel);
+    dialog.exec();
+    if (dialog.clickedButton() != trust)
+    {
+        return false;
+    }
+    const auto changed =
+        presets.Change(PresetChange::Trust, id, game->revision, profile.at("review").get<std::string>());
+    if (const auto* error = std::get_if<Error>(&changed))
+    {
+        Report(*error);
+        return false;
+    }
+    const auto revision = std::get<LaunchPresets::Json>(changed).at("revision").get<std::int64_t>();
+    if (request)
+    {
+        request->installation_id = installation;
+        request->expected_revision = revision;
+        request->confirmed = true;
+        request->preset_id = profile.at("id").get<std::string>();
+        request->preset_review = profile.at("review").get<std::string>();
+    }
+    else
+    {
+        Refresh(game->id, true);
+    }
+    return launch;
+}
+
 void LibraryWindow::UpdateLaunch()
 {
     const auto id = programs_->currentData().toString().toStdString();
@@ -1038,6 +1195,11 @@ void LibraryWindow::StartGame()
         return;
     }
     const auto id = programs_->currentData().toString().toStdString();
+    LaunchRequest request;
+    if (!ReviewPreset(true, &request))
+    {
+        return;
+    }
     // 切换时重新核对进程。刚好退出时不能把切换操作变成一次启动。
     const auto live = GameState(library_, id, true);
     if (const auto* error = std::get_if<Error>(&live))
@@ -1055,7 +1217,7 @@ void LibraryWindow::StartGame()
     UpdateLaunch();
     RunAsync(
         *this,
-        [library = library_, gameId = game->id, request = LaunchRequest(id, game->revision, false, true)]
+        [library = library_, gameId = game->id, request]
         {
             return Launch(library, gameId, request);
         },

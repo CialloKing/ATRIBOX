@@ -81,7 +81,14 @@
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
-| game launch | 仅 Windows。--id 与 --dry-run 预览，多实例时指定 --installation。确认时以 --yes 替换 --dry-run，并传入 --installation 和 --if-revision |
+| game launch | 仅 Windows。--id 与 --dry-run 预览，多实例时指定 --installation。预览返回 preset_id、preset_name、preset_review 和 working_directory。确认时传相同的 --installation、--if-revision、--preset、--preset-review 和 --yes |
+| preset list | 仅 Windows。--installation，列出方案、默认方案和最近成功使用的方案 |
+| preset show | 仅 Windows。--installation、--id，返回完整定义、程序内容哈希、trusted 和 review 指纹 |
+| preset import | 仅 Windows。--installation、--if-revision、--file，可用 --replace 指定要替换的方案。导入后处于未信任状态 |
+| preset trust | 仅 Windows。--installation、--if-revision、--id、--review 和 --yes。review 必须来自本机当前方案审阅 |
+| preset revoke | 仅 Windows。--installation、--if-revision、--id 和 --yes。撤销后清除默认与最近选择 |
+| preset default | 仅 Windows。--installation、--if-revision、--id 和 --yes。自定义方案须先信任，使用 direct 恢复直接启动 |
+| preset remove | 仅 Windows。--installation、--if-revision、--id 和 --yes |
 | metadata search | --source 和 --query，联网查候选，不写入本地档案 |
 | metadata show | --id，离线查看 external_ids、当前字段 fields 和来源明细 alternatives |
 | metadata bind | --id、--source、--external-id，可重复 --also 来源:ID。--dry-run 预览，--yes 与 --if-revision 确认整组关联 |
@@ -115,7 +122,11 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 game add 和 game install 登记本机程序时可指定 --steam-app-id。确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。仅绑定 Steam 商店资料不会改变启动方式。
 
-启动预览返回 id、revision、edition、installation_id、executable、working_directory、dry_run 和空 pid。请核对程序与工作目录，确认后使用同一档案、作品、安装实例和修订。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 AMBIGUOUS_INSTALLATION，缺少确认信息返回 CONFIRMATION_REQUIRED，修订已变化返回 REVISION_CONFLICT。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
+启动预览返回 id、revision、edition、installation_id、executable、working_directory、preset_id、preset_name、preset_review、dry_run 和空 pid。确认时原样传回安装实例、作品修订、方案 ID 与审阅指纹。方案或关联程序在预览后变化会返回 `PRESET_CHANGED`。未信任方案返回 `PRESET_UNTRUSTED`，缺少转区程序或辅助程序分别返回 `LOCALE_TOOL_NOT_FOUND` 或 `ACTION_NOT_FOUND`。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 `AMBIGUOUS_INSTALLATION`，缺少确认信息返回 `CONFIRMATION_REQUIRED`，修订已变化返回 `REVISION_CONFLICT`。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
+
+启动方案只能由本机所有者管理。导入不会执行动作。审阅会显示程序路径、参数、环境变量和可执行文件内容哈希。环境变量存于本机 SQLite 且未加密，请勿保存凭据。只有本机所有者明确审阅并使用 `preset trust --yes` 后，方案才能启动。撤销或移除当前默认方案会恢复 `direct` 并清空最近选择。数据库恢复会清除方案信任。
+
+自定义参数按独立值传递。转区程序的参数排在游戏 EXE 路径和方案参数之前，工作目录留空时使用游戏程序目录。Steam 安装实例不支持自定义参数、工作目录、环境、转区工具或辅助动作。退出动作或需要随游戏退出清理辅助进程的方案要求后台可用，后台无法启动时会在运行游戏前返回 `WORKER_REQUIRED`。后台异常退出后不能保证退出动作和辅助进程清理。启动后或退出阶段发生 `abort` 时只停止后续动作，已经启动的游戏不会被回滚关闭。
 
 按 last_played 或 play_seconds 排序的列表另附这两个字段，未游玩时分别为 null 和 0。
 

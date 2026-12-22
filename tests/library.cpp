@@ -6,15 +6,21 @@
 #include "application/discovery.hpp"
 #include "application/journal.hpp"
 #include "application/launch.hpp"
+#include "application/presets.hpp"
 #include "application/privacy.hpp"
 #include "application/recognition.hpp"
 #include "application/saves.hpp"
 #include "application/sessions.hpp"
 #include "application/sources.hpp"
 #include "application/statistics.hpp"
+#include "application/worker.hpp"
 #include "core/content.hpp"
 #include "core/path.hpp"
 #include "database/database.hpp"
+#ifdef _WIN32
+#include "platform/process.hpp"
+#include "platform/windows.hpp"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -25,6 +31,7 @@
 
 namespace fs = std::filesystem;
 using namespace atri;
+using Json = nlohmann::json;
 
 namespace
 {
@@ -44,6 +51,361 @@ template <class T> T Value(Result<T> result)
     }
     return std::get<T>(std::move(result));
 }
+
+#ifdef _WIN32
+fs::path testExecutable;
+
+void CopyExecutable(const fs::path& target)
+{
+    fs::create_directories(target.parent_path());
+    fs::copy_file(testExecutable, target, fs::copy_options::overwrite_existing);
+}
+
+Json WaitDocument(const fs::path& file)
+{
+    for (int i = 0; i < 120; ++i)
+    {
+        if (fs::is_regular_file(file))
+        {
+            std::ifstream input(file, std::ios::binary);
+            const auto value = Json::parse(input, nullptr, false);
+            if (!value.is_discarded())
+            {
+                return value;
+            }
+        }
+        Sleep(25);
+    }
+    throw std::runtime_error("controlled process did not write " + Utf8(file));
+}
+
+std::int64_t Revision(const Library& library, const std::string& id)
+{
+    return Value(library.Show(id)).revision;
+}
+
+struct WorkerStop
+{
+    fs::path file;
+    ~WorkerStop()
+    {
+        ControlWorker(file, WorkerAction::Stop);
+    }
+};
+
+void CheckPresets(const fs::path& root)
+{
+    Library library(root / "atri.db");
+    WorkerStop stop{library.File()};
+    const auto gamePath = root / "game" / "atribox-game.exe";
+    const auto localePath = root / "tools" / u8"locale runner.exe";
+    const auto actionPath = root / "actions" / u8"辅助 工具.exe";
+    const auto helperPath = root / "managed" / "helper.exe";
+    const auto preexistingPath = root / "outside" / "helper.exe";
+    for (const auto& path : {gamePath, localePath, actionPath, helperPath, preexistingPath})
+    {
+        CopyExecutable(path);
+    }
+    const auto work = root / u8"工作 目录";
+    fs::create_directories(work);
+    const auto gameLog = root / u8"游戏 结果.json";
+    const auto localeLog = root / "locale.json";
+    const auto beforeLog = root / "before.json";
+    const auto afterLog = root / "after.json";
+    const auto exitLog = root / "exit.json";
+    const auto managedLog = root / "managed.json";
+    const auto preexistingLog = root / "preexisting.json";
+    const auto game = Value(library.Add("方案", "本机", gamePath));
+    const auto installation = game.editions.front().installations.front().id;
+    LaunchPresets presets(library, installation);
+
+    const auto existing = Value(StartProcess(
+        preexistingPath, {"--fixture", Utf8(preexistingLog), "--sleep-ms", "30000"}, {}, {}, false));
+    const auto helper = [&](const fs::path& program, const fs::path& output, bool wait, bool close,
+                            int delay = 0, std::string failure = "abort", std::string phase = "before")
+    {
+        return LaunchPresets::Json{
+            {"phase", std::move(phase)},
+            {"program", Utf8(program)},
+            {"arguments", close ? Json::array({"--fixture", Utf8(output), "--sleep-ms", "30000"})
+                                : Json::array({"--fixture", Utf8(output)})},
+            {"wait", wait},
+            {"delay_ms", delay},
+            {"on_failure", std::move(failure)},
+            {"close_on_exit", close}};
+    };
+
+    LaunchPresets::Json definition;
+    definition["name"] = "日文";
+    definition["working_directory"] = Utf8(work);
+    definition["arguments"] = {"--fixture", Utf8(gameLog), "two words", "東京", "a\"b", "--sleep-ms", "350"};
+    definition["environment"] = {{"GAME_TEST_VALUE", "非 ASCII 环境"}};
+    definition["locale_tool"] = {{"program", Utf8(localePath)},
+                                 {"arguments", {"--fixture", Utf8(localeLog)}}};
+    auto continueAction = helper(actionPath, root / "continue.json", true, false, 0, "continue");
+    continueAction["arguments"].push_back("--exit-code");
+    continueAction["arguments"].push_back("7");
+    definition["actions"] = {continueAction,
+                             helper(actionPath, beforeLog, true, false),
+                             helper(actionPath, afterLog, true, false, 1000, "abort", "after"),
+                             helper(helperPath, managedLog, false, true),
+                             {{"phase", "exit"},
+                              {"program", Utf8(actionPath)},
+                              {"arguments", {"--fixture", Utf8(exitLog)}},
+                              {"wait", true},
+                              {"delay_ms", 0},
+                              {"on_failure", "continue"},
+                              {"close_on_exit", false}}};
+    const auto originalToolDigest = HashFile(localePath).digest;
+    const auto id = Value(presets.Import(definition, Revision(library, game.id))).at("id").get<std::string>();
+    const auto initial = Value(presets.Show(id));
+    Require(!initial.at("trusted"), "imported preset was trusted automatically");
+    Value(presets.Change(PresetChange::Trust, id, Revision(library, game.id), initial.at("review")));
+    Value(presets.Change(PresetChange::SetDefault, id, Revision(library, game.id)));
+    Require(Value(presets.Show("")).at("id") == id && Value(presets.Show(id)).at("trusted"),
+            "default selection or trust persistence");
+
+    LaunchRequest request;
+    request.installation_id = installation;
+    request.expected_revision = Revision(library, game.id);
+    request.preview = true;
+    const auto preview = Value(Launch(library, game.id, request));
+    Require(preview.preset_id == id, "preview did not resolve the default preset");
+    request.preview = false;
+    request.confirmed = true;
+    request.preset_id = preview.preset_id;
+    request.preset_review = preview.preset_review;
+    const auto launched = Value(Launch(library, game.id, request));
+    Require(launched.pid.has_value(), "confirmed preset did not launch");
+
+    const auto gameResult = WaitDocument(gameLog);
+    const auto expectedArgs =
+        Json::array({"--fixture", Utf8(gameLog), "two words", "東京", "a\"b", "--sleep-ms", "350"});
+    Require(gameResult.at("arguments") == expectedArgs &&
+                gameResult.at("directory") == Utf8(fs::canonical(work)) &&
+                gameResult.at("environment") == "非 ASCII 环境",
+            "arguments, working directory or environment changed across CreateProcessW");
+    const auto localeResult = WaitDocument(localeLog);
+    Require(localeResult.at("arguments").at(0) == "--fixture" &&
+                localeResult.at("arguments").at(2) == Utf8(gamePath) &&
+                localeResult.at("arguments").at(3) == "--fixture" &&
+                localeResult.at("arguments").at(5) == "two words" &&
+                localeResult.at("arguments").at(6) == "東京" && localeResult.at("arguments").at(7) == "a\"b",
+            "locale tool lost argument boundaries");
+    WaitDocument(root / "continue.json");
+    const auto before = WaitDocument(beforeLog);
+    const auto after = WaitDocument(afterLog);
+    Require(before.at("created").get<std::uint64_t>() < gameResult.at("created").get<std::uint64_t>() &&
+                gameResult.at("created").get<std::uint64_t>() < after.at("created").get<std::uint64_t>(),
+            "before and after actions ran out of order");
+    const auto managed = WaitDocument(managedLog);
+    WaitDocument(exitLog);
+    const ProcessIdentity localeIdentity(localeResult.at("pid").get<std::uint32_t>(),
+                                         localeResult.at("created").get<std::uint64_t>());
+    for (int i = 0; i < 120 && ProcessMatches(localeIdentity); ++i)
+    {
+        Sleep(25);
+    }
+    Require(!ProcessMatches(localeIdentity), "locale tool did not finish its child");
+    const ProcessIdentity managedIdentity(managed.at("pid").get<std::uint32_t>(),
+                                          managed.at("created").get<std::uint64_t>());
+    for (int i = 0; i < 120 && ProcessMatches(managedIdentity); ++i)
+    {
+        Sleep(50);
+    }
+    Require(!ProcessMatches(managedIdentity), "this launch's auxiliary process was not closed");
+    Require(ProcessMatches(existing.process), "pre-existing same-name helper was closed");
+    StopProcess(existing.process);
+
+    auto abortDefinition = definition;
+    abortDefinition["name"] = "失败时停止";
+    abortDefinition["arguments"][1] = Utf8(root / "aborted-game.json");
+    auto abortAction = helper(actionPath, root / "abort.json", true, false);
+    abortAction["arguments"].push_back("--exit-code");
+    abortAction["arguments"].push_back("9");
+    abortDefinition["actions"] = Json::array();
+    abortDefinition["actions"].push_back(abortAction);
+    const auto abortImport = presets.Import(abortDefinition, Revision(library, game.id));
+    if (const auto* error = std::get_if<Error>(&abortImport))
+    {
+        throw std::runtime_error("abort import: " + error->code + " " + error->message);
+    }
+    const auto abortId = std::get<LaunchPresets::Json>(abortImport).at("id").get<std::string>();
+    const auto abortReviewResult = presets.Show(abortId);
+    if (const auto* error = std::get_if<Error>(&abortReviewResult))
+    {
+        throw std::runtime_error("abort show: " + error->code + " " + error->message);
+    }
+    const auto abortReview = std::get<LaunchPresets::Json>(abortReviewResult);
+    const auto trustAbort =
+        presets.Change(PresetChange::Trust, abortId, Revision(library, game.id), abortReview.at("review"));
+    if (const auto* error = std::get_if<Error>(&trustAbort))
+    {
+        throw std::runtime_error("abort trust: " + error->code + " " + error->message);
+    }
+    request.expected_revision = Revision(library, game.id);
+    request.preview = true;
+    request.preset_id = abortId;
+    const auto abortPlan = Value(Launch(library, game.id, request));
+    request.preview = false;
+    request.preset_review = abortPlan.preset_review;
+    const auto aborted = Launch(library, game.id, request);
+    Require(std::get_if<Error>(&aborted) && std::get<Error>(aborted).code == "ACTION_FAILED" &&
+                !fs::exists(root / "aborted-game.json"),
+            "abort policy allowed the game to start");
+
+    const auto afterFailureGame = root / "after-failure-game.json";
+    const auto afterFailureHelper = root / "after-failure-helper.json";
+    LaunchPresets::Json afterFailureDefinition;
+    afterFailureDefinition["name"] = "启动后失败清理";
+    afterFailureDefinition["arguments"] =
+        Json::array({"--fixture", Utf8(afterFailureGame), "--sleep-ms", "350"});
+    auto managedBeforeFailure = helper(helperPath, afterFailureHelper, false, true);
+    auto failAfterLaunch =
+        helper(actionPath, root / "after-failure-action.json", true, false, 0, "abort", "after");
+    failAfterLaunch["arguments"].push_back("--exit-code");
+    failAfterLaunch["arguments"].push_back("9");
+    afterFailureDefinition["actions"] = Json::array({managedBeforeFailure, failAfterLaunch});
+    const auto afterFailureId =
+        Value(presets.Import(afterFailureDefinition, Revision(library, game.id))).at("id").get<std::string>();
+    const auto afterFailureReview = Value(presets.Show(afterFailureId));
+    Value(presets.Change(PresetChange::Trust, afterFailureId, Revision(library, game.id),
+                         afterFailureReview.at("review")));
+    request.installation_id = installation;
+    request.expected_revision = Revision(library, game.id);
+    request.preview = true;
+    request.preset_id = afterFailureId;
+    const auto afterFailurePlan = Value(Launch(library, game.id, request));
+    request.preview = false;
+    request.preset_review = afterFailurePlan.preset_review;
+    const auto afterFailureLaunch = Launch(library, game.id, request);
+    const auto afterFailureGameResult = WaitDocument(afterFailureGame);
+    Require(std::get_if<Error>(&afterFailureLaunch) &&
+                std::get<Error>(afterFailureLaunch).code == "ACTION_FAILED" &&
+                afterFailureGameResult.at("arguments").size() > 1,
+            "after-action failure did not report the running game");
+    const auto managedAfterFailure = WaitDocument(afterFailureHelper);
+    const ProcessIdentity managedAfterFailureIdentity(managedAfterFailure.at("pid").get<std::uint32_t>(),
+                                                      managedAfterFailure.at("created").get<std::uint64_t>());
+    for (int i = 0; i < 120 && ProcessMatches(managedAfterFailureIdentity); ++i)
+    {
+        Sleep(50);
+    }
+    Require(!ProcessMatches(managedAfterFailureIdentity),
+            "after-action failure left a managed pre-launch helper running");
+
+    const auto revision = Revision(library, game.id);
+    {
+        std::ofstream replaced(localePath, std::ios::binary | std::ios::trunc);
+        replaced << "replaced";
+    }
+    Require(HashFile(localePath).digest != originalToolDigest, "test did not replace the locale tool bytes");
+    const auto changedReview = Value(presets.Show(id));
+    const auto retrust = presets.Change(PresetChange::Trust, id, revision, initial.at("review"));
+    const auto* retrustError = std::get_if<Error>(&retrust);
+    Require(!changedReview.at("trusted") && retrustError && retrustError->code == "PLAN_CHANGED",
+            "changed locale program retained prior trust: " +
+                (retrustError ? retrustError->code : "unexpected success"));
+    request.expected_revision = Revision(library, game.id);
+    request.preset_id = id;
+    request.preset_review.clear();
+    Require(std::get<Error>(Launch(library, game.id, request)).code == "PRESET_UNTRUSTED",
+            "changed locale program remained launchable");
+    fs::remove(localePath);
+    const auto missingTool = Launch(library, game.id, request);
+    Require(std::get_if<Error>(&missingTool) && std::get<Error>(missingTool).code == "LOCALE_TOOL_NOT_FOUND",
+            "missing locale tool did not return a corrective error");
+    Value(presets.Change(PresetChange::Revoke, id, Revision(library, game.id)));
+    const auto fallback = Value(presets.Show(""));
+    const auto selections = Value(presets.List());
+    Require(fallback.at("id") == "direct" && selections.at("last_preset") == "",
+            "revoking the selected preset did not restore direct launch");
+
+    const auto steamGame = Value(library.Add("Steam动作限制", "默认版", helperPath, "480"));
+    const auto& steamInstallation = steamGame.editions.front().installations.front().id;
+    const LaunchPresets steamPresets(library, steamInstallation);
+    LaunchPresets::Json steamDefinition;
+    steamDefinition["name"] = "不支持的动作";
+    steamDefinition["actions"] = Json::array({helper(actionPath, root / "steam-action.json", true, false)});
+    const auto steamImport = steamPresets.Import(steamDefinition, steamGame.revision);
+    Require(std::get_if<Error>(&steamImport) &&
+                std::get<Error>(steamImport).code == "STEAM_PRESET_UNSUPPORTED",
+            "Steam preset accepted unsupported auxiliary actions");
+}
+
+int Fixture(int argc, wchar_t** wideArgv)
+{
+    std::vector<std::string> converted;
+    converted.reserve(argc);
+    for (int i = 0; i < argc; ++i)
+    {
+        converted.push_back(Utf8(fs::path(wideArgv[i])));
+    }
+    const auto arg = [&](int index) -> const std::string&
+    {
+        return converted.at(static_cast<std::size_t>(index));
+    };
+    if (argc < 3 || arg(1) != "--fixture")
+    {
+        return -1;
+    }
+    Json result;
+    auto args = Json::array();
+    for (int i = 1; i < argc; ++i)
+    {
+        args.push_back(arg(i));
+    }
+    result["arguments"] = std::move(args);
+    result["pid"] = GetCurrentProcessId();
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+    {
+        return 90;
+    }
+    result["created"] = (static_cast<std::uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+    std::wstring current(32768, L'\0');
+    const auto size = GetCurrentDirectoryW(static_cast<DWORD>(current.size()), current.data());
+    if (!size || size >= current.size())
+    {
+        return 91;
+    }
+    result["directory"] = Utf8(current.substr(0, size));
+    std::wstring environment(32768, L'\0');
+    const auto length = GetEnvironmentVariableW(L"GAME_TEST_VALUE", environment.data(),
+                                                static_cast<DWORD>(environment.size()));
+    result["environment"] = length && length < environment.size() ? Utf8(environment.substr(0, length)) : "";
+    {
+        std::ofstream output(FromUtf8(arg(2)), std::ios::binary);
+        output << result.dump();
+    }
+    for (int i = 3; i + 1 < argc; ++i)
+    {
+        if (arg(i) == "--sleep-ms")
+        {
+            Sleep(static_cast<DWORD>(std::stoi(arg(i + 1))));
+        }
+        if (arg(i) == "--exit-code")
+        {
+            return std::stoi(arg(i + 1));
+        }
+    }
+    if (argc > 3 && FromUtf8(arg(3)).extension() == ".exe")
+    {
+        std::vector<std::string> childArguments;
+        for (int i = 4; i < argc; ++i)
+        {
+            childArguments.push_back(arg(i));
+        }
+        const auto child = StartProcess(FromUtf8(arg(3)), childArguments, fs::current_path(), {}, true);
+        if (const auto* error = std::get_if<Error>(&child))
+        {
+            return error->exit_code;
+        }
+        return *std::get<ProcessResult>(child).exit_code;
+    }
+    return 0;
+}
+#endif
 
 void CheckLibrary(const fs::path& root)
 {
@@ -533,8 +895,26 @@ void CheckSessions(const fs::path& root)
 }
 } // namespace
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv)
+{
+    const auto fixture = Fixture(argc, argv);
+    if (fixture >= 0)
+    {
+        return fixture;
+    }
+    std::wstring executable(32768, L'\0');
+    const auto executableSize =
+        GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    if (!executableSize || executableSize >= executable.size())
+    {
+        return 2;
+    }
+    testExecutable = fs::canonical(executable.substr(0, executableSize));
+#else
 int main()
 {
+#endif
     const auto name =
         "atribox-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     // macOS 的临时目录通常经 /var 链接到 /private/var，测试与生产一样拒绝目录跳转。
@@ -546,6 +926,9 @@ int main()
     try
     {
         CheckLibrary(root);
+#ifdef _WIN32
+        CheckPresets(root);
+#endif
         CheckMetadata(root);
         CheckSessions(root);
         CheckSaves(root);

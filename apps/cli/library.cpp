@@ -2,10 +2,13 @@
 #include "application/collections.hpp"
 #include "application/discovery.hpp"
 #include "application/launch.hpp"
+#include "application/presets.hpp"
 #include "application/worker.hpp"
 #include "core/path.hpp"
 
 #include "commands.hpp"
+
+#include <fstream>
 
 namespace atri::cli
 {
@@ -218,8 +221,39 @@ struct Options : std::enable_shared_from_this<Options>
         launch->add_option("--if-revision", request.expected_revision, "预览中的作品修订")
             ->check(CLI::PositiveNumber);
         auto* dryRun = launch->add_flag("--dry-run", request.preview, "只检查并展示启动方案");
-        launch->add_flag("--yes", request.confirmed, "确认启动，需要 --installation 和 --if-revision")
+        launch->add_option("--preset", request.preset_id, "dry-run 返回的方案 ID，direct 表示直接启动");
+        launch->add_option("--preset-review", request.preset_review, "dry-run 返回的方案内容指纹");
+        launch
+            ->add_flag("--yes", request.confirmed,
+                       "确认启动，需要 --installation、--if-revision、--preset 和 --preset-review")
             ->excludes(dryRun);
+        auto* presets = app.add_subcommand("preset", "管理本机安装实例的启动方案")->require_subcommand(1, 1);
+        auto* showPresets = presets->add_subcommand("list", "列出方案、默认方案和最近使用方案");
+        auto* showPreset = presets->add_subcommand("show", "显示方案程序、参数、环境和审阅指纹");
+        auto* importPreset = presets->add_subcommand("import", "从 JSON 文件导入禁用状态的方案");
+        auto* trustPreset = presets->add_subcommand("trust", "由本机用户确认审阅指定方案");
+        auto* revokePreset = presets->add_subcommand("revoke", "撤销方案信任并恢复直接启动");
+        auto* defaultPreset = presets->add_subcommand("default", "设置或恢复该安装实例的默认方案");
+        auto* removePreset = presets->add_subcommand("remove", "移除该安装实例的方案");
+        showPresets->add_option("--installation", request.installation_id)->required();
+        showPreset->add_option("--installation", request.installation_id)->required();
+        showPreset->add_option("--id", request.preset_id)->required();
+        for (auto* op : {importPreset, trustPreset, revokePreset, defaultPreset, removePreset})
+        {
+            op->add_option("--installation", request.installation_id)->required();
+            op->add_option("--if-revision", request.expected_revision)
+                ->required()
+                ->check(CLI::PositiveNumber);
+        }
+        importPreset->add_option("--file", root)->required();
+        importPreset->add_option("--replace", request.preset_id);
+        for (auto* op : {trustPreset, revokePreset, defaultPreset, removePreset})
+        {
+            op->add_option("--id", request.preset_id)->required();
+            op->add_flag("--yes", confirmed, "确认本机启动方案变更");
+        }
+        trustPreset->add_option("--review", request.preset_review)->required();
+        BindGroup(presets, command);
 #endif
 
 #ifdef _WIN32
@@ -254,6 +288,43 @@ struct Options : std::enable_shared_from_this<Options>
     Json Run(const Library& library, [[maybe_unused]] const std::string& domain, const std::string& action)
     {
 #ifdef _WIN32
+        if (domain == "preset")
+        {
+            LaunchPresets presets(library, request.installation_id);
+            if (action == "list")
+            {
+                return Unwrap(presets.List());
+            }
+            if (action == "show")
+            {
+                return Unwrap(presets.Show(request.preset_id));
+            }
+            if (action == "import")
+            {
+                const auto path = FromUtf8(root);
+                if (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) > 256 * 1024)
+                {
+                    throw Error(2, "INVALID_PRESET", "请选择不超过 256 KiB 的 JSON 方案文件");
+                }
+                std::ifstream input(path, std::ios::binary);
+                const auto definition = Json::parse(input, nullptr, false);
+                if (!definition.is_object())
+                {
+                    throw Error(2, "INVALID_PRESET", "无法解析 JSON 方案");
+                }
+                return Unwrap(presets.Import(definition, *request.expected_revision, request.preset_id));
+            }
+            if (!confirmed)
+            {
+                throw Error(6, "CONFIRMATION_REQUIRED", "修改本机启动方案需要 --yes 确认");
+            }
+            const auto change = action == "trust"     ? PresetChange::Trust
+                                : action == "revoke"  ? PresetChange::Revoke
+                                : action == "default" ? PresetChange::SetDefault
+                                                      : PresetChange::Remove;
+            return Unwrap(
+                presets.Change(change, request.preset_id, *request.expected_revision, request.preset_review));
+        }
         if (domain == "daemon")
         {
 
@@ -401,6 +472,9 @@ struct Options : std::enable_shared_from_this<Options>
             data["installation_id"] = info.installation.id;
             data["executable"] = info.installation.executable;
             data["working_directory"] = info.working_directory;
+            data["preset_id"] = info.preset_id;
+            data["preset_name"] = info.preset_name;
+            data["preset_review"] = info.preset_review;
             if (!info.installation.steam_app_id.empty())
             {
                 data["steam_app_id"] = info.installation.steam_app_id;

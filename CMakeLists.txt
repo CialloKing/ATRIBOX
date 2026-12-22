@@ -92,8 +92,9 @@ target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json
                       PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3
                               pugixml::pugixml unofficial-sodium::sodium zstd::libzstd_static)
 if(WIN32)
-    target_link_libraries(atribox-core PRIVATE winhttp version)
-    target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/platform/process_windows.cpp
+    target_link_libraries(atribox-core PRIVATE winhttp version crypt32)
+    target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/application/presets_windows.cpp
+                                        src/platform/process_windows.cpp
                                         src/platform/registry_windows.cpp
                                         src/application/autosave_windows.cpp
                                         src/application/worker_windows.cpp src/application/watch_windows.cpp)
@@ -124,6 +125,9 @@ endif()
 if(BUILD_TESTING)
     add_executable(atribox-library-test tests/library.cpp)
     target_link_libraries(atribox-library-test PRIVATE atribox-core)
+    if(WIN32)
+        add_dependencies(atribox-library-test atriboxd)
+    endif()
     add_test(NAME library.lifecycle COMMAND atribox-library-test)
     add_test(NAME cli.contract COMMAND ${CMAKE_COMMAND}
         "-DCLI=$<TARGET_FILE:atribox-cli>" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.cmake")
