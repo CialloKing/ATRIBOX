@@ -32,16 +32,11 @@ struct Rules
             }
             return Unwrap(saves.Configure(installation, rules, revision, preview, confirmed));
         }
-        auto result = Unwrap(saves.Rules(installation, action == "detect"));
         if (action == "export")
         {
-            if (result.at("rules").is_null())
-            {
-                throw Error(3, "RULE_NOT_FOUND", "没有已确认的规则");
-            }
-            return result.at("rules");
+            return Unwrap(saves.ExportRules(installation));
         }
-        return result;
+        return Unwrap(saves.Rules(installation, action == "detect"));
     }
 };
 struct Snapshots
@@ -102,7 +97,7 @@ void RegisterSaves(CLI::App& app, Command& command)
     auto* group = app.add_subcommand("rule", "检测和管理存档位置")->require_subcommand(1, 1);
     group->add_subcommand("detect", "列出可能的存档位置，不确认任何路径");
     group->add_subcommand("show", "查看已确认规则和实际位置");
-    group->add_subcommand("export", "输出当前 JSON 规则");
+    group->add_subcommand("export", "输出使用根变量的可交换 JSON 规则");
     auto* load = group->add_subcommand("import", "预览或确认规则");
     load->add_option("--file", rules->file)->required();
     load->add_option("--if-revision", rules->revision, "作品修订")->required()->check(CLI::PositiveNumber);

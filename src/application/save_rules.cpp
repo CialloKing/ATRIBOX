@@ -28,10 +28,10 @@ fs::path BasePath(const Scope& scope, const std::string& name)
     {
         return scope.executable.parent_path();
     }
-    if (name == "steam_userdata" && !scope.steam.empty())
+    if (name == "steam_userdata")
     {
         auto parent = scope.executable.parent_path();
-        while (parent != parent.root_path())
+        while (!scope.steam.empty() && parent != parent.root_path())
         {
             if (storage::PathKey(parent.filename()) == "steamapps")
             {
@@ -87,7 +87,56 @@ fs::path BasePath(const Scope& scope, const std::string& name)
         }
     }
 #endif
-    InvalidRule();
+    throw Error(2, "SAVE_BASE_UNAVAILABLE", "当前系统无法解析此存档根变量");
+}
+
+void MakePortable(const Scope& scope, Json& item, std::size_t index)
+{
+    // 本机允许手工指定绝对位置。只输出能在另一台设备重新解析的变量和相对选择器。
+    if (item.at("base") == "absolute")
+    {
+        const auto& location = scope.roots.at(index).location;
+        // clang-format off
+        static constexpr const char* variables[] =
+        {
+            "game", "steam_userdata", "saved_games", "documents", "roaming", "local", "profile"
+        };
+        // clang-format on
+        for (const auto* variable : variables)
+        {
+            fs::path folder;
+            try
+            {
+                folder = BasePath(scope, variable);
+            }
+            catch (const Error& error)
+            {
+                if (error.code == "SAVE_BASE_UNAVAILABLE" || error.code == "STEAM_USERDATA_UNKNOWN")
+                {
+                    continue;
+                }
+                throw;
+            }
+            const auto relative = location.lexically_relative(folder);
+            if (relative.empty() || relative == "." || *relative.begin() == "..")
+            {
+                continue;
+            }
+            const auto bytes = relative.generic_u8string();
+            item["base"] = variable;
+            item["path"] = std::string(bytes.begin(), bytes.end());
+            break;
+        }
+    }
+    const auto absolute = [](const std::string& mask)
+    {
+        return mask.starts_with('/') || mask.starts_with('\\') || mask.find(':') != std::string::npos;
+    };
+    if (item.at("base") == "absolute" || std::ranges::any_of(scope.roots.at(index).exclude, absolute))
+    {
+        throw Error(2, "NON_PORTABLE_RULE",
+                    "roots[" + std::to_string(index) + "] 含无法交换的本机路径，请改用根变量和相对路径");
+    }
 }
 
 } // namespace
@@ -115,8 +164,11 @@ namespace
 void Resolve(Scope& scope, const fs::path& file)
 {
     auto& rules = scope.definition;
-    if (rules.at("schema_version") != 1 || !rules.at("roots").is_array() || rules.at("roots").empty() ||
-        rules.at("roots").size() > 64)
+    if (rules.at("schema_version") != 1)
+    {
+        throw Error(11, "UNSUPPORTED_RULE_SCHEMA", "不支持该存档规则的 schema_version");
+    }
+    if (!rules.at("roots").is_array() || rules.at("roots").empty() || rules.at("roots").size() > 64)
     {
         InvalidRule();
     }
@@ -147,7 +199,7 @@ void Resolve(Scope& scope, const fs::path& file)
     rules["interval_minutes"] = interval;
     const auto profile = fs::canonical(file).parent_path();
     scope.roots.clear();
-    for (const auto& item : rules.at("roots"))
+    const auto append = [&](const Json& item)
     {
         Root root;
         root.id = item.at("id").get<std::string>();
@@ -222,6 +274,24 @@ void Resolve(Scope& scope, const fs::path& file)
             }
         }
         scope.roots.push_back(std::move(root));
+    };
+    for (const auto& item : rules.at("roots"))
+    {
+        try
+        {
+            append(item);
+        }
+        catch (const Error& error)
+        {
+            throw Error(error.exit_code, error.code,
+                        "roots[" + std::to_string(scope.roots.size()) + "] " + error.message,
+                        error.retryable);
+        }
+        catch (const Json::exception&)
+        {
+            throw Error(2, "INVALID_SAVE_RULE",
+                        "roots[" + std::to_string(scope.roots.size()) + "] 缺少字段或字段类型无效");
+        }
     }
 }
 } // namespace
@@ -342,6 +412,21 @@ Result<Saves::Json> Saves::Rules(const std::string& installation, bool detect) c
             }
             return result;
         });
+}
+
+Result<Saves::Json> Saves::ExportRules(const std::string& installation) const
+{
+    return save::Apply(file_, Access::Read,
+                       [&](Database& db)
+                       {
+                           auto scope = save::Load(db, file_, installation);
+                           auto& roots = scope.definition.at("roots");
+                           for (std::size_t i = 0; i < roots.size(); ++i)
+                           {
+                               save::MakePortable(scope, roots.at(i), i);
+                           }
+                           return scope.definition;
+                       });
 }
 
 Result<Saves::Json> Saves::Configure(const std::string& installation, const Json& rules,

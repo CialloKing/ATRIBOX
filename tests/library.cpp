@@ -726,7 +726,13 @@ void CheckSaves(const fs::path& root)
     Saves saves(file);
     const auto rule = Saves::Json::parse(
         R"({"schema_version":1,"roots":[{"id":"slot","kind":"file","base":"game","path":"slot.bin"}]})");
-    Value(saves.Configure(installation, rule, game.revision, false, true));
+    auto localRule = rule;
+    localRule["roots"][0]["base"] = "absolute";
+    localRule["roots"][0]["path"] = Utf8(slot);
+    Value(saves.Configure(installation, localRule, game.revision, false, true));
+    Require(Value(saves.ExportRules(installation)).at("roots") == rule.at("roots") &&
+                Value(saves.Rules(installation)).at("rules").at("roots") == localRule.at("roots"),
+            "portable rule export leaked a local path or changed the original");
     const auto id = Value(saves.Backup(installation)).at("id").get<std::string>();
     std::ofstream(slot) << "changed";
     Require(Value(saves.Compare(installation, "", id)).size() == 1, "missing save diff");

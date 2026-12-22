@@ -330,6 +330,13 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         &output, &QPushButton::clicked, &dialog,
         [&]
         {
+            const auto rules = saves.ExportRules(installation);
+            if (const auto* error = std::get_if<Error>(&rules))
+            {
+                QMessageBox::warning(&dialog, Ui("导出规则", "Export rules", "ルールを書き出す"),
+                                     QString::fromStdString(error->message));
+                return;
+            }
             QSaveFile target(QFileDialog::getSaveFileName(&dialog,
                                                           Ui("导出规则", "Export rules", "ルールを書き出す"),
                                                           "save-rules.json", "JSON (*.json)"));
@@ -337,7 +344,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             {
                 return;
             }
-            const auto bytes = QByteArray::fromStdString(info.at("rules").dump(2));
+            const auto bytes = QByteArray::fromStdString(std::get<Json>(rules).dump(2));
             if (!target.open(QIODevice::WriteOnly) || target.write(bytes) != bytes.size() || !target.commit())
             {
                 QMessageBox::warning(&dialog, Ui("导出规则", "Export rules", "ルールを書き出す"),

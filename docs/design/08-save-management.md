@@ -22,7 +22,12 @@
 }
 ```
 
-`base` 可以是 game、profile、documents、roaming、local、saved_games 或 steam_userdata。相对路径使用正斜杠。absolute 是本机手动指定的绝对位置，交换前请检查路径信息。Windows 当前用户注册表使用 hkcu 与 registry 类型，路径从 Software 下的厂商和产品子树开始。各根必须独立，不能覆盖程序或活动档案。导入先用 --dry-run，核对 resolved 后用相同的作品修订和 --yes 确认。
+`base` 可以是 game、profile、documents、roaming、local、saved_games 或 steam_userdata。相对路径使用正斜杠。Windows 当前用户注册表使用 hkcu 与 registry 类型，路径从 Software 下的厂商和产品子树开始。各根必须独立，不能覆盖程序或活动档案。导入先用 --dry-run，核对 resolved 后用相同的作品修订和 --yes 确认。
+
+桌面和 `rule export` 导出已保存的规则。手工选择的 absolute 位置会优先转为游戏目录或已知系统目录下的相对路径，原规则不变。无法转换或排除项含绝对路径时返回 NON_PORTABLE_RULE，不输出本机路径。交换前仍应检查自定义名称、相对目录和排除项。
+
+导入不支持的规则版本返回 UNSUPPORTED_RULE_SCHEMA。无法解析根变量时返回 SAVE_BASE_UNAVAILABLE 或 STEAM_USERDATA_UNKNOWN。单个位置的问题用从 0 开始的 roots 下标定位。解析失败不会覆盖已确认的规则。
+
 ## 后台备份
 
 通过 ATRIBOX 启动会按需运行后台。从资源管理器启动前可用 daemon start 开启持续监听。只有实际运行的安装实例使用已确认的规则。用 rule show 查看 activity 和 last_result。运行期间为 playing，等待退出备份为 pending，空闲为 idle。上次结果为 saved、unchanged 或具体错误码。

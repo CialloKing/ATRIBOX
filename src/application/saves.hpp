@@ -25,6 +25,7 @@ class Saves
     using Json = nlohmann::json;
     ATRIBOX_API explicit Saves(std::filesystem::path database);
     ATRIBOX_API Result<Json> Rules(const std::string& installation, bool detect = false) const;
+    ATRIBOX_API Result<Json> ExportRules(const std::string& installation) const;
     ATRIBOX_API Result<Json> Backup(const std::string& installation, const std::string& name = "",
                                     std::int64_t automaticEvent = 0) const;
     ATRIBOX_API Result<Json> List(const std::string& installation) const;
