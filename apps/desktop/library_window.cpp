@@ -7,6 +7,7 @@
 #include "async.hpp"
 #include "game_list.hpp"
 #include "sync.hpp"
+#include "theme.hpp"
 #include "ui.hpp"
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
@@ -36,62 +37,6 @@
 namespace
 {
 using namespace atri;
-
-const auto libraryStyle = R"qss(
-    QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: #203652; }
-    #window, QListWidget, QScrollArea { background: #f5f8fc; border: none; }
-    #header { background: white; border-bottom: 1px solid #e0e9f3; }
-    QSplitter::handle { background: #dce5f0; }
-    QSplitter::handle:hover { background: #368ceb; }
-    #panel { background: white; border-left: 1px solid #e0e9f3; }
-    #brand { font: bold 23px "Segoe UI"; color: #1b3557; }
-    #heading { font-size: 22px; font-weight: bold; }
-    #title { font-size: 20px; font-weight: bold; }
-    #caption { color: #607894; font-size: 13px; }
-    #small { color: #607894; font: 12px "Consolas"; }
-    #empty { color: #5a7697; font-size: 16px; }
-    #link, #editCover { color: #1e6cc4; border: none; padding: 0 4px; min-height: 26px; }
-    #link:hover, #editCover:hover { background: #ebf4ff; }
-    QMenu { background: white; border: 1px solid #dce5f0; padding: 4px; }
-    QMenu::item { padding: 7px 18px; }
-    QMenu::item:selected { background: #e6f2ff; }
-    QLineEdit, QPushButton, QComboBox {
-        border: 1px solid #dce5f0; background: white; border-radius: 7px;
-        padding: 0 12px; min-height: 34px;
-    }
-    QLineEdit { selection-background-color: #368ceb; }
-    /* 箭头区和右内边距合计保持 28px，外框只由下拉框绘制。 */
-    QComboBox { padding-right: 4px; }
-    QComboBox::drop-down { border: none; width: 24px; }
-    QComboBox::down-arrow {
-        width: 8px; height: 4px;
-        background: qconicalgradient(cx: 0.5, cy: 1, angle: 0,
-            stop: 0.16 transparent, stop: 0.19 #607894, stop: 0.31 #607894, stop: 0.34 transparent);
-    }
-    QPushButton:hover, QComboBox:hover, QLineEdit:focus { border-color: #368ceb; }
-    QComboBox:focus { border-color: #619fe2; }
-    QPushButton { outline: none; }
-    QPushButton:checked, QPushButton:pressed { background: #e1f0ff; color: #1666bf; border-color: #88bdf7; }
-    QPushButton#primary { background: #287ee0; border-color: #287ee0; color: white; font-weight: bold; }
-    QPushButton#primary:hover { background: #1d6dc9; border-color: #1d6dc9; }
-    QPushButton#primary:disabled { background: #edf2f8; border-color: #edf2f8; color: #7287a0; }
-    QPushButton[keyboardFocus="true"]:focus {
-        border: 2px solid #368ceb; padding: 0 11px; min-height: 32px;
-    }
-    QPushButton#primary[keyboardFocus="true"]:focus { border: 2px solid #1b3557; }
-    QPushButton#link[keyboardFocus="true"]:focus, QPushButton#editCover[keyboardFocus="true"]:focus {
-        border: 2px solid #368ceb; padding: 0 2px; min-height: 22px;
-    }
-    QComboBox:focus, QLineEdit:focus, QListWidget:focus { outline: 2px solid #368ceb; outline-offset: -2px; }
-    QComboBox QAbstractItemView { background: white; selection-background-color: #e1f0ff; selection-color: #1666bf; }
-    QTableWidget, QPlainTextEdit { background: palette(base); border: 1px solid #dce5f0; padding: 4px; }
-    QTableWidget::item:selected, QListWidget::item:selected { background: #e1f0ff; color: #1666bf; }
-    QHeaderView::section { padding: 7px; background: palette(base); color: #607894; border: none; }
-    QScrollBar:vertical { width: 9px; background: transparent; }
-    QScrollBar::handle:vertical { background: #cdd9e8; border-radius: 4px; min-height: 28px; }
-    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-    QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }
-)qss";
 
 QString Text(const std::string& value)
 {
@@ -984,9 +929,7 @@ void LibraryWindow::ShowDetails()
     const auto& status = StatusFor(Text(game->status));
     status_->setText(QString("●  ") + status.name);
     status_->setStyleSheet(
-        QString("color: %1;")
-            .arg(
-                QColor(status.color).lighter(palette().base().color().lightness() < 128 ? 155 : 100).name()));
+        QString("color: %1;").arg(ReadableColor(QColor(status.color), palette().base().color()).name()));
     const auto date = QDateTime::fromString(Text(game->created_at), Qt::ISODateWithMs).toLocalTime();
     added_->setText(Ui("添加于  ", "Added  ", "追加日  ") + date.toString("yyyy-MM-dd"));
     QPixmap banner(art_->size() * devicePixelRatioF());
@@ -1445,50 +1388,5 @@ void LibraryWindow::StartGame()
 
 void LibraryWindow::Appearance()
 {
-    const auto theme = settings_.value("theme", 0).toInt();
-    auto* hints = qApp->styleHints();
-    if (theme == 2)
-    {
-        hints->unsetColorScheme();
-    }
-    else
-    {
-        hints->setColorScheme(theme == 1 ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
-    }
-    const bool dark = theme == 1 || (theme == 2 && hints->colorScheme() == Qt::ColorScheme::Dark);
-    QString style = libraryStyle;
-    auto palette = qApp->style()->standardPalette();
-    const QColor text(dark ? "#e1ebfa" : "#203652");
-    const QColor base(dark ? "#19212f" : "#ffffff");
-    palette.setColor(QPalette::Window, dark ? QColor("#10141c") : QColor("#f5f8fc"));
-    palette.setColor(QPalette::Base, base);
-    palette.setColor(QPalette::Button, base);
-    palette.setColor(QPalette::Text, text);
-    palette.setColor(QPalette::WindowText, text);
-    palette.setColor(QPalette::ButtonText, text);
-    palette.setColor(QPalette::PlaceholderText, dark ? QColor("#a6b9d1") : QColor("#607894"));
-    palette.setColor(QPalette::Highlight, dark ? QColor("#274870") : QColor("#368ceb"));
-    palette.setColor(QPalette::HighlightedText, Qt::white);
-    qApp->setPalette(palette);
-    if (dark)
-    {
-        style.replace("background: white", "background: #19212f");
-        style.replace("#f5f8fc", "#10141c")
-            .replace("#203652", "#e1ebfa")
-            .replace("#1b3557", "#ecf4ff")
-            .replace("#607894", "#a6b9d1")
-            .replace("#5a7697", "#b5c7df")
-            .replace("#368ceb", "#69b5ff")
-            .replace("#1e6cc4", "#69b5ff")
-            .replace("#1666bf", "#b5dcff")
-            .replace("#e0e9f3", "#2b394e")
-            .replace("#dce5f0", "#394a63")
-            .replace("#e6f2ff", "#274870")
-            .replace("#ebf4ff", "#253752")
-            .replace("#e1f0ff", "#274870")
-            .replace("#edf2f8", "#222e40")
-            .replace("#cdd9e8", "#415575");
-    }
-    setStyleSheet(style);
-    QPixmapCache::setCacheLimit((settings_.value("performance", false).toBool() ? 12 : 48) * 1024);
+    ApplyTheme(*this, settings_);
 }

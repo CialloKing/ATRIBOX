@@ -1,6 +1,7 @@
 #include "game_list.hpp"
 
 #include "artwork.hpp"
+#include "theme.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
@@ -65,12 +66,12 @@ class GameDelegate : public QStyledItemDelegate
         const bool focus = option.state.testFlag(QStyle::State_HasFocus);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(selected ? QPen(QColor("#368ceb"), 2) : QPen(Qt::NoPen));
+        painter->setPen(selected ? QPen(option.palette.color(QPalette::Accent), 2) : QPen(Qt::NoPen));
+        auto background = option.palette.window().color();
         if (!grid || selected || option.state.testFlag(QStyle::State_MouseOver))
         {
-            painter->setBrush(selected ? option.palette.base().color().lightness() < 128 ? QColor("#274870")
-                                                                                         : QColor("#e6f2ff")
-                                       : option.palette.base().color());
+            background = selected ? option.palette.alternateBase().color() : option.palette.base().color();
+            painter->setBrush(background);
             painter->drawRoundedRect(rect, 12, 12);
         }
 
@@ -108,8 +109,7 @@ class GameDelegate : public QStyledItemDelegate
         font.setBold(false);
         font.setPixelSize(12);
         painter->setFont(font);
-        painter->setPen(
-            QColor(status.color).lighter(option.palette.base().color().lightness() < 128 ? 155 : 100));
+        painter->setPen(ReadableColor(QColor(status.color), background));
         painter->drawText(QRect(x, y + 24, 86, 18), Qt::AlignVCenter, QString("●  ") + status.name);
         painter->setPen(option.palette.color(QPalette::PlaceholderText));
         painter->drawText(QRect(x + 87, y + 24, width - 87, 18), Qt::AlignVCenter,
