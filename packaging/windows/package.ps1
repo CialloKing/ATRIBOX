@@ -19,6 +19,7 @@ foreach ($type in 'headless','portable') {
     $preset = if ($type -eq 'portable') { 'windows-desktop' } else { 'windows-release' }
     $dir = "$work/$type"
     cmake --install "$root/build/$preset" --prefix $dir | Out-Null
+    if (!(Test-Path -LiteralPath "$dir/atribox-core.dll" -PathType Leaf)) { throw 'Missing shared core library' }
     Copy-Item -Path "$($crt[0].FullName)/*.dll" -Destination $dir
     Copy-Item -LiteralPath "$PSScriptRoot/update.ps1" -Destination $dir
     Copy-Item -LiteralPath "$root/docs/design/17-build-release.md" -Destination $dir

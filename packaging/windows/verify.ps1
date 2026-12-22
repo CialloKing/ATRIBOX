@@ -65,6 +65,7 @@ function Invoke-AtriSetup([string]$File,[string]$Arguments) {
 function Test-AtriPackage([string]$Type) {
     $dir = "$work\$Type"
     $tool = "$dir\atribox-cli.exe"
+    if (!(Test-Path -LiteralPath "$dir\atribox-core.dll" -PathType Leaf)) { throw 'Shared core library missing' }
     if (($Type -eq 'portable') -ne (Test-Path -LiteralPath "$dir\portable.flag")) { throw 'Unexpected portable mode' }
     if (Get-ChildItem -LiteralPath $dir -Filter '*-test.exe' -Recurse) { throw 'Test executable shipped' }
     if ($Type -eq 'headless' -and (Get-ChildItem -LiteralPath $dir -Filter 'Qt*.dll')) { throw 'Unexpected Qt library' }

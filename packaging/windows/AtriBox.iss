@@ -50,7 +50,7 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\AtriBox\command"; ValueType
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
-  Dir, Data: String;
+  Dir, Data, ToolDir: String;
 begin
   Dir := ExpandConstant('{app}');
   Data := ExpandConstant('{localappdata}\AtriBox\data');
@@ -59,15 +59,13 @@ begin
   else if FileExists(Dir + '\atribox-cli.exe') and FileExists(Data + '\atri.db') then
   begin
     // Run only the bundled tool. An existing installation may be writable by another account.
-    ExtractTemporaryFile('msvcp140.dll');
-    ExtractTemporaryFile('msvcp140_1.dll');
-    ExtractTemporaryFile('msvcp140_2.dll');
-    ExtractTemporaryFile('msvcp140_atomic_wait.dll');
-    ExtractTemporaryFile('vcruntime140.dll');
-    ExtractTemporaryFile('vcruntime140_1.dll');
-    ExtractTemporaryFile('atribox-cli.exe');
-    if not Exec(ExpandConstant('{tmp}\atribox-cli.exe'), '--data-dir "' + Data +
-        '" database backup --before-upgrade --quiet', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Code)
+    // The bundled backup tool shares the core and third-party runtime libraries.
+    // Bulk extraction preserves the unexpanded destination directory.
+    ExtractTemporaryFiles('{app}\*.dll');
+    ExtractTemporaryFiles('{app}\atribox-cli.exe');
+    ToolDir := ExpandConstant('{tmp}') + '\{app}';
+    if not Exec(ToolDir + '\atribox-cli.exe', '--data-dir "' + Data +
+        '" database backup --before-upgrade --quiet', ToolDir, SW_HIDE, ewWaitUntilTerminated, Code)
         or (Code <> 0) then
       Result := 'The database backup failed. Close AtriBox and check the profile before upgrading.';
   end;
