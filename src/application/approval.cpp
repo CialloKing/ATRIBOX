@@ -185,11 +185,11 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
         }
         if (user.scope.at("root") != "")
         {
-            if (op == "game.launch" || op == "game.unlink" || op == "rule.detect")
+            if (op == "game.launch" || op == "game.unlink" || op == "rule.detect" || op == "rule.observe")
             {
                 Inside(user, local.executable);
             }
-            if ((op.starts_with("save.") && op != "save.list") || op == "rule.show")
+            if ((op.starts_with("save.") && op != "save.list") || op == "rule.show" || op == "rule.detect")
             {
                 CheckRoots(user, Value(Saves(library.File()).Rules(local.installation)));
             }

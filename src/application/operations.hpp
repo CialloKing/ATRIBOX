@@ -30,6 +30,7 @@ inline const Operation* FindOperation(std::string_view id)
         Operation("metadata.show", "离线查看来源、锁定和有效字段", "read"),
         Operation("review.show", "读取个人记录", "read"),
         Operation("save.list", "查看版本的快照时间线", "read"),
+        Operation("rule.observe", "在游戏目录内采样文件大小和时间，比较两次采样的新增与变化", "read"),
         Operation("session.list", "列出会话", "read"),
         Operation("route.list", "按作品列出，默认隐藏剧透", "read"),
         Operation("screenshot.list", "按作品列出，默认隐藏剧透", "read"),

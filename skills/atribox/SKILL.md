@@ -34,6 +34,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 同步 v2 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。
 - 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。保留孤立引用和当前存档，修复需另行授权。
 - `save.list` 的 sync 只包含已授权目标上次确认的结果，需同时说明 checked_at。空数组不能证明远端缺少该快照。
+- 识别时先看 `rule.detect` 的 confirmed 项和排除范围，再向用户说明候选的 category、evidence 和 confidence。获准比较运行前后变化时，在授权目录内用 `rule.observe` 采样，游戏退出后用 file 指向保存的首轮 JSON。仅建议用户确认过的选择器，不自动纳入缓存、截图、机器设置或注册表。
 - 交换存档规则由所有者导出。遇到 NON_PORTABLE_RULE 时核对指定的 roots 项，避免直接分享 `rule.show` 中的本机路径。导入前确认所有 resolved 位置均在授权范围内，说明 expire_after_next 中预计于下次新建自动快照时淘汰的记录。
 - 本体传输限所有者在桌面或 CLI 逐款选择非 Git 目标。提醒玩家核对 included、excluded 与 transfer.upload_bytes，CLI 可用 --sync-state 复核预览。只导出到新目录。
 - 通过 `sync.inspect` 的 scopes 查看远端版本的 Git 占用。不同版本可共享内容，目标总量读取顶层字段。remote_physical_bytes 为 null 时报告未知。独立清理仅由所有者在桌面或 CLI 使用 `sync clean` 预览并确认，提示核对 remove 列表、异常标签和保留数，可达体积变化不代表实际回收量。

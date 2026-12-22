@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <set>
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -384,31 +383,7 @@ Result<Saves::Json> Saves::Rules(const std::string& installation, bool detect) c
             }
             if (detect)
             {
-                auto& candidates = result["candidates"] = Json::array();
-                std::set<std::string> seen;
-                auto catalog = db.Prepare("SELECT engine,marker,candidate FROM rule_catalog UNION ALL "
-                                          "SELECT 'local','','savedata' UNION ALL SELECT 'local','','save' "
-                                          "UNION ALL SELECT 'local','','saves'");
-                const auto dir = scope.executable.parent_path();
-                while (catalog.Step())
-                {
-                    if (!catalog.Text(1).empty() && !save::fs::exists(Below(dir, catalog.Text(1))))
-                    {
-                        continue;
-                    }
-                    const auto path = Below(dir, catalog.Text(2));
-                    if (!save::fs::is_directory(path) || !seen.insert(storage::PathKey(path)).second)
-                    {
-                        continue;
-                    }
-                    Json candidate;
-                    candidate["engine"] = catalog.Text(0);
-                    candidate["location"] = Utf8(path);
-                    candidate["root"]["id"] = "save" + std::to_string(seen.size());
-                    candidate["root"]["base"] = "game";
-                    candidate["root"]["path"] = catalog.Text(2);
-                    candidates.push_back(std::move(candidate));
-                }
+                result["candidates"] = save::Candidates(db, scope);
             }
             return result;
         });

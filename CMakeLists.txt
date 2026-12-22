@@ -78,6 +78,7 @@ add_library(atribox-core SHARED
     src/application/privacy.cpp
     src/application/remotes.cpp
     src/application/save_rules.cpp
+    src/application/save_detection.cpp
     src/application/snapshot.cpp
     src/application/save_files.cpp
     src/application/restore.cpp

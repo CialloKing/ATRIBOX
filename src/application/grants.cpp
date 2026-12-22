@@ -53,7 +53,8 @@ Json Grant(Database& db, const Json& catalog, const Json& args)
             throw Error(5, "PERMISSION_DENIED", "操作未开放给助手");
         }
         if ((op.starts_with("sync.") && !args.contains("remote")) ||
-            ((op == "library.scan" || op == "rule.import" || op == "game.relocate" || op == "game.install") &&
+            ((op == "library.scan" || op == "rule.import" || op == "rule.observe" || op == "game.relocate" ||
+              op == "game.install") &&
              !args.contains("root")) ||
             (catalog.at(op).at("permission") == "approval" && !args.contains("game")) ||
             (op == "game.add" && args.contains("game")) ||

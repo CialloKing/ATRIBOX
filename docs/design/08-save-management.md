@@ -2,7 +2,20 @@
 
 ## 确认范围
 
-依次考虑已确认的用户规则、内置 SQLite 规则、引擎候选和受控的运行前后变化。支持 KiriKiri、Ren'Py、SiglusEngine、RealLive、BGI、Artemis、NScripter、Unity、RPG Maker、TyranoScript 和 NW.js 的识别规划。识别出引擎不代表位置已确认。无需 YAML 或外部规则库。
+`rule detect` 先列出已确认的根，保留原选择器和排除项。随后按 SQLite 引擎标记和常用目录查找候选，同一位置优先显示引擎依据。内置规则覆盖 KiriKiri、Ren'Py、SiglusEngine、RealLive、BGI、Artemis、NScripter、Unity、RPG Maker、TyranoScript 和 NW.js。Windows 还可根据 UnityPlayer.dll 和程序同名的 _Data/app.info 推测当前用户注册表中的厂商和产品子树。只列提示，不在识别时读取注册表。
+
+候选按用途标记为 save、registry、cache、screenshot、settings 或 unknown。confidence 为 confirmed 表示来自已确认规则，medium 和 low 均需核对。evidence 给出根 ID、标记文件、常用目录名或文件变化类型。目录用途是推测，确认前应逐项检查收录和排除范围。
+
+## 对比运行前后的变化
+
+在游戏目录之外保存首次采样的 UTF-8 JSON。手工运行游戏、保存并退出后，执行第二条命令。第二次返回的 candidates 只列出新增和大小或修改时间有变化的文件。两次采样都不会启动游戏、保存规则或创建快照。
+
+```text
+atribox-cli --json rule observe --installation <安装实例> > before.json
+atribox-cli --json rule observe --installation <安装实例> --file before.json
+```
+
+采样只检查程序目录及其下两层子目录，最多访问 4096 项。排除程序本身、以点开头的名称、目录联接、符号链接和活动档案。首轮只返回相对路径与文件元数据的摘要。跳过已删除文件，不读取存档内容，无法发现大小和修改时间均未变的改写。超过上限请手工选择位置。程序路径、安装实例或作品修订有变化时重新采样。
 
 每条规则有作用版本、根变量、相对路径、文件或注册表选择器、用途与排除模式。根包括游戏目录、文档、漫游与本地应用数据、已保存游戏、用户目录和 Steam 用户数据。JSON 交换带 schema_version，导入时解析变量、预览路径和动作。跨目录规则分配独立 root_id。缓存、截图与机器设置单独分类。
 
