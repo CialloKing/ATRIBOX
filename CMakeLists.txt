@@ -162,6 +162,16 @@ foreach(dependency IN ITEMS blake3 cli11 curl libsodium libssh2 nlohmann-json op
             DESTINATION "licenses/${dependency}" COMPONENT Headless)
 endforeach()
 
+if(WIN32)
+    # 三个入口共用一份原生图标，无界面构建不引入 Qt。
+    add_library(atribox-icon OBJECT apps/icons/atribox.rc)
+    target_include_directories(atribox-icon PRIVATE apps/icons)
+    set_source_files_properties(apps/icons/atribox.rc PROPERTIES
+        OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/apps/icons/carrot.ico")
+    target_link_libraries(atribox-cli PRIVATE atribox-icon)
+    target_link_libraries(atriboxd PRIVATE atribox-icon)
+endif()
+
 if(ATRIBOX_DESKTOP)
     add_subdirectory(apps/desktop)
 endif()

@@ -7,6 +7,7 @@ DefaultDirName={autopf}\ATRIBOX
 DefaultGroupName=ATRIBOX
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
+SetupIconFile=..\..\apps\icons\carrot.ico
 UninstallDisplayIcon={app}\ATRIBOX.exe
 OutputDir={#Destination}
 OutputBaseFilename=ATRIBOX-{#Version}-windows-x64-setup

@@ -16,6 +16,13 @@ qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
 qt_add_executable(ATRIBOX WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(ATRIBOX PRIVATE atribox-desktop)
+if(WIN32)
+    target_link_libraries(ATRIBOX PRIVATE atribox-icon)
+elseif(APPLE)
+    target_sources(ATRIBOX PRIVATE ../icons/carrot.icns)
+    set_source_files_properties(../icons/carrot.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(ATRIBOX PROPERTIES MACOSX_BUNDLE_ICON_FILE carrot.icns)
+endif()
 set_target_properties(ATRIBOX PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 atribox_copy_runtime_dlls(ATRIBOX)
 
