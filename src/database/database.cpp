@@ -552,7 +552,7 @@ bool Database::CheckIdentity()
     }
     if (info.Number(0) != 0x41545249)
     {
-        throw Error(11, "FOREIGN_DATABASE", "此数据库不属于 AtriBox");
+        throw Error(11, "FOREIGN_DATABASE", "此数据库不属于 ATRIBOX");
     }
     // user_version 只用于识别空库。同一个开发期编号曾对应多种不兼容的结构。
     if (SchemaDigest(db_.get()) != CurrentSchemaDigest())

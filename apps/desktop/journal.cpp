@@ -236,7 +236,7 @@ void LibraryWindow::ShowJournal()
         route.snapshot = snapshots.currentData().toString().toStdString();
         route.spoiler = spoiler.isChecked();
         if ((remove || route.status == "completed") &&
-            QMessageBox::question(&dialog, "AtriBox",
+            QMessageBox::question(&dialog, brandName,
                                   remove ? Ui("删除这条路线？", "Delete this route?", "削除しますか？")
                                          : Ui("确认这条路线已通关？", "Confirm route completion?",
                                               "このルートをクリア済みにしますか？")) != QMessageBox::Yes)
@@ -414,7 +414,7 @@ void LibraryWindow::ShowGallery()
     connect(&exportImage, &QPushButton::clicked, &dialog,
             [&]
             {
-                const auto path = QFileDialog::getSaveFileName(&dialog, "PNG", "AtriBox.png", "PNG (*.png)");
+                const auto path = QFileDialog::getSaveFileName(&dialog, "PNG", "ATRIBOX.png", "PNG (*.png)");
                 if (!path.isEmpty())
                 {
                     const auto checked = library_.Show(game, records.at("revision").get<std::int64_t>());
@@ -427,7 +427,7 @@ void LibraryWindow::ShowGallery()
                     if (!output.open(QIODevice::WriteOnly) || !original.save(&output, "PNG") ||
                         !output.commit())
                     {
-                        QMessageBox::warning(&dialog, "AtriBox", output.errorString());
+                        QMessageBox::warning(&dialog, brandName, output.errorString());
                     }
                 }
             });

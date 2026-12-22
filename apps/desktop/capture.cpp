@@ -135,7 +135,7 @@ void LibraryWindow::RegisterCapture()
     if (!hotkey_)
     {
         QMessageBox::warning(
-            this, "AtriBox",
+            this, brandName,
             Ui("截图快捷键已被占用", "Capture shortcut unavailable", "撮影キーを登録できません"));
     }
 }

@@ -19,7 +19,7 @@ using namespace atri;
 using Json = Sync::Json;
 std::string Password(QWidget* parent, bool setting)
 {
-    return QInputDialog::getText(parent, "AtriBox",
+    return QInputDialog::getText(parent, brandName,
                                  setting ? Ui("输入隐私口令，首次隐藏时设置",
                                               "Enter a passphrase. First use sets it.",
                                               "パスフレーズを入力。初回に設定します")
@@ -65,14 +65,14 @@ void LibraryWindow::HideGame()
         }
     }
     if (records.at("first_use") &&
-        QInputDialog::getText(this, "AtriBox", Ui("再次输入新口令", "Repeat new passphrase", "もう一度入力"),
+        QInputDialog::getText(this, brandName, Ui("再次输入新口令", "Repeat new passphrase", "もう一度入力"),
                               QLineEdit::Password)
                 .toStdString() != password)
     {
-        QMessageBox::warning(this, "AtriBox", Ui("口令不一致", "Passphrases differ", "一致しません"));
+        QMessageBox::warning(this, brandName, Ui("口令不一致", "Passphrases differ", "一致しません"));
         return;
     }
-    QMessageBox prompt(QMessageBox::Question, "AtriBox",
+    QMessageBox prompt(QMessageBox::Question, brandName,
                        Ui("确认隐藏作品并撤销作品授权？", "Hide this game and revoke scoped grants?",
                           "非表示にして作品の権限を取り消しますか？"),
                        QMessageBox::Yes | QMessageBox::No, this);
@@ -192,7 +192,7 @@ void LibraryWindow::Unlock()
                      "digest.",
                      "非表示の作品を同期しますか？作品名、外部 ID、プログラムの要約値が送信されます。")
                 : Ui("确认执行所选操作？", "Confirm this action?", "実行しますか？");
-        if (QMessageBox::question(&dialog, "AtriBox", message, QMessageBox::Yes | QMessageBox::No,
+        if (QMessageBox::question(&dialog, brandName, message, QMessageBox::Yes | QMessageBox::No,
                                   QMessageBox::No) != QMessageBox::Yes)
         {
             return;

@@ -253,7 +253,7 @@ int Run(CLI::App& app, int argc, char** argv)
 
 int main(int argc, char** argv)
 {
-    CLI::App app("AtriBox 离线游戏库", "atribox-cli");
+    CLI::App app("ATRIBOX 离线游戏库", "atribox-cli");
     argv = app.ensure_utf8(argv);
     auto has = [&](std::string_view flag)
     {

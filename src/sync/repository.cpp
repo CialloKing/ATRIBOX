@@ -220,7 +220,7 @@ Index Repository::Refs() const
     // 空目标允许初始化。非空目标必须已经包含本协议的身份分支，不能接管普通项目。
     if (any && !refs.contains(mainRef))
     {
-        throw Error(7, "FOREIGN_REPOSITORY", "非空目标缺少 AtriBox 数据分支，拒绝写入");
+        throw Error(7, "FOREIGN_REPOSITORY", "非空目标缺少 ATRIBOX 数据分支，拒绝写入");
     }
     return refs;
 }

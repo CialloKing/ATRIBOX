@@ -91,7 +91,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
         dialog.setEnabled(true);
         if (const auto* error = std::get_if<Error>(&result))
         {
-            QMessageBox::warning(&dialog, "AtriBox", QString::fromStdString(error->message));
+            QMessageBox::warning(&dialog, brandName, QString::fromStdString(error->message));
             return;
         }
         const auto& data = std::get<DatabaseBackups::Json>(result);
@@ -107,7 +107,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
                        "%1 に復元しました。\n不足ファイル数 %2。新しいプロファイルを開きますか？"))
                 .arg(path)
                 .arg(data.at("missing_assets").get<qint64>());
-        if (QMessageBox::question(&dialog, "AtriBox", text) == QMessageBox::Yes)
+        if (QMessageBox::question(&dialog, brandName, text) == QMessageBox::Yes)
         {
             QStringList args;
             args << "--data-dir" << path;
@@ -117,8 +117,8 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
             }
             else
             {
-                QMessageBox::warning(&dialog, "AtriBox",
-                                     Ui("启动失败", "Could not start AtriBox", "起動に失敗しました"));
+                QMessageBox::warning(&dialog, brandName,
+                                     Ui("启动失败", "Could not start ATRIBOX", "起動に失敗しました"));
             }
         }
     };
@@ -146,7 +146,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
                 return;
             }
             const auto path =
-                QDir(root).filePath("AtriBox-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"));
+                QDir(root).filePath("ATRIBOX-" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss"));
             const auto prompt =
                 QString(Ui("将创建 %1\n隐私状态回到备份时点，助手和隐私同步授权将撤销。继续？",
                            "Create %1?\nVisibility returns to the backup date. Assistant and private sync "
@@ -155,7 +155,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
                            "を作成します。表示状態は以前の設定に戻り、アシスタントと非公開同期の権限は失効し"
                            "ます。続行しますか？"))
                     .arg(path);
-            if (QMessageBox::question(&dialog, "AtriBox", prompt, QMessageBox::Yes | QMessageBox::Cancel,
+            if (QMessageBox::question(&dialog, brandName, prompt, QMessageBox::Yes | QMessageBox::Cancel,
                                       QMessageBox::Cancel) == QMessageBox::Yes)
             {
                 dialog.setEnabled(false);

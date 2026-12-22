@@ -121,7 +121,7 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
         }
         else if (!name.starts_with("a6-b-") && !name.starts_with("a6-o-"))
         {
-            throw Error(7, "FOREIGN_REPOSITORY", "请选择空目录或独立的 AtriBox 目标");
+            throw Error(7, "FOREIGN_REPOSITORY", "请选择空目录或独立的 ATRIBOX 目标");
         }
     }
     if (!fresh && repository.empty())
@@ -313,7 +313,7 @@ Json TransferStore::Upload(const std::string& domain, const fs::path& source)
                  {
                      if (parts.empty() && pending.empty() && KeyMaterial(bytes))
                      {
-                         throw Error(11, "PRIVATE_FILE", "待传输文件含有 AtriBox 密钥，请移出同步范围");
+                         throw Error(11, "PRIVATE_FILE", "待传输文件含有 ATRIBOX 密钥，请移出同步范围");
                      }
                      pending.append(bytes);
                      if (pending.size() >= maximum)

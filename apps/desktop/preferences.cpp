@@ -122,7 +122,7 @@ void LibraryWindow::Preferences()
         settings_.sync();
         if (settings_.status() != QSettings::NoError)
         {
-            QMessageBox::warning(this, "AtriBox",
+            QMessageBox::warning(this, brandName,
                                  Ui("设置保存失败", "Could not save settings", "設定を保存できません"));
         }
         Rebuild();
@@ -150,10 +150,10 @@ void LibraryWindow::UpdateTray()
         activateWindow();
     };
     auto* menu = new QMenu(this);
-    menu->addAction(Ui("打开 AtriBox", "Open AtriBox", "AtriBox を開く"), this, restore);
+    menu->addAction(Ui("打开 ATRIBOX", "Open ATRIBOX", "ATRIBOX を開く"), this, restore);
     menu->addAction(Ui("退出", "Quit", "終了"), qApp, &QApplication::quit);
     tray_.setIcon(BrandIcon());
-    tray_.setToolTip("AtriBox");
+    tray_.setToolTip(brandName);
     tray_.setContextMenu(menu);
     connect(&tray_, &QSystemTrayIcon::activated, this,
             [restore](QSystemTrayIcon::ActivationReason reason)

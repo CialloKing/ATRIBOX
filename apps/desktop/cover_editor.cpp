@@ -106,7 +106,7 @@ void LibraryWindow::ChooseCover()
         auto next = ReadCover(source);
         if (next.isNull())
         {
-            QMessageBox::warning(&editor, "AtriBox",
+            QMessageBox::warning(&editor, brandName,
                                  Ui("无法读取图片，请检查格式与大小。", "Check the image format and size.",
                                     "画像の形式とサイズを確認してください。"));
             return;
@@ -156,7 +156,7 @@ void LibraryWindow::ChooseCover()
     // 调整已有封面只写入取景参数，反复编辑或撤销都不重新编码图片。
     if (!(replacing ? SaveCover(directory_, id, image, crop) : SaveCrop(directory_, id, crop)))
     {
-        QMessageBox::warning(this, "AtriBox",
+        QMessageBox::warning(this, brandName,
                              Ui("无法保存封面或裁剪设置，请检查档案目录的写入权限。",
                                 "Cannot save cover or crop. Check profile write permissions.",
                                 "表紙または設定の保存に失敗しました。書き込み権限を確認してください。"));

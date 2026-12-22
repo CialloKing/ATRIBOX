@@ -76,7 +76,7 @@ Main ReadMain(const Repository& git, const Index& refs)
     auto files = git.Files(main.root);
     if (!files.contains("atribox.json"))
     {
-        throw Error(7, "FOREIGN_REPOSITORY", "目标缺少 AtriBox 数据标识，拒绝接管现有仓库");
+        throw Error(7, "FOREIGN_REPOSITORY", "目标缺少 ATRIBOX 数据标识，拒绝接管现有仓库");
     }
     const auto identity = Json::parse(git.Read(files.at("atribox.json")));
     Require(identity.at("format") == "atribox/git" && Identifier(identity.at("repository_id")));

@@ -40,7 +40,7 @@ bool ConfigureProxy(CURL* handle, const std::string& url)
     }
 
     using Session = std::unique_ptr<void, decltype(&WinHttpCloseHandle)>;
-    Session session(WinHttpOpen(L"AtriBox", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0),
+    Session session(WinHttpOpen(L"ATRIBOX", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0),
                     WinHttpCloseHandle);
     if (!session)
     {
@@ -156,7 +156,7 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     }
 #endif
     curl_easy_setopt(handle, CURLOPT_USERAGENT,
-                     "CialloKing/AtriBox/" ATRIBOX_VERSION " (https://github.com/CialloKing/AtriBox)");
+                     "CialloKing/ATRIBOX/" ATRIBOX_VERSION " (https://github.com/CialloKing/ATRIBOX)");
     curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 6L);
     curl_easy_setopt(handle, CURLOPT_TIMEOUT, 18L);
     curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L);

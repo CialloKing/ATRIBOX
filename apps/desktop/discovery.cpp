@@ -5,6 +5,7 @@
 #include "library_window.hpp"
 #include "program.hpp"
 #include "subject.hpp"
+#include "ui.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -547,7 +548,7 @@ void LibraryWindow::Scan(const QString& root)
                     const auto title = table.item(row, 0)->text().trimmed();
                     if (create && target.findText(title + "  ·  ", Qt::MatchStartsWith) > 0 &&
                         QMessageBox::question(
-                            &dialog, "AtriBox",
+                            &dialog, brandName,
                             QString(Ui("已有同名作品“%1”。仍要另建作品吗？", "Create another game named %1?",
                                        "同名の作品 %1 を新規登録しますか？"))
                                 .arg(title.toHtmlEscaped()),

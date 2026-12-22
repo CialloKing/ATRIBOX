@@ -10,12 +10,12 @@ if(WIN32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)
 target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent)
-qt_add_executable(AtriBox WIN32 MACOSX_BUNDLE main.cpp)
-target_link_libraries(AtriBox PRIVATE atribox-desktop)
-set_target_properties(AtriBox PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
-atribox_copy_runtime_dlls(AtriBox)
+qt_add_executable(ATRIBOX WIN32 MACOSX_BUNDLE main.cpp)
+target_link_libraries(ATRIBOX PRIVATE atribox-desktop)
+set_target_properties(ATRIBOX PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+atribox_copy_runtime_dlls(ATRIBOX)
 
-install(TARGETS AtriBox
+install(TARGETS ATRIBOX
     RUNTIME_DEPENDENCY_SET atribox-desktop-runtime
     RUNTIME DESTINATION . COMPONENT Desktop
     BUNDLE DESTINATION . COMPONENT Desktop)
@@ -32,9 +32,9 @@ if(WIN32)
 else()
     # 开发安装可复用 SDK，同时从安装目录载入共享核心和 vcpkg 运行库。
     if(APPLE)
-        set_property(TARGET AtriBox APPEND PROPERTY INSTALL_RPATH "@executable_path/../../../")
+        set_property(TARGET ATRIBOX APPEND PROPERTY INSTALL_RPATH "@executable_path/../../../")
     endif()
-    set_property(TARGET AtriBox APPEND PROPERTY INSTALL_RPATH "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
+    set_property(TARGET ATRIBOX APPEND PROPERTY INSTALL_RPATH "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
     if(UNIX AND NOT APPLE)
         # 平台插件通过相对目录查找，安装后启动和无显示器检查都需要随包提供。
         install(FILES

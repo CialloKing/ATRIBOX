@@ -8,7 +8,7 @@
 
 int main(int argc, char** argv)
 {
-    CLI::App app("AtriBox 用户级后台", "atriboxd");
+    CLI::App app("ATRIBOX 用户级后台", "atriboxd");
     argv = app.ensure_utf8(argv);
     bool temporary = false;
     std::string directory;

@@ -119,7 +119,7 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
     : library_(directory / "atri.db"), directory_(PathText(directory)),
       settings_(directory_ + "/desktop.ini", QSettings::IniFormat)
 {
-    setWindowTitle("AtriBox");
+    setWindowTitle(brandName);
     setObjectName("window");
     // 添加作品等对话框在运行时创建，和主窗口共用同一套焦点提示。
     qApp->installEventFilter(this);
@@ -268,7 +268,7 @@ QWidget* LibraryWindow::Header()
     auto* icon = new QLabel;
     icon->setPixmap(BrandIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
     row->addWidget(icon);
-    row->addWidget(Label("AtriBox", "brand"));
+    row->addWidget(Label(brandName, "brand"));
     row->addSpacing(8);
     search_ = new QLineEdit;
     search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",

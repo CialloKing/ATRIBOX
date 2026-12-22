@@ -135,7 +135,7 @@ bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
                          const auto result = SaveSourceOrder(library.File(), order);
                          if (const auto* error = std::get_if<Error>(&result))
                          {
-                             QMessageBox::warning(&dialog, "AtriBox", Text(error->message));
+                             QMessageBox::warning(&dialog, brandName, Text(error->message));
                              return;
                          }
                          dialog.accept();

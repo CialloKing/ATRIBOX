@@ -101,7 +101,7 @@ QWidget* LibraryWindow::CollectionPanel()
                     EditCollection(id);
                 }
                 else if (choice == remove &&
-                         QMessageBox::question(this, "AtriBox",
+                         QMessageBox::question(this, brandName,
                                                Ui("删除此分类？作品和游戏文件都会保留。",
                                                   "Delete this collection? Games and files will be kept.",
                                                   "分類を削除しますか？作品とファイルは残ります。"),
@@ -261,7 +261,7 @@ void LibraryWindow::EditCollection(const std::string& id)
 {
     const auto it = std::ranges::find(collections_, id, &Collection::id);
     const auto title = it == collections_.end() ? QString() : Name(*it);
-    const auto name = QInputDialog::getText(this, "AtriBox", Ui("分类名称", "Collection name", "分類名"),
+    const auto name = QInputDialog::getText(this, brandName, Ui("分类名称", "Collection name", "分類名"),
                                             QLineEdit::Normal, title)
                           .trimmed();
     if (name.isEmpty())

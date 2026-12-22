@@ -13,7 +13,7 @@
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    app.setApplicationName("AtriBox");
+    app.setApplicationName(brandName);
     app.setWindowIcon(BrandIcon());
     app.setStyle("Fusion");
     QPixmapCache::setCacheLimit(48 * 1024);
@@ -33,7 +33,7 @@ int main(int argc, char** argv)
     const auto directory = atri::DataDirectory(requested);
     if (const auto* error = std::get_if<atri::Error>(&directory))
     {
-        QMessageBox::critical(nullptr, "AtriBox", QString::fromStdString(error->message));
+        QMessageBox::critical(nullptr, brandName, QString::fromStdString(error->message));
         return error->exit_code;
     }
     const auto& folder = std::get<std::filesystem::path>(directory);

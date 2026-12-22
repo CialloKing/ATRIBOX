@@ -1,6 +1,7 @@
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "program.hpp"
+#include "ui.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -145,7 +146,7 @@ void LibraryWindow::EditGame(Action action)
             {
                 if (action == Action::Edit && game->status != "completed" &&
                     status.currentData() == "completed" &&
-                    QMessageBox::question(&dialog, "AtriBox",
+                    QMessageBox::question(&dialog, brandName,
                                           Ui("确认标记作品已通关？", "Mark this game as completed?",
                                              "クリア済みにしますか？")) != QMessageBox::Yes)
                 {

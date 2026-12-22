@@ -51,7 +51,7 @@ QImage Card(const Json& stats)
         p.drawText(x, y, text);
     };
     const int year = stats.at("year");
-    print(32, 42, 18, QString("AtriBox   /   %1").arg(year), "#bcecff", true);
+    print(32, 42, 18, QString("ATRIBOX   /   %1").arg(year), "#bcecff", true);
     print(32, 100, 38, Duration(stats.at("seconds")), "#ffffff", true);
     print(480, 48, 14, Ui("连续游玩", "Best streak", "最長連続日数"), "#bcecff");
     print(480, 100, 36, QString::number(stats.at("streak_days").get<int>()) + " d", "#ffffff", true);
@@ -174,7 +174,7 @@ void LibraryWindow::ShowStatistics()
         QString path;
         if (!format.isEmpty())
         {
-            path = QFileDialog::getSaveFileName(&dialog, format, "AtriBox-" + year.text() + "." + format,
+            path = QFileDialog::getSaveFileName(&dialog, format, "ATRIBOX-" + year.text() + "." + format,
                                                 format + " (*." + format + ")");
             if (path.isEmpty())
             {
@@ -237,7 +237,7 @@ void LibraryWindow::ShowStatistics()
         }
         if (!ok || !output.commit())
         {
-            QMessageBox::warning(&dialog, "AtriBox", output.errorString());
+            QMessageBox::warning(&dialog, brandName, output.errorString());
         }
     };
     const auto refresh = [&]

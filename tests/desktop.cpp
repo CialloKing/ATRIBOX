@@ -306,7 +306,7 @@ bool CheckImport(const QString& directory)
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    QTemporaryDir profile(QDir::tempPath() + "/AtriBox 星空-XXXXXX");
+    QTemporaryDir profile(QDir::tempPath() + "/ATRIBOX 星空-XXXXXX");
     if (!profile.isValid() || argc != 2)
     {
         return 1;

@@ -321,7 +321,7 @@ void LibraryWindow::EditFilters()
     connect(&remove, &QPushButton::clicked, &dialog,
             [&]
             {
-                if (QMessageBox::question(&dialog, "AtriBox",
+                if (QMessageBox::question(&dialog, brandName,
                                           Ui("只删除智能分类规则？", "Delete only this rule?",
                                              "ルールのみ削除しますか？")) == QMessageBox::Yes)
                 {

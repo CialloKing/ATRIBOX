@@ -327,7 +327,7 @@ void LibraryWindow::ResumeGame(const std::string& id)
     }
     if (last.installation_id.empty() && Current()->editions.size() > 1)
     {
-        QMessageBox::information(this, "AtriBox",
+        QMessageBox::information(this, brandName,
                                  Ui("上次游玩的版本无法确定安装实例，请核对后启动。",
                                     "Check the installation before launching this edition.",
                                     "インストール先を確認してから起動してください。"));

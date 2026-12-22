@@ -8,6 +8,7 @@
 #include "link_review.hpp"
 #include "program.hpp"
 #include "subject.hpp"
+#include "ui.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -376,7 +377,7 @@ void ImportDialog::Select(const QString& path, const QString& program)
     const bool folder = file.isDir();
     if (!folder && program.isEmpty() && !CanScanProgram(file))
     {
-        QMessageBox::information(this, "AtriBox", ScanHint());
+        QMessageBox::information(this, brandName, ScanHint());
         return;
     }
     if (program.isEmpty())

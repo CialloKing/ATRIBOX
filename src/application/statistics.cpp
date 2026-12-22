@@ -277,13 +277,13 @@ std::string FormatReport(const Json& report, const std::string& format)
     {
         out << "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport "
                "content='width=device-width,initial-scale=1'>"
-               "<title>AtriBox · "
+               "<title>ATRIBOX · "
             << report.at("year")
             << "</title><style>body{background:#f5f8fc;color:#203652;"
                "font:16px system-ui;max-width:800px;margin:5vh auto;padding:1em}h1{color:#186cc9}"
                "table{width:100%;background:white;border-collapse:collapse}td,th{text-align:left;padding:"
                "12px;"
-               "border-bottom:1px solid #deebfa}meter{width:60%;accent-color:#368ceb}</style><h1>AtriBox · "
+               "border-bottom:1px solid #deebfa}meter{width:60%;accent-color:#368ceb}</style><h1>ATRIBOX · "
             << report.at("year") << "</h1><p>" << report.at("seconds") << " s · " << report.at("sessions")
             << " sessions · " << report.at("completed") << "/" << report.at("ranking").size()
             << " completed · " << report.at("streak_days") << " day streak</p><h2>By month</h2>";
