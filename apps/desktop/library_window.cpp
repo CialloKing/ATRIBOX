@@ -6,6 +6,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "game_list.hpp"
+#include "sync.hpp"
 #include "ui.hpp"
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
@@ -1344,6 +1345,7 @@ void LibraryWindow::StartGame()
         return;
     }
     const auto id = programs_->currentData().toString().toStdString();
+    const auto gameId = game->id;
     LaunchRequest request;
 #ifdef Q_OS_WIN
     if (!ReviewPreset(true, &request))
@@ -1392,9 +1394,17 @@ void LibraryWindow::StartGame()
     }
     launching_.insert(id);
     UpdateLaunch();
+#ifdef Q_OS_WIN
+    if (!ChooseProgress(*this, library_.File(), id))
+    {
+        launching_.erase(id);
+        UpdateLaunch();
+        return;
+    }
+#endif
     RunAsync(
         *this,
-        [library = library_, gameId = game->id, request]
+        [library = library_, gameId, request]
         {
             return Launch(library, gameId, request);
         },

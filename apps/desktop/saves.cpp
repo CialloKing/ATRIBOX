@@ -93,18 +93,7 @@ bool Difference(QWidget& parent, const Json& result, const QString& action)
         }
         lines << SaveLocations(result) << "";
     }
-    for (const auto& change : changes)
-    {
-        const auto& op = change.at("action");
-        const QString type = op == "create"   ? Ui("新增", "Add", "追加")
-                             : op == "remove" ? Ui("移除", "Remove", "削除")
-                                              : Ui("替换", "Replace", "置換");
-        lines << type + "    " + Text(change, "path");
-    }
-    if (changes.empty())
-    {
-        lines << Ui("内容一致，无需替换。", "Identical contents. No replacement needed.", "内容は同一です。");
-    }
+    lines << history::Changes(changes);
     details.setPlainText(lines.join("\n"));
     layout->addWidget(&details);
     const bool steam = restore && result.at("steam_backup_only") && result.at("recovery") == "";

@@ -8,7 +8,7 @@ add_library(atribox-desktop STATIC
     link_review.cpp metadata.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
     sessions.cpp statistics.cpp sync.cpp)
 if(WIN32)
-    target_sources(atribox-desktop PRIVATE capture.cpp login.cpp)
+    target_sources(atribox-desktop PRIVATE capture.cpp login.cpp progress.cpp)
     target_link_libraries(atribox-desktop PRIVATE ole32 shell32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)
