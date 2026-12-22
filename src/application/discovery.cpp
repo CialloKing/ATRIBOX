@@ -161,6 +161,30 @@ bool Auxiliary(const std::string& name)
     return false;
 }
 
+std::vector<Candidate> GroupByFolder(std::vector<Candidate> programs)
+{
+    std::map<std::string, std::size_t> folders;
+    std::vector<Candidate> groups;
+    for (auto& item : programs)
+    {
+        const auto key = storage::PathKey(FromUtf8(item.executable).parent_path());
+        const auto [it, added] = folders.try_emplace(key, groups.size());
+        if (added)
+        {
+            groups.emplace_back();
+        }
+        auto& group = groups[it->second];
+        group.programs.push_back(item.executable);
+        // 程序已按评分排序。复扫时优先显示已登记的程序，避免备用启动器变成新作品。
+        if (added || (group.installation_id.empty() && !item.installation_id.empty()))
+        {
+            item.programs = std::move(group.programs);
+            group = std::move(item);
+        }
+    }
+    return groups;
+}
+
 class Scanner
 {
   public:
@@ -247,6 +271,10 @@ class Scanner
                           {
                               return a.score != b.score ? a.score > b.score : a.executable < b.executable;
                           });
+        if (!single)
+        {
+            result_.candidates = GroupByFolder(std::move(result_.candidates));
+        }
         return std::move(result_);
     }
 

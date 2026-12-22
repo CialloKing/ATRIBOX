@@ -584,6 +584,13 @@ void CheckLibrary(const fs::path& root)
     const auto remaining = Value(DiscoverGame(library, folder)).candidates;
     Require(remaining.size() == 1 && remaining.front().suggested_titles == chosen.suggested_titles,
             "ignore registered programs and maintenance tools");
+    std::ofstream(folder / "alternate.exe") << "fixture";
+    scan.root = folder;
+    const auto grouped = Value(Discover(library, scan)).candidates;
+    Require(grouped.size() == 2 && grouped[0].programs.size() == 3 &&
+                grouped[0].executable == game.executable && !grouped[0].installation_id.empty() &&
+                grouped[1].programs.size() == 1 && grouped[1].executable == chosen.executable,
+            "scan by parent folder and prefer the registered program");
     Value(library.EditField(second.id, "description", "自己的简介", 4));
     subject.fields["description"] = "新简介";
     subject.fields["aliases"] = "";

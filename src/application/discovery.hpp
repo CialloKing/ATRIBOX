@@ -26,6 +26,8 @@ struct Candidate
     std::string installation_id;
     std::vector<std::string> matching_games;
     std::vector<std::string> suggested_titles;
+    // 整库扫描按目录列出全部程序。executable 仅用于预览，不代表用户已选择。
+    std::vector<std::string> programs;
 };
 
 struct ScanResult

@@ -25,7 +25,7 @@ inline const Operation* FindOperation(std::string_view id)
         Operation("game.relocate", "更新已移动的程序路径，保留安装实例和版本", "approval"),
         Operation("game.remove", "移出游戏库，保留磁盘文件", "approval"),
         Operation("game.launch", "预览或确认启动本机已登记的程序", "approval"),
-        Operation("library.scan", "只读扫描指定位置，返回待确认的程序", "read"),
+        Operation("library.scan", "只读扫描指定位置，按目录返回待确认的作品和可选程序", "read"),
         Operation("metadata.show", "离线查看来源、锁定和有效字段", "read"),
         Operation("review.show", "读取个人记录", "read"),
         Operation("save.list", "查看版本的快照时间线", "read"),

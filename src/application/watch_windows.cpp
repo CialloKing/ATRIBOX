@@ -28,10 +28,10 @@ Result<WatchedRoots> ReadRoots(const Library& library, bool includePaths)
             std::set<std::string> installed;
             if (includePaths)
             {
-                auto paths = db.Prepare("SELECT path_key FROM installations");
+                auto paths = db.Prepare("SELECT executable FROM installations");
                 while (paths.Step())
                 {
-                    installed.insert(paths.Text(0));
+                    installed.insert(PathKey(FromUtf8(paths.Text(0)).parent_path()));
                 }
             }
             auto items =
@@ -50,9 +50,12 @@ Result<WatchedRoots> ReadRoots(const Library& library, bool includePaths)
                 try
                 {
                     item.options.ignore = Json::parse(items.Text(3)).get<std::vector<std::string>>();
+                    // 旧监听记录可能逐个保存同一目录的程序，读取时也按目录去重。
+                    std::set<std::string> pending;
                     for (const auto& path : Json::parse(items.Text(6)).get<std::vector<std::string>>())
                     {
-                        if (!installed.contains(PathKey(FromUtf8(path))))
+                        const auto folder = PathKey(FromUtf8(path).parent_path());
+                        if (!installed.contains(folder) && pending.insert(folder).second)
                         {
                             item.pending.push_back(path);
                         }

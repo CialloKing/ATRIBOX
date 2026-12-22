@@ -390,6 +390,7 @@ struct Options : std::enable_shared_from_this<Options>
                 item["title"] = candidate.title;
                 item["edition"] = candidate.edition;
                 item["executable"] = candidate.executable;
+                item["programs"] = candidate.programs;
                 item["steam_app_id"] = candidate.steam_app_id;
                 item["installation_id"] = candidate.installation_id;
                 item["engine"] = candidate.engine;
