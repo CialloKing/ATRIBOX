@@ -13,6 +13,7 @@ class TransferStore
     Json Manifest(const std::string& marker);
     std::string Publish(const std::string& domain, Json document);
     Json Upload(const std::string& domain, const std::filesystem::path& source);
+    Json UploadBytes(const std::string& domain, std::string_view bytes);
     void ValidateFile(const std::string& domain, const Json& file, Diagnosis diagnosis);
     void Download(const std::string& domain, const Json& file, const std::filesystem::path& destination);
     Json Counts() const;

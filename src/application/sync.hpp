@@ -39,6 +39,7 @@ struct LibrarySync
     std::string game;
     bool metadata = false;
     bool personal = false;
+    bool cover = false;
     bool preview = false;
     bool confirmed = false;
     std::string expectedState;

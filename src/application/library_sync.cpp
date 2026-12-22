@@ -1,6 +1,6 @@
 #include "application/sources.hpp"
 #include "application/sync_internal.hpp"
-#include "sync/library.hpp"
+#include "sync/library_cover.hpp"
 
 #include <algorithm>
 
@@ -18,6 +18,10 @@ bool Personal(const std::string& field)
 
 bool Selected(const LibrarySync& request, const std::string& field)
 {
+    if (field == "cover")
+    {
+        return request.cover;
+    }
     return Personal(field) ? request.personal : request.metadata;
 }
 
@@ -42,7 +46,11 @@ void CheckText(const std::string& text, bool note = false)
 
 void ValidateField(const std::string& field, const Json& value)
 {
-    if (field == "title" || field == "note" || field.starts_with("edition."))
+    if (field == "cover")
+    {
+        Require(ValidDigest(value));
+    }
+    else if (field == "title" || field == "note" || field.starts_with("edition."))
     {
         CheckText(value.get_ref<const std::string&>(), field == "note");
         Require(!field.starts_with("edition.") || Identifier(field.substr(8)));
@@ -310,7 +318,7 @@ void ApplyFields(Database& db, const std::string& game, bool create, const Recor
 }
 
 LibraryPlan Plan(TransferStore& store, const LibrarySync& request, const LocalLibrary& local,
-                 const std::string& direction)
+                 const std::string& direction, LibraryCover& cover)
 {
     LibraryHistory history;
     for (const auto& [field, value] : local.values)
@@ -336,6 +344,10 @@ LibraryPlan Plan(TransferStore& store, const LibrarySync& request, const LocalLi
             if (Selected(request, name))
             {
                 ValidateField(name, event.at("value"));
+                if (name == "cover")
+                {
+                    cover.Add(store, batch);
+                }
                 history[name].Add(name, event);
             }
         }
@@ -377,12 +389,15 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
         throw Error(7, "REMOTE_CHANGED", "目标配置已变化，请重新预览");
     }
     const auto& game = request.game;
-    const auto local = ReadLocal(db, request, remote);
+    auto local = ReadLocal(db, request, remote);
     if (!local.revision && (!request.metadata || direction == "upload"))
     {
         throw Error(3, "GAME_NOT_FOUND", "请先选择作品资料，从允许下载的目标登记作品");
     }
-    TransferStore store(fs::canonical(db.File()).parent_path(), target, request.preview);
+    const auto profile = fs::canonical(db.File()).parent_path();
+    LibraryCover cover(profile, game, request.cover);
+    cover.Read(local.values);
+    TransferStore store(profile, target, request.preview);
     Baseline(db, remote, store.markers, false);
     Json state;
     state["policy"] = target.at("policy_state");
@@ -394,6 +409,7 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
     state["heads"] = local.heads;
     state["metadata"] = request.metadata;
     state["personal"] = request.personal;
+    state["cover"] = request.cover;
     state["choices"] = request.choices;
     const auto token = Digest(state.dump());
     const auto recheck = [&]
@@ -405,7 +421,7 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
         }
     };
     recheck();
-    const auto plan = Plan(store, request, local, direction);
+    const auto plan = Plan(store, request, local, direction, cover);
     CheckIdentities(db, game, plan.download);
     if (!local.revision && !plan.download.contains("title") && !plan.conflicts.contains("title"))
     {
@@ -426,6 +442,9 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
     }
     if (request.preview)
     {
+        Json batch;
+        cover.Prepare(store, plan, true, batch);
+        result["transfer"] = store.Counts();
         result["sync_state"] = token;
         return result;
     }
@@ -434,15 +453,22 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
         throw Error(7, "FIELD_CONFLICT", "首次导入前需要选择作品标题");
     }
     recheck();
+    Json batch;
     if (!plan.upload.empty())
     {
-        auto device = db.Prepare("SELECT id FROM devices");
-        Require(device.Step());
-        Json batch;
         batch["game_id"] = game;
-        batch["device_id"] = device.Text(0);
+        {
+            auto device = db.Prepare("SELECT id FROM devices");
+            Require(device.Step());
+            batch["device_id"] = device.Text(0);
+        }
         batch["fields"] = plan.upload;
         store.Initialize();
+    }
+    cover.Prepare(store, plan, false, batch);
+    if (!plan.upload.empty())
+    {
+        recheck();
         store.Publish("library", std::move(batch));
     }
     Transaction tx(db);
@@ -459,7 +485,8 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
         save.Bind(3, Json(plan.heads).dump());
         save.Step();
     }
-    tx.Commit();
+    cover.Apply(tx);
+    result["transfer"] = store.Counts();
     result["revision"] = Revision(db, game);
     return result;
 }
@@ -467,7 +494,7 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
 
 Result<Sync::Json> Sync::Exchange(const LibrarySync& request) const
 {
-    if (!sync::Identifier(request.game) || (!request.personal && !request.metadata))
+    if (!sync::Identifier(request.game) || (!request.personal && !request.metadata && !request.cover))
     {
         return Error(2, "INVALID_ARGUMENT", "请指定作品 ID 和要同步的资料范围");
     }

@@ -1,6 +1,6 @@
 # 17 构建和发行
 
-C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用本机环境提供工具链位置，不提交绝对 SDK 路径。核心与 CLI 使用 SQLite3、CLI11、nlohmann/json、BLAKE3、Zstandard、libsodium 和 pugixml。libcurl 启用 SSH 特性，链接 libssh2 与 OpenSSL。Git 是可配置的系统程序。Windows 目标为 MSVC x64，Linux 为 GCC x64，macOS 为 Apple Clang ARM64。桌面特性使用同一 vcpkg 基线的 Qt 6.12.1 Widgets。引入新 Qt 系列前复核 Windows 10 兼容性。
+C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用本机环境提供工具链位置，不提交绝对 SDK 路径。核心与 CLI 使用 SQLite3、CLI11、nlohmann/json、BLAKE3、Zstandard、libsodium 和 pugixml。封面同步通过 libpng 验证图片，无界面包包含它的运行库和许可证。libcurl 启用 SSH 特性，链接 libssh2 与 OpenSSL。Git 是可配置的系统程序。Windows 目标为 MSVC x64，Linux 为 GCC x64，macOS 为 Apple Clang ARM64。桌面特性使用同一 vcpkg 基线的 Qt 6.12.1 Widgets。引入新 Qt 系列前复核 Windows 10 兼容性。
 
 ## 构建与质量
 

@@ -43,6 +43,7 @@ find_package(blake3 CONFIG REQUIRED)
 find_package(CLI11 CONFIG REQUIRED)
 find_package(CURL CONFIG REQUIRED)
 find_package(pugixml CONFIG REQUIRED)
+find_package(PNG REQUIRED)
 find_package(unofficial-sodium CONFIG REQUIRED)
 find_package(zstd CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
@@ -120,6 +121,7 @@ add_library(atribox-core SHARED
     src/sync/transfer.cpp
     src/sync/catalog.cpp
     src/sync/library.cpp
+    src/sync/library_cover.cpp
 )
 set_target_properties(atribox-core PROPERTIES
     CXX_VISIBILITY_PRESET hidden
@@ -129,7 +131,7 @@ target_compile_definitions(atribox-core PRIVATE ATRIBOX_CORE_BUILD ATRIBOX_VERSI
 # Database 的公开 RAII 类型使用 SQLite 句柄删除器，调用者也需要相应头文件和导入库。
 target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json unofficial::sqlite3::sqlite3
                       PRIVATE CURL::libcurl BLAKE3::blake3
-                              pugixml::pugixml unofficial-sodium::sodium zstd::libzstd)
+                              pugixml::pugixml unofficial-sodium::sodium zstd::libzstd PNG::PNG)
 install(TARGETS atribox-core
     RUNTIME_DEPENDENCY_SET atribox-headless-runtime
     RUNTIME DESTINATION . COMPONENT Headless
@@ -161,7 +163,7 @@ install(FILES LICENSE docs/design/13-cli.md docs/design/14-mcp.md docs/design/15
               docs/design/16-error-recovery.md DESTINATION . COMPONENT Headless)
 install(FILES src/core/unihan/LICENSE.txt DESTINATION licenses RENAME Unicode-17.0.0.txt COMPONENT Headless)
 install(FILES skills/atribox/SKILL.md DESTINATION skills/atribox COMPONENT Headless)
-foreach(dependency IN ITEMS blake3 cli11 curl libsodium libssh2 nlohmann-json openssl pugixml sqlite3 zlib zstd)
+foreach(dependency IN ITEMS blake3 cli11 curl libpng libsodium libssh2 nlohmann-json openssl pugixml sqlite3 zlib zstd)
     install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${dependency}/copyright"
             DESTINATION "licenses/${dependency}" COMPONENT Headless)
 endforeach()

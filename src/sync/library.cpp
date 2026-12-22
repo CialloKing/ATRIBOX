@@ -67,13 +67,13 @@ void FieldHistory::Merge(LibraryPlan& plan, const std::string& field, const Json
                                        return values_.at(id) == value;
                                    });
     };
-    const bool dirty = previous.empty() ? !local.is_null() : !allEqual(previous, local);
+    const bool dirty = !local.is_null() && (previous.empty() || !allEqual(previous, local));
     const bool same = !tips.empty() && allEqual(tips, values_.at(*tips.begin()));
     if (same && values_.at(*tips.begin()) == local)
     {
         previous = tips;
     }
-    else if (tips == previous && dirty && !local.is_null())
+    else if (tips == previous && dirty)
     {
         if (upload)
         {
@@ -109,7 +109,7 @@ void FieldHistory::Merge(LibraryPlan& plan, const std::string& field, const Json
         if (choice.empty())
         {
             // 有上传授权时另存本机分支，不能把尚未接受的远端版本当作它的父项。
-            if (upload && dirty && !local.is_null() && !published)
+            if (upload && dirty && !published)
             {
                 publish(local, previous);
             }

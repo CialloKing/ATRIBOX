@@ -56,7 +56,7 @@
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
 | remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
 | sync inspect | --remote 目标名，列出作品 identities、版本 releases、归属 editions、作品时长 playtime、快照和过期记录。Git 另列异常标签、目标缓存、可达体积和按版本统计的 scopes |
-| sync library | 仅所有者，指定 --remote 和 --game，按需选 --metadata、--personal。仅支持标准存储。先 --dry-run，确认时附 --sync-state 和 --yes。可重复 --choose 字段=版本，见[个人游戏库](#个人游戏库) |
+| sync library | 仅所有者，指定 --remote 和 --game，按需选 --metadata、--personal、--cover。仅支持标准存储。先 --dry-run，确认时附 --sync-state 和 --yes。可重复 --choose 字段=版本，见[个人游戏库](#个人游戏库) |
 | sync clean | 仅所有者，[按版本清理 Git 历史](09-git-storage.md#按版本清理-git-历史)。指定 --remote、--remote-edition，可选本次 --keep。先 --dry-run，确认时附 --sync-state 和 --yes |
 | sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。v2 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
 | sync import | 仅所有者，--remote、--remote-game 作品 ID，--dry-run 预览或 --yes 导入标题、外部 ID、版本和会话。不创建安装实例或下载存档，拒绝重复导入。标准目标须允许下载会话 |
@@ -153,6 +153,7 @@ Windows 确认启动时按需启动当前档案的计时后台。monitoring 表�
 
 - `--metadata` 包含标题、游玩状态、版本名、已确认的外部 ID、各来源的资料原值和手工锁定状态。新档案指定原作品 UUID 并选择此项即可登记作品，无需安装程序。已移除、隐藏或身份冲突的作品不会自动恢复或改绑。
 - `--personal` 包含个人评分、作品笔记和个人标签。未选内容及其合并基线保持原样。传输不含安装实例、启动方案或数据库。本机文件路径不要写入手工字段或笔记。
+- `--cover` 单独交换档案内的 PNG 封面，最大 16 MiB，宽高均不超过 4096 像素。保留 PNG 原始字节，图片可能带有附加信息。裁剪和桌面偏好留在本机。本机封面缺失时可取回远端副本，不发布删除。封面沿用 library 加密范围。
 
 在另一台设备上按同一作品 ID 执行相同步骤。预览的 upload 列出要发布的字段，download 列出本次要写入本机的值。conflicts 按字段列出 local 和远端事件 ID 对应的可选值。未选择时保留双方，允许上传时另存本机分支。选择后须用相同参数重新预览再确认。
 

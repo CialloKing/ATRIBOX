@@ -295,6 +295,26 @@ Json TransferStore::Block(const std::string& domain, std::string_view bytes)
     return part;
 }
 
+Json TransferStore::UploadBytes(const std::string& domain, std::string_view bytes)
+{
+    // 封面只传输已完成解码检查的同一份字节，不能在上传时重新打开可能已替换的路径。
+    if (KeyMaterial(bytes))
+    {
+        throw Error(11, "PRIVATE_FILE", "待传输文件含有 ATRIBOX 密钥，请移出同步范围");
+    }
+    Json file;
+    file["digest"] = Digest(bytes);
+    file["size"] = bytes.size();
+    auto& parts = file["parts"] = Json::array();
+    while (!bytes.empty())
+    {
+        const auto length = FastCDC(bytes.substr(0, maximum));
+        parts.push_back(Block(domain, bytes.substr(0, length)));
+        bytes.remove_prefix(length);
+    }
+    return file;
+}
+
 Json TransferStore::Upload(const std::string& domain, const fs::path& source)
 {
     CheckPath(source);
