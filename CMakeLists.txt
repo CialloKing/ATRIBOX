@@ -187,8 +187,9 @@ foreach(component IN LISTS _atribox_runtime_components)
     # 分开扫描入口的依赖，避免从桌面构建导出无界面包时带入 Qt。
     string(TOLOWER "${component}" runtime)
     set(directories ${_atribox_runtime_directories})
-    if(component STREQUAL "Desktop")
-        list(APPEND directories "$<TARGET_FILE_DIR:Qt6::Core>")
+    if(WIN32 AND component STREQUAL "Desktop")
+        # 插件和主程序须解析到同一份 Qt DLL，否则 CMake 会报告同名库冲突。
+        list(PREPEND directories "$<TARGET_FILE_DIR:ATRIBOX>")
     endif()
     install(RUNTIME_DEPENDENCY_SET atribox-${runtime}-runtime
         PRE_EXCLUDE_REGEXES ${_atribox_pre_exclude_regexes}
