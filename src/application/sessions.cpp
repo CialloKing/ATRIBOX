@@ -76,8 +76,14 @@ bool Overlap(const std::string& saved, const std::set<std::string>& processes)
     return false;
 }
 
-void Checkpoint(Database& db, ProcessGroups pending, std::int64_t tick, bool recovering)
+struct Observation
 {
+    std::int64_t tick, utc, previousTick, gap;
+};
+
+void Checkpoint(Database& db, ProcessGroups pending, const Observation& sample, bool recovering)
+{
+    const auto tick = sample.tick;
     auto rows = db.Prepare("SELECT id,edition_id,tick_ms,processes FROM sessions WHERE state='running' "
                            "AND device_id=(SELECT id FROM devices LIMIT 1)");
     struct Active
@@ -100,7 +106,10 @@ void Checkpoint(Database& db, ProcessGroups pending, std::int64_t tick, bool rec
         const bool interrupted = !continuing && (recovering || tick < current.tick);
         auto save = db.Prepare(R"sql(
             UPDATE sessions SET state=?1,tick_ms=?2,processes=?3,elapsed_ms=elapsed_ms+?4,
-                checked_at=CASE WHEN ?1='interrupted' THEN checked_at ELSE strftime('%Y-%m-%dT%H:%M:%fZ','now') END
+                checked_at=CASE WHEN ?1='interrupted' THEN checked_at
+                                ELSE strftime('%Y-%m-%dT%H:%M:%fZ',?6/1000.0,'unixepoch') END,
+                pauses=CASE WHEN ?7>0 THEN json_insert(pauses,'$[#]',json_array(elapsed_ms+?8,?7))
+                            ELSE pauses END
             WHERE id=?5
         )sql");
         save.Bind(1, continuing ? "running" : interrupted ? "interrupted" : "completed");
@@ -108,6 +117,9 @@ void Checkpoint(Database& db, ProcessGroups pending, std::int64_t tick, bool rec
         save.Bind(3, continuing ? Identities(found->second) : "");
         save.Bind(4, interrupted ? 0 : tick - current.tick);
         save.Bind(5, current.id);
+        save.Bind(6, sample.utc);
+        save.Bind(7, interrupted || sample.previousTick < current.tick ? 0 : sample.gap);
+        save.Bind(8, sample.previousTick - current.tick);
         save.Step();
         if (continuing)
         {
@@ -121,14 +133,17 @@ void Checkpoint(Database& db, ProcessGroups pending, std::int64_t tick, bool rec
             continue;
         }
         auto insert = db.Prepare(R"sql(
-            INSERT INTO sessions(id,edition_id,device_id,tick_ms,processes)
-            SELECT ?1,e.id,(SELECT id FROM devices LIMIT 1),?3,?4 FROM editions e
+            INSERT INTO sessions(id,edition_id,device_id,tick_ms,processes,started_at,checked_at)
+            SELECT ?1,e.id,(SELECT id FROM devices LIMIT 1),?3,?4,
+                   strftime('%Y-%m-%dT%H:%M:%fZ',?5/1000.0,'unixepoch'),
+                   strftime('%Y-%m-%dT%H:%M:%fZ',?5/1000.0,'unixepoch') FROM editions e
               JOIN accessible_games g ON g.id=e.game_id WHERE e.id=?2 AND g.deleted_at IS NULL
         )sql");
         insert.Bind(1, NewId());
         insert.Bind(2, edition);
         insert.Bind(3, tick);
         insert.Bind(4, Identities(processes));
+        insert.Bind(5, sample.utc);
         insert.Step();
     }
 }
@@ -285,18 +300,27 @@ Result<Session> Playtime::Remove(const std::string& id, std::int64_t revision, R
 }
 
 Result<bool> Playtime::Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush,
-                              const ActiveInstallations& active)
+                              const ActiveInstallations& active,
+                              std::chrono::system_clock::time_point observed)
 {
-    if (!flush && last_ >= 0 && awakeMs >= last_ && (groups.empty() || awakeMs - last_ < 30000) &&
-        groups == previous_)
+    using namespace std::chrono;
+    const auto utc = duration_cast<milliseconds>(observed.time_since_epoch()).count();
+    // 普通采样不写库，但要记住休眠前最后一次观察。只由清醒计数器增加时长。
+    const auto delta =
+        observedTick_ >= 0 && awakeMs >= observedTick_ ? (utc - observedUtc_) - (awakeMs - observedTick_) : 0;
+    const Observation sample{awakeMs, utc, observedTick_, !previous_.empty() && delta >= 1000 ? delta : 0};
+    if (!flush && !sample.gap && last_ >= 0 && awakeMs >= last_ &&
+        (groups.empty() || awakeMs - last_ < 30000) && groups == previous_)
     {
+        observedTick_ = awakeMs;
+        observedUtc_ = utc;
         return false;
     }
     auto result = Invoke(file_, Access::Write,
                          [&](Database& db)
                          {
                              Transaction transaction(db);
-                             Checkpoint(db, groups, awakeMs, last_ < 0);
+                             Checkpoint(db, groups, sample, last_ < 0);
                              // 会话仍按版本合并，仅保存本机能确定的实例。多实例重叠时清空提示。
                              for (const auto& [edition, installation] : active)
                              {
@@ -315,6 +339,8 @@ Result<bool> Playtime::Sample(const ProcessGroups& groups, std::int64_t awakeMs,
                          });
     if (std::holds_alternative<bool>(result))
     {
+        observedTick_ = awakeMs;
+        observedUtc_ = utc;
         previous_ = groups;
         last_ = awakeMs;
     }

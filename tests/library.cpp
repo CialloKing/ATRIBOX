@@ -813,6 +813,37 @@ void CheckDatabaseRecovery(const fs::path& root)
             "incompatible schema accepted or modified");
 }
 
+void CheckSleep(const fs::path& root)
+{
+    using namespace std::chrono;
+    Library library(root / "sleep.db");
+    const auto game = Value(library.Add("跨年"));
+    Playtime clock(library.File());
+    ProcessGroups active;
+    active[game.editions.front().id].insert("1:12");
+    const auto midnight = sys_days(year(2026) / January / 1) - hours(8);
+    const ActiveInstallations none;
+    Value(clock.Sample(active, 1000, false, none, midnight - seconds(10)));
+    Value(clock.Sample(active, 9000, false, none, midnight - seconds(2)));
+    // 清醒时钟在整个元旦停走。恢复时还未到常规的 30 秒写入点。
+    Value(clock.Sample(active, 9000, false, none, midnight + days(1) + seconds(18)));
+    Value(clock.Sample(ProcessGroups(), 13000, true, none, midnight + days(1) + seconds(22)));
+    const auto totals = [&](int y)
+    {
+        YearFilter filter;
+        filter.year = y;
+        filter.offsetMinutes = 480;
+        return Value(Statistics(library, filter));
+    };
+    const auto first = totals(2026);
+    Require(totals(2025).at("seconds") == 8 && first.at("days").size() == 1 &&
+                first.at("days").at("2026-01-02") == 4,
+            "sleep counted as playtime");
+    Value(clock.Edit(Value(clock.List()).front().id, 1, 19));
+    Require(totals(2025).at("seconds") == 12 && totals(2026).at("days").at("2026-01-02") == 7,
+            "edited session lost time across year boundary");
+}
+
 void CheckSessions(const fs::path& root)
 {
     const auto file = root / "playtime.db";
@@ -1039,6 +1070,7 @@ int main()
 #endif
         CheckMetadata(root);
         CheckSessions(root);
+        CheckSleep(root);
         CheckSaves(root);
         CheckDatabaseRecovery(root);
         fs::remove_all(root);

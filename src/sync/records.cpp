@@ -3,6 +3,7 @@
 #include "sync/identity.hpp"
 
 #include "core/formats.hpp"
+#include "core/playtime.hpp"
 #include "core/result.hpp"
 
 #include <algorithm>
@@ -62,9 +63,9 @@ Json Header(const std::string& repository, const Cipher& cipher)
 
 void ValidateSession(const Json& record)
 {
-    Require(record.size() == 7 && Identifier(record.at("id")) && Identifier(record.at("device_id")) &&
-            Identifier(record.at("edition_id")) && Timestamp(record.at("started_at")) &&
-            Timestamp(record.at("checked_at")));
+    Require(record.size() == (record.contains("pauses") ? 8 : 7) && Identifier(record.at("id")) &&
+            Identifier(record.at("device_id")) && Identifier(record.at("edition_id")) &&
+            Timestamp(record.at("started_at")) && Timestamp(record.at("checked_at")));
     const auto& versions = record.at("versions");
     Require(versions.is_array() && !versions.empty() && record.at("revision") == versions.size());
     for (const auto& version : versions)
@@ -77,6 +78,11 @@ void ValidateSession(const Json& record)
                 (state == "completed" || state == "interrupted" ||
                  (state == "deleted" && &version == &versions.back())) &&
                 duration.is_number_integer() && duration.get<std::int64_t>() >= 0);
+    }
+    if (record.contains("pauses"))
+    {
+        const auto& pauses = record.at("pauses");
+        Require(!pauses.empty() && ValidPauses(pauses, versions.front().at("elapsed_ms")));
     }
 }
 
@@ -276,7 +282,7 @@ Records LocalSessions(Database& db, const Mapping& mapping, const Json* destinat
 {
     // 运行中会话的最后计时点仍在变化，只发布已封口的记录。
     auto rows = db.Prepare(
-        "SELECT id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by,source_remote "
+        "SELECT id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by,source_remote,pauses "
         "FROM sessions WHERE edition_id=? AND state<>'running' AND (state<>'deleted' OR deleted_by IS NOT "
         "NULL)");
     rows.Bind(1, mapping.edition);
@@ -294,6 +300,10 @@ Records LocalSessions(Database& db, const Mapping& mapping, const Json* destinat
         row["started_at"] = rows.Text(2);
         row["checked_at"] = rows.Text(3);
         row["revision"] = rows.Number(4);
+        if (rows.Text(9) != "[]")
+        {
+            row["pauses"] = Json::parse(rows.Text(9));
+        }
         auto history =
             db.Prepare("SELECT state,elapsed_ms FROM session_edits WHERE session_id=? ORDER BY revision");
         history.Bind(1, rows.Text(0));
@@ -339,6 +349,8 @@ void MergeSessions(Records& into, const Records& from, Records* changes)
         const auto shared = std::min(a.size(), b.size()) - (sameDelete ? 1 : 0);
         if (old.at("edition_id") != row.at("edition_id") || old.at("device_id") != row.at("device_id") ||
             old.at("started_at") != row.at("started_at") || old.at("checked_at") != row.at("checked_at") ||
+            old.contains("pauses") != row.contains("pauses") ||
+            (old.contains("pauses") && old.at("pauses") != row.at("pauses")) ||
             !std::equal(a.begin(), a.begin() + shared, b.begin()))
         {
             throw Error(7, "SESSION_CONFLICT", "同一会话存在不兼容的修订，保留双方记录");
@@ -382,8 +394,8 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records, 
             }
         }
         auto save = db.Prepare(R"sql(
-            INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by,source_remote)
-            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,CASE WHEN ?7='deleted' THEN ?9 END,?10)
+            INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by,source_remote,pauses)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,CASE WHEN ?7='deleted' THEN ?9 END,?10,?11)
             ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, state=excluded.state,
                 elapsed_ms=excluded.elapsed_ms, deleted_by=excluded.deleted_by, source_remote=excluded.source_remote
             WHERE sessions.edition_id=excluded.edition_id AND (
@@ -400,6 +412,7 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records, 
         save.Bind(8, last.at("elapsed_ms").get<std::int64_t>());
         save.Bind(9, last.value("deleted_by", ""));
         save.Bind(10, source);
+        save.Bind(11, row.contains("pauses") ? row.at("pauses").dump() : "[]");
         const auto before = db.Changes();
         save.Step();
         Require(db.Changes() == before + 1);

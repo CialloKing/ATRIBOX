@@ -1,5 +1,6 @@
 #include "application/statistics.hpp"
 #include "application/store.hpp"
+#include "core/playtime.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -41,6 +42,62 @@ struct TotalsByGame
     int count = 0;
 };
 
+struct SessionSpan
+{
+    using Time = sys_time<milliseconds>;
+    Time start, finish;
+    std::int64_t seconds, active;
+    Json pauses;
+
+    SessionSpan(Statement& row, int offset)
+        : start(Time(milliseconds(row.Number(2))) + minutes(offset)), seconds(row.Number(4)),
+          active(std::max<std::int64_t>(1, row.Number(3) - row.Number(2)))
+    {
+        // 仅有起止点的记录按跨度分摊。带暂停位置时，用首次修订还原原始清醒区间。
+        if (row.Text(5) == "[]")
+        {
+            finish = start + milliseconds(active);
+            return;
+        }
+        pauses = Json::parse(row.Text(5), nullptr, false);
+        active = row.Number(6);
+        if (!ValidPauses(pauses, active))
+        {
+            throw Error(11, "INVALID_DURATION", "会话暂停区间与原始时长不符");
+        }
+        active = std::max<std::int64_t>(1, active);
+        finish = start + milliseconds(active);
+        for (const auto& pause : pauses)
+        {
+            finish += milliseconds(pause[1].get<std::int64_t>());
+        }
+    }
+
+    std::int64_t Elapsed(Time point) const
+    {
+        if (point <= start)
+        {
+            return 0;
+        }
+        if (point >= finish)
+        {
+            return seconds;
+        }
+        std::int64_t position = (point - start).count();
+        for (const auto& pause : pauses)
+        {
+            const auto at = pause[0].get<std::int64_t>();
+            if (position <= at)
+            {
+                break;
+            }
+            position = std::max(at, position - pause[1].get<std::int64_t>());
+        }
+        // 先按原始进度求累计值再作差，跨日和修订后都不会丢失余秒或把时长分给休眠。
+        return static_cast<std::int64_t>(static_cast<long double>(seconds) * position / active);
+    }
+};
+
 struct Annual
 {
     Totals daily, weekly, monthly, devices, tags, developers;
@@ -74,7 +131,11 @@ void Annual::Read(Database& db, const YearFilter& filter)
     }
 
     auto sessions = db.Prepare(R"sql(
-        SELECT e.game_id,device_id,unixepoch(started_at),unixepoch(checked_at),elapsed_ms/1000
+        SELECT e.game_id,device_id,round(unixepoch(started_at,'subsec')*1000),
+               round(unixepoch(checked_at,'subsec')*1000),elapsed_ms/1000,pauses,
+               CASE WHEN pauses<>'[]' THEN coalesce(
+                   (SELECT elapsed_ms FROM session_edits WHERE session_id=s.id AND revision=1),
+                   s.elapsed_ms) END
           FROM sessions s JOIN editions e ON e.id=s.edition_id
          WHERE s.state<>'deleted' AND elapsed_ms>=1000
     )sql");
@@ -85,29 +146,12 @@ void Annual::Read(Database& db, const YearFilter& filter)
         {
             continue;
         }
-        const auto start = sys_seconds(seconds(sessions.Number(2))) + minutes(filter.offsetMinutes);
-        const auto duration = sessions.Number(4);
-        const auto span = std::max<std::int64_t>(1, sessions.Number(3) - sessions.Number(2));
-        const auto finish = start + seconds(span);
-        if (start >= end || finish <= begin)
+        const SessionSpan span(sessions, filter.offsetMinutes);
+        if (span.start >= end || span.finish <= begin)
         {
             continue;
         }
-        // 会话只保存清醒时长和两个端点。用累计比例之差拆分，跨日和跨年不会丢失余秒。
-        const auto elapsed = [&](sys_seconds point) -> std::int64_t
-        {
-            if (point <= start)
-            {
-                return 0;
-            }
-            if (point >= finish)
-            {
-                return duration;
-            }
-            return static_cast<std::int64_t>(static_cast<long double>(duration) * (point - start).count() /
-                                             span);
-        };
-        const auto amount = elapsed(end) - elapsed(begin);
+        const auto amount = span.Elapsed(end) - span.Elapsed(begin);
         if (!amount)
         {
             continue;
@@ -119,9 +163,10 @@ void Annual::Read(Database& db, const YearFilter& filter)
         auto& item = selected.at(id);
         Add(item.seconds, amount);
         ++item.count;
-        for (auto day = std::max(begin, floor<days>(start)); day < end && day < finish; day += days(1))
+        for (auto day = std::max(begin, floor<days>(span.start)); day < end && day < span.finish;
+             day += days(1))
         {
-            const auto part = elapsed(day + days(1)) - elapsed(day);
+            const auto part = span.Elapsed(day + days(1)) - span.Elapsed(day);
             if (part)
             {
                 const auto date = Date(day);

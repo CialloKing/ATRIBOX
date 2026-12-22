@@ -40,7 +40,7 @@ erDiagram
 |---|---|---|
 | 启动 | installations.default_preset、last_preset 和 launch_presets | 同一安装实例内方案名唯一。定义包含本机参数和环境，仅保存在档案及其数据库备份中。恢复副本时清除本机信任和交接等待，恢复内置默认方案 |
 | P2 | external_ids、metadata_fields、steam_apps | 同一来源的外部 ID 不能静默改绑。锁定字段不能刷新覆盖。移除安装实例时解除对应的 Steam 关联 |
-| P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, state, deleted_by, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。修订前保存旧值。已删除会话的 deleted_by 为 NULL 时仅本机移除，UUID 为确认同步删除的设备，空字符串保留早期远端未记录来源的删除 |
+| P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, pauses, state, deleted_by, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。pauses 按原始有效毫秒记录暂停位置及长度。修订前保存旧值。已删除会话的 deleted_by 为 NULL 时仅本机移除，UUID 为确认同步删除的设备，空字符串保留早期远端未记录来源的删除 |
 | P4 | rule_catalog、save_rules、snapshots、save_heads、restore_journal | 规则绑定安装实例，自动备份按运行事件去重。快照清单记录版本、逻辑父快照和条目，恢复日志记录前后快照与每步进度 |
 | P5 | remotes、sync_bindings、snapshot_sync(snapshot_id, remote_id) | 首次同步后保存仓库身份和版本映射。会话保留原始设备 ID，外来设备不注册成本机设备。每个快照按目标记录最后确认的状态和 UTC 时间，本机删除快照或解除目标时相应记录随之删除 |
 | P5 | snapshot_removals(id, edition_id, parent_id, revision, deleted_by) | 独立保留已移除 ID 和父链。deleted_by 为空只阻止本机重新导入，设备 UUID 表示可随快照同步的删除。受本机引用保护的副本可以保留，snapshot_sync 区分 present、expired 和 deleted |

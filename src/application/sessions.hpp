@@ -4,6 +4,7 @@
 
 #include "application/removal.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -60,13 +61,16 @@ class Playtime
                                      std::int64_t seconds) const;
     ATRIBOX_API Result<Session> Remove(const std::string& id, std::int64_t revision, Removal request) const;
 
-    // 仅由持有当前档案监控权的后台调用。时间参数必须排除系统休眠。
-    ATRIBOX_API Result<bool> Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush = false,
-                                    const ActiveInstallations& active = ActiveInstallations());
+    // 仅由持有当前档案监控权的后台调用。awakeMs 排除休眠，observed 只定位日历日期。
+    ATRIBOX_API Result<bool> Sample(
+        const ProcessGroups& groups, std::int64_t awakeMs, bool flush = false,
+        const ActiveInstallations& active = ActiveInstallations(),
+        std::chrono::system_clock::time_point observed = std::chrono::system_clock::now());
 
   private:
     std::filesystem::path file_;
     ProcessGroups previous_;
     std::int64_t last_ = -1;
+    std::int64_t observedTick_ = -1, observedUtc_ = 0;
 };
 } // namespace atri
