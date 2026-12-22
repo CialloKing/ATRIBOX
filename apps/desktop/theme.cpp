@@ -1,7 +1,10 @@
 #include "theme.hpp"
 
 #include <QApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPixmapCache>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStyle>
 #include <QStyleHints>
@@ -112,33 +115,43 @@ QColor ReadableColor(const QColor& original, const QColor& background)
     return end;
 }
 
-void ApplyTheme(QWidget& window, const QSettings& settings)
+std::optional<CustomTheme> CustomTheme::Decode(const QByteArray& data)
 {
-    const auto theme = settings.value("theme", 0).toInt();
-    auto* hints = qApp->styleHints();
-    if (theme == 2)
+    // 导入文件只描述两项颜色选择，不接受样式表、图片或外部资源。
+    const auto fields = QJsonDocument::fromJson(data).object();
+    const auto rgb = fields.value("accent").toString();
+    static const QRegularExpression hex(R"(\A#[0-9a-fA-F]{6}\z)");
+    if (fields.size() != 3 || fields.value("version").toDouble() != 1 || !fields.value("dark").isBool() ||
+        !hex.match(rgb).hasMatch())
     {
-        hints->unsetColorScheme();
+        return std::nullopt;
     }
-    else
-    {
-        hints->setColorScheme(theme == 1 ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
-    }
-    const bool dark = theme == 1 || (theme == 2 && hints->colorScheme() == Qt::ColorScheme::Dark);
-    const QColor original(dark ? "#69b5ff" : "#368ceb");
+    return CustomTheme(fields.value("dark").toBool(), QColor(rgb));
+}
+
+QByteArray CustomTheme::Encode() const
+{
+    QJsonObject fields;
+    fields.insert("version", 1);
+    fields.insert("dark", dark);
+    fields.insert("accent", accent.name());
+    return QJsonDocument(fields).toJson(QJsonDocument::Compact);
+}
+
+QPalette CustomTheme::Palette() const
+{
     const QColor surface(dark ? "#10141c" : "#f5f8fc");
     const QColor base(dark ? "#19212f" : "#ffffff");
     const QColor text(dark ? "#e1ebfa" : "#203652");
-    const QColor border(dark ? "#394a63" : "#dce5f0");
-    const QColor tint = Mix(base, original, dark ? 16 : 9);
+    const QColor tint = Mix(base, accent, dark ? 16 : 9);
     // 极浅或极深的强调色会让选中背景比普通背景更亮或更暗，按对比度最小的一项校正。
     const auto background =
         std::min({surface, base, tint},
-                 [dark](const QColor& a, const QColor& b)
+                 [this](const QColor& a, const QColor& b)
                  {
                      return dark ? Luminance(a) > Luminance(b) : Luminance(a) < Luminance(b);
                  });
-    const auto accent = ReadableColor(original, background);
+    const auto adjusted = ReadableColor(accent, background);
     const auto muted = ReadableColor(QColor(dark ? "#a6b9d1" : "#607894"), background);
     const QColor highlighted = dark ? Qt::black : Qt::white;
     auto palette = qApp->style()->standardPalette();
@@ -152,22 +165,48 @@ void ApplyTheme(QWidget& window, const QSettings& settings)
     palette.setColor(QPalette::PlaceholderText, muted);
     palette.setColor(QPalette::ToolTipBase, base);
     palette.setColor(QPalette::ToolTipText, text);
-    palette.setColor(QPalette::Link, accent);
-    palette.setColor(QPalette::Accent, accent);
-    palette.setColor(QPalette::Highlight, accent);
+    palette.setColor(QPalette::Link, adjusted);
+    palette.setColor(QPalette::Accent, adjusted);
+    palette.setColor(QPalette::Highlight, adjusted);
     palette.setColor(QPalette::HighlightedText, highlighted);
+    return palette;
+}
+
+void ApplyTheme(QWidget& window, const QSettings& settings)
+{
+    const auto mode = settings.value("theme", 0).toInt();
+    auto* hints = qApp->styleHints();
+    CustomTheme theme;
+    if (mode == 2)
+    {
+        hints->unsetColorScheme();
+    }
+    if (mode == 3)
+    {
+        theme = CustomTheme::Decode(settings.value("customTheme").toByteArray()).value_or(CustomTheme());
+    }
+    else if (mode == 1 || (mode == 2 && hints->colorScheme() == Qt::ColorScheme::Dark))
+    {
+        theme = CustomTheme(true, QColor("#69b5ff"));
+    }
+    if (mode != 2)
+    {
+        hints->setColorScheme(theme.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+    }
+    const auto palette = theme.Palette();
     qApp->setPalette(palette);
+    const auto accent = palette.color(QPalette::Accent);
     QString style = libraryStyle;
-    style.replace("@window", surface.name())
-        .replace("@base", base.name())
-        .replace("@text", text.name())
-        .replace("@muted", muted.name())
+    style.replace("@window", palette.window().color().name())
+        .replace("@base", palette.base().color().name())
+        .replace("@text", palette.text().color().name())
+        .replace("@muted", palette.placeholderText().color().name())
         .replace("@accent", accent.name())
-        .replace("@onAccent", highlighted.name())
-        .replace("@hover", Mix(accent, dark ? Qt::white : Qt::black, 15).name())
-        .replace("@tint", tint.name())
-        .replace("@border", border.name())
-        .replace("@handle", dark ? "#415575" : "#cdd9e8");
+        .replace("@onAccent", palette.highlightedText().color().name())
+        .replace("@hover", Mix(accent, theme.dark ? Qt::white : Qt::black, 15).name())
+        .replace("@tint", palette.alternateBase().color().name())
+        .replace("@border", theme.dark ? "#394a63" : "#dce5f0")
+        .replace("@handle", theme.dark ? "#415575" : "#cdd9e8");
     window.setStyleSheet(style);
     QPixmapCache::setCacheLimit((settings.value("performance", false).toBool() ? 12 : 48) * 1024);
 }

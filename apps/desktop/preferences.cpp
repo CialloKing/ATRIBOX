@@ -2,6 +2,7 @@
 #include "artwork.hpp"
 #include "library_window.hpp"
 #include "sync.hpp"
+#include "theme.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
@@ -14,6 +15,8 @@
 #include <QMessageBox>
 #include <QPixmapCache>
 #include <QPushButton>
+#include <QScreen>
+#include <QScrollArea>
 #include <QTimer>
 
 #ifdef Q_OS_WIN
@@ -24,16 +27,25 @@ void LibraryWindow::Preferences()
 {
     QDialog dialog(this);
     dialog.setWindowTitle(Ui("设置", "Settings", "設定"));
-    dialog.setMinimumWidth(445);
-    auto* form = new QFormLayout(&dialog);
-    form->setContentsMargins(24, 24, 24, 24);
+    QVBoxLayout layout(&dialog);
+    layout.setContentsMargins(16, 16, 16, 16);
+    QScrollArea scroll;
+    scroll.setWidgetResizable(true);
+    auto* page = new QWidget;
+    auto* form = new QFormLayout(page);
+    form->setContentsMargins(8, 8, 16, 12);
     form->setSpacing(13);
+    scroll.setWidget(page);
+    layout.addWidget(&scroll, 1);
     QComboBox language, theme, primary, secondary;
     language.addItems(QStringList() << "简体中文" << "English" << "日本語");
     language.setCurrentIndex(uiLanguage);
     theme.addItems(QStringList() << Ui("浅色", "Light", "ライト") << Ui("深色", "Dark", "ダーク")
-                                 << Ui("跟随系统", "System", "システム"));
-    theme.setCurrentIndex(settings_.value("theme", 0).toInt());
+                                 << Ui("跟随系统", "System", "システム")
+                                 << Ui("自定义", "Custom", "カスタム"));
+    const int mode = settings_.value("theme", 0).toInt();
+    theme.setCurrentIndex(mode >= 0 && mode < theme.count() ? mode : 0);
+    auto custom = CustomTheme::Decode(settings_.value("customTheme").toByteArray()).value_or(CustomTheme());
     primary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "");
     secondary.addItem(Ui("不显示", "Off", "表示しない"), "");
     secondary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "title");
@@ -52,7 +64,29 @@ void LibraryWindow::Preferences()
     form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &language);
     form->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
     form->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
-    form->addRow(Ui("主题", "Theme", "テーマ"), &theme);
+    QHBoxLayout themes;
+    themes.addWidget(&theme, 1);
+    QPushButton customize(Ui("调色…", "Colors…", "配色…"));
+    customize.setObjectName("themeEditor");
+    themes.addWidget(&customize);
+    form->addRow(Ui("主题", "Theme", "テーマ"), &themes);
+    connect(&customize, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                QImage cover;
+                // 使用作品的实际取景。占位画和已被其他入口隐藏的作品不参与取色。
+                if (const auto* game = Current();
+                    game && std::holds_alternative<atri::Game>(library_.Show(game->id)))
+                {
+                    const auto id = QString::fromStdString(game->id);
+                    cover = CropCover(ReadCover(CoverPath(directory_, id)),
+                                      settings_.value("crop/" + id).toMap());
+                }
+                if (EditTheme(dialog, custom, cover))
+                {
+                    theme.setCurrentIndex(3);
+                }
+            });
     auto option = [&](const char* key, const char* label, bool initial = false)
     {
         auto* check = new QCheckBox(label);
@@ -125,7 +159,12 @@ void LibraryWindow::Preferences()
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
     buttons->button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
-    form->addRow(buttons);
+    // 高缩放时只滚动选项，保留底部保存和取消按钮。
+    layout.addWidget(buttons);
+    page->ensurePolished();
+    const auto preferred = page->sizeHint() + QSize(48, 94);
+    dialog.resize(
+        preferred.expandedTo(QSize(445, 0)).boundedTo(screen()->availableGeometry().size() - QSize(48, 88)));
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     const auto action = dialog.exec();
@@ -137,6 +176,7 @@ void LibraryWindow::Preferences()
     {
         settings_.setValue("language", language.currentIndex());
         settings_.setValue("theme", theme.currentIndex());
+        settings_.setValue("customTheme", custom.Encode());
         settings_.setValue("primary", primary.currentData());
         settings_.setValue("secondary", secondary.currentData());
         for (auto* check : dialog.findChildren<QCheckBox*>())
