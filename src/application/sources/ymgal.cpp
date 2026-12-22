@@ -81,7 +81,7 @@ Subject YmGal(const Json& game, bool exact)
 }
 } // namespace
 
-Subjects LookupYmGal(const std::string& query, bool exact)
+Subjects LookupYmGal(const std::string& query, bool exact, MetadataLanguage)
 {
     Subjects matches;
     if (!exact)

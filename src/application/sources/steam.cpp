@@ -24,13 +24,17 @@ Subject Steam(const Json& data, bool exact)
 }
 } // namespace
 
-Subjects LookupSteam(const std::string& query, bool exact)
+Subjects LookupSteam(const std::string& query, bool exact, MetadataLanguage language)
 {
     Subjects matches;
+    // 资料语言只选择返回文本，保留原来的商店地区和未指定偏好时的简中请求。
+    const auto locale = language == MetadataLanguage::English    ? "english"
+                        : language == MetadataLanguage::Japanese ? "japanese"
+                                                                 : "schinese";
     if (exact)
     {
         const auto result =
-            Request("https://store.steampowered.com/api/appdetails?appids=" + query + "&l=schinese");
+            Request("https://store.steampowered.com/api/appdetails?appids=" + query + "&l=" + locale);
         if (result.at(query).at("success") == true)
         {
             matches.push_back(Steam(result.at(query).at("data"), true));
@@ -40,7 +44,7 @@ Subjects LookupSteam(const std::string& query, bool exact)
     {
         const auto result =
             Request("https://store.steampowered.com/api/storesearch/?term=" + EncodeQuery(query) +
-                    "&l=schinese&cc=CN");
+                    "&l=" + locale + "&cc=CN");
         for (const auto& item : result.at("items"))
         {
             matches.push_back(Steam(item, false));

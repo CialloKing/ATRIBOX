@@ -53,7 +53,7 @@ Subject Detail(const NuxtData& data)
 }
 } // namespace
 
-Subjects LookupDlsite(const std::string& query, bool exact)
+Subjects LookupDlsite(const std::string& query, bool exact, MetadataLanguage)
 {
     const std::string site = "https://www.dlsite.com/";
     Subjects matches;

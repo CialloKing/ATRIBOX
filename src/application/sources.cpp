@@ -13,7 +13,7 @@ struct Provider
 {
     MetadataSource info;
     bool (*valid)(std::string_view);
-    Subjects (*lookup)(const std::string&, bool);
+    Subjects (*lookup)(const std::string&, bool, MetadataLanguage);
     std::vector<std::string_view> covers;
     std::vector<std::string> coverHeaders = std::vector<std::string>();
 };
@@ -149,11 +149,12 @@ const Provider* FindProvider(const std::string& key)
     return nullptr;
 }
 
-Result<Subjects> Lookup(const Provider& provider, const std::string& query, bool exact)
+Result<Subjects> Lookup(const Provider& provider, const std::string& query, bool exact,
+                        MetadataLanguage language)
 {
     try
     {
-        auto matches = provider.lookup(query, exact);
+        auto matches = provider.lookup(query, exact, language);
         for (auto& item : matches)
         {
             item.source = provider.info.key;
@@ -221,7 +222,8 @@ bool ValidExternalId(const std::string& source, const std::string& id)
     return provider && provider->valid(id);
 }
 
-Result<Subjects> SearchSubjects(const std::string& source, const std::string& query)
+Result<Subjects> SearchSubjects(const std::string& source, const std::string& query,
+                                MetadataLanguage language)
 {
     if (query.find_first_not_of(" \t\r\n") == std::string::npos || query.size() > 512 ||
         query.find('\0') != std::string::npos)
@@ -233,7 +235,7 @@ Result<Subjects> SearchSubjects(const std::string& source, const std::string& qu
     {
         return Error(2, "INVALID_SOURCE", "请选择已注册的资料来源");
     }
-    return Lookup(*provider, query, false);
+    return Lookup(*provider, query, false, language);
 }
 
 Result<std::string> FetchCover(const std::string& url)
@@ -249,14 +251,15 @@ Result<std::string> FetchCover(const std::string& url)
     return Error(5, "UNSUPPORTED_IMAGE_SOURCE", "仅支持从已知的资料站点下载封面");
 }
 
-Result<Subject> FetchSubject(const std::string& source, const std::string& externalId)
+Result<Subject> FetchSubject(const std::string& source, const std::string& externalId,
+                             MetadataLanguage language)
 {
     const auto* provider = FindProvider(source);
     if (!provider || !provider->valid(externalId))
     {
         return Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
     }
-    auto result = Lookup(*provider, externalId, true);
+    auto result = Lookup(*provider, externalId, true, language);
     if (const auto* error = std::get_if<Error>(&result))
     {
         return *error;

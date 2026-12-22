@@ -67,7 +67,7 @@ Subject Detail(std::string_view page)
 }
 } // namespace
 
-Subjects LookupTwoDFan(const std::string& query, bool exact)
+Subjects LookupTwoDFan(const std::string& query, bool exact, MetadataLanguage)
 {
     Subjects matches;
     if (exact)

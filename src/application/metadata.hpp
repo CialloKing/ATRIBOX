@@ -15,6 +15,14 @@ namespace atri
 {
 using Fields = std::map<std::string, std::string>;
 
+enum class MetadataLanguage
+{
+    Default,
+    Chinese,
+    English,
+    Japanese
+};
+
 struct Subject
 {
     std::string source;
@@ -49,7 +57,9 @@ ATRIBOX_API Metadata MergeMetadata(Metadata data, const SourceOrder& order,
                                    const Subjects& subjects = Subjects());
 ATRIBOX_API const std::vector<std::string>& MetadataFields();
 ATRIBOX_API bool ValidExternalId(const std::string& source, const std::string& id);
-ATRIBOX_API Result<Subjects> SearchSubjects(const std::string& source, const std::string& query);
-ATRIBOX_API Result<Subject> FetchSubject(const std::string& source, const std::string& externalId);
+ATRIBOX_API Result<Subjects> SearchSubjects(const std::string& source, const std::string& query,
+                                            MetadataLanguage language = MetadataLanguage::Default);
+ATRIBOX_API Result<Subject> FetchSubject(const std::string& source, const std::string& externalId,
+                                         MetadataLanguage language = MetadataLanguage::Default);
 ATRIBOX_API Result<std::string> FetchCover(const std::string& url);
 } // namespace atri

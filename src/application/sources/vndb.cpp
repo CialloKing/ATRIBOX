@@ -33,7 +33,7 @@ Subject Vndb(const Json& data)
 }
 } // namespace
 
-Subjects LookupVndb(const std::string& query, bool exact)
+Subjects LookupVndb(const std::string& query, bool exact, MetadataLanguage)
 {
     Subjects matches;
     Json body;

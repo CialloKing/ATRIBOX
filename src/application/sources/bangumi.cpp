@@ -97,7 +97,7 @@ Subject Bangumi(const Json& data)
 }
 } // namespace
 
-Subjects LookupBangumi(const std::string& query, bool exact)
+Subjects LookupBangumi(const std::string& query, bool exact, MetadataLanguage)
 {
     const auto result = BangumiRequest(query, exact);
     Subjects matches;

@@ -11,8 +11,21 @@ namespace atri
 // 请求按值交给工作线程，预览和测试都不需要引用窗口。
 struct MetadataRequests
 {
-    std::function<decltype(SearchSubjects)> search = SearchSubjects;
-    std::function<decltype(FetchSubject)> fetch = FetchSubject;
+    explicit MetadataRequests(MetadataLanguage preference = MetadataLanguage::Default) : language(preference)
+    {
+    }
+
+    const MetadataLanguage language;
+    std::function<Result<Subjects>(const std::string&, const std::string&)> search =
+        [preference = language](const auto& site, const auto& term)
+    {
+        return SearchSubjects(site, term, preference);
+    };
+    std::function<Result<Subject>(const std::string&, const std::string&)> fetch =
+        [preference = language](const auto& site, const auto& id)
+    {
+        return FetchSubject(site, id, preference);
+    };
     std::function<decltype(FetchCover)> cover = FetchCover;
 };
 

@@ -66,7 +66,7 @@ bool HasTouchGalToken()
     }
 }
 
-Subjects LookupTouchGal(const std::string& query, bool exact)
+Subjects LookupTouchGal(const std::string& query, bool exact, MetadataLanguage)
 {
     const auto token = TouchGalToken();
     if (!exact)

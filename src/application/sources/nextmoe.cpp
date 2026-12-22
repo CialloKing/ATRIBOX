@@ -34,20 +34,27 @@ void ReadTitles(Fields& fields, const Json& item)
     fields["english"] = Localized(item, "en");
 }
 
-std::string Description(const Json& item)
+std::string Description(const Json& item, const char* preferred)
 {
     std::string fallback;
     for (const auto& intro : Field(item, "intros"))
     {
         const auto lang = Text(intro, "lang");
-        const auto value = Text(intro, "value");
+        auto value = Text(intro, "value");
         if (value.empty())
         {
             continue;
         }
-        if (lang == "zh-Hans")
+        if (Field(intro, "is_machine") == true)
         {
-            return Field(intro, "is_machine") == true ? "（机器翻译）\n" + value : value;
+            const auto marker = lang == "en"   ? "(Machine translation)"
+                                : lang == "ja" ? "（機械翻訳）"
+                                               : "（机器翻译）";
+            value = marker + std::string("\n") + value;
+        }
+        if (lang == preferred)
+        {
+            return value;
         }
         if (fallback.empty() || lang == Text(item, "olang"))
         {
@@ -105,7 +112,7 @@ void References(Subject& subject, const Json& item)
     }
 }
 
-Subject NextMoe(const Json& item)
+Subject NextMoe(const Json& item, MetadataLanguage language)
 {
     Subject result;
     if (Text(item, "medium") != "galgame")
@@ -118,7 +125,10 @@ Subject NextMoe(const Json& item)
     ReadTitles(f, item);
     f["released"] = Text(item, "release_date");
     f["cover"] = Cover(item);
-    f["description"] = Description(item);
+    const auto preferred = language == MetadataLanguage::English    ? "en"
+                           : language == MetadataLanguage::Japanese ? "ja"
+                                                                    : "zh-Hans";
+    f["description"] = Description(item, preferred);
     f["rating"] = Rating(item, "nextmoe");
     for (const auto& relation : Field(item, "relations"))
     {
@@ -153,7 +163,7 @@ Subject NextMoe(const Json& item)
     {
         if (Text(role, "spoiler") == "none")
         {
-            const auto name = Localized(role, "zh-Hans");
+            const auto name = Localized(role, preferred);
             AddCharacter(f, name.empty() ? Text(role, "display_name") : name,
                          Lines(Field(role, "voices"), "display_name"));
         }
@@ -162,7 +172,7 @@ Subject NextMoe(const Json& item)
 }
 } // namespace
 
-Subjects LookupNextMoe(const std::string& query, bool exact)
+Subjects LookupNextMoe(const std::string& query, bool exact, MetadataLanguage language)
 {
     Subjects matches;
     if (exact)
@@ -170,7 +180,7 @@ Subjects LookupNextMoe(const std::string& query, bool exact)
         const auto item =
             Request(works + "/" + query +
                     "?include=refs,titles,intros,companies,tags,characters,covers,relations,ratings");
-        matches.push_back(NextMoe(item));
+        matches.push_back(NextMoe(item, language));
     }
     else
     {
@@ -178,13 +188,13 @@ Subjects LookupNextMoe(const std::string& query, bool exact)
                                     "&medium=galgame&limit=8&include=refs,titles,companies");
         for (const auto& item : result.at("items"))
         {
-            matches.push_back(NextMoe(item));
+            matches.push_back(NextMoe(item, language));
         }
     }
     return matches;
 }
 
-Subjects LookupErogameScape(const std::string& query, bool exact)
+Subjects LookupErogameScape(const std::string& query, bool exact, MetadataLanguage)
 {
     const auto filter =
         exact ? "refs=erogamescape:" + query : "q=" + EncodeQuery(query) + "&medium=galgame&limit=24";

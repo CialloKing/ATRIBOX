@@ -77,7 +77,7 @@ Subject CnGal(const Json& data, bool exact)
 }
 } // namespace
 
-Subjects LookupCnGal(const std::string& query, bool exact)
+Subjects LookupCnGal(const std::string& query, bool exact, MetadataLanguage)
 {
     Subjects matches;
     if (exact)

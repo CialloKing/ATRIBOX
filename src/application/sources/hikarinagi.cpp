@@ -22,7 +22,7 @@ std::string Name(const NuxtData& data, const Json& person)
     return name.empty() ? data.Text(person, "name") : name;
 }
 
-Subject Detail(const NuxtData& data)
+Subject Detail(const NuxtData& data, MetadataLanguage language)
 {
     const auto& root = data.Find("galgame", "display");
     const auto& game = data.Get(root, "galgame");
@@ -36,10 +36,11 @@ Subject Detail(const NuxtData& data)
     f["original"] = data.Text(game, "origin_title");
     f["name_cn"] = data.Text(game, "trans_title");
     f["english"] = data.Text(game, "en_title");
-    f["description"] = data.Text(game, "trans_intro");
+    const bool original = language == MetadataLanguage::Japanese || language == MetadataLanguage::English;
+    f["description"] = data.Text(game, original ? "origin_intro" : "trans_intro");
     if (f["description"].empty())
     {
-        f["description"] = data.Text(game, "origin_intro");
+        f["description"] = data.Text(game, original ? "trans_intro" : "origin_intro");
     }
     if (data.Get(game, "release_date_tbd") == false && data.Text(game, "release_date_precision") == "DAY")
     {
@@ -101,14 +102,14 @@ Subject Detail(const NuxtData& data)
 }
 } // namespace
 
-Subjects LookupHikarinagi(const std::string& query, bool exact)
+Subjects LookupHikarinagi(const std::string& query, bool exact, MetadataLanguage language)
 {
     const std::string site = "https://www.hikarinagi.org";
     Subjects matches;
     if (exact)
     {
         const NuxtData data(RequestText(site + "/galgames/" + query));
-        matches.push_back(Detail(data));
+        matches.push_back(Detail(data, language));
         return matches;
     }
     const NuxtData data(RequestText(site + "/search?q=" + EncodeQuery(query) + "&types=galgame"));
