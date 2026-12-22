@@ -1,15 +1,15 @@
 [Setup]
 AppId={{E4EB7A00-BC55-4717-B08B-AD86C5394FA8}
-AppName=AtriBox
+AppName=ATRIBOX
 AppVersion={#Version}
 VersionInfoVersion={#Version}.0
-DefaultDirName={autopf}\AtriBox
-DefaultGroupName=AtriBox
+DefaultDirName={autopf}\ATRIBOX
+DefaultGroupName=ATRIBOX
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
-UninstallDisplayIcon={app}\AtriBox.exe
+UninstallDisplayIcon={app}\ATRIBOX.exe
 OutputDir={#Destination}
-OutputBaseFilename=AtriBox-{#Version}-windows-x64-setup
+OutputBaseFilename=ATRIBOX-{#Version}-windows-x64-setup
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.17763
@@ -25,26 +25,26 @@ RestartApplications=no
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
-Name: addpath; Description: "Add AtriBox to PATH"; Flags: unchecked
-Name: startup; Description: "Open AtriBox when I sign in"; Flags: unchecked
-Name: protocol; Description: "Open AtriBox from atribox: links"; Flags: unchecked
-Name: import; Description: "Add Scan with AtriBox to the folder menu"; Flags: unchecked
+Name: addpath; Description: "Add ATRIBOX to PATH"; Flags: unchecked
+Name: startup; Description: "Open ATRIBOX when I sign in"; Flags: unchecked
+Name: protocol; Description: "Open ATRIBOX from atribox: links"; Flags: unchecked
+Name: import; Description: "Add Scan with ATRIBOX to the folder menu"; Flags: unchecked
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{group}\AtriBox"; Filename: "{app}\AtriBox.exe"
-Name: "{autodesktop}\AtriBox"; Filename: "{app}\AtriBox.exe"; Tasks: desktopicon
-Name: "{autostartup}\AtriBox"; Filename: "{app}\AtriBox.exe"; Tasks: startup
+Name: "{group}\ATRIBOX"; Filename: "{app}\ATRIBOX.exe"
+Name: "{autodesktop}\ATRIBOX"; Filename: "{app}\ATRIBOX.exe"; Tasks: desktopicon
+Name: "{autostartup}\ATRIBOX"; Filename: "{app}\ATRIBOX.exe"; Tasks: startup
 
 [Registry]
 ; An external URI may bring up the library, never pass its arguments to the application.
-Root: HKA; Subkey: "Software\Classes\atribox"; ValueType: string; ValueData: "URL:AtriBox"; Tasks: protocol; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\atribox"; ValueType: string; ValueData: "URL:ATRIBOX"; Tasks: protocol; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\atribox"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: protocol
-Root: HKA; Subkey: "Software\Classes\atribox\shell\open\command"; ValueType: string; ValueData: """{app}\AtriBox.exe"" --show"; Tasks: protocol
-Root: HKA; Subkey: "Software\Classes\Directory\shell\AtriBox"; ValueType: string; ValueData: "Scan with AtriBox"; Tasks: import; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Directory\shell\AtriBox\command"; ValueType: string; ValueData: """{app}\AtriBox.exe"" --import ""%1"""; Tasks: import
+Root: HKA; Subkey: "Software\Classes\atribox\shell\open\command"; ValueType: string; ValueData: """{app}\ATRIBOX.exe"" --show"; Tasks: protocol
+Root: HKA; Subkey: "Software\Classes\Directory\shell\AtriBox"; ValueType: string; ValueData: "Scan with ATRIBOX"; Tasks: import; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Directory\shell\AtriBox\command"; ValueType: string; ValueData: """{app}\ATRIBOX.exe"" --import ""%1"""; Tasks: import
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -53,6 +53,7 @@ var
   Dir, Data, ToolDir: String;
 begin
   Dir := ExpandConstant('{app}');
+  // The original profile path must also be used for pre-upgrade backups.
   Data := ExpandConstant('{localappdata}\AtriBox\data');
   if FileExists(Dir + '\portable.flag') or DirExists(Dir + '\userdata') then
     Result := 'Choose a different folder. Portable profiles must be updated separately.'
@@ -67,7 +68,7 @@ begin
     if not Exec(ToolDir + '\atribox-cli.exe', '--data-dir "' + Data +
         '" database backup --before-upgrade --quiet', ToolDir, SW_HIDE, ewWaitUntilTerminated, Code)
         or (Code <> 0) then
-      Result := 'The database backup failed. Close AtriBox and check the profile before upgrading.';
+      Result := 'The database backup failed. Close ATRIBOX and check the profile before upgrading.';
   end;
 end;
 
@@ -92,7 +93,7 @@ begin
   begin
     if Current <> '' then Current := Current + ';';
     if RegWriteExpandStringValue(Root, Key, 'Path', Current + Entry) then
-      SaveStringToFile(Marker, 'AtriBox', False);
+      SaveStringToFile(Marker, 'ATRIBOX', False);
   end
   else if not Add and FileExists(Marker) then
   begin

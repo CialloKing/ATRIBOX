@@ -33,7 +33,7 @@ jobs:
             platform: macos
     runs-on: ${{ matrix.os }}
     steps:
-      # AtriBox 使用 SHA-256，vcpkg 使用 SHA-1，需按各自的提交 ID 初始化仓库。
+      # ATRIBOX 使用 SHA-256，vcpkg 使用 SHA-1，需按各自的提交 ID 初始化仓库。
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -117,7 +117,7 @@ jobs:
           $core = if ($IsWindows) { 'atribox-core.dll' } elseif ($IsMacOS) { 'libatribox-core.dylib' } else { 'libatribox-core.so' }
           if (!(Test-Path -LiteralPath "build/stage-headless/$core" -PathType Leaf)) { throw 'Missing shared core library' }
           $files = Get-ChildItem build/stage-headless -Recurse
-          if ($files | Where-Object { $_.Name -cmatch '^(lib)?Qt[56]|^AtriBox(\.exe|\.app)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
+          if ($files | Where-Object { $_.Name -match '^(lib)?Qt[56]|^ATRIBOX(\.exe|\.app)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
             throw 'Desktop files in headless installation'
           }
           if ($files | Where-Object Name -Match '-test(\.exe)?$') { throw 'Test executable installed' }
@@ -136,12 +136,15 @@ jobs:
           if (Get-ChildItem build/stage-desktop -File -Recurse -Include '*-test','*-test.exe') {
             throw 'Test executable installed'
           }
+          # Windows 和 macOS 的默认文件系统允许路径大小写不匹配，直接核对目录项。
+          $desktop = if ($IsWindows) { 'ATRIBOX.exe' } elseif ($IsMacOS) { 'ATRIBOX.app' } else { 'ATRIBOX' }
+          if ((Get-ChildItem build/stage-desktop -Name) -cnotcontains $desktop) { throw "Missing $desktop" }
           if (!$IsWindows) {
             $env:QT_QPA_PLATFORM = 'offscreen'
-            $app = if ($IsMacOS) { 'AtriBox.app/Contents/MacOS/AtriBox' } else { 'AtriBox' }
+            $app = if ($IsMacOS) { "$desktop/Contents/MacOS/ATRIBOX" } else { $desktop }
             & "./build/stage-desktop/$app" --help
           } else {
-            foreach ($file in 'AtriBox.exe','atribox-cli.exe','atribox-core.dll','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
+            foreach ($file in 'atribox-cli.exe','atribox-core.dll','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
               if (!(Test-Path "build/stage-desktop/$file")) { throw "Missing $file" }
             }
             if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
@@ -161,6 +164,6 @@ jobs:
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch' && env.HEADLESS_ONLY != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: AtriBox-windows-x64
+          name: ATRIBOX-windows-x64
           path: build/packages/
           if-no-files-found: error

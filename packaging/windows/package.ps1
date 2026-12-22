@@ -19,7 +19,7 @@ $qt = (Resolve-Path "$env:QTDIR/bin/windeployqt.exe").Path
 if (Test-Path -LiteralPath $Output) { throw "Use a new output folder: $Output" }
 $out = (New-Item -ItemType Directory -Path $Output).FullName
 $work = (New-Item -ItemType Directory -Path "$root/build/stage-$([guid]::NewGuid())").FullName
-$base = "AtriBox-$version-windows-x64"
+$base = "ATRIBOX-$version-windows-x64"
 foreach ($type in 'headless','portable') {
     $dir = "$work/$type"
     cmake --install $build --prefix $dir --component Headless | Out-Null
@@ -32,17 +32,18 @@ foreach ($type in 'headless','portable') {
     Copy-Item -LiteralPath "$root/docs/design/17-build-release.md" -Destination $dir
     if ($type -eq 'portable') {
         # CMake installs the required plugins. Keep other SDK plugins out of the package.
-        & $qt --release --no-plugins --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler "$dir/AtriBox.exe" | Out-Null
+        & $qt --release --no-plugins --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler "$dir/ATRIBOX.exe" | Out-Null
         Copy-Item -LiteralPath "$env:QTDIR/sbom/qtbase-6.12.0.cdx.json" -Destination "$dir/licenses"
         Copy-Item -LiteralPath "$env:QTDIR/sbom/qtimageformats-6.12.0.cdx.json" -Destination "$dir/licenses"
-        foreach ($item in 'AtriBox.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll','Qt6Concurrent.dll') {
+        # QtConcurrent::run can be inlined. Deploy its DLL only when the executable imports it.
+        foreach ($item in 'ATRIBOX.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll') {
             if (!(Test-Path -LiteralPath "$dir/$item" -PathType Leaf)) { throw "Missing $item" }
         }
     }
     $info = & "$dir/atribox-cli.exe" version --json | ConvertFrom-Json
     if ($info.data.version -ne $version) { throw 'Stale application version' }
     $deps = Get-Content "$build/vcpkg_installed/vcpkg/status" -Raw
-    $notices = @("AtriBox $version - GPL-3.0 (LICENSE)", "MSVC runtime $($crt[0].Parent.Parent.Name) - Microsoft Visual C++ Redistributable")
+    $notices = @("ATRIBOX $version - GPL-3.0 (LICENSE)", "MSVC runtime $($crt[0].Parent.Parent.Name) - Microsoft Visual C++ Redistributable")
     $notices += 'Unicode Unihan 17.0.0 (kMandarin) - Unicode License v3, see licenses/Unicode-17.0.0.txt'
     foreach ($license in Get-ChildItem "$dir/licenses" -Directory) {
         $match = [regex]::Match($deps, "(?m)^Package: $([regex]::Escape($license.Name))\r?\nVersion: ([^\r\n]+)")
@@ -60,9 +61,9 @@ foreach ($type in 'headless','portable') {
     $notices | Set-Content "$dir/DEPENDENCIES.txt" -Encoding utf8
     $files = Get-ChildItem -LiteralPath $dir -File -Recurse
     if ($files | Where-Object { $_.Name -match 'test.*\.exe$|\.(obj|lib|db|pdb)$|^portable.flag$' }) { throw 'Unexpected package files' }
-    if ($type -eq 'headless' -and ($files | Where-Object Name -Match '^Qt.*\.dll$|^AtriBox\.exe$')) { throw 'Qt in headless archive' }
+    if ($type -eq 'headless' -and ($files | Where-Object Name -Match '^Qt.*\.dll$|^ATRIBOX\.exe$')) { throw 'Qt in headless archive' }
     if ($type -eq 'portable') {
-        & $compiler /Q "/DStage=$dir" "/DVersion=$version" "/DDestination=$out" "$PSScriptRoot/AtriBox.iss"
+        & $compiler /Q "/DStage=$dir" "/DVersion=$version" "/DDestination=$out" "$PSScriptRoot/ATRIBOX.iss"
         New-Item -ItemType File "$dir/portable.flag" | Out-Null
     }
     $zip = Join-Path $out "$base-$type.zip"

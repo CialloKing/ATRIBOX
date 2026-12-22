@@ -17,21 +17,21 @@ function Read-AtriVersion([string]$Directory) {
 }
 $current = Read-AtriVersion $homeDir
 $kind = 'headless.zip'
-if (Test-Path -LiteralPath "$homeDir\AtriBox.exe") {
+if (Test-Path -LiteralPath "$homeDir\ATRIBOX.exe") {
     if (Test-Path -LiteralPath "$homeDir\portable.flag") { $kind = 'portable.zip' }
     elseif (Get-ChildItem -LiteralPath $homeDir -Filter 'unins*.exe') { $kind = 'setup.exe' }
     else { throw 'Cannot determine installation type' }
 }
 if ($PSCmdlet.ParameterSetName -eq 'Online') {
-    $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/CialloKing/AtriBox/releases?per_page=100' -TimeoutSec 30
+    $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/CialloKing/ATRIBOX/releases?per_page=100' -TimeoutSec 30
     $candidate = foreach ($release in $releases) {
         if ($release.draft -or ($release.prerelease -and $Channel -eq 'stable')) { continue }
         if ($release.tag_name -notmatch '^v?(\d+\.\d+\.\d+)(?:-[a-z0-9.-]+)?$') { continue }
         $number = [version]$Matches[1]
         if ($number -le $current -or $SkipVersion -contains $number.ToString() -or $SkipVersion -contains $release.tag_name) { continue }
-        $name = "AtriBox-$number-windows-x64-$kind"
+        $name = "ATRIBOX-$number-windows-x64-$kind"
         foreach ($asset in $release.assets) {
-            $url = "https://github.com/CialloKing/AtriBox/releases/download/$($release.tag_name)/$name"
+            $url = "https://github.com/CialloKing/ATRIBOX/releases/download/$($release.tag_name)/$name"
             if ($asset.name -ceq $name -and $asset.browser_download_url -ceq $url -and
                 $asset.digest -match '^sha256:([0-9a-f]{64})$') {
                 [pscustomobject]@{Version=$number;Name=$name;Url=$url;Digest=$Matches[1];Stable=!$release.prerelease}
@@ -45,8 +45,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Online') {
     $Sha256 = $choice.Digest
 } else {
     $Package = (Resolve-Path -LiteralPath $Package).Path
-    if ([IO.Path]::GetFileName($Package) -notmatch ('^AtriBox-(\d+\.\d+\.\d+)-windows-x64-' + [regex]::Escape($kind) + '$')) {
-        throw "Expected an AtriBox $kind package"
+    if ([IO.Path]::GetFileName($Package) -notmatch ('^ATRIBOX-(\d+\.\d+\.\d+)-windows-x64-' + [regex]::Escape($kind) + '$')) {
+        throw "Expected an ATRIBOX $kind package"
     }
     $choice = [pscustomobject]@{Version=[version]$Matches[1];Name=[IO.Path]::GetFileName($Package);Digest=$Sha256}
     if ($choice.Version -lt $current) { throw 'Downgrade refused' }
@@ -56,7 +56,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Online') {
 }
 if ($env:ATRIBOX_AGENT_TOKEN) { throw 'Run updates from an owner session' }
 if ($kind -eq 'setup.exe' -and $DataDir) { throw 'Back up custom profiles separately before running Setup' }
-$work = Join-Path ([IO.Path]::GetTempPath()) ("AtriBox-" + [guid]::NewGuid())
+$work = Join-Path ([IO.Path]::GetTempPath()) ("ATRIBOX-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 $archive = Join-Path $work $choice.Name
 if ($Package) { Copy-Item -LiteralPath $Package -Destination $archive }
@@ -72,7 +72,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $stage = Join-Path $work 'new'
 [IO.Compression.ZipFile]::ExtractToDirectory($archive,$stage)
 if ((Read-AtriVersion $stage) -ne $choice.Version -or !(Test-Path "$stage\atriboxd.exe")) { throw 'Incomplete package' }
-if ($kind -eq 'portable.zip' -and (!(Test-Path "$stage\AtriBox.exe") -or !(Test-Path "$stage\platforms\qwindows.dll"))) {
+if ($kind -eq 'portable.zip' -and (!(Test-Path "$stage\ATRIBOX.exe") -or !(Test-Path "$stage\platforms\qwindows.dll"))) {
     throw 'Missing desktop runtime'
 }
 if (!$DataDir) {

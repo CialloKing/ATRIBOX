@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $Packages).Path
 $registry = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4EB7A00-BC55-4717-B08B-AD86C5394FA8}_is1'
 if ((Test-Path -LiteralPath "HKCU:\$registry") -or (Test-Path -LiteralPath "HKLM:\$registry")) {
-    throw 'Use a test machine without an existing AtriBox installation'
+    throw 'Use a test machine without an existing ATRIBOX installation'
 }
 $protocol = 'HKLM:\Software\Classes\atribox'
 $menu = 'HKLM:\Software\Classes\Directory\shell\AtriBox'
@@ -15,17 +15,19 @@ if ($IncludeMachine) {
     }
     # Setup removes these keys on uninstall. Never take over existing registrations.
     if ((Test-Path -LiteralPath $protocol) -or (Test-Path -LiteralPath $menu)) {
-        throw 'Use a test machine without existing AtriBox shell integrations'
+        throw 'Use a test machine without existing ATRIBOX shell integrations'
     }
 }
 $setup = @(Get-ChildItem -LiteralPath $source -Filter '*-setup.exe')
-if ($setup.Count -ne 1 -or $setup[0].Name -notmatch '^AtriBox-(\d+\.\d+\.\d+)-windows-x64-setup\.exe$') {
+if ($setup.Count -ne 1 -or $setup[0].Name -cnotmatch '^ATRIBOX-(\d+\.\d+\.\d+)-windows-x64-setup\.exe$') {
     throw 'Expected one setup executable'
 }
 $version = $Matches[1]
-$base = "AtriBox-$version-windows-x64"
+$base = "ATRIBOX-$version-windows-x64"
+$names = Get-ChildItem -LiteralPath $source -File -Name
 $checks = Get-Content -LiteralPath "$source\SHA256SUMS.txt"
 foreach ($file in "$base-setup.exe","$base-portable.zip","$base-headless.zip") {
+    if ($names -cnotcontains $file) { throw "Missing package: $file" }
     $hash = (Get-FileHash -LiteralPath "$source\$file").Hash
     if ($checks -notcontains "$hash  $file") { throw "Checksum mismatch for $file" }
 }
@@ -49,14 +51,14 @@ public static class AtriWindow {
             if (pid != expected) return true;
             var text = new StringBuilder(256);
             GetWindowText(h, text, text.Capacity);
-            if (text.ToString() == "AtriBox") sent = PostMessage(h, 16, IntPtr.Zero, IntPtr.Zero);
+            if (text.ToString() == "ATRIBOX") sent = PostMessage(h, 16, IntPtr.Zero, IntPtr.Zero);
             return !sent;
         }, IntPtr.Zero);
         return sent;
     }
 }
 '@
-$work = Join-Path ([IO.Path]::GetTempPath()) ("AtriBox-verify-" + [guid]::NewGuid())
+$work = Join-Path ([IO.Path]::GetTempPath()) ("ATRIBOX-verify-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $work | Out-Null
 function Invoke-AtriSetup([string]$File,[string]$Arguments) {
     $p = Start-Process -FilePath $File -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART $Arguments" -WindowStyle Hidden -Wait -PassThru
@@ -83,7 +85,8 @@ function Test-AtriPackage([string]$Type) {
     $record = & $tool --data-dir "$work\$Type-recovered" game show --id $game.data.id --json | ConvertFrom-Json
     if ($LASTEXITCODE -or $record.data.title -ne 'Fixture') { throw 'Game missing after recovery' }
     if ($Type -ne 'headless') {
-        $app = Start-Process -FilePath "$dir\AtriBox.exe" -ArgumentList "--data-dir ""$profile""" -PassThru -WindowStyle Hidden
+        if ((Get-ChildItem -LiteralPath $dir -File -Name) -cnotcontains 'ATRIBOX.exe') { throw 'Missing ATRIBOX.exe' }
+        $app = Start-Process -FilePath "$dir\ATRIBOX.exe" -ArgumentList "--data-dir ""$profile""" -PassThru -WindowStyle Hidden
         try {
             $closed = $false
             for ($n=0; $n -lt 100 -and !$app.HasExited; ++$n) {
@@ -121,7 +124,7 @@ try {
             if ($machine) {
                 $open = (Get-Item -LiteralPath "$protocol\shell\open\command").GetValue('')
                 $scan = (Get-Item -LiteralPath "$menu\command").GetValue('')
-                if ($open -ne """$dir\AtriBox.exe"" --show" -or $scan -ne """$dir\AtriBox.exe"" --import ""%1""") {
+                if ($open -ne """$dir\ATRIBOX.exe"" --show" -or $scan -ne """$dir\ATRIBOX.exe"" --import ""%1""") {
                     throw 'Unexpected shell command'
                 }
             }
@@ -130,7 +133,7 @@ try {
         } finally {
             Invoke-AtriSetup "$dir\unins000.exe" "/LOG=""$work\$scope-uninstall.log"""
         }
-        if ((Test-Path -LiteralPath "$dir\AtriBox.exe") -or (Test-Path -LiteralPath $key) -or
+        if ((Test-Path -LiteralPath "$dir\ATRIBOX.exe") -or (Test-Path -LiteralPath $key) -or
             (Get-FileHash -LiteralPath "$dir\userdata\atri.db").Hash -ne $preserved.Hash) {
             throw "Uninstall check failed for $scope"
         }
