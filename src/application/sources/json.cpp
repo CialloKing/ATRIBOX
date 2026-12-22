@@ -48,6 +48,20 @@ void AppendLine(std::string& text, const std::string& line)
     }
 }
 
+void AddReference(Subject& subject, const std::string& source, const std::string& id)
+{
+    if (!ValidExternalId(source, id))
+    {
+        return;
+    }
+    // 合集可能对应多部作品或多个商店编号。空值保留歧义，不能取其中任意一个自动补查。
+    auto [found, inserted] = subject.references.emplace(source, id);
+    if (!inserted && found->second != id)
+    {
+        found->second.clear();
+    }
+}
+
 void AddCharacter(Fields& fields, const std::string& name, const std::string& voice)
 {
     if (!name.empty())

@@ -30,9 +30,9 @@ template <class Integer> bool PositiveId(std::string_view id)
     return result.ec == std::errc() && result.ptr == end && value > 0;
 }
 
-bool VndbId(std::string_view id)
+template <char Prefix> bool VndbId(std::string_view id)
 {
-    return id.starts_with("v") && PositiveId<std::uint32_t>(id.substr(1));
+    return id.starts_with(Prefix) && PositiveId<std::uint32_t>(id.substr(1));
 }
 
 bool DlsiteId(std::string_view id)
@@ -59,7 +59,7 @@ const Provider providers[] =
         }
     },
     {
-        MetadataSource("vndb", "VNDB", "v27448"), VndbId, sources::LookupVndb,
+        MetadataSource("vndb", "VNDB", "v27448"), VndbId<'v'>, sources::LookupVndb,
         {
             "https://t.vndb.org/cv/"
         }
@@ -122,6 +122,11 @@ const Provider providers[] =
     },
     {
         MetadataSource("touchgal", "TouchGal（需令牌）", "abcd1234"), TouchGalId, sources::LookupTouchGal,
+        {
+        }
+    },
+    {
+        MetadataSource("vndb-release", "VNDB Release", "r42"), VndbId<'r'>, sources::LookupVndbRelease,
         {
         }
     }

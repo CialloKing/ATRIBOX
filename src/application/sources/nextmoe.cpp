@@ -101,14 +101,7 @@ void References(Subject& subject, const Json& item)
         const auto source = Text(ref, "source");
         const auto id = Text(ref, "external_id");
         // 同一目录条目可同时列出 VNDB 作品号、发行号和多个商店版本。
-        if (ValidExternalId(source, id))
-        {
-            auto [found, inserted] = subject.references.emplace(source, id);
-            if (!inserted && found->second != id)
-            {
-                found->second.clear();
-            }
-        }
+        AddReference(subject, source == "vndb" && id.starts_with('r') ? "vndb-release" : source, id);
     }
 }
 

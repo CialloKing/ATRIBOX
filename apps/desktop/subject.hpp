@@ -141,6 +141,10 @@ inline QString SourceName(const std::string& key)
     {
         return Ui("合并标签", "Merged tags", "統合タグ");
     }
+    if (key == "vndb-release")
+    {
+        return Ui("VNDB 发行版", "VNDB Release", "VNDB リリース");
+    }
     if (key == "erogamescape")
     {
         return Ui("批评空间（经 NextMoe）", "ErogameScape via NextMoe", "批評空間（NextMoe 経由）");

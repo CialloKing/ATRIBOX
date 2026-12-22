@@ -40,6 +40,8 @@
 
 当 `source` 为 `bangumi` 时，`metadata_search.query` 可用标题、别名、数字 ID 或[作品链接](05-metadata.md#已接入的来源)。纯数字标题加 `title:` 前缀。`metadata_bind.external_id` 也接受作品链接，预览中的 `external_id` 仍为规范数字字符串。关联审批使用预览时的原始参数。
 
+`vndb`、`vndb-release`、`steam` 分别保存 VNDB 作品号（`v`）、发行号（`r`）和 Steam 商店 AppID。关联发行资料不改变本机安装实例的启动方式。
+
 `metadata_bind` 可用 `also` 字符串数组追加已核实的条目，例如 `["vndb:v27448"]`。每个来源只能指定一次。审批涵盖 `candidates` 全部条目及 `merged` 合并预览。任一条目失败或外部 ID 冲突时整组不写入。`references` 只供核对，空字符串表示多个编号。档案级来源偏好由本机所有者在桌面或 CLI 调整，不开放给 MCP。
 
 P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授予对应的 route.list、screenshot.list 和 stats.year。限定作品的年度查询必须传匹配的 game。助手不能展开剧透、解锁、变更隐私、传输隐藏作品或向文件导出报告。读取范围在分页和计数之前生效。

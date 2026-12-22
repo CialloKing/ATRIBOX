@@ -546,9 +546,10 @@ void CheckLibrary(const fs::path& root)
                 "provider ID contract");
     }
     Require(!ValidExternalId("vndb", "42") && !ValidExternalId("steam", "042") &&
-                ValidExternalId("dlsite", "RJ01114656") && !ValidExternalId("dlsite", "VJ00/042") &&
-                ValidExternalId("touchgal", "Tg123ABC") && !ValidExternalId("touchgal", "abc/1234") &&
-                !ValidExternalId("unknown", "42") &&
+                !ValidExternalId("vndb", "r42") && !ValidExternalId("vndb-release", "v42") &&
+                !ValidExternalId("vndb-release", "r042") && ValidExternalId("dlsite", "RJ01114656") &&
+                !ValidExternalId("dlsite", "VJ00/042") && ValidExternalId("touchgal", "Tg123ABC") &&
+                !ValidExternalId("touchgal", "abc/1234") && !ValidExternalId("unknown", "42") &&
                 std::get<Error>(FetchCover("https://lain.bgm.tv.invalid/pic/cover/a")).code ==
                     "UNSUPPORTED_IMAGE_SOURCE",
             "untrusted metadata source");
@@ -730,6 +731,19 @@ void CheckMetadata(const fs::path& root)
     Require(Value(library.ApplySubjects(other.id, sites, 1, true)).revision == 2 &&
                 Value(library.ApplySubjects(other.id, sites, 2, true)).revision == 2,
             "duplicate bindings");
+    Subject release("vndb-release", "r42");
+    release.fields["edition"] = "Windows";
+    release.references["vndb"] = "v43";
+    release.references["steam"] = "123";
+    auto linked = Value(library.ApplySubject(other.id, release, 2, true));
+    Subject local;
+    local.references = linked.external_ids;
+    Require(linked.external_ids.size() == 3 && linked.fields.at("edition").value == "Windows" &&
+                CompareSubjects(local, release).reference == Evidence::Same &&
+                Value(library.Show(other.id)).editions.size() == 1,
+            "work and release IDs");
+    release.references["steam"] = "124";
+    Require(CompareSubjects(local, release).reference == Evidence::Different, "conflicting store ID");
 }
 
 void CheckSaves(const fs::path& root)

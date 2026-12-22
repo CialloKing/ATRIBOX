@@ -203,6 +203,27 @@ MatchEvidence CompareSubjects(const Subject& selected, const Subject& candidate)
     {
         match.reference = Evidence::Different;
     }
+    // 已有作品可能只绑定了作品号，而候选发行版同时指向作品和商店。任一明确冲突都要提示。
+    for (const auto& [site, id] : selected.references)
+    {
+        const auto other = candidate.references.find(site);
+        if (other == candidate.references.end() || match.reference == Evidence::Different)
+        {
+            continue;
+        }
+        if (!ValidExternalId(site, id) || !ValidExternalId(site, other->second))
+        {
+            match.reference = Evidence::Ambiguous;
+        }
+        else if (id != other->second)
+        {
+            match.reference = Evidence::Different;
+        }
+        else if (match.reference == Evidence::Unknown)
+        {
+            match.reference = Evidence::Same;
+        }
+    }
     const auto compare = [&](auto... fields)
     {
         Keys first, second;

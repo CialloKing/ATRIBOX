@@ -14,6 +14,8 @@ Subject Steam(const Json& data, bool exact)
     }
     auto& f = result.fields;
     f["original"] = Text(data, "name");
+    // 商店条目是发行线索。这里不创建本机安装实例，也不更改通过 Steam 启动的设置。
+    f["edition"] = "Steam · AppID " + result.external_id;
     f["cover"] = Text(data, exact ? "header_image" : "tiny_image");
     f["developer"] = Lines(Field(data, "developers"));
     f["released"] = Text(Field(data, "release_date"), "date");

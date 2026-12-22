@@ -4,50 +4,115 @@ namespace atri::sources
 {
 namespace
 {
+void ReadTitles(Fields& fields, const Json& data, const char* key)
+{
+    fields["original"] = Text(data, "title");
+    for (const auto& item : Field(data, key))
+    {
+        const auto title = Text(item, "title");
+        if (title.empty())
+        {
+            continue;
+        }
+        AppendLine(fields["aliases"], title);
+        const auto lang = Text(item, "lang");
+        if (Field(item, "main") == true)
+        {
+            fields["original"] = title;
+        }
+        if (lang == "zh-Hans" || lang == "en" || (lang == "zh-Hant" && fields["name_cn"].empty()))
+        {
+            fields[lang == "en" ? "english" : "name_cn"] = title;
+        }
+    }
+}
+
 Subject Vndb(const Json& data)
 {
     Subject result;
     result.external_id = Text(data, "id");
     auto& f = result.fields;
-    f["original"] = Text(data, "title");
+    ReadTitles(f, data, "titles");
     f["released"] = Text(data, "released");
     f["description"] = Text(data, "description");
     f["cover"] = Text(Field(data, "image"), "url");
     f["developer"] = Lines(Field(data, "developers"));
     f["rating"] = Text(data, "rating");
     f["tags"] = Lines(Field(data, "tags"));
-    f["aliases"] = Lines(Field(data, "titles"), "title");
-    for (const auto& title : Field(data, "titles"))
+    AppendLine(f["aliases"], Lines(Field(data, "aliases")));
+    return result;
+}
+
+Subject Release(const Json& data)
+{
+    Subject result;
+    result.external_id = Text(data, "id");
+    auto& f = result.fields;
+    ReadTitles(f, data, "languages");
+    f["released"] = Text(data, "released");
+    f["edition"] = "VNDB " + result.external_id + " · " + f["original"];
+    AppendLine(f["edition"], Lines(Field(data, "platforms")));
+    for (const auto& work : Field(data, "vns"))
     {
-        const auto lang = Text(title, "lang");
-        if (Field(title, "main") == true)
+        const auto id = Text(work, "id");
+        if (ValidExternalId("vndb", id))
         {
-            f["original"] = Text(title, "title");
+            AddReference(result, "vndb", id);
+            AppendLine(f["edition"], id + " · " + Text(work, "rtype"));
         }
-        if (lang == "zh-Hans" || lang == "en" || (lang == "zh-Hant" && f["name_cn"].empty()))
+    }
+    for (const auto& company : Field(data, "producers"))
+    {
+        if (Field(company, "developer") == true)
         {
-            f[lang == "en" ? "english" : "name_cn"] = Text(title, "title");
+            AppendLine(f["developer"], Text(company, "name"));
+        }
+    }
+    for (const auto& link : Field(data, "extlinks"))
+    {
+        if (Text(link, "name") == "steam")
+        {
+            AddReference(result, "steam", Text(link, "id"));
         }
     }
     return result;
 }
-} // namespace
 
-Subjects LookupVndb(const std::string& query, bool exact, MetadataLanguage)
+Subjects Lookup(const std::string& query, bool exact, bool release)
 {
     Subjects matches;
     Json body;
     body["filters"].push_back(exact ? "id" : "search");
     body["filters"].push_back("=");
     body["filters"].push_back(query);
-    body["fields"] = "title,titles{lang,title,main},released,developers.name,description,rating,"
-                     "image.url,tags.name";
+    body["fields"] =
+        release ? "id,title,languages{lang,title,main},released,platforms,patch,"
+                  "vns{id,rtype},producers{name,developer},extlinks{name,id}"
+                : "id,title,titles{lang,title,main},aliases,released,developers.name,description,rating,"
+                  "image.url,tags.name";
     body["results"] = 8;
-    const auto result = Request("https://api.vndb.org/kana/vn", body);
+    const auto result =
+        Request(release ? "https://api.vndb.org/kana/release" : "https://api.vndb.org/kana/vn", body);
     for (const auto& item : result.at("results"))
     {
-        matches.push_back(Vndb(item));
+        // 补丁本身不能代表所安装的发行版。
+        if (release && Field(item, "patch") == true)
+        {
+            continue;
+        }
+        matches.push_back(release ? Release(item) : Vndb(item));
     }
     return matches;
+}
+} // namespace
+
+Subjects LookupVndb(const std::string& query, bool exact, MetadataLanguage)
+{
+    return Lookup(query, exact, false);
+}
+
+Subjects LookupVndbRelease(const std::string& query, bool exact, MetadataLanguage)
+{
+    return Lookup(query, exact, true);
 }
 } // namespace atri::sources

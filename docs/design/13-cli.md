@@ -109,7 +109,8 @@
 | `--source` | `--external-id` |
 |---|---|
 | `bangumi`、`steam`、`cngal`、`nextmoe`、`ymgal`、`hikarinagi`、`2dfan` | 站内正整数，不带前导零。鲲 Galgame 沿用 `nextmoe`，月幕 Galgame 仅限非商业用途 |
-| `vndb` | 小写 v 加正整数，如 `v27448` |
+| `vndb` | 作品号，小写 v 加正整数，如 `v27448` |
+| `vndb-release` | 发行号，小写 r 加正整数，如 `r42`。`edition` 含平台和条目类型，`references` 可提供作品号和商店编号 |
 | `erogamescape` | 批评空间正整数 ID，如 `29089`。搜索和反查通过 NextMoe，仅保存目录标题和批评空间评分 |
 | `dlsite` | 大写 VJ 或 RJ 加六位或八位数字，保留前导零，如 `VJ014002` |
 | `touchgal` | 由大小写英文字母或数字组成的八位公开 ID，以搜索结果为准 |
@@ -134,7 +135,7 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 同一目录有多个程序时，请用户指定一个。核对标题、版本和可选的 `steam_app_id` 后，用 `game add` 新建或 `game install` 关联，将选中的路径传给 `--executable`。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。桌面添加时的自动检索不改变 CLI 的必填参数。
 
-game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 Steam 商店资料不会改变启动方式。
+game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 VNDB 发行版或 Steam 商店资料不会改变启动方式。
 
 启动预览返回 id、revision、edition、installation_id、executable、working_directory、preset_id、preset_name、preset_review、dry_run 和空 pid。确认时原样传回安装实例、作品修订、方案 ID 与审阅标记。Linux 和 macOS 的 direct 方案 ID 为 `direct`，审阅标记绑定本机可执行文件内容，这两平台不执行具名方案。方案或关联程序在预览后变化会返回 `PRESET_CHANGED`。Windows 未信任方案返回 `PRESET_UNTRUSTED`，缺少转区程序或辅助程序分别返回 `LOCALE_TOOL_NOT_FOUND` 或 `ACTION_NOT_FOUND`。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 `AMBIGUOUS_INSTALLATION`，缺少确认信息返回 `CONFIRMATION_REQUIRED`，修订已变化返回 `REVISION_CONFLICT`。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
 

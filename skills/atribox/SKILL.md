@@ -27,7 +27,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。不要按同名自动关联其他站点。
 - 桌面详情中的相关作品标题可打开预填检索词和来源的资料搜索。该入口在玩家点击联网搜索前不发送请求，候选仍须由玩家核对和确认。CLI 与 MCP 自动化继续用 `metadata.search`、`metadata.bind`，不得替玩家自动关联。
 - Bangumi 的检索词可用作品链接或数字条目 ID，纯数字作品名以 `title:` 开头。只传所需的编号，省略链接里的查询参数和片段。按作品名、别名找到多个条目时，先核对来源、厂商、发售日和版本。不要把条目链接发给其他来源。
-- 同一作品要关联多个已确认的来源时，在 `metadata.bind` 的 `also` 数组中逐项提供额外的 `来源:ID`。核对 `candidates` 和 `merged` 后再审批。`references` 仅是线索，存在多个编号、版本差异或证据冲突时让玩家核对。出现 `BINDING_CONFLICT` 时停止，不改绑。档案级字段来源顺序由本机所有者调整。
+- 区分 `vndb` 作品号、`vndb-release` 发行号和 `steam` 商店 AppID。不要根据发行资料更改本机程序和启动方式。同一作品要关联多个已确认的来源时，在 `metadata.bind` 的 `also` 数组中逐项提供额外的 `来源:ID`。核对 `candidates` 和 `merged` 后再审批。`references` 仅是线索，存在多个编号、版本差异或证据冲突时让玩家核对。出现 `BINDING_CONFLICT` 时停止，不改绑。档案级字段来源顺序由本机所有者调整。
 - 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。用 `game.update` 的 dry_run 核对标题和状态差异。CLI 批量修改先用 `batch run --stdin --dry-run --jsonl`，只提交确认的行。按 object_id 核对结果，遇到修订冲突，重新读取并展示变化。
 - 授权清单允许时，用 `route.list` 和 `screenshot.list` 读取作品进度，保留剧透占位。不要请求解锁口令、展开剧透或从旧回执推断隐藏作品。通关和隐私同步由玩家本人确认。
 - 用 `stats.year` 指定年份和 UTC 偏移分钟 `offset_minutes`，按需传 `exclude` 作品 ID 数组。限定单部作品的凭据必须传 `game`。区分年内有效时长和当前存储占用。导出文件由玩家在本机完成。
