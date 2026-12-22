@@ -106,7 +106,8 @@ LinkReview::LinkReview(QWidget* parent, const ImportSources& sources, const Sour
     auto* primary =
         new QCheckBox(SourceName(selected.source) + "  ·  " + QString::fromStdString(selected.external_id));
     sites_->addWidget(primary);
-    Note(sites_)->setText(SubjectTitles(selected).join("  ·  ") + "\n" + ReleaseInfo(selected));
+    Note(sites_)->setText(SubjectTitles(selected, nullptr, sources_.language).join("  ·  ") + "\n" +
+                          ReleaseInfo(selected));
     connect(primary, &QCheckBox::toggled, this,
             [this](bool checked)
             {
@@ -183,7 +184,8 @@ void LinkReview::AddSite(const std::string& site, Subjects choices)
     box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     for (const auto& hit : choices)
     {
-        box->addItem(SubjectLabel(hit).simplified(), QString::fromStdString(hit.external_id));
+        box->addItem(SubjectLabel(hit, sources_.language).simplified(),
+                     QString::fromStdString(hit.external_id));
     }
     sites_->addWidget(box);
     auto* note = Note(sites_);
@@ -233,8 +235,9 @@ void LinkReview::AddSite(const std::string& site, Subjects choices)
                             return;
                         }
                         detail->subject = std::get<Subject>(std::move(result));
-                        const auto info = SubjectTitles(detail->subject).join("  ·  ") + "\n" +
-                                          ReleaseInfo(detail->subject);
+                        const auto info =
+                            SubjectTitles(detail->subject, nullptr, sources_.language).join("  ·  ") + "\n" +
+                            ReleaseInfo(detail->subject);
                         note->setText(info + "\n" +
                                       EvidenceText(CompareSubjects(selected_, detail->subject), namesakes));
                         check->setEnabled(true);
@@ -271,7 +274,9 @@ void LinkReview::Preview()
         }
         // 主条目可能仅在搜索响应中带有译名，单独选择时沿用已核对的登记标题。
         const bool primaryOnly = confirmed_.size() == 1 && confirmed_.contains(selected_.source);
-        title_->setText(primaryOnly ? originalTitle_ : SubjectTitles(merged).value(0, originalTitle_));
+        title_->setText(primaryOnly
+                            ? originalTitle_
+                            : SubjectTitles(merged, nullptr, sources_.language).value(0, originalTitle_));
     }
     const auto image = info.fields.find("cover");
     const auto url = image == info.fields.end() ? std::string() : image->second.value;

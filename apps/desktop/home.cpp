@@ -4,6 +4,7 @@
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
 #include "game_list.hpp"
+#include "subject.hpp"
 #include "ui.hpp"
 
 #include <QButtonGroup>
@@ -120,7 +121,7 @@ QWidget* LibraryWindow::Navigation()
                 }
                 if (!targets.empty())
                 {
-                    ReviewBatch(this, library_, targets, true);
+                    ReviewBatch(this, library_, targets, true, ImportSources(PreferredLanguage(settings_)));
                     Refresh();
                 }
             });

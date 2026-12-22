@@ -712,7 +712,7 @@ void ImportDialog::Search()
                     const auto exact = UniqueTitleMatch(hits, term);
                     for (std::size_t i = 0; i < hits.size(); ++i)
                     {
-                        auto label = SubjectLabel(hits[i]);
+                        auto label = SubjectLabel(hits[i], sources_.language);
                         if (Mixed())
                         {
                             label.prepend(SourceName(hits[i].source) + "  ·  ");
@@ -820,7 +820,7 @@ void ImportDialog::Preview(int row)
 
 void ImportDialog::ShowSummary(const Subject& item, const Subject* match)
 {
-    const auto titles = SubjectTitles(item, match);
+    const auto titles = SubjectTitles(item, match, sources_.language);
     FillTitle(titles);
     auto description = SubjectField(item, "description");
     if (description.isEmpty() && match)
@@ -955,7 +955,8 @@ ImportResult ImportGame(QWidget* parent, const Library& library, QSettings& sett
 
 void LibraryWindow::AddGame(const QString& path)
 {
-    const auto result = ImportGame(this, library_, settings_, path);
+    const auto result =
+        ImportGame(this, library_, settings_, path, ImportSources(PreferredLanguage(settings_)));
     if (result.id.empty())
     {
         return;

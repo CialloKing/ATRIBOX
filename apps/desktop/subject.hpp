@@ -4,9 +4,25 @@
 #include "application/sources.hpp"
 #include "ui.hpp"
 
+#include <QSettings>
 #include <QStringList>
 
 #include <initializer_list>
+
+inline atri::MetadataLanguage PreferredLanguage(const QSettings& settings)
+{
+    using atri::MetadataLanguage;
+    const auto language = settings.value("metadataLanguage").toString();
+    if (language == "zh-Hans")
+    {
+        return MetadataLanguage::Chinese;
+    }
+    if (language == "en")
+    {
+        return MetadataLanguage::English;
+    }
+    return language == "ja" ? MetadataLanguage::Japanese : MetadataLanguage::Default;
+}
 
 inline QString SubjectField(const atri::Subject& item, const char* name)
 {
@@ -47,7 +63,8 @@ inline bool IsLatinTitle(const QString& title)
     return latin;
 }
 
-inline QStringList SubjectTitles(const atri::Subject& item, const atri::Subject* match = nullptr)
+inline QStringList SubjectTitles(const atri::Subject& item, const atri::Subject* match = nullptr,
+                                 atri::MetadataLanguage language = atri::MetadataLanguage::Default)
 {
     // 详情有时会省略搜索结果里的译名。只用同一条目补缺，不改写准备关联的来源资料。
     const auto title = [&](const char* field)
@@ -70,15 +87,23 @@ inline QStringList SubjectTitles(const atri::Subject& item, const atri::Subject*
     {
         titles.append(original);
     }
+    // 只有明确选择资料语言时才调整候选顺序。原名不一定是日语，不把它写成日文译名。
+    if (language != atri::MetadataLanguage::Default)
+    {
+        const auto* key = language == atri::MetadataLanguage::Chinese   ? "name_cn"
+                          : language == atri::MetadataLanguage::English ? "english"
+                                                                        : "original";
+        titles.prepend(title(key));
+    }
     titles.removeAll(QString());
     titles.removeDuplicates();
     return titles;
 }
 
-inline QString SubjectLabel(const atri::Subject& item)
+inline QString SubjectLabel(const atri::Subject& item, atri::MetadataLanguage language)
 {
-    return SubjectTitles(item).join("  ·  ") + "\n" + QString::fromStdString(item.external_id) + "   " +
-           SubjectSummary(item, {"released", "developer"});
+    return SubjectTitles(item, nullptr, language).join("  ·  ") + "\n" +
+           QString::fromStdString(item.external_id) + "   " + SubjectSummary(item, {"released", "developer"});
 }
 
 inline QStringList FieldLabels()

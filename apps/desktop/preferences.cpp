@@ -37,9 +37,19 @@ void LibraryWindow::Preferences()
     form->setSpacing(13);
     scroll.setWidget(page);
     layout.addWidget(&scroll, 1);
-    QComboBox language, theme, primary, secondary;
+    QComboBox language, metadataLanguage, theme, primary, secondary;
     language.addItems(QStringList() << "简体中文" << "English" << "日本語");
     language.setCurrentIndex(uiLanguage);
+    metadataLanguage.setObjectName("metadataLanguage");
+    metadataLanguage.addItem(Ui("来源默认", "Provider default", "取得元の既定値"), "");
+    metadataLanguage.addItem("简体中文", "zh-Hans");
+    metadataLanguage.addItem("English", "en");
+    metadataLanguage.addItem("日本語", "ja");
+    metadataLanguage.setCurrentIndex(qMax(0, metadataLanguage.findData(settings_.value("metadataLanguage"))));
+    metadataLanguage.setToolTip(
+        Ui("用于后续资料查询。来源不支持时保留可用资料。",
+           "Applies to future lookups. Providers may return another language.",
+           "次回の検索から適用します。対応していない場合は取得できる情報を使います。"));
     theme.addItems(QStringList() << Ui("浅色", "Light", "ライト") << Ui("深色", "Dark", "ダーク")
                                  << Ui("跟随系统", "System", "システム")
                                  << Ui("自定义", "Custom", "カスタム"));
@@ -64,6 +74,7 @@ void LibraryWindow::Preferences()
     form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &language);
     form->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
     form->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
+    form->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &metadataLanguage);
     QHBoxLayout themes;
     themes.addWidget(&theme, 1);
     QPushButton customize(Ui("调色…", "Colors…", "配色…"));
@@ -175,6 +186,7 @@ void LibraryWindow::Preferences()
     else if (action == QDialog::Accepted)
     {
         settings_.setValue("language", language.currentIndex());
+        settings_.setValue("metadataLanguage", metadataLanguage.currentData());
         settings_.setValue("theme", theme.currentIndex());
         settings_.setValue("customTheme", custom.Encode());
         settings_.setValue("primary", primary.currentData());

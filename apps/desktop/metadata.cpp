@@ -171,6 +171,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     }
     const auto labels = FieldLabels();
     const auto id = Current()->id;
+    const auto language = PreferredLanguage(settings_);
     auto initial = library_.GetMetadata(id);
     if (const auto* error = std::get_if<Error>(&initial))
     {
@@ -379,9 +380,10 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                 preview.setPlainText(Ui("正在检索…", "Searching…", "検索中…"));
                 RunAsync(
                     dialog,
-                    [site = source.currentData().toString().toStdString(), term = query.text().toStdString()]
+                    [language, site = source.currentData().toString().toStdString(),
+                     term = query.text().toStdString()]
                     {
-                        return SearchSubjects(site, term);
+                        return SearchSubjects(site, term, language);
                     },
                     [&](const Result<Subjects>& result)
                     {
@@ -393,7 +395,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                         }
                         for (const auto& item : std::get<Subjects>(result))
                         {
-                            const auto label = SubjectLabel(item);
+                            const auto label = SubjectLabel(item, language);
                             auto* hit = new QListWidgetItem(label, &matches);
                             hit->setToolTip(label.toHtmlEscaped());
                             hit->setData(Qt::UserRole, Text(item.external_id));
@@ -428,10 +430,10 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                 preview.setPlainText(Ui("正在读取…", "Loading…", "読み込み中…"));
                 RunAsync(
                     dialog,
-                    [site = source.currentData().toString().toStdString(),
+                    [language, site = source.currentData().toString().toStdString(),
                      key = external.text().trimmed().toStdString()]
                     {
-                        return FetchSubject(site, key);
+                        return FetchSubject(site, key, language);
                     },
                     [&](const Result<Subject>& result)
                     {

@@ -544,7 +544,7 @@ void BatchDialog::Next()
                                          });
                 for (const auto& hit : selected.hits)
                 {
-                    box->addItem(SubjectLabel(hit).simplified(), Text(hit.external_id));
+                    box->addItem(SubjectLabel(hit, sources_.language).simplified(), Text(hit.external_id));
                 }
                 if (!selected.hits.empty())
                 {
@@ -561,7 +561,7 @@ void BatchDialog::Next()
                 selected.detail = std::move(std::get<Subjects>(result).front());
                 if (box->count() == 1)
                 {
-                    box->addItem(SubjectLabel(selected.detail).simplified(),
+                    box->addItem(SubjectLabel(selected.detail, sources_.language).simplified(),
                                  Text(selected.detail.external_id));
                     box->setCurrentIndex(1);
                 }
@@ -644,7 +644,7 @@ void BatchDialog::Preview()
                                       {
                                           return CompareSubjects(row.anchor, hit).title == Evidence::Same;
                                       }) > 1;
-            lines << "" << SourceName(detail.source) + " · " + SubjectLabel(detail)
+            lines << "" << SourceName(detail.source) + " · " + SubjectLabel(detail, sources_.language)
                   << EvidenceText(CompareSubjects(row.anchor, detail), namesakes);
         }
     }

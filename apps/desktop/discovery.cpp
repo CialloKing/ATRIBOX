@@ -312,7 +312,8 @@ void LibraryWindow::Scan(const QString& root)
                     item.context = QString::fromStdString(candidates.at(row).executable) + "\n" +
                                    table.item(row, 1)->text() + " · " + table.item(row, 2)->text();
                 }
-                if (!ReviewBatch(&dialog, library_, items, false))
+                const ImportSources sources(PreferredLanguage(settings_));
+                if (!ReviewBatch(&dialog, library_, items, false, sources))
                 {
                     return;
                 }
