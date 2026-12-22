@@ -96,9 +96,9 @@ void LibraryWindow::Preferences()
         return check;
     };
     auto* effects = option("animation", Ui("图片过渡", "Image transitions", "画像の切り替え効果"), true);
-    auto* performance = option("performance", Ui("性能模式 · 停用动效并缩减缓存",
-                                                 "Performance mode · reduce cache and disable effects",
-                                                 "省負荷モード・キャッシュ削減と効果の無効化"));
+    auto* performance =
+        option("performance", Ui("性能模式 · 停用动效并缩减缓存", "Performance mode · less cache, no effects",
+                                 "省負荷モード・キャッシュ削減と効果の無効化"));
     effects->setDisabled(performance->isChecked());
     connect(performance, &QCheckBox::toggled, effects, &QCheckBox::setDisabled);
 #ifdef Q_OS_WIN

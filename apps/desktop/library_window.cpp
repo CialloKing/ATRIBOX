@@ -59,6 +59,41 @@ QPushButton* Button(const QString& text, const QString& name = "")
     return button;
 }
 
+// 分栏宽度也会随拖动改变。按当前字体和译文的实际宽度换行，保留每组控件的键盘顺序。
+class ToolRow : public QWidget
+{
+  public:
+    ToolRow() : row_(this)
+    {
+        row_.setContentsMargins(0, 0, 0, 0);
+        row_.addLayout(first, 1);
+        row_.addLayout(second);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return QSize(qMax(first->minimumSize().width(), second->minimumSize().width()), sizeHint().height());
+    }
+
+    QHBoxLayout* first = new QHBoxLayout;
+    QHBoxLayout* second = new QHBoxLayout;
+
+  protected:
+    bool event(QEvent* event) override
+    {
+        if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest)
+        {
+            const int required = first->sizeHint().width() + second->sizeHint().width() + row_.spacing();
+            row_.setDirection(width() < required ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        }
+        return QWidget::event(event);
+    }
+
+  private:
+    QHBoxLayout row_;
+};
+
 } // namespace
 
 LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
@@ -209,13 +244,12 @@ QWidget* LibraryWindow::Header()
     auto* header = new QWidget;
     header->setObjectName("header");
     auto* row = new QHBoxLayout(header);
-    row->setContentsMargins(26, 17, 26, 17);
-    row->setSpacing(12);
+    row->setContentsMargins(16, 17, 16, 17);
+    row->setSpacing(8);
     auto* icon = new QLabel;
     icon->setPixmap(BrandIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
     row->addWidget(icon);
     row->addWidget(Label(brandName, "brand"));
-    row->addSpacing(8);
     search_ = new QLineEdit;
     search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",
                                    "Titles, pinyin, aliases or tags    Ctrl+F",
@@ -224,6 +258,7 @@ QWidget* LibraryWindow::Header()
     search_->setClearButtonEnabled(true);
     search_->setMaximumWidth(400);
     search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
+    search_->setToolTip(search_->placeholderText());
     row->addWidget(search_, 2);
     row->addStretch(1);
     auto* commands = Button(Ui("命令", "Commands", "コマンド"), "commands");
@@ -330,12 +365,11 @@ QWidget* LibraryWindow::Browser()
     auto* layout = new QVBoxLayout(browser);
     layout->setContentsMargins(16, 20, 16, 14);
     layout->setSpacing(12);
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(10, 0, 10, 0);
-    row->addWidget(Label(Ui("游戏库", "Library", "ライブラリ"), "heading"));
+    auto* row = new ToolRow;
+    row->first->addWidget(Label(Ui("游戏库", "Library", "ライブラリ"), "heading"));
     count_ = Label("");
-    row->addWidget(count_);
-    row->addStretch();
+    row->first->addWidget(count_);
+    row->first->addStretch();
     filter_ = new QComboBox;
     filter_->setAccessibleName(Ui("游玩状态筛选", "Filter by status", "状態で絞り込み"));
     filter_->addItem(Ui("全部状态", "All statuses", "すべて"));
@@ -355,18 +389,18 @@ QWidget* LibraryWindow::Browser()
         view->setProperty("command", "ui." + view->objectName());
         view->setCheckable(true);
         view->setChecked(view->objectName() == view_);
-        row->addWidget(view);
+        row->second->addWidget(view);
     }
-    layout->addLayout(row);
+    layout->addWidget(row);
 
-    auto* order = new QHBoxLayout;
-    order->addWidget(filter_);
+    auto* order = new ToolRow;
+    order->first->addWidget(filter_);
     advanced_ = Button(Ui("筛选", "Filters", "絞り込み"), "advancedFilters");
     advanced_->setProperty("command", "ui.filters");
     advanced_->setCheckable(true);
-    order->addWidget(advanced_);
+    order->first->addWidget(advanced_);
     connect(advanced_, &QPushButton::clicked, this, &LibraryWindow::EditFilters);
-    order->addStretch();
+    order->first->addStretch();
     sort_ = new QComboBox;
     sort_->setObjectName("librarySort");
     sort_->setAccessibleName(Ui("排序方式", "Sort by", "並び順"));
@@ -376,12 +410,12 @@ QWidget* LibraryWindow::Browser()
     sort_->addItem(Ui("累计时长", "Play time", "プレイ時間"), "play_seconds");
     sort_->addItem(Ui("发售日期", "Release date", "発売日"), "released");
     sort_->setCurrentIndex(qMax(0, sort_->findData(settings_.value("sort"))));
-    order->addWidget(sort_);
+    order->second->addWidget(sort_);
     direction_ = Button("");
     direction_->setObjectName("sortDirection");
     direction_->setCheckable(true);
     direction_->setChecked(settings_.value("descending", false).toBool());
-    order->addWidget(direction_);
+    order->second->addWidget(direction_);
     const auto saveOrder = [this]
     {
         settings_.setValue(view_ + "/sort", sort_->currentData());
@@ -395,8 +429,8 @@ QWidget* LibraryWindow::Browser()
     connect(sort_, &QComboBox::currentIndexChanged, this, orderChanged);
     connect(direction_, &QPushButton::clicked, this, orderChanged);
     manualOrder_ = Label(Ui("拖动作品排序", "Drag to reorder", "ドラッグで並べ替え"));
-    order->addWidget(manualOrder_);
-    layout->addLayout(order);
+    order->second->addWidget(manualOrder_);
+    layout->addWidget(order);
 
     auto* games = new GameList(directory_, settings_);
     items_ = games;
@@ -409,6 +443,7 @@ QWidget* LibraryWindow::Browser()
     icon->setPixmap(BrandIcon().pixmap(QSize(72, 72), devicePixelRatioF()));
     welcome->addWidget(icon, 0, Qt::AlignCenter);
     emptyMessage_ = Label("", "empty");
+    emptyMessage_->setWordWrap(true);
     emptyMessage_->setAlignment(Qt::AlignCenter);
     welcome->addWidget(emptyMessage_);
     emptyAction_ = Button("", "primary");
@@ -827,7 +862,8 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
         games = folder->Select(std::move(games), !search_->text().isEmpty());
     }
     items_->SetGames(std::move(games), id, preserveSelection);
-    count_->setText(QString(Ui("%1 部作品", "%1 games", "%1 作品")).arg(items_->count()));
+    count_->setText(QString(Ui("%1 部作品", items_->count() == 1 ? "%1 game" : "%1 games", "%1 作品"))
+                        .arg(items_->count()));
     items_->setVisible(items_->count() > 0);
     empty_->setVisible(items_->count() == 0);
     const bool filtered = Filtered();

@@ -259,7 +259,10 @@ void GameList::ResizeCells()
     const int width = viewport()->width();
     if (viewMode() == IconMode)
     {
-        const int cell = width / std::max(1, width / extent_);
+        // 窄窗口只剩一列时，不能为填满横向空白把标题挤到可视区以外。
+        const int visible = std::max(128, 24 + (viewport()->height() - 72) * 3 / 4);
+        const int columns = std::max(1, width / extent_);
+        const int cell = std::min(visible, width / columns);
         setGridSize(QSize(cell, (cell - 24) * 4 / 3 + 72));
     }
     else

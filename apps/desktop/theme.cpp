@@ -37,7 +37,7 @@ const auto libraryStyle = R"qss(
         border: 1px solid @border; background: @base; border-radius: 7px;
         padding: 0 12px; min-height: 34px;
     }
-    QLineEdit { selection-background-color: @accent; selection-color: @onAccent; }
+    QLineEdit { placeholder-text-color: @muted; selection-background-color: @accent; selection-color: @onAccent; }
     /* 箭头区和右内边距合计保持 28px，外框只由下拉框绘制。 */
     QComboBox { padding-right: 4px; }
     QComboBox::drop-down { border: none; width: 24px; }

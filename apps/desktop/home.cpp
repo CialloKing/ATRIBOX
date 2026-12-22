@@ -216,6 +216,7 @@ void LibraryWindow::ShowHome()
         row->addWidget(art);
         auto* info = new QVBoxLayout;
         auto* name = Heading(Title(latest));
+        name->setToolTip(Qt::convertFromPlainText(Title(latest)));
         name->setWordWrap(true);
         name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         info->addWidget(name);
