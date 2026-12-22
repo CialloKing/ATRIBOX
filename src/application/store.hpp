@@ -53,7 +53,6 @@ auto Invoke(const std::filesystem::path& file, Access access, Operation operatio
     }
 }
 
-bool ValidStatus(const std::string& status);
 std::string RequireTag(const std::string& value);
 void WriteMember(Database& db, const std::string& id, const std::string& game, bool member);
 void WriteGame(Database& db, const std::string& id, const std::string& title, const std::string& status);

@@ -40,6 +40,7 @@ const Json& Definition(const Json& catalog, const std::string& name);
 Json Arguments(const CLI::App& sub);
 Json Dispatch(const Library& library, const Json& spec, const Json& args, const LibraryView& view);
 void RegisterLibrary(CLI::App& app, Command& command, const LibraryView& view);
+void PrepareGameQuery(LibraryView& view, Json& options);
 void RegisterMetadata(CLI::App& app, Command& command);
 void RegisterSessions(CLI::App& app, Command& command);
 void RegisterSaves(CLI::App& app, Command& command);

@@ -21,7 +21,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 开发商自动分类只读。在授权范围内用 `game.developers` 获取开发商全名，用 `game.list` 或 `game.search` 的 developer 参数精确筛选。
 - 封面裁剪、视图布局、智能分类管理、扫描清单联网核对和整库补全是桌面操作。命令面板中的 `ui.*` 没有对应的自动化操作。CLI 与 MCP 可复用组合条件查询和单部作品资料操作，不得在后台逐站轮询或自动确认候选。
 - 组合筛选可叠加 installed（yes/no）、status、developer、source、rating_min/max、seconds_min/max 和 released_from/to。个人与站点标签分别传 personal_tag、site_tag 数组，用 personal_mode、site_mode 选择 all、any、exclude。未评分与未知日期不匹配范围。
-- 对 `game.list` 和 `game.search` 使用 `sort` 指定 title、created_at、last_played、play_seconds 或 released。降序在字段名前加 `-`，翻页保持相同条件。
+- 对 `game.list` 和 `game.search` 使用 `sort` 指定 title、created_at、last_played、play_seconds 或 released。降序在字段名前加 `-`，翻页保持相同条件。可在 fields 中直接选择 play_seconds 和 last_played。遇到 INVALID_FIELD 或 INVALID_FILTER 先修正字段和取值，INVALID_CURSOR 时从第一页重新读取。
 - 启动前检查 `game.launch` 预览的 `run_state`。若已启动或正在交接，不重复发起启动。记录返回的 `preset_id` 和 `preset_review`，确认时用原值传 `preset`、`preset_review`、`installation` 和 `if_revision`，再按启动审批流程执行。Linux 和 macOS 只支持 direct，审阅标记绑定本机程序内容；Steam 安装实例会返回 `STEAM_LAUNCH_UNSUPPORTED`。遇到 `PRESET_UNTRUSTED` 或 `PRESET_CHANGED` 时停止并交由本机用户审阅。助手不得导入或信任方案。切换游戏窗口由玩家在桌面操作。Linux 和 macOS 的启动不自动创建会话或计时，不要根据 PID 推断已写入游玩记录。继续游玩时用 `session.list` 的 installation_id 核对本机实例。缺失或有歧义时让玩家选择。
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。不要按同名自动关联其他站点。
 - 桌面详情中的相关作品标题可打开预填检索词和来源的资料搜索。该入口在玩家点击联网搜索前不发送请求，候选仍须由玩家核对和确认。CLI 与 MCP 自动化继续用 `metadata.search`、`metadata.bind`，不得替玩家自动关联。

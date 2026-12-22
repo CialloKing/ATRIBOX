@@ -5,6 +5,7 @@
 #include "core/path.hpp"
 #include "database/database.hpp"
 #include <algorithm>
+#include <ranges>
 
 namespace atri::cli
 {
@@ -262,16 +263,19 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
         }
         LibraryView view;
         auto output = input;
-        view.game = user.scope.value("game", "");
-        if (name == "game.list" || name == "game.search")
+        if (input.contains("fields"))
         {
-            const auto sort = input.value("sort", "title");
-            if (Library::SupportsSort(sort))
+            // 每个请求只拆分一次，字段校验与每行投影共用同一份列表。
+            auto& fields = output["fields"] = Json::array();
+            for (const auto key : input.at("fields").get_ref<const std::string&>() | std::views::split(','))
             {
-                // 业务排序在权限范围内完成。通用输出层只负责其余字段和分页。
-                view.sort = sort;
-                output.erase("sort");
+                fields.push_back(std::string(key.begin(), key.end()));
             }
+        }
+        view.game = user.scope.value("game", "");
+        if (user.Allows(spec) && (name == "game.list" || name == "game.search"))
+        {
+            PrepareGameQuery(view, output);
         }
         auto result = automation::Execute(
             library, user, spec, request,

@@ -69,6 +69,7 @@ struct LibraryView
     std::string game = "";
     std::string developer = "";
     LibraryFilter filter = LibraryFilter();
+    bool include_activity = false;
 };
 
 struct GameChanges
@@ -85,6 +86,7 @@ class Library
 {
   public:
     ATRIBOX_API static bool SupportsSort(std::string_view sort);
+    ATRIBOX_API static bool ValidStatus(std::string_view status);
     ATRIBOX_API explicit Library(std::filesystem::path file);
     ATRIBOX_API const std::filesystem::path& File() const;
     ATRIBOX_API Result<Game> Add(std::string title, std::string edition = "默认版",

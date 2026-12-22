@@ -68,7 +68,7 @@ Result<EditRows> EditSelection(const Library& library, const std::vector<EditTar
                                {
                                    edit.value = storage::RequireTag(edit.value);
                                }
-                               else if (edit.field == Field::Status && !storage::ValidStatus(edit.value))
+                               else if (edit.field == Field::Status && !Library::ValidStatus(edit.value))
                                {
                                    throw Error(2, "INVALID_STATUS", "未知的游玩状态");
                                }

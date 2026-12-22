@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <charconv>
 #include <iostream>
-#include <sstream>
 
 namespace atri::cli
 {
@@ -58,7 +57,7 @@ void Page(Json& data, const Json& options, Json& meta)
     std::size_t start = 0;
     const auto end = cursor.data() + cursor.size();
     const auto parsed = std::from_chars(cursor.data(), end, start);
-    if (parsed.ec != std::errc() || parsed.ptr != end || start > data.size())
+    if (parsed.ec != std::errc() || parsed.ptr != end || (start && start >= data.size()))
     {
         throw Error(2, "INVALID_CURSOR", "分页游标无效");
     }
@@ -73,13 +72,13 @@ void Page(Json& data, const Json& options, Json& meta)
     meta["count"] = count;
 }
 
-void Project(Json& value, const std::string& fields)
+void Project(Json& value, const Json& fields)
 {
     auto output = Json::object();
-    std::istringstream stream(fields);
-    for (std::string key; std::getline(stream, key, ',');)
+    for (const auto& field : fields)
     {
-        if (value.contains(key))
+        const auto& key = field.get_ref<const std::string&>();
+        if (value.contains(key) && !output.contains(key))
         {
             output[key] = std::move(value.at(key));
         }

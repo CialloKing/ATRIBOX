@@ -8,6 +8,7 @@
 
 #include "commands.hpp"
 
+#include <charconv>
 #include <fstream>
 
 namespace atri::cli
@@ -15,7 +16,7 @@ namespace atri::cli
 namespace
 {
 
-Json Describe(const Game& game)
+Json Describe(const Game& game, bool activity = false)
 {
     Json result;
     result["id"] = game.id;
@@ -24,6 +25,11 @@ Json Describe(const Game& game)
     result["revision"] = game.revision;
     result["created_at"] = game.created_at;
     result["updated_at"] = game.updated_at;
+    if (activity)
+    {
+        result["last_played"] = game.last_played.empty() ? Json(nullptr) : Json(game.last_played);
+        result["play_seconds"] = game.play_seconds;
+    }
     result["editions"] = Json::array();
     for (const auto& edition : game.editions)
     {
@@ -436,13 +442,7 @@ struct Options : std::enable_shared_from_this<Options>
             auto rows = Json::array();
             for (const auto& entry : Unwrap(library.List(query, status, "", "", view)))
             {
-                auto item = Describe(entry);
-                if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds"))
-                {
-                    item["last_played"] = entry.last_played.empty() ? Json(nullptr) : Json(entry.last_played);
-                    item["play_seconds"] = entry.play_seconds;
-                }
-                rows.push_back(std::move(item));
+                rows.push_back(Describe(entry, view.include_activity));
             }
             return rows;
         }
@@ -491,6 +491,69 @@ struct Options : std::enable_shared_from_this<Options>
     }
 };
 } // namespace
+
+void PrepareGameQuery(LibraryView& view, Json& options)
+{
+    // 用同一份序列化定义校验，空库、无匹配和授权过滤后的错误语义保持一致。
+    static const auto columns = Describe(Game(), true);
+    const auto select = [&](const std::string& field)
+    {
+        if (field == "last_played" || field == "play_seconds")
+        {
+            view.include_activity = true;
+        }
+        return columns.contains(field);
+    };
+    const auto sort = options.value("sort", "title");
+    const auto key = sort.substr(sort.starts_with('-'));
+    const bool known = select(key);
+    if (Library::SupportsSort(sort))
+    {
+        view.sort = sort;
+        options.erase("sort");
+    }
+    else if (!known)
+    {
+        throw Error(2, "INVALID_SORT", "未知的作品排序字段");
+    }
+    if (options.contains("fields"))
+    {
+        for (const auto& field : options.at("fields"))
+        {
+            if (!select(field.get_ref<const std::string&>()))
+            {
+                throw Error(2, "INVALID_FIELD", "请选择有效的作品顶层字段");
+            }
+        }
+    }
+    if (options.contains("filter"))
+    {
+        const auto filter = options.at("filter").get<std::string>();
+        const auto sep = filter.find('=');
+        const auto field = filter.substr(0, sep);
+        if (sep == filter.npos || sep + 1 == filter.size() || !select(field))
+        {
+            throw Error(2, "INVALID_FILTER", "请用已知作品字段和非空值进行精确筛选");
+        }
+        const auto value = filter.substr(sep + 1);
+        if (field == "status" && !Library::ValidStatus(value))
+        {
+            throw Error(2, "INVALID_FILTER", "未知的游玩状态");
+        }
+        if (field == "revision" || field == "play_seconds")
+        {
+            std::int64_t number = 0;
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, number);
+            if (parsed.ec != std::errc() || parsed.ptr != end || number < (field == "revision" ? 1 : 0) ||
+                std::to_string(number) != value)
+            {
+                throw Error(2, "INVALID_FILTER", "请检查修订号或游玩秒数");
+            }
+        }
+    }
+}
+
 void RegisterLibrary(CLI::App& app, Command& command, const LibraryView& view)
 {
     RegisterCollections(app, command);

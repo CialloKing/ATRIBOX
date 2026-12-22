@@ -10,15 +10,15 @@
 
 namespace atri
 {
-namespace storage
-{
-namespace fs = std::filesystem;
-
-bool ValidStatus(const std::string& status)
+bool Library::ValidStatus(std::string_view status)
 {
     return status == "unplayed" || status == "wishlist" || status == "playing" || status == "completed" ||
            status == "paused" || status == "dropped";
 }
+
+namespace storage
+{
+namespace fs = std::filesystem;
 
 Games ReadGames(Database& db, const std::string& id, const std::string& status)
 {
@@ -400,7 +400,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                       const bool byRelease = view.sort.ends_with("released") ||
                                              !filter.released_from.empty() || !filter.released_to.empty();
                       if (view.sort.ends_with("last_played") || view.sort.ends_with("play_seconds") ||
-                          filter.seconds_min || filter.seconds_max)
+                          view.include_activity || filter.seconds_min || filter.seconds_max)
                       {
                           ReadActivity(db, games, view.game);
                       }

@@ -22,7 +22,7 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 
 个人记录需分别授权 `review.show` 和 `review.set`。使用 game 限定作品，写入时传 if_revision，tag 是字符串数组。默认只读入口不提供个人记录工具。写入是完整替换，须保留玩家未要求修改的其他字段。
 
-`game_search` 的 query 在本地检索，支持全拼、首字母和按顺序出现的标题片段。完整命中优先，同一级按 sort 排列。不发起资料站查询。
+`game_search` 的 query 在本地检索，支持全拼、首字母和按顺序出现的标题片段。完整命中优先，同一级按 sort 排列。不发起资料站查询。`game_list` 和 `game_search` 的 fields、filter、sort 和 cursor 沿用 [CLI 查询校验](13-cli.md)。无匹配时也会拒绝未知字段。
 
 `game_list` 和 `game_search` 共用组合筛选。installed 为 yes/no，source 为已关联站点，rating_min、rating_max、seconds_min、seconds_max 为整数，released_from、released_to 为年、年月或完整日期。personal_tag 和 site_tag 分别传标签数组，personal_mode 和 site_mode 可选 all、any、exclude。范围包含边界，未评分或未知日期不匹配对应的范围。
 

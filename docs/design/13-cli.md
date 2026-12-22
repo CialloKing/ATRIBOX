@@ -207,6 +207,8 @@ $cli = '.\atribox-cli.exe'
 
 列表先按授权过滤，再用 `--filter status=playing` 精确筛选，用 `--sort title` 升序或 `--sort=-revision` 降序排序。`--limit` 为 1 至 10000 项。下一页传 `--cursor` 和上次 JSON 结果的 `meta.next_cursor`，保持查询条件不变。游标是结果偏移，翻页期间应避免改动库。用 `--fields id,title,status` 选择查询结果的顶层字段。列表不指定条数时返回全部匹配项，事件另有单页限制。
 
+`game list` 和 `game search` 支持选择 id、title、status、revision、created_at、updated_at、editions、last_played 和 play_seconds。查询或筛选游玩时长、最近游玩时间无需改变排序。未游玩的作品分别返回 0 和 null。未知投影字段、无效精确筛选、未知排序和越界游标分别返回 `INVALID_FIELD`、`INVALID_FILTER`、`INVALID_SORT` 和 `INVALID_CURSOR`，退出码均为 2，需修正请求后再提交。空结果也会校验字段。
+
 ### 批处理
 
 以下 PowerShell 7 示例在独立临时档案运行。标准输入为 UTF-8。操作名、参数类型和必填项见 `schema show`。参数名使用下划线，重复选项传数组。
