@@ -79,7 +79,7 @@ std::string Domain(const std::string& marker)
     const auto end = marker.find('-', 5);
     Require(marker.starts_with("a6-d-") && end != std::string::npos && ValidDigest(marker.substr(end + 1)));
     const auto domain = marker.substr(5, end - 5);
-    Require(domain == "game" || domain == "sessions" || domain == "saves");
+    Require(domain == "game" || domain == "sessions" || domain == "saves" || domain == "library");
     return domain;
 }
 
@@ -219,7 +219,8 @@ Json TransferStore::Manifest(const std::string& marker)
     auto document = Json::parse(cipher_.Decode(domain, repository + "/manifest", body));
     CheckProtocol(document);
     Require(document.at("repository_id") == repository && document.at("type") == domain &&
-            Identifier(document.at("device_id")) && Identifier(document.at("edition_id")) &&
+            Identifier(document.at("device_id")) &&
+            (domain == "library" || Identifier(document.at("edition_id"))) &&
             Identifier(document.at("game_id")));
     return document;
 }

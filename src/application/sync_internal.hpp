@@ -3,6 +3,7 @@
 #include "application/save_internal.hpp"
 #include "application/sync.hpp"
 #include "sync/records.hpp"
+#include "sync/storage.hpp"
 #include <functional>
 
 namespace atri::sync
@@ -23,6 +24,8 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main);
 void SessionSummary(const Main& main, const Mapping& mapping, Json& result, bool include);
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);
+void PinRepository(Database& db, const std::string& id, const std::string& repository);
+void Baseline(Database& db, const std::string& id, const Names& markers, bool save);
 Json StandardTarget(Database& db, const std::filesystem::path& file, const Json& target,
                     const SyncRequest& request, bool inspect, Diagnosis diagnosis);
 Result<Json> CheckTarget(const std::filesystem::path& file, const SyncRequest& request, Diagnosis diagnosis);

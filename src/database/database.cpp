@@ -279,6 +279,12 @@ CREATE TABLE deliveries (
     batch TEXT NOT NULL,
     PRIMARY KEY(remote_id,batch)
 ) STRICT;
+CREATE TABLE library_sync (
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    game_id TEXT NOT NULL REFERENCES games(id),
+    heads TEXT NOT NULL CHECK(json_valid(heads)),
+    PRIMARY KEY(remote_id,game_id)
+) STRICT;
 CREATE TABLE transfers (
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
     installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,

@@ -118,6 +118,7 @@ add_library(atribox-core SHARED
     src/sync/cipher.cpp
     src/sync/transfer.cpp
     src/sync/catalog.cpp
+    src/sync/library.cpp
 )
 set_target_properties(atribox-core PROPERTIES
     CXX_VISIBILITY_PRESET hidden

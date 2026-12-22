@@ -220,9 +220,18 @@ Cipher::~Cipher()
 
 bool Cipher::Enabled(const std::string& domain) const
 {
-    return policy_ == "all" || policy_ == domain ||
-           (policy_ == "sessions,saves" && (domain == "sessions" || domain == "saves")) ||
-           (policy_ == "files" && (domain == "saves" || domain == "game"));
+    auto mode = std::string_view(policy_);
+    if (mode.ends_with(",library"))
+    {
+        if (domain == "library")
+        {
+            return true;
+        }
+        mode.remove_suffix(8);
+    }
+    return mode == "all" || mode == domain ||
+           (mode == "sessions,saves" && (domain == "sessions" || domain == "saves")) ||
+           (mode == "files" && (domain == "saves" || domain == "game"));
 }
 
 std::string Cipher::Identity(const std::string& repository) const

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <fstream>
+#include <ranges>
 #include <thread>
 
 #ifdef _WIN32
@@ -223,14 +224,48 @@ void CheckPolicy(const std::string& direction, const std::string& scope, const s
 
 bool ValidEncryption(const std::string& mode, bool git)
 {
+    if (!git && mode.ends_with(",library"))
+    {
+        const auto base = mode.substr(0, mode.size() - 8);
+        return base == "sessions" || base == "saves" || base == "sessions,saves" || base == "game" ||
+               base == "files";
+    }
     return mode == "none" || mode == "sessions" || mode == "saves" || mode == "sessions,saves" ||
-           (!git && (mode == "all" || mode == "game" || mode == "files"));
+           (!git && (mode == "all" || mode == "game" || mode == "files" || mode == "library"));
 }
 
 std::string Location(const fs::path& database, const std::string& url, const RemoteOptions& o, Json& settings)
 {
     CheckPolicy(o.direction, o.scope, o.trigger);
-    const auto mode = o.encrypt == "saves,sessions" ? "sessions,saves" : o.encrypt;
+    auto mode = o.encrypt;
+    // 同一组选项使用同一目标校验值，不受参数顺序影响。
+    if (mode.find(',') != mode.npos)
+    {
+        Names parts;
+        for (auto part : mode | std::views::split(','))
+        {
+            if (!parts.emplace(part.begin(), part.end()).second)
+            {
+                Invalid();
+            }
+        }
+        mode.clear();
+        for (const auto* part : {"sessions", "saves", "files", "game", "library"})
+        {
+            if (parts.erase(part))
+            {
+                if (!mode.empty())
+                {
+                    mode += ",";
+                }
+                mode += part;
+            }
+        }
+        if (!parts.empty())
+        {
+            Invalid();
+        }
+    }
     if ((!o.credential.empty() && !Token(o.credential)) || o.limitKiB < 0 ||
         (o.keyFile.empty() != (mode == "none")) || !ValidEncryption(mode, o.kind == "git"))
     {

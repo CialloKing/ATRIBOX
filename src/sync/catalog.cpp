@@ -147,6 +147,11 @@ Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis)
     catalog.main.repository = store.repository;
     for (const auto& marker : store.markers)
     {
+        // 常规同步和受限凭据的检查无需读取个人资料。资料只在所有者单独选择后解析。
+        if (marker.starts_with("a6-d-library-"))
+        {
+            continue;
+        }
         const auto batch = store.Manifest(marker);
         const auto edition = batch.at("edition_id").get<std::string>();
         const auto game = batch.at("game_id").get<std::string>();

@@ -111,13 +111,18 @@ Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& re
     return mapping;
 }
 
+void PinRepository(Database& db, const std::string& id, const std::string& repository)
+{
+    auto pin = db.Prepare("UPDATE remotes SET repository_id=? WHERE id=? AND repository_id=''");
+    pin.Bind(1, repository);
+    pin.Bind(2, id);
+    pin.Step();
+}
+
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main)
 {
     const auto id = target.at("id").get<std::string>();
-    auto pin = db.Prepare("UPDATE remotes SET repository_id=? WHERE id=? AND repository_id=''");
-    pin.Bind(1, main.repository);
-    pin.Bind(2, id);
-    pin.Step();
+    PinRepository(db, id, main.repository);
     auto link = db.Prepare("INSERT INTO sync_bindings(remote_id,edition_id,remote_game,remote_edition) "
                            "VALUES(?,?,?,?) ON CONFLICT(remote_id,edition_id) DO NOTHING");
     link.Bind(1, id);

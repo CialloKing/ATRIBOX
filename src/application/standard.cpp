@@ -6,8 +6,6 @@
 namespace atri::sync
 {
 namespace fs = std::filesystem;
-namespace
-{
 void Baseline(Database& db, const std::string& id, const Names& markers, bool save)
 {
     if (!save)
@@ -32,6 +30,8 @@ void Baseline(Database& db, const std::string& id, const Names& markers, bool sa
     }
 }
 
+namespace
+{
 std::size_t IncomingSessions(Database& db, const Main& main, const Mapping& mapping)
 {
     auto row = db.Prepare("SELECT revision,state='deleted' AND deleted_by IS NULL FROM sessions WHERE id=?");
