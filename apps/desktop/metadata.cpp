@@ -56,6 +56,65 @@ auto ForVisibleGame(const Library& library, const Metadata& info, std::stop_toke
     };
 }
 
+QVBoxLayout* RelatedGames(QDialog& dialog, const QString& title, const Games& found, const std::string& id,
+                          std::string& openId)
+{
+    auto* saved = new QVBoxLayout;
+    auto* heading = new QLabel(title);
+    heading->setTextFormat(Qt::PlainText);
+    heading->setWordWrap(true);
+    saved->addWidget(heading);
+    auto* games = new QListWidget;
+    games->setObjectName("relatedGames");
+    for (const auto& game : found)
+    {
+        if (game.id == id)
+        {
+            continue;
+        }
+        QStringList editions;
+        for (const auto& edition : game.editions)
+        {
+            editions << Text(edition.name);
+        }
+        auto* item = new QListWidgetItem(
+            Text(game.title) + "\n" + Text(game.id.substr(0, 8)) + "  ·  " + editions.join(" / "), games);
+        item->setData(Qt::UserRole, Text(game.id));
+        item->setToolTip(item->text().toHtmlEscaped());
+    }
+    auto* note = new QLabel(
+        games->count()
+            ? Ui("库内同名或别名匹配，请选择作品", "In your library by title or alias. Choose a game.",
+                 "同名または別名で一致した作品を選択")
+            : Ui("库内未找到同名作品。可联网预览，不会添加或关联。",
+                 "No title match in your library. Online previews will not add or link games.",
+                 "該当する登録作品はありません。プレビューで追加や連携は行いません。"));
+    note->setObjectName("relatedStatus");
+    note->setWordWrap(true);
+    saved->addWidget(note);
+    if (games->count() == 0)
+    {
+        delete games;
+        saved->addStretch();
+        return saved;
+    }
+    saved->addWidget(games, 1);
+    auto* open = new QPushButton(Ui("在库中打开", "Open in library", "ライブラリで開く"));
+    open->setObjectName("openRelated");
+    saved->addWidget(open);
+    const auto select = [&dialog, &openId, games]
+    {
+        if (const auto* item = games->currentItem())
+        {
+            openId = item->data(Qt::UserRole).toString().toStdString();
+            dialog.accept();
+        }
+    };
+    QObject::connect(open, &QPushButton::clicked, &dialog, select);
+    QObject::connect(games, &QListWidget::itemActivated, &dialog, select);
+    return saved;
+}
+
 bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
 {
     QDialog dialog(&parent);
@@ -182,19 +241,10 @@ void LibraryWindow::EditMetadata()
     {
         return;
     }
-    ShowMetadata(Text(Current()->title), QString());
+    ShowMetadata(Text(Current()->title), QString(), false);
 }
 
-void LibraryWindow::SearchRelated(const QString& title, const QString& source)
-{
-    if (!Current())
-    {
-        return;
-    }
-    ShowMetadata(title, source);
-}
-
-void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& initialSource)
+void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& initialSource, bool related)
 {
     if (!Current())
     {
@@ -211,6 +261,10 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
         return;
     }
     auto info = std::get<Metadata>(std::move(initial));
+    const auto anchor = [&]
+    {
+        return related ? LocalSubject(Metadata(), initialQuery.toStdString()) : LocalSubject(info, title);
+    };
     QDialog dialog(this);
     std::stop_source requests;
     dialog.setWindowTitle(Ui("资料与来源 · ", "Metadata · ", "作品情報 · ") + Text(title));
@@ -218,9 +272,28 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     auto* layout = new QHBoxLayout(&dialog);
     layout->setContentsMargins(22, 22, 22, 22);
     layout->setSpacing(22);
-    auto* local = new QVBoxLayout;
+    QWidget localPage;
+    auto* local = new QVBoxLayout(&localPage);
+    local->setContentsMargins(0, 0, 0, 0);
     auto* remote = new QVBoxLayout;
-    layout->addLayout(local, 4);
+    layout->addWidget(&localPage, 4);
+    localPage.setVisible(!related);
+    std::string openId;
+    if (related)
+    {
+        // 关联标题来自当前作品。浏览另一部作品不能复用当前作品的站点 ID 或写入入口。
+        dialog.setWindowTitle(Ui("关联作品 · ", "Related game · ", "関連作品 · ") + initialQuery);
+        dialog.setProperty("libraryReport", true);
+        LibraryView view;
+        view.exact_title = true;
+        const auto found = library_.List(initialQuery.toStdString(), "", "", "", view);
+        if (const auto* error = std::get_if<Error>(&found))
+        {
+            Report(*error);
+            return;
+        }
+        layout->addLayout(RelatedGames(dialog, initialQuery, std::get<Games>(found), id, openId), 4);
+    }
     layout->addLayout(remote, 5);
     local->addWidget(new QLabel(Ui("本地资料", "Local data", "ローカル情報")));
     QComboBox field;
@@ -310,11 +383,13 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     effective.setReadOnly(true);
     tabs.addTab(&preview, Ui("来源条目", "Source entry", "取得元の情報"));
     tabs.addTab(&effective, Ui("关联后 · 保留锁定值", "After linking · locks kept", "連携後・ロックを保持"));
+    tabs.setTabVisible(1, !related);
     remote->addWidget(&tabs, 2);
     QPushButton bind(Ui("确认关联并更新资料", "Confirm link and update", "連携して更新"));
     bind.setObjectName("primary");
     bind.setEnabled(false);
     remote->addWidget(&bind);
+    bind.setVisible(!related);
     for (auto* button : dialog.findChildren<QPushButton*>())
     {
         button->setAutoDefault(false);
@@ -379,7 +454,8 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
             key == "bangumi" ? Ui("Bangumi 链接或条目 ID", "Bangumi link or ID", "Bangumi リンクまたは ID")
                              : QString(Ui("外部 ID，例如 %1", "External ID, e.g. %1", "外部 ID（例 %1）"))
                                    .arg(providers.at(source.currentIndex()).example));
-        external.setText(info.external_ids.contains(key) ? Text(info.external_ids.at(key)) : QString());
+        external.setText(!related && info.external_ids.contains(key) ? Text(info.external_ids.at(key))
+                                                                     : QString());
     };
     const auto apply = [&](Result<Metadata> result)
     {
@@ -492,20 +568,21 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                                  preview.setPlainText(ErrorText(*error));
                                  return;
                              }
-                             const auto anchor = LocalSubject(info, title);
+                             const auto localGame = anchor();
                              const auto& hits = std::get<Subjects>(result);
                              const bool namesakes =
                                  std::ranges::count_if(hits,
                                                        [&](const Subject& item)
                                                        {
-                                                           return CompareSubjects(anchor, item).title ==
+                                                           return CompareSubjects(localGame, item).title ==
                                                                   Evidence::Same;
                                                        }) > 1;
                              for (const auto& item : hits)
                              {
                                  auto label =
                                      SourceName(item.source) + "  ·  " + SubjectLabel(item, language);
-                                 const auto evidence = EvidenceText(CompareSubjects(anchor, item), namesakes);
+                                 const auto evidence =
+                                     EvidenceText(CompareSubjects(localGame, item), namesakes);
                                  if (!evidence.isEmpty())
                                  {
                                      label += "\n" + evidence;
@@ -555,8 +632,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                              external.setText(Text(detail.external_id));
                              QStringList lines;
                              lines << SourceName(detail.source) + "  ·  " + Text(detail.external_id);
-                             const auto evidence =
-                                 EvidenceText(CompareSubjects(LocalSubject(info, title), detail), false);
+                             const auto evidence = EvidenceText(CompareSubjects(anchor(), detail), false);
                              if (!evidence.isEmpty())
                              {
                                  lines << evidence;
@@ -569,6 +645,11 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                                      lines << "" << field.itemText(i)
                                            << SourceValue(name, detail.source, detail.fields.at(name));
                                  }
+                             }
+                             if (related)
+                             {
+                                 preview.setPlainText(lines.join("\n"));
+                                 return;
                              }
                              const auto existing = info.external_ids.find(detail.source);
                              if (existing != info.external_ids.end() &&
@@ -598,9 +679,19 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                     apply(library_.ApplySubject(id, *candidate, info.revision, true));
                 }
             });
-    showField();
+    if (!related)
+    {
+        showField();
+    }
     reset();
     dialog.exec();
     requests.request_stop();
+    if (!openId.empty() && std::holds_alternative<Game>(library_.Show(openId)))
+    {
+        collection_.clear();
+        ClearFilters();
+        Refresh(openId);
+        return;
+    }
     Refresh(id);
 }

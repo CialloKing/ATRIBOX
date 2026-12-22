@@ -119,7 +119,7 @@
 
 检索词和外部 ID 只发送到上表中所选来源对应的服务。同一作品可逐站关联，刷新只读取所选来源已绑定的 ID。站点评分分别位于 alternatives.rating 下，有站点评分时，`ratings` 按站点列出 `source`、原始字符串 `value` 和 `maximum`，未知满分为 `null`。`ratings.steam.source` 为 `metacritic`，表示商店提供的媒体评分。标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related 和 rating。
 
-桌面详情面板可点击 `related` 字段中的作品标题，打开预填标题和来源的资料搜索。该入口不自动联网或关联。CLI 仍需显式调用 `metadata search`，再审阅并确认 `metadata bind`。
+桌面详情面板可点击 `related` 字段中的作品标题，在本地查找完整标题或别名。该入口仅在主动查询时联网预览，不提供关联操作。CLI 仍需显式调用 `metadata search`，再审阅并确认 `metadata bind`。
 
 多站关联示例为 `metadata bind --id <作品ID> --source bangumi --external-id 297264 --also vndb:v27448 --dry-run`。核对 `candidates` 中每个来源的详情和 `merged` 的字段来源。`candidate` 仍是首个指定的条目。`references` 是站点返回的可核对编号，空字符串表示存在多个编号，不会自动加入确认范围。任一指定站点失败时整组不写入，排除该站后需重新预览。
 

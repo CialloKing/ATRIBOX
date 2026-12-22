@@ -36,7 +36,7 @@
 
 `metadata_show` 仅查询本地资料。联网搜索需要授权 `metadata.search`。从 `tools/list` 中 `metadata_search` 的 `inputSchema.properties.source.enum` 读取已注册来源。选择 `erogamescape` 时，查询发送到 NextMoe，返回目录标题和批评空间评分。`touchgal` 需要宿主预先[配置个人令牌](13-cli.md)，不要把凭据作为工具参数。关联和刷新分别需要 `metadata.bind` 和 `metadata.refresh` 权限，按敏感操作流程预览和确认。
 
-桌面详情中的关联作品入口只预填搜索词和站点，不替 MCP 发起请求或确认绑定。Agent 应按授权调用 `metadata_search`，核对候选后再使用 `metadata_bind` 的预览与审批流程。
+桌面关联作品窗口先列出库内同名和别名匹配，联网预览只读。MCP 可用 `game_search` 的 `exact_title` 检查已入库作品。Agent 应按授权调用 `metadata_search`，核对候选后再使用 `metadata_bind` 的预览与审批流程。
 
 当 `source` 为 `bangumi` 时，`metadata_search.query` 可用标题、别名、数字 ID 或[作品链接](05-metadata.md#已接入的来源)。纯数字标题加 `title:` 前缀。`metadata_bind.external_id` 也接受作品链接，预览中的 `external_id` 仍为规范数字字符串。关联审批使用预览时的原始参数。
 

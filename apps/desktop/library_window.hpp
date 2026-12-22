@@ -100,8 +100,7 @@ class LibraryWindow : public QWidget
     QSplitter* panes_;
     QString view_;
     void ShowDetails();
-    void SearchRelated(const QString& title, const QString& source);
-    void ShowMetadata(const QString& query, const QString& source);
+    void ShowMetadata(const QString& query, const QString& source, bool related);
     void ShowProgram();
     static constexpr int editionRole = Qt::UserRole + 1;
     void RememberProgram(const std::string& game, const std::string& selection);

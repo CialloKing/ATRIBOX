@@ -635,9 +635,8 @@ QWidget* LibraryWindow::Details()
     relatedLayout_ = new QVBoxLayout(relatedPanel_);
     relatedLayout_->setContentsMargins(0, 0, 0, 0);
     relatedLayout_->setSpacing(2);
-    relatedLayout_->addWidget(Label(Ui("关联作品 · 点击填入搜索", "Related games · Click to fill search",
-                                       "関連作品 · クリックして検索欄へ"),
-                                    "caption"));
+    relatedLayout_->addWidget(
+        Label(Ui("关联作品 · 点击查看", "Related games · Browse", "関連作品 · クリックして表示"), "caption"));
     relatedPanel_->hide();
     layout->addWidget(relatedPanel_);
     status_ = Label("");
@@ -947,14 +946,15 @@ void LibraryWindow::ShowDetails()
                 auto* search = new QPushButton(relatedTitle, relatedPanel_);
                 search->setObjectName("link");
                 search->setProperty("relatedSearch", true);
-                search->setToolTip(Ui("打开资料搜索并预填此标题", "Open metadata search with this title",
-                                      "タイトルを入力した資料検索を開く"));
+                search->setToolTip(Ui("先查看本地匹配，可按需联网预览",
+                                      "Check your library first, then preview online",
+                                      "ライブラリを確認し、必要に応じてオンラインでプレビュー"));
                 search->setStyleSheet("text-align: left;");
                 relatedLayout_->addWidget(search);
                 connect(search, &QPushButton::clicked, this,
                         [this, relatedTitle, source = Text(related->second.source)]
                         {
-                            SearchRelated(relatedTitle, source);
+                            ShowMetadata(relatedTitle, source, true);
                         });
             }
             relatedPanel_->setVisible(!seen.isEmpty());

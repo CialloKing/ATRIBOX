@@ -683,8 +683,12 @@ int main(int argc, char** argv)
                            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
                            auto* query = dialog ? dialog->findChild<QLineEdit*>("metadataQuery") : nullptr;
                            auto* source = dialog ? dialog->findChild<QComboBox*>("metadataSource") : nullptr;
+                           auto* id = dialog ? dialog->findChild<QLineEdit*>("metadataId") : nullptr;
+                           auto* link = dialog ? dialog->findChild<QPushButton*>("primary") : nullptr;
                            relatedSearchReady = query && query->text() == "关联作品甲" && source &&
-                                                source->currentData() == "nextmoe";
+                                                source->currentData() == "nextmoe" && id &&
+                                                id->text().isEmpty() && link && !link->isVisible() &&
+                                                dialog->findChild<QLabel*>("relatedStatus");
                            if (dialog)
                            {
                                dialog->reject();
