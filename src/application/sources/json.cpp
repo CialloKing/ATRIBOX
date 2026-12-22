@@ -67,9 +67,20 @@ void AddCharacter(Fields& fields, const std::string& name, const std::string& vo
     if (!name.empty())
     {
         AppendLine(fields["characters"], name);
-        if (!voice.empty())
+        // 同一角色可能有多名声优，逐行重复角色名，避免第二行丢失对应关系。
+        std::string_view voices(voice);
+        while (!voices.empty())
         {
-            AppendLine(fields["cast"], name + " · " + voice);
+            const auto end = voices.find('\n');
+            if (end != 0)
+            {
+                AppendLine(fields["cast"], name + " · " + std::string(voices.substr(0, end)));
+            }
+            if (end == voices.npos)
+            {
+                break;
+            }
+            voices.remove_prefix(end + 1);
         }
     }
 }

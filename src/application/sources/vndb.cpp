@@ -1,4 +1,7 @@
+#include "application/sources.hpp"
 #include "provider.hpp"
+
+#include <set>
 
 namespace atri::sources
 {
@@ -27,6 +30,50 @@ void ReadTitles(Fields& fields, const Json& data, const char* key)
     }
 }
 
+void ReadCast(Fields& fields, const Json& data)
+{
+    std::map<std::string, std::set<std::string>> cast;
+    std::set<std::string> portraits;
+    for (const auto& role : Field(data, "va"))
+    {
+        const auto& character = Field(role, "character");
+        auto name = Text(character, "original");
+        if (name.empty())
+        {
+            name = Text(character, "name");
+        }
+        if (name.empty() || name.find_first_of("\r\n\t") != name.npos)
+        {
+            continue;
+        }
+        auto& actors = cast[name];
+        const auto voice = Text(Field(role, "staff"), "name");
+        if (!voice.empty())
+        {
+            actors.insert(voice);
+        }
+        const auto& image = Field(character, "image");
+        const auto url = Text(image, "url");
+        if (Field(image, "sexual") == 0 && Field(image, "violence") == 0 && ValidPortraitUrl(url))
+        {
+            portraits.insert(name + "\t" + url);
+        }
+    }
+    for (const auto& [name, actors] : cast)
+    {
+        std::string voices;
+        for (const auto& actor : actors)
+        {
+            AppendLine(voices, actor);
+        }
+        AddCharacter(fields, name, voices);
+    }
+    for (const auto& portrait : portraits)
+    {
+        AppendLine(fields["portraits"], portrait);
+    }
+}
+
 Subject Vndb(const Json& data)
 {
     Subject result;
@@ -40,6 +87,12 @@ Subject Vndb(const Json& data)
     f["rating"] = Text(data, "rating");
     f["tags"] = Lines(Field(data, "tags"));
     AppendLine(f["aliases"], Lines(Field(data, "aliases")));
+    ReadCast(f, data);
+    for (const auto& relation : Field(data, "relations"))
+    {
+        const auto original = Text(relation, "alttitle");
+        AppendLine(f["related"], original.empty() ? Text(relation, "title") : original);
+    }
     return result;
 }
 
@@ -85,11 +138,18 @@ Subjects Lookup(const std::string& query, bool exact, bool release)
     body["filters"].push_back(exact ? "id" : "search");
     body["filters"].push_back("=");
     body["filters"].push_back(query);
-    body["fields"] =
+    std::string fields =
         release ? "id,title,languages{lang,title,main},released,platforms,patch,"
                   "vns{id,rtype},producers{name,developer},extlinks{name,id}"
                 : "id,title,titles{lang,title,main},aliases,released,developers.name,description,rating,"
                   "image.url,tags.name";
+    if (exact && !release)
+    {
+        // 只在单部作品详情中取声优关系和图片地址，检索列表不展开人物或请求图片。
+        fields +=
+            ",relations{title,alttitle},va{staff.name,character{name,original,image{url,sexual,violence}}}";
+    }
+    body["fields"] = fields;
     body["results"] = 8;
     const auto result =
         Request(release ? "https://api.vndb.org/kana/release" : "https://api.vndb.org/kana/vn", body);

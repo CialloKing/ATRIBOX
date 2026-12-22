@@ -553,6 +553,12 @@ void CheckLibrary(const fs::path& root)
                 std::get<Error>(FetchCover("https://lain.bgm.tv.invalid/pic/cover/a")).code ==
                     "UNSUPPORTED_IMAGE_SOURCE",
             "untrusted metadata source");
+    Require(ValidPortraitUrl("https://t.vndb.org/ch/42/42.jpg") &&
+                !ValidPortraitUrl("https://t.vndb.org/ch/42/../42.jpg") &&
+                !ValidPortraitUrl("https://t.vndb.org/ch/42/42.jpg?token=1") &&
+                std::get<Error>(FetchPortrait("https://t.vndb.org.invalid/ch/42/42.jpg")).code ==
+                    "UNSUPPORTED_IMAGE_SOURCE",
+            "portrait source restrictions");
     Require(TitleQuery("bangumi", "1234") == "title:1234" && TitleQuery("vndb", "1234") == "1234" &&
                 TitleQuery("bangumi", "title:1234") == "title:title:1234" &&
                 ParseExternalId("bangumi", "https://bgm.tv/subject/42/?from=test#summary") == "42" &&

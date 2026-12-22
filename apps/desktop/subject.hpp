@@ -128,7 +128,8 @@ inline QStringList FieldLabels()
                          << Ui("封面", "Cover", "表紙") << Ui("背景图", "Background", "背景")
                          << Ui("标签", "Tags", "タグ") << Ui("角色", "Characters", "キャラクター")
                          << Ui("声优", "Cast", "声優") << Ui("相关作品", "Related games", "関連作品")
-                         << Ui("评分", "Rating", "評価");
+                         << Ui("评分", "Rating", "評価")
+                         << Ui("角色图片", "Character images", "キャラクター画像");
 }
 
 inline QString SourceName(const std::string& key)

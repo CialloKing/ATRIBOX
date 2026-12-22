@@ -306,6 +306,29 @@ Result<Subjects> SearchSubjects(const std::string& source, const std::string& qu
     return Lookup(*provider, term, false, language);
 }
 
+bool ValidPortraitUrl(std::string_view url)
+{
+    // 图片地址也可能来自同步或手填，下载前重新验证完整的图床路径。
+    constexpr std::string_view prefix = "https://t.vndb.org/ch/";
+    if (!url.starts_with(prefix) || !url.ends_with(".jpg") || url.size() > 80)
+    {
+        return false;
+    }
+    url.remove_prefix(prefix.size());
+    url.remove_suffix(4);
+    return url.size() > 3 && url[2] == '/' && url.substr(0, 2).find_first_not_of("0123456789") == url.npos &&
+           PositiveId<std::uint64_t>(url.substr(3));
+}
+
+Result<std::string> FetchPortrait(const std::string& url)
+{
+    if (!ValidPortraitUrl(url))
+    {
+        return Error(5, "UNSUPPORTED_IMAGE_SOURCE", "仅支持 VNDB 角色图片");
+    }
+    return PublicRequest(url);
+}
+
 Result<std::string> FetchCover(const std::string& url)
 {
     // 即使是手工字段，也只能下载已登记的站点图片。

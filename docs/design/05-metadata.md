@@ -54,7 +54,7 @@
 | 来源 | 标识 | ID 示例 | 可补充的资料 |
 |---|---|---|---|
 | [Bangumi](https://bangumi.github.io/api/) | `bangumi` | `297264` | 游戏条目的原名、中文名、资料栏中标明的英文名、简介、标签和站点评分 |
-| [VNDB](https://api.vndb.org/kana) | `vndb` | `v27448` | 作品的多语言标题、别名、发售日、开发商、标签和站点评分 |
+| [VNDB](https://api.vndb.org/kana) | `vndb` | `v27448` | 作品的多语言标题、别名、发售日、开发商、标签和站点评分。按编号取详情时另含配音角色、声优、角色图片地址和关联标题 |
 | VNDB 发行版 | `vndb-release` | `r42` | 发行标题、平台、开发商、发售日、对应作品和版本类型。跳过补丁，附上可核对的 Steam 编号 |
 | [Steam](https://store.steampowered.com/) | `steam` | `1230140` | 商店 AppID、简介、开发商、发售日、背景图及可用的 Metacritic 媒体评分 |
 | [CnGal](https://github.com/CnGal/CnGalWebSite) | `cngal` | `91` | 国产作品、制作组、正式发售日、角色和声优 |
@@ -65,6 +65,8 @@
 | [DLsite](https://www.dlsite.com/soft/) | `dlsite` | `VJ014002` | 商业和同人游戏的名称、品牌、简介、商店上架日、标签和评分 |
 | [2DFan](https://github.com/2dfan/domains) | `2dfan` | `8641` | 游戏名称、品牌、发售日、简介、声优、标签和评分 |
 | [TouchGal](https://developer.touchgal.com/docs/api) | `touchgal` | `abcd1234`（格式示例） | 名称、别名、简介、发售日、会社、标签、横幅地址和评分。需要个人令牌 |
+
+VNDB 作品详情从配音关系中取角色，不保证收录无配音角色。每行声优记录保留对应角色名，单个角色的多位声优分别列出。只保留 VNDB 对两项图片内容标记均为零的角色图片地址。缺失标记、非指定图床或无效路径会被跳过。检索和关联不会下载角色图片。
 
 同一作品可分别关联一个 VNDB 作品条目、一个 VNDB 发行条目和一个 Steam 商店条目。发行资料显示在“发行版本”字段，各站的发售日和厂商可逐项对照。合集和多商店条目可能对应多个编号，仅提示歧义。关联资料不会创建版本、绑定本机程序或更改启动方式。
 

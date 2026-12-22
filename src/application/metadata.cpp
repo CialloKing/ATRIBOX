@@ -17,7 +17,7 @@ const std::vector<std::string>& MetadataFields()
     static const std::vector<std::string> names =
     {
         "name_cn", "original",   "english", "aliases",    "description", "developer", "released", "edition",
-        "cover",   "background", "tags",    "characters", "cast",        "related",   "rating"
+        "cover",   "background", "tags",    "characters", "cast",        "related",   "rating", "portraits"
     };
     // clang-format on
     return names;
