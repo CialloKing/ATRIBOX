@@ -805,6 +805,15 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     {
         if (privacyGeneration_ != *revision)
         {
+            if (auto* menu = tray_.contextMenu())
+            {
+                menu->close();
+                if (auto* resume = menu->findChild<QAction*>("trayResume"))
+                {
+                    resume->setData(QVariant());
+                    resume->setEnabled(false);
+                }
+            }
             if (ruleId_.isEmpty())
             {
                 ClearFilters();

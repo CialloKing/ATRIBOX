@@ -2,6 +2,7 @@
 #include <QtGlobal>
 #ifdef Q_OS_WIN
 #include "application/presets.hpp"
+#include "application/sessions.hpp"
 #endif
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
@@ -115,6 +116,17 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         choices->setCurrentIndex(1 - choices->currentIndex());
         choices->setCurrentIndex(choices->findData(selected));
     }
+#ifdef Q_OS_WIN
+    QSettings(PathText(profile / "desktop.ini"), QSettings::IniFormat).setValue("tray", true);
+    atri::Playtime monitor(library.File());
+    atri::ProcessGroups active;
+    active[game.editions.front().id].insert("27:100");
+    if (!std::get<bool>(monitor.Sample(active, 1000)) ||
+        !std::get<bool>(monitor.Sample(atri::ProcessGroups(), 2000)))
+    {
+        return false;
+    }
+#endif
     LibraryWindow reopened(profile);
     auto* choices = reopened.findChild<QComboBox*>("installations");
     if (choices->currentData() != selected)
@@ -129,6 +141,30 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                        });
     reopened.findChild<QAction*>("game.unlink")->trigger();
     const auto after = std::get<atri::Game>(library.Show(game.id));
+#ifdef Q_OS_WIN
+    auto* resume = reopened.findChild<QAction*>("trayResume");
+    auto* menu = qobject_cast<QMenu*>(resume->parent());
+    menu->aboutToShow();
+    if (!resume->isEnabled() || resume->text().contains("星空") ||
+        resume->data().toString().toStdString() != game.id)
+    {
+        return false;
+    }
+    atri::PrivacyRequest hide;
+    hide.action = "hide";
+    hide.game = game.id;
+    hide.revision = after.revision;
+    hide.confirmed = true;
+    if (std::holds_alternative<atri::Error>(atri::Privacy(library.File(), hide, "test-only")))
+    {
+        return false;
+    }
+    menu->aboutToShow();
+    if (resume->isEnabled() || resume->data().isValid())
+    {
+        return false;
+    }
+#endif
     return choices->count() == 2 && !choices->currentData().isValid() && QFile::exists(program) &&
            after.editions.size() == installed.editions.size() && after.revision == installed.revision + 2 &&
            choices->currentData(Qt::UserRole + 1).toString().toStdString() == game.editions.front().id;

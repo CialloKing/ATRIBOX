@@ -138,9 +138,8 @@ void LibraryWindow::UpdateTray()
     tray_.setContextMenu(nullptr);
     delete old;
     disconnect(&tray_, nullptr, this, nullptr);
-    if (!QSystemTrayIcon::isSystemTrayAvailable() ||
-        (!settings_.value("tray").toBool() && !settings_.value("startInTray").toBool() &&
-         !settings_.value("hideOnLaunch").toBool()))
+    if (!settings_.value("tray").toBool() && !settings_.value("startInTray").toBool() &&
+        !settings_.value("hideOnLaunch").toBool())
     {
         return;
     }
@@ -153,7 +152,48 @@ void LibraryWindow::UpdateTray()
     };
     auto* menu = new QMenu(this);
     menu->addAction(Ui("打开 ATRIBOX", "Open ATRIBOX", "ATRIBOX を開く"), this, restore);
-    menu->addAction(Ui("退出", "Quit", "終了"), qApp, &QApplication::quit);
+#ifdef Q_OS_WIN
+    // 托盘不缓存标题和封面。只在展开时绑定可见作品，点击时由首页入口重新核对。
+    auto* resume = menu->addAction(Ui("继续最近游玩的作品", "Resume last game", "前回のゲームを再開"));
+    resume->setObjectName("trayResume");
+    resume->setEnabled(false);
+    connect(menu, &QMenu::aboutToShow, this,
+            [this, resume]
+            {
+                resume->setData(QVariant());
+                resume->setEnabled(false);
+                if (QApplication::activeModalWidget())
+                {
+                    return;
+                }
+                const auto result = library_.List("", "", "", "", atri::LibraryView("-last_played"));
+                const auto* games = std::get_if<atri::Games>(&result);
+                if (games && !games->empty() && !games->front().last_played.empty())
+                {
+                    resume->setData(QString::fromStdString(games->front().id));
+                    resume->setEnabled(true);
+                }
+            });
+    connect(resume, &QAction::triggered, this,
+            [this, resume]
+            {
+                const auto id = resume->data().toString().toStdString();
+                if (!id.empty() && !QApplication::activeModalWidget())
+                {
+                    showNormal();
+                    raise();
+                    activateWindow();
+                    ResumeGame(id);
+                }
+            });
+#endif
+    menu->addAction(Ui("退出", "Quit", "終了"), this,
+                    [this]
+                    {
+                        // 显式退出时不要让 closeEvent 再次将窗口隐藏到托盘。
+                        tray_.hide();
+                        qApp->quit();
+                    });
     tray_.setIcon(BrandIcon());
     tray_.setToolTip(brandName);
     tray_.setContextMenu(menu);
@@ -165,12 +205,15 @@ void LibraryWindow::UpdateTray()
                     restore();
                 }
             });
-    tray_.show();
+    if (QSystemTrayIcon::isSystemTrayAvailable())
+    {
+        tray_.show();
+    }
 }
 
 void LibraryWindow::closeEvent(QCloseEvent* event)
 {
-    if (tray_.isVisible() && settings_.value("tray").toBool())
+    if (tray_.isVisible() && QSystemTrayIcon::isSystemTrayAvailable() && settings_.value("tray").toBool())
     {
         hide();
         QPixmapCache::clear();
@@ -183,7 +226,8 @@ void LibraryWindow::closeEvent(QCloseEvent* event)
 #ifdef Q_OS_WIN
 void LibraryWindow::AfterLaunch(const std::string& game)
 {
-    if (!tray_.isVisible() || !settings_.value("hideOnLaunch").toBool())
+    if (!tray_.isVisible() || !QSystemTrayIcon::isSystemTrayAvailable() ||
+        !settings_.value("hideOnLaunch").toBool())
     {
         return;
     }
