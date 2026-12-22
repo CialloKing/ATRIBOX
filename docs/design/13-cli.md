@@ -40,7 +40,7 @@
 | rule show | --installation，返回当前规则、已解析的位置、作品修订和规则修订 |
 | rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置或 --yes 确认 |
 | rule export | --installation，不带 --json 时直接输出[可交换的 JSON 规则](08-save-management.md#规则文件)。无法用变量表示的本机位置返回 NON_PORTABLE_RULE |
-| save backup | --installation，可选 --name，内容未变返回原快照且 unchanged 为 true |
+| save backup | --installation，可选 --name。--dry-run 按根预览 included、excluded 和总字节数。正式备份内容未变时返回原快照且 unchanged 为 true |
 | save list | --installation，按创建时间倒序列出版本的快照 |
 | save diff | --installation、--id 目标快照，可选 --from 起点快照，默认以当前本地进度为起点 |
 | save update | --id、--if-revision 快照修订，以及 --name、--note、--lock 或 --unlock |

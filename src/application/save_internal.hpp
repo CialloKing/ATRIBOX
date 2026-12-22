@@ -65,7 +65,9 @@ class Objects
 
 bool Contains(const fs::path& parent, fs::path child);
 bool Excluded(const Root& root, const std::string& relative);
-Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps = false);
+Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps = false,
+             Json* selection = nullptr);
+Json Selection(const Objects& objects, const Scope& scope);
 Json Layout(const Scope& scope);
 Json Snapshot(Database& db, const std::string& id);
 Json Changes(const Json& from, const Json& to);

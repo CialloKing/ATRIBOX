@@ -281,9 +281,9 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                              refresh();
                          }
                      });
-    auto validate = [&](const Json& rules, bool preview) -> Json
+    auto validate = [&](const Json& rules, bool preview, bool listFiles = false) -> Json
     {
-        auto result = saves.Configure(installation, rules, revision, preview, !preview);
+        auto result = saves.Configure(installation, rules, revision, preview, !preview, listFiles);
         if (const auto* error = std::get_if<Error>(&result))
         {
             QMessageBox::warning(&dialog, Ui("存档规则", "Save rules", "保存ルール"),
@@ -363,7 +363,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                          rules["hotkey"] = key.isChecked();
                          rules["interval_minutes"] = interval.value();
                          rules["keep"] = keep.value();
-                         const auto preview = validate(rules, true);
+                         const auto preview = validate(rules, true, true);
                          if (preview.is_null())
                          {
                              return;
@@ -376,7 +376,30 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                                 "バックアップと個別確認後の復元を許可しますか？"),
                              QMessageBox::Yes | QMessageBox::Cancel, &dialog);
                          confirm.setTextFormat(Qt::PlainText);
-                         confirm.setInformativeText(SaveLocations(preview));
+                         const auto& selection = preview.at("selection");
+                         confirm.setInformativeText(
+                             SaveLocations(preview) + "\n" +
+                             QString(Ui("包含 %1 项，共 %2。展开详情核对排除项。",
+                                        "%1 items, %2. Expand details to review exclusions.",
+                                        "%1 件、合計 %2。詳細で除外項目を確認できます。"))
+                                 .arg(selection.at("count").get<qulonglong>())
+                                 .arg(QLocale().formattedDataSize(selection.at("size").get<qint64>())));
+                         QStringList files;
+                         for (const auto& [id, group] : selection.at("roots").items())
+                         {
+                             files << QString::fromStdString(id);
+                             for (const auto& [path, bytes] : group.at("included").items())
+                             {
+                                 files << QStringLiteral("  + %1    %2")
+                                              .arg(QString::fromStdString(path),
+                                                   QLocale().formattedDataSize(bytes.get<qint64>()));
+                             }
+                             for (const auto& path : group.at("excluded"))
+                             {
+                                 files << "  − " + QString::fromStdString(path.get<std::string>());
+                             }
+                         }
+                         confirm.setDetailedText(files.join("\n"));
                          confirm.setDefaultButton(QMessageBox::Cancel);
                          if (confirm.exec() == QMessageBox::Yes && !validate(rules, false).is_null())
                          {

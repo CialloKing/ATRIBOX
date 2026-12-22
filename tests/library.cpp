@@ -733,6 +733,10 @@ void CheckSaves(const fs::path& root)
     Require(Value(saves.ExportRules(installation)).at("roots") == rule.at("roots") &&
                 Value(saves.Rules(installation)).at("rules").at("roots") == localRule.at("roots"),
             "portable rule export leaked a local path or changed the original");
+    const auto files = Value(saves.PreviewBackup(installation));
+    Require(files.at("roots").at("slot").at("included").at("file") == 8 &&
+                Value(saves.List(installation)).empty(),
+            "backup preview missed the selected file or published a snapshot");
     const auto id = Value(saves.Backup(installation)).at("id").get<std::string>();
     std::ofstream(slot) << "changed";
     Require(Value(saves.Compare(installation, "", id)).size() == 1, "missing save diff");

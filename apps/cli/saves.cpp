@@ -63,6 +63,10 @@ struct Snapshots
         }
         if (action == "backup")
         {
+            if (request.preview)
+            {
+                return Unwrap(saves.PreviewBackup(installation));
+            }
             return Unwrap(saves.Backup(installation, name.value_or("")));
         }
         if (action == "diff")
@@ -112,6 +116,7 @@ void RegisterSaves(CLI::App& app, Command& command)
     auto* save = app.add_subcommand("save", "本地存档快照")->require_subcommand(1, 1);
     auto* backup = save->add_subcommand("backup", "备份已确认的存档范围，内容不变时复用快照");
     backup->add_option("--name", args->name);
+    backup->add_flag("--dry-run", args->request.preview, "按存档根预览包含、排除的文件和总大小");
     auto* list = AddOperation(save, "list");
     auto* diff = save->add_subcommand("diff", "比较本机内容或指定快照与目标快照");
     diff->add_option("--from", args->from);

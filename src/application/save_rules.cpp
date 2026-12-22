@@ -429,8 +429,18 @@ Result<Saves::Json> Saves::ExportRules(const std::string& installation) const
                        });
 }
 
+Result<Saves::Json> Saves::PreviewBackup(const std::string& installation) const
+{
+    return save::Apply(file_, Access::Read,
+                       [&](Database& db)
+                       {
+                           return save::Selection(save::Objects(file_), save::Load(db, file_, installation));
+                       });
+}
+
 Result<Saves::Json> Saves::Configure(const std::string& installation, const Json& rules,
-                                     std::int64_t gameRevision, bool preview, bool confirmed) const
+                                     std::int64_t gameRevision, bool preview, bool confirmed,
+                                     bool listFiles) const
 {
     if (!preview && !confirmed)
     {
@@ -469,6 +479,10 @@ Result<Saves::Json> Saves::Configure(const std::string& installation, const Json
             }
             auto result = save::Describe(scope);
             result["dry_run"] = preview;
+            if (preview && listFiles)
+            {
+                result["selection"] = save::Selection(save::Objects(file_), scope);
+            }
             return result;
         });
 }

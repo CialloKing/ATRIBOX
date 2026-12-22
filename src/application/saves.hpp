@@ -26,6 +26,7 @@ class Saves
     ATRIBOX_API explicit Saves(std::filesystem::path database);
     ATRIBOX_API Result<Json> Rules(const std::string& installation, bool detect = false) const;
     ATRIBOX_API Result<Json> ExportRules(const std::string& installation) const;
+    ATRIBOX_API Result<Json> PreviewBackup(const std::string& installation) const;
     ATRIBOX_API Result<Json> Backup(const std::string& installation, const std::string& name = "",
                                     std::int64_t automaticEvent = 0) const;
     ATRIBOX_API Result<Json> List(const std::string& installation) const;
@@ -37,7 +38,8 @@ class Saves
                                     const std::filesystem::path& directory) const;
     ATRIBOX_API Result<Json> Restore(const RestoreRequest& request) const;
     ATRIBOX_API Result<Json> Configure(const std::string& installation, const Json& rules,
-                                       std::int64_t gameRevision, bool preview, bool confirmed) const;
+                                       std::int64_t gameRevision, bool preview, bool confirmed,
+                                       bool listFiles = false) const;
 
   private:
     std::filesystem::path file_;

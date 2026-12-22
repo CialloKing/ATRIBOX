@@ -213,7 +213,7 @@ Json Layout(const Scope& scope)
     return roots;
 }
 
-Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps)
+Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps, Json* selection)
 {
     auto read = [&](const fs::path& path)
     {
@@ -232,6 +232,13 @@ Json Capture(const Objects& objects, const Scope& scope, bool store, bool timest
     for (const auto& root : scope.roots)
     {
         const auto prefix = root.id + "/";
+        if (selection)
+        {
+            auto& record = (*selection)[root.id];
+            record["kind"] = root.kind;
+            record["included"] = Json::object();
+            record["excluded"] = Json::array();
+        }
 #ifdef _WIN32
         if (root.kind == "registry")
         {
@@ -265,6 +272,10 @@ Json Capture(const Objects& objects, const Scope& scope, bool store, bool timest
             const std::string name(relative.begin(), relative.end());
             if (Excluded(root, name))
             {
+                if (selection)
+                {
+                    (*selection)[root.id]["excluded"].push_back(name);
+                }
                 it.disable_recursion_pending();
                 continue;
             }
@@ -281,5 +292,32 @@ Json Capture(const Objects& objects, const Scope& scope, bool store, bool timest
         }
     }
     return entries;
+}
+
+Json Selection(const Objects& objects, const Scope& scope)
+{
+    Json result;
+    auto& groups = result["roots"] = Json::object();
+    // 与备份共用同一次筛选，预览只统计大小，不写入内容对象，也不回传本机绝对路径。
+    const auto entries = Capture(objects, scope, false, true, &groups);
+    std::uint64_t total = 0;
+    for (const auto& [key, entry] : entries.items())
+    {
+        const auto slash = key.find('/');
+        const auto size = entry.at("size").get<std::uint64_t>();
+        if (size > UINT64_MAX - total)
+        {
+            throw Error(11, "SAVE_TOO_LARGE", "存档总大小超出支持范围");
+        }
+        groups.at(key.substr(0, slash))["included"][key.substr(slash + 1)] = size;
+        total += size;
+    }
+    result["dry_run"] = true;
+    result["game_id"] = scope.game;
+    result["edition_id"] = scope.edition;
+    result["installation_id"] = scope.installation;
+    result["count"] = entries.size();
+    result["size"] = total;
+    return result;
 }
 } // namespace atri::save
