@@ -111,7 +111,7 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
             Require(Identifier(repository));
             if (name != Root())
             {
-                throw Error(11, "AUTHENTICATION_FAILED", "密钥或加密范围与目标不匹配");
+                throw UnlockError(11, "AUTHENTICATION_FAILED", "密钥或加密范围与目标不匹配。");
             }
         }
         else if (name.starts_with("a6-d-"))

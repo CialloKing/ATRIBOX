@@ -110,7 +110,7 @@ Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
     if (identity.contains("saves_key") != encrypted ||
         (encrypted && identity.at("saves_key") != cipher.Identity("git/" + main.repository)))
     {
-        throw Error(11, "AUTHENTICATION_FAILED", "Git 存档加密设置或密钥不匹配，请使用原密钥或恢复文件");
+        throw UnlockError(11, "AUTHENTICATION_FAILED", "Git 目标的加密范围或密钥不匹配。");
     }
     Require(identity.size() == (encrypted ? 4 : 3));
     main.original["atribox.json"] = identity.dump();

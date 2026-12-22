@@ -4,6 +4,7 @@
 namespace atri::sync
 {
 bool KeyMaterial(std::string_view bytes);
+Error UnlockError(int status, const char* code, const char* reason);
 class Cipher
 {
   public:

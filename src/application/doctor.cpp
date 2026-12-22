@@ -108,7 +108,8 @@ void RemoteIssue(Json& report, const std::string& target, const std::string& cod
                  const std::string& object = "")
 {
     const bool auth = code == "REMOTE_AUTH_FAILED" || code == "AUTHENTICATION_FAILED" ||
-                      code == "PASSWORD_REQUIRED" || code == "CREDENTIAL_REQUIRED";
+                      code == "PASSWORD_REQUIRED" || code == "CREDENTIAL_REQUIRED" ||
+                      code == "KEY_FILE_FAILED";
     const bool tag = code.starts_with("TAG_");
     const bool content = code == "DAMAGED_OBJECT" || code == "MISSING_OBJECT";
     const auto action = auth        ? "check_credentials"

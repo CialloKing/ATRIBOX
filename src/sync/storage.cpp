@@ -2,6 +2,7 @@
 #include "platform/remote.hpp"
 
 #include "application/save_internal.hpp"
+#include "sync/cipher.hpp"
 #include "sync/repository.hpp"
 #include <algorithm>
 #include <chrono>
@@ -237,9 +238,10 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
         const auto key = FromUtf8(o.keyFile);
         CheckPath(key);
         storage::CheckLocalDatabase(key);
-        if (!fs::is_regular_file(key))
+        std::error_code ec;
+        if (!fs::is_regular_file(key, ec))
         {
-            Invalid();
+            throw UnlockError(2, "INVALID_REMOTE", "本机密钥文件缺失或无法读取。");
         }
         settings["key_file"] = Utf8(key);
     }

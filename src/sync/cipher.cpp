@@ -63,7 +63,7 @@ std::string Seal(const std::string& key, std::string_view context, std::string_v
 
 [[noreturn]] void WrongKey()
 {
-    throw Error(11, "AUTHENTICATION_FAILED", "密钥、密码或认证内容不匹配，已停止同步");
+    throw sync::UnlockError(11, "AUTHENTICATION_FAILED", "密钥、密码或认证内容不匹配，已停止操作。");
 }
 
 std::string Unseal(const std::string& key, std::string_view context, std::string_view data)
@@ -82,11 +82,15 @@ std::string Unseal(const std::string& key, std::string_view context, std::string
     return result;
 }
 
-std::string PasswordKey(std::string password, std::string_view salt)
+std::string PasswordKey(std::string password, std::string_view salt, bool unlocking = false)
 {
     Wipe guard(password);
     if (password.empty())
     {
+        if (unlocking)
+        {
+            throw sync::UnlockError(5, "PASSWORD_REQUIRED", "请通过系统凭据或环境变量提供解锁密码。");
+        }
         throw Error(5, "PASSWORD_REQUIRED", "请通过系统凭据或指定的环境变量提供解锁密码");
     }
     // v1 固定 Argon2id 参数，不让输入文件决定内存或迭代上限。
@@ -99,10 +103,30 @@ std::string PasswordKey(std::string password, std::string_view salt)
     return key;
 }
 
+std::string KeyBytes(const fs::path& path)
+{
+    try
+    {
+        storage::CheckLocalDatabase(path);
+        return sync::ReadFileBytes(path, 512);
+    }
+    catch (const Error& error)
+    {
+        if (error.code != "INVALID_OBJECT" && error.code != "READ_FAILED")
+        {
+            throw;
+        }
+    }
+    catch (const fs::filesystem_error&)
+    {
+        // 不把可能含用户名的系统路径传给 CLI、桌面或代理。
+    }
+    throw sync::UnlockError(9, "KEY_FILE_FAILED", "本机密钥文件缺失或无法读取。");
+}
+
 std::string Unlock(const fs::path& path, const std::string& credential)
 {
-    storage::CheckLocalDatabase(path);
-    auto file = sync::ReadFileBytes(path, 512);
+    auto file = KeyBytes(path);
     Wipe clean(file);
     if (file.starts_with(rescue) && file.size() == rescue.size() + keySize)
     {
@@ -113,7 +137,7 @@ std::string Unlock(const fs::path& path, const std::string& credential)
         WrongKey();
     }
     auto key = PasswordKey(sync::Secret(credential, "PASSWORD"),
-                           std::string_view(file).substr(envelope.size(), saltSize));
+                           std::string_view(file).substr(envelope.size(), saltSize), true);
     Wipe guard(key);
     return Unseal(key, envelope, std::string_view(file).substr(envelope.size() + saltSize));
 }
@@ -169,6 +193,13 @@ Result<Sync::Json> Sync::Key(const fs::path& output, const fs::path& recovery, c
 
 namespace sync
 {
+Error UnlockError(int status, const char* code, const char* reason)
+{
+    return Error(status, code,
+                 std::string(reason) + "请使用原密钥文件和密码，或用独立恢复文件执行 remote rekey。"
+                                       "所有解锁材料均丢失后无法恢复加密数据。");
+}
+
 bool KeyMaterial(std::string_view bytes)
 {
     return bytes.starts_with(envelope) || bytes.starts_with(rescue);

@@ -43,5 +43,6 @@
 | OBJECT_ACCESS_DENIED、OBJECT_UNAVAILABLE | 分别检查权限或磁盘与文件占用 |
 | TAG_MISSING、TAG_MISMATCH、SAVES_INDEX_MISSING | 对照汇总、版本和独立标签，保留双方内容 |
 | TAG_ORPHAN、TAG_CLEANUP_PENDING | 分别核对未收录和待清理的引用，不自动删除 |
-| REMOTE_AUTH_FAILED、CREDENTIAL_REQUIRED、PASSWORD_REQUIRED、AUTHENTICATION_FAILED | 核对访问凭据、证书、密码和密钥，修正后重查 |
+| REMOTE_AUTH_FAILED、CREDENTIAL_REQUIRED | 核对访问凭据和证书，修正后重查 |
+| KEY_FILE_FAILED、PASSWORD_REQUIRED、AUTHENTICATION_FAILED | 核对本机密钥文件、密码和加密范围。可通过独立恢复文件执行 [remote rekey](13-cli.md#标准存储与密钥)。所有解锁材料丢失后无法恢复加密数据。若原密钥正确仍认证失败，请保留原件并检查备份 |
 | REMOTE_UNAVAILABLE、GIT_REMOTE_UNAVAILABLE、GIT_TIMEOUT | 连接或挂载恢复后，按 retryable 重查该目标 |
