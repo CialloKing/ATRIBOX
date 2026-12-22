@@ -32,6 +32,8 @@ void WriteArchive(const Repository& git, const Index& refs, const Main& main, co
 void Download(const Repository& git, const save::Objects& objects, const Mapping& mapping,
               const Archive& archive, const std::string& tag);
 void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag);
+void RecordSnapshotSync(Database& db, const std::string& remote, const std::string& edition,
+                        const Archive& archive, const std::string& selected = "");
 std::string Tag(const std::string& edition, const std::string& id);
 bool ParseTag(std::string_view ref, std::string& edition, std::string& id);
 } // namespace atri::sync

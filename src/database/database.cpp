@@ -201,6 +201,14 @@ CREATE TABLE sync_bindings (
     PRIMARY KEY(remote_id,edition_id),
     UNIQUE(remote_id,remote_edition)
 ) STRICT;
+CREATE TABLE snapshot_sync (
+    snapshot_id TEXT NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK(state IN ('present','expired')),
+    checked_at TEXT NOT NULL,
+    PRIMARY KEY(snapshot_id,remote_id)
+) STRICT;
+CREATE INDEX snapshot_sync_target ON snapshot_sync(remote_id);
 
 CREATE TABLE private_sync (
     game_id TEXT NOT NULL REFERENCES games(id),

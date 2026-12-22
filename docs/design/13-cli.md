@@ -41,7 +41,7 @@
 | rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置及下一次新建自动快照时的预计淘汰项 expire_after_next，--yes 确认规则 |
 | rule export | --installation，不带 --json 时直接输出[可交换的 JSON 规则](08-save-management.md#规则文件)。无法用变量表示的本机位置返回 NON_PORTABLE_RULE |
 | save backup | --installation，可选 --name。--dry-run 按根预览 included、excluded 和总字节数。正式备份内容未变时返回原快照且 unchanged 为 true |
-| save list | --installation，按创建时间倒序列出版本的快照 |
+| save list | --installation，按创建时间倒序列出版本的快照。sync 按目标列出 remote、remote_id、state（present 或 expired）和最后确认时间 checked_at，空数组表示没有可见记录 |
 | save diff | --installation、--id 目标快照，可选 --from 起点快照，默认以当前本地进度为起点 |
 | save update | --id、--if-revision 快照修订，以及 --name、--note、--lock 或 --unlock |
 | save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |

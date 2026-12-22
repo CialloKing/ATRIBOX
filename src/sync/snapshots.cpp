@@ -467,6 +467,41 @@ void Download(const Repository& git, const save::Objects& objects, const Mapping
     }
 }
 
+void RecordSnapshotSync(Database& db, const std::string& remote, const std::string& edition,
+                        const Archive& archive, const std::string& selected)
+{
+    // 只记已确认的结果。单份取回没有核对其他快照，不能覆盖它们上一次的记录。
+    auto states = Json::object();
+    const auto collect = [&](const Json& records, const char* state)
+    {
+        for (const auto& [id, meta] : records.items())
+        {
+            if (meta.at("edition_id") == edition && (selected.empty() || selected == id))
+            {
+                states[id] = state;
+            }
+        }
+    };
+    collect(archive.retained, "present");
+    collect(archive.expired, "expired");
+    if (states.empty())
+    {
+        return;
+    }
+    auto update = db.Prepare(R"sql(
+        INSERT INTO snapshot_sync(snapshot_id,remote_id,state,checked_at)
+        SELECT s.id,b.remote_id,j.value,strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          FROM json_each(?1) j JOIN snapshots s ON s.id=j.key
+          JOIN sync_bindings b ON b.edition_id=s.edition_id
+         WHERE b.remote_id=?2 AND b.remote_edition=?3
+        ON CONFLICT(snapshot_id,remote_id) DO UPDATE SET state=excluded.state,checked_at=excluded.checked_at
+    )sql");
+    update.Bind(1, states.dump());
+    update.Bind(2, remote);
+    update.Bind(3, edition);
+    update.Step();
+}
+
 void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag)
 {
     for (const auto& [id, item] : archive.snapshots)

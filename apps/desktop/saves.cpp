@@ -170,7 +170,7 @@ void LibraryWindow::ShowSaves()
     Saves saves(library_.File());
     TaskDialog dialog(this);
     dialog.setWindowTitle(Ui("存档与快照 · ", "Saves · ", "セーブ · ") + QString::fromStdString(game.title));
-    dialog.resize(900, 550);
+    dialog.resize(1000, 550);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(12);
@@ -197,11 +197,12 @@ void LibraryWindow::ShowSaves()
     summary.setTextFormat(Qt::PlainText);
     summary.setWordWrap(true);
     layout->addWidget(&summary);
-    QTableWidget table(0, 6);
+    QTableWidget table(0, 7);
     table.setHorizontalHeaderLabels(
         QStringList() << Ui("创建时间", "Created", "作成日時") << Ui("快照名称", "Snapshot", "名前")
                       << Ui("来源", "Source", "種類") << Ui("游玩时长", "Playtime", "プレイ時間")
-                      << Ui("大小", "Size", "サイズ") << Ui("设备", "Device", "デバイス"));
+                      << Ui("大小", "Size", "サイズ") << Ui("设备", "Device", "デバイス")
+                      << Ui("上次同步", "Last sync", "前回の同期"));
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
     table.setSelectionMode(QAbstractItemView::SingleSelection);
     table.setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -211,6 +212,7 @@ void LibraryWindow::ShowSaves()
     table.setColumnWidth(0, 185);
     table.setColumnWidth(2, 100);
     table.setColumnWidth(4, 112);
+    table.setColumnWidth(6, 160);
     layout->addWidget(&table, 1);
     QLabel note;
     note.setTextFormat(Qt::PlainText);
@@ -305,17 +307,30 @@ void LibraryWindow::ShowSaves()
                 name.prepend(Ui("当前 · ", "Current · ", "現在 · "));
             }
             const auto& kind = row.at("kind");
+            QStringList targets, checked;
+            for (const auto& entry : row.at("sync"))
+            {
+                const auto state = entry.at("state") == "present" ? Ui("已保存", "Saved", "保存済み")
+                                                                  : Ui("已淘汰", "Expired", "期限切れ");
+                const auto line = Text(entry, "remote") + " · " + state;
+                targets << line;
+                checked << line + "    " + history::Time(entry.at("checked_at"));
+            }
             auto values = QStringList() << history::Time(row.at("created_at")) << name
                                         << (kind == "automatic" ? Ui("自动", "Auto", "自動")
                                             : kind == "manual"  ? Ui("手动", "Manual", "手動")
                                                                 : Ui("恢复前", "Pre-restore", "復元前"))
                                         << history::Duration(row.at("seconds"))
                                         << QLocale().formattedDataSize(row.at("size").get<qint64>())
-                                        << Text(row, "device_id").left(8);
+                                        << Text(row, "device_id").left(8)
+                                        << (targets.empty() ? Ui("无记录", "No record", "記録なし")
+                                                            : targets.join("  /  "));
             for (int j = 0; j < table.columnCount(); ++j)
             {
                 auto* item = new QTableWidgetItem(values[j]);
-                item->setToolTip(j == 5 ? Text(row, "device_id") : Text(row, "id"));
+                item->setToolTip(j == 6   ? checked.join("\n").toHtmlEscaped()
+                                 : j == 5 ? Text(row, "device_id")
+                                          : Text(row, "id"));
                 table.setItem(i, j, item);
             }
         }

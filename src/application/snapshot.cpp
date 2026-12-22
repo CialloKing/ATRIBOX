@@ -230,13 +230,20 @@ Result<Saves::Json> Saves::List(const std::string& installation) const
                  {
                      Transaction tx(db, Access::Read);
                      const auto scope = Load(db, file_, installation, false);
-                     auto rows = db.Prepare(
-                         "SELECT id FROM snapshots WHERE edition_id=? ORDER BY created_at DESC,rowid DESC");
+                     auto rows = db.Prepare(R"sql(
+                         SELECT s.id, (SELECT json_group_array(json_object(
+                                  'remote_id',r.id,'remote',r.name,'state',t.state,'checked_at',t.checked_at)
+                                  ORDER BY r.name)
+                              FROM snapshot_sync t JOIN remotes r ON r.id=t.remote_id
+                             WHERE t.snapshot_id=s.id)
+                         FROM snapshots s WHERE s.edition_id=? ORDER BY s.created_at DESC,s.rowid DESC
+                     )sql");
                      rows.Bind(1, scope.edition);
                      auto result = Json::array();
                      while (rows.Step())
                      {
                          auto item = Snapshot(db, rows.Text(0));
+                         item["sync"] = Json::parse(rows.Text(1));
                          item["count"] = item.at("entries").size();
                          item.erase("entries");
                          result.push_back(std::move(item));

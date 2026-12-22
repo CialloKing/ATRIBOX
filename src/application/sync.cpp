@@ -203,6 +203,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
         Pin(db, target, mapping, main);
     }
     SaveSnapshots(db, mapping, archive, request.tag);
+    RecordSnapshotSync(db, target.at("id"), mapping.remoteEdition, archive, request.tag);
     tx.Commit();
     return result;
 }
@@ -353,6 +354,7 @@ Json CleanHistory(Database& db, const Repository& git, const Json& target, const
     if (!request.preview)
     {
         result["publication"] = git.Publish(refs, changes);
+        RecordSnapshotSync(db, target.at("id"), edition, archive);
     }
     return result;
 }
@@ -361,7 +363,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                           Diagnosis diagnosis = Diagnosis::None)
 {
     return storage::Invoke(
-        file, inspect || request.preview || request.clean ? Access::Read : Access::Write,
+        file, inspect || request.preview ? Access::Read : Access::Write,
         [&](Database& db)
         {
             try

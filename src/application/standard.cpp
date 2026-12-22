@@ -242,6 +242,10 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         {
             SaveSnapshots(db, mapping, archive, request.tag);
         }
+        if (syncSaves)
+        {
+            RecordSnapshotSync(db, id, edition, archive, request.tag);
+        }
         Baseline(db, id, store.markers, true);
         tx.Commit();
     }

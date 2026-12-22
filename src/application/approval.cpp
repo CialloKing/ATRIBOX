@@ -266,6 +266,20 @@ void Filter(const Identity& user, const std::string& op, Json& data)
         visible["snapshots"] = std::move(list);
         archive = std::move(visible);
     }
+    if (op == "save.list")
+    {
+        const auto target = user.scope.value("remote_id", "");
+        for (auto& item : data)
+        {
+            auto& results = item.at("sync");
+            results.erase(std::remove_if(results.begin(), results.end(),
+                                         [&](const Json& row)
+                                         {
+                                             return row.at("remote_id") != target;
+                                         }),
+                          results.end());
+        }
+    }
     if (op == "session.programs")
     {
         for (auto& item : data)
