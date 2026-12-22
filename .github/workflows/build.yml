@@ -59,8 +59,14 @@ jobs:
         if: runner.os == 'Linux' && env.HEADLESS_ONLY != 'true'
         run: |
           sudo apt-get install -y --no-install-recommends \
-            libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
-            libxcb-keysyms1 libxcb-shape0 libxcb-randr0 libxcb-xkb1 libfontconfig1 fonts-noto-cjk
+            libgl-dev libegl-dev libopengl-dev libglu1-mesa-dev libx11-xcb-dev \
+            libxrender-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor-dev \
+            libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-shape0-dev libxcb-randr0-dev libxcb-xkb-dev \
+            libxcb-image0-dev libxcb-render-util0-dev libxcb-xinerama0-dev libxcb-xinput-dev libxcb-sync-dev \
+            libxcb-xfixes0-dev libxcb-glx0-dev libsm-dev libwayland-dev wayland-protocols \
+            libfontconfig1-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev \
+            autoconf autoconf-archive automake libtool nasm \
+            gperf fonts-noto-cjk
       - name: Install macOS build tools
         if: runner.os == 'macOS'
         run: |
@@ -70,13 +76,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: build/vcpkg-cache
-          key: vcpkg-${{ matrix.os }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json') }}
+          key: vcpkg-${{ matrix.os }}-${{ env.HEADLESS_ONLY }}-${{ hashFiles('vcpkg.json', 'CMakePresets.json') }}
           restore-keys: vcpkg-${{ matrix.os }}-
-      - uses: actions/cache@v6
-        if: env.HEADLESS_ONLY != 'true'
-        with:
-          path: build/qt-6.12.0/*.7z
-          key: qt-${{ matrix.os }}-${{ hashFiles('cmake/prepare-qt.cmake') }}
       - name: Build and verify
         shell: pwsh
         env:
@@ -99,13 +100,9 @@ jobs:
           $headless = $env:HEADLESS_ONLY -eq 'true'
           if ($headless) {
             # 显式禁用查找 Qt，独立检查不依赖构建机预装的 SDK。
-            $env:QTDIR = ''
             $preset = "$env:PLATFORM-release"
             cmake --preset $preset -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON
           } else {
-            $env:QTDIR = ''
-            cmake -P cmake/prepare-qt.cmake
-            $env:QTDIR = (Resolve-Path build/qt-6.12.0).Path
             $preset = "$env:PLATFORM-desktop"
             cmake --preset $preset
           }

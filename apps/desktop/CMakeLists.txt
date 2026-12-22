@@ -1,4 +1,6 @@
-find_package(Qt6 6.12.0 EXACT REQUIRED GLOBAL COMPONENTS Widgets Concurrent)
+set(qt_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+find_package(Qt6 6.12.1 EXACT CONFIG REQUIRED GLOBAL COMPONENTS Widgets Concurrent
+    PATHS "${qt_prefix}/share/Qt6" NO_DEFAULT_PATH)
 
 add_library(atribox-desktop STATIC
     artwork.cpp batch_edit.cpp batch_metadata.cpp collections.cpp commands.cpp cover_editor.cpp
@@ -21,20 +23,31 @@ install(TARGETS ATRIBOX
     BUNDLE DESTINATION . COMPONENT Desktop)
 # 月幕等来源提供 WebP 封面，部署时只带界面实际使用的插件。
 if(NOT TARGET Qt6::QWebpPlugin)
-    message(FATAL_ERROR "Install Qt Image Formats or run cmake -P cmake/prepare-qt.cmake")
+    message(FATAL_ERROR "The vcpkg desktop feature requires qtimageformats[webp]")
 endif()
 if(WIN32)
     # Windows 便携模式要求程序、Qt DLL 与 portable.flag 同目录。
-    install(FILES $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin> DESTINATION platforms COMPONENT Desktop)
-    install(FILES $<TARGET_FILE:Qt6::QJpegPlugin> $<TARGET_FILE:Qt6::QWebpPlugin>
-        DESTINATION imageformats COMPONENT Desktop)
+    # 插件在运行时加载，单独跟踪它们所依赖的 JPEG 和 WebP 动态库。
+    install(IMPORTED_RUNTIME_ARTIFACTS Qt6::QWindowsIntegrationPlugin
+        RUNTIME_DEPENDENCY_SET atribox-desktop-runtime DESTINATION platforms COMPONENT Desktop)
+    install(IMPORTED_RUNTIME_ARTIFACTS Qt6::QJpegPlugin Qt6::QWebpPlugin
+        RUNTIME_DEPENDENCY_SET atribox-desktop-runtime DESTINATION imageformats COMPONENT Desktop)
     install(FILES qt.conf DESTINATION . COMPONENT Desktop)
+    file(GLOB notices "${qt_prefix}/share/*/copyright")
+    foreach(notice IN LISTS notices)
+        cmake_path(GET notice PARENT_PATH port_dir)
+        cmake_path(GET port_dir FILENAME port)
+        install(FILES "${notice}" DESTINATION "licenses/${port}" COMPONENT Desktop)
+    endforeach()
+    foreach(port IN ITEMS qtbase qtimageformats)
+        install(FILES "${qt_prefix}/share/${port}/vcpkg.spdx.json" DESTINATION "licenses/${port}" COMPONENT Desktop)
+    endforeach()
 else()
     # 开发安装可复用 SDK，同时从安装目录载入共享核心和 vcpkg 运行库。
     if(APPLE)
         set_property(TARGET ATRIBOX APPEND PROPERTY INSTALL_RPATH "@executable_path/../../../")
     endif()
-    set_property(TARGET ATRIBOX APPEND PROPERTY INSTALL_RPATH "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
+    set_property(TARGET ATRIBOX APPEND PROPERTY INSTALL_RPATH "${qt_prefix}/lib")
     if(UNIX AND NOT APPLE)
         # 平台插件通过相对目录查找，安装后启动和无显示器检查都需要随包提供。
         install(FILES
@@ -57,6 +70,6 @@ if(BUILD_TESTING)
         set_property(TEST desktop.library PROPERTY ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:atribox-core>"
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
-            "QT_PLUGIN_PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")
+            "QT_PLUGIN_PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::QWindowsIntegrationPlugin>/..")
     endif()
 endif()

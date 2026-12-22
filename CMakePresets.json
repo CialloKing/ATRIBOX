@@ -15,8 +15,7 @@
     {
       "name": "desktop",
       "cacheVariables": {
-        "ATRIBOX_DESKTOP": "ON",
-        "CMAKE_PREFIX_PATH": "$env{QTDIR}"
+        "ATRIBOX_DESKTOP": "ON"
       },
       "hidden": true
     },
@@ -24,7 +23,8 @@
       "name": "windows-release",
       "inherits": "base",
       "cacheVariables": {
-        "VCPKG_TARGET_TRIPLET": "x64-windows"
+        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
+        "VCPKG_HOST_TRIPLET": "x64-windows-release"
       }
     },
     {

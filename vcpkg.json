@@ -1,7 +1,7 @@
 {
   "name": "atribox",
   "version-semver": "1.0.0",
-  "builtin-baseline": "a0400024711b283056538ac19ced80b91a83c24c",
+  "builtin-baseline": "cede35342e24c05917232d8090db7485a882008c",
   "dependencies": [
     "blake3",
     "cli11",
@@ -11,5 +11,31 @@
     "nlohmann-json",
     "sqlite3",
     "zstd"
-  ]
+  ],
+  "features": {
+    "desktop": {
+      "description": "Build the Qt Widgets desktop application",
+      "dependencies": [
+        {
+          "name": "qtbase",
+          "default-features": false,
+          "features": [
+            "async-io", "concurrent", "dnslookup", "freetype", "harfbuzz", "jpeg", "network",
+            "opengl", "pcre2", "png", "sessionmanager", "testlib", "thread", "widgets",
+            { "name": "windeployqt", "platform": "windows" },
+            { "name": "securetransport", "platform": "osx" },
+            { "name": "framework", "platform": "osx" },
+            { "name": "openssl", "platform": "linux" },
+            { "name": "egl", "platform": "linux" },
+            { "name": "fontconfig", "platform": "linux" },
+            { "name": "xcb", "platform": "linux" },
+            { "name": "xcb-sm", "platform": "linux" },
+            { "name": "xcb-xlib", "platform": "linux" },
+            { "name": "wayland", "platform": "linux" }
+          ]
+        },
+        { "name": "qtimageformats", "default-features": false, "features": ["webp", "tiff"] }
+      ]
+    }
+  }
 }
