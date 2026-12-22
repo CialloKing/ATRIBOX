@@ -59,6 +59,15 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     {
         state["records"][rows.Text(0)] = rows.Number(1);
     }
+    auto removed =
+        db.Prepare("SELECT id,revision,deleted_by FROM snapshot_removals WHERE edition_id=? ORDER BY id");
+    removed.Bind(1, scope.edition);
+    while (removed.Step())
+    {
+        auto& marker = state["removed"][removed.Text(0)];
+        marker["revision"] = removed.Number(1);
+        marker["deleted_by"] = removed.Text(2);
+    }
     const auto digest = Digest(state.dump());
     if (!request.expectedState.empty() && request.expectedState != digest)
     {
@@ -140,6 +149,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     if (request.progress)
     {
         archive = ReadArchive(git, refs, main);
+        MergeRemovals(db, mapping, archive, false, request.tag);
         return Progress(db, scope, target, request, mapping, archive, refs,
                         [&]
                         {
@@ -152,6 +162,11 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
     result["dry_run"] = request.preview;
     if (!tag.empty())
     {
+        if (main.deleted.contains(request.tag))
+        {
+            throw Error(3, "SNAPSHOT_NOT_FOUND", "该快照已移除");
+        }
+        MergeRemovals(db, mapping, archive, false, request.tag);
         // 单次下载直接从标签根读取，不依赖汇总分支，也不发布本机记录。
         const auto tree = git.Root(refs.at(tag));
         auto row = ReadTree(git, tree, nullptr, &archive.sizes[request.tag]);
@@ -175,6 +190,8 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const J
             {
                 MergeSessions(main.sessions, LocalSessions(db, item));
             }
+            MergeRemovals(db, mapping, archive, true, "");
+            main.deleted = archive.deleted;
             local = LocalSnapshots(db, mapping);
             read.Commit();
         }

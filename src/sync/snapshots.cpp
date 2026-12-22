@@ -32,7 +32,74 @@ bool MatchesTag(const Repository& git, const std::string& commit, const std::str
     }
 }
 
+void Forget(Archive& archive, const std::string& id)
+{
+    auto& expired = archive.expired[id];
+    expired["edition_id"] = archive.snapshots.at(id).at("edition_id");
+    expired["parent_id"] = archive.snapshots.at(id).at("parent_id");
+    expired["tree"] = archive.trees.at(id);
+    archive.retained.erase(id);
+    archive.trees.erase(id);
+    archive.snapshots.erase(id);
+    archive.sizes.erase(id);
+}
+
 } // namespace
+
+void ApplyDeletions(Archive& archive)
+{
+    for (const auto& [id, marker] : archive.deleted.items())
+    {
+        if (archive.snapshots.contains(id))
+        {
+            // 已知子树用于条件清理标签。仅有删除标记时不能据此删除未知引用。
+            Forget(archive, id);
+        }
+        if (archive.expired.contains(id))
+        {
+            const auto& old = archive.expired.at(id);
+            Require(old.at("edition_id") == marker.at("edition_id") &&
+                    old.at("parent_id") == marker.at("parent_id"));
+        }
+    }
+}
+
+Json MergeRemovals(Database& db, const Mapping& mapping, Archive& archive, bool upload,
+                   const std::string& selected)
+{
+    auto delta = Json::object();
+    auto rows =
+        db.Prepare("SELECT id,parent_id,revision,deleted_by FROM snapshot_removals WHERE edition_id=?");
+    rows.Bind(1, mapping.edition);
+    while (rows.Step())
+    {
+        const auto id = rows.Text(0);
+        archive.omitted.insert(id);
+        if (!upload || rows.Text(3).empty())
+        {
+            continue;
+        }
+        Json marker;
+        marker["edition_id"] = mapping.remoteEdition;
+        marker["parent_id"] = rows.Text(1);
+        marker["revision"] = rows.Number(2);
+        marker["deleted_by"] = rows.Text(3);
+        if (MergeDeletion(archive.deleted, id, marker))
+        {
+            delta[id] = marker;
+        }
+    }
+    if (!selected.empty() && (archive.omitted.contains(selected) || archive.deleted.contains(selected)))
+    {
+        throw Error(3, "SNAPSHOT_NOT_FOUND", "该快照已移除");
+    }
+    if (!delta.empty())
+    {
+        ApplyDeletions(archive);
+    }
+    return delta;
+}
+
 void AddTree(Archive& archive, const Repository& git, const std::string& id, const std::string& tree,
              bool verify)
 {
@@ -54,10 +121,12 @@ void Trim(Archive& archive, const std::string& edition, int keep, const std::set
             // 中间快照过期后仍需沿逻辑父链找到较早的锁定快照，不能把它判为独立路线。
             auto parent = item.at("parent_id").get<std::string>();
             std::size_t steps = 0;
-            while (archive.expired.contains(parent))
+            while (archive.expired.contains(parent) || archive.deleted.contains(parent))
             {
-                const auto& old = archive.expired.at(parent);
-                Require(++steps <= archive.expired.size() && old.at("edition_id") == edition);
+                const auto& old = archive.expired.contains(parent) ? archive.expired.at(parent)
+                                                                   : archive.deleted.at(parent);
+                Require(++steps <= archive.expired.size() + archive.deleted.size() &&
+                        old.at("edition_id") == edition);
                 parent = old.at("parent_id");
             }
             previous[id] = parent;
@@ -103,14 +172,7 @@ void Trim(Archive& archive, const std::string& edition, int keep, const std::set
             --keep;
             continue;
         }
-        auto& expired = archive.expired[id];
-        expired["edition_id"] = edition;
-        expired["parent_id"] = archive.snapshots.at(id).at("parent_id");
-        expired["tree"] = archive.trees.at(id);
-        archive.retained.erase(id);
-        archive.trees.erase(id);
-        archive.snapshots.erase(id);
-        archive.sizes.erase(id);
+        Forget(archive, id);
     }
     Require(visited.size() == all.size());
 }
@@ -243,6 +305,8 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main, 
             Anomaly(archive, name, "orphan");
         }
     }
+    archive.deleted = main.deleted;
+    ApplyDeletions(archive);
     return archive;
 }
 
@@ -252,9 +316,18 @@ Json Statistics(const Archive& archive, const std::string& edition, const std::s
     result["snapshots"] = Json::array();
     result["anomalies"] = archive.anomalies;
     result["expired"] = Json::array();
+    result["deleted"] = Json::object();
+    for (const auto& [id, marker] : archive.deleted.items())
+    {
+        if ((edition.empty() || marker.at("edition_id") == edition) && (selected.empty() || id == selected))
+        {
+            result["deleted"][id] = marker;
+        }
+    }
     for (const auto& [id, meta] : archive.expired.items())
     {
-        if ((edition.empty() || meta.at("edition_id") == edition) && (selected.empty() || selected == id))
+        if (!archive.deleted.contains(id) && (edition.empty() || meta.at("edition_id") == edition) &&
+            (selected.empty() || selected == id))
         {
             result["expired"].push_back(id);
         }
@@ -350,7 +423,8 @@ Json GitScopes(const Repository& git, const Index& refs, const Main& main, const
 
 Records LocalSnapshots(Database& db, const Mapping& mapping)
 {
-    auto rows = db.Prepare("SELECT id,manifest,locked FROM snapshots WHERE edition_id=?");
+    auto rows = db.Prepare("SELECT id,manifest,locked FROM snapshots WHERE edition_id=? "
+                           "AND id NOT IN (SELECT id FROM snapshot_removals)");
     rows.Bind(1, mapping.edition);
     Records result;
     while (rows.Step())
@@ -373,6 +447,13 @@ void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& 
 {
     for (const auto& [id, value] : local)
     {
+        if (archive.deleted.contains(id))
+        {
+            const auto& marker = archive.deleted.at(id);
+            Require(marker.at("edition_id") == mapping.remoteEdition &&
+                    marker.at("parent_id") == value.at("parent_id"));
+            continue;
+        }
         if (archive.expired.contains(id))
         {
             Require(archive.expired.at(id).at("edition_id") == mapping.remoteEdition);
@@ -457,7 +538,7 @@ void Download(const Repository& git, const save::Objects& objects, const Mapping
 {
     for (const auto& [id, item] : archive.snapshots)
     {
-        if (!Selected(item, mapping, tag))
+        if (archive.omitted.contains(id) || !Selected(item, mapping, tag))
         {
             continue;
         }
@@ -491,6 +572,7 @@ void RecordSnapshotSync(Database& db, const std::string& remote, const std::stri
     };
     collect(archive.retained, "present");
     collect(archive.expired, "expired");
+    collect(archive.deleted, "deleted");
     if (states.empty())
     {
         return;
@@ -509,12 +591,80 @@ void RecordSnapshotSync(Database& db, const std::string& remote, const std::stri
     update.Step();
 }
 
+namespace
+{
+void SaveDeletions(Database& db, const Mapping& mapping, const Json& deleted)
+{
+    if (deleted.empty())
+    {
+        return;
+    }
+    auto check = db.Prepare(R"sql(
+        SELECT edition_id,json_extract(manifest,'$.parent_id') FROM snapshots WHERE id=?1
+        UNION ALL SELECT edition_id,parent_id FROM snapshot_removals WHERE id=?1
+    )sql");
+    auto save = db.Prepare(R"sql(
+        INSERT INTO snapshot_removals(id,edition_id,parent_id,revision,deleted_by) VALUES(?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, deleted_by=excluded.deleted_by
+        WHERE deleted_by='' OR (revision,deleted_by)<(excluded.revision,excluded.deleted_by)
+    )sql");
+    // 其他设备不能破坏本机锁定、当前进度、路线或恢复日志。受保护副本不再发布。
+    auto drop = db.Prepare(R"sql(
+        DELETE FROM snapshots WHERE id=?1 AND locked=0
+            AND NOT EXISTS(SELECT 1 FROM save_heads WHERE snapshot_id=?1)
+            AND NOT EXISTS(SELECT 1 FROM routes WHERE snapshot_id=?1)
+            AND NOT EXISTS(SELECT 1 FROM restore_journal WHERE previous_id=?1 OR target_id=?1)
+    )sql");
+    for (const auto& [id, marker] : deleted.items())
+    {
+        if (marker.at("edition_id") != mapping.remoteEdition)
+        {
+            continue;
+        }
+        check.Bind(1, id);
+        while (check.Step())
+        {
+            Require(check.Text(0) == mapping.edition && marker.at("parent_id") == check.Text(1));
+        }
+        check.Reset();
+        save.Bind(1, id);
+        save.Bind(2, mapping.edition);
+        save.Bind(3, marker.at("parent_id").get<std::string>());
+        save.Bind(4, marker.at("revision").get<std::int64_t>());
+        save.Bind(5, marker.at("deleted_by").get<std::string>());
+        save.Step();
+        save.Reset();
+        drop.Bind(1, id);
+        drop.Step();
+        drop.Reset();
+    }
+}
+} // namespace
+
 void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag)
 {
+    if (tag.empty())
+    {
+        SaveDeletions(db, mapping, archive.deleted);
+    }
+    auto omitted = db.Prepare("SELECT 1 FROM snapshot_removals WHERE id=? AND edition_id=?");
     for (const auto& [id, item] : archive.snapshots)
     {
         if (!Selected(item, mapping, tag))
         {
+            continue;
+        }
+        // 传输期间本机也可能完成移除，持有写锁后重新检查。
+        omitted.Bind(1, id);
+        omitted.Bind(2, mapping.edition);
+        const bool removed = omitted.Step();
+        omitted.Reset();
+        if (removed)
+        {
+            if (!tag.empty())
+            {
+                throw Error(3, "SNAPSHOT_NOT_FOUND", "该快照已移除");
+            }
             continue;
         }
         const auto& meta = archive.retained.at(id);

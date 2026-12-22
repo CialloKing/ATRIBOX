@@ -65,6 +65,15 @@ void ReadSaves(TransferStore& store, Catalog& catalog, const Json& batch, Diagno
     auto& archive = catalog.archive;
     Require(batch.at("snapshots").is_object() && batch.at("expired").is_object() &&
             batch.at("files").is_object());
+    if (batch.contains("deleted"))
+    {
+        Require(batch.at("deleted").is_object());
+        for (const auto& [id, marker] : batch.at("deleted").items())
+        {
+            Require(marker.at("edition_id") == batch.at("edition_id"));
+            MergeDeletion(archive.deleted, id, marker);
+        }
+    }
     for (const auto& [id, value] : batch.at("snapshots").items())
     {
         const auto& row = value.at("manifest");
@@ -182,6 +191,7 @@ Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis)
             archive.sizes.erase(id);
         }
     }
+    ApplyDeletions(archive);
     for (const auto& [id, sizes] : archive.sizes)
     {
         for (const auto& [digest, size] : sizes)
@@ -222,7 +232,8 @@ void ImportFiles(TransferStore& store, const Catalog& catalog, const Mapping& ma
 {
     for (const auto& [id, row] : catalog.archive.snapshots)
     {
-        if (row.at("edition_id") != mapping.remoteEdition || (!selected.empty() && id != selected))
+        if (catalog.archive.omitted.contains(id) || row.at("edition_id") != mapping.remoteEdition ||
+            (!selected.empty() && id != selected))
         {
             continue;
         }

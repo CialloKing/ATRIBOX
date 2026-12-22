@@ -24,24 +24,44 @@ History ReadHistory(Database& db, const Mapping& mapping, const Archive& archive
     {
         if (row.at("edition_id") == mapping.remoteEdition)
         {
-            history.tips.insert(id);
+            if (!archive.omitted.contains(id))
+            {
+                history.tips.insert(id);
+            }
             history.parents[id] = row.at("parent_id").get<std::string>();
         }
     }
     // 已淘汰的中间快照仍可证明祖先关系，不能按两台设备的时钟推断先后。
-    for (const auto& [id, row] : archive.expired.items())
+    for (const auto* records : {&archive.expired, &archive.deleted})
     {
-        if (row.at("edition_id") == mapping.remoteEdition)
+        for (const auto& [id, row] : records->items())
         {
-            history.parents[id] = row.at("parent_id").get<std::string>();
+            if (row.at("edition_id") == mapping.remoteEdition)
+            {
+                history.parents[id] = row.at("parent_id").get<std::string>();
+            }
         }
     }
-    for (const auto& [id, parent] : history.parents)
+    // 删除末端后，最近的仍可用祖先重新成为末端。只从仍在时间线上的快照向上排除。
+    for (const auto& [id, row] : archive.snapshots)
     {
+        if (row.at("edition_id") != mapping.remoteEdition || archive.omitted.contains(id))
+        {
+            continue;
+        }
+        auto parent = history.parents.at(id);
+        std::size_t steps = 0;
+        while (history.parents.contains(parent) &&
+               (!archive.snapshots.contains(parent) || archive.omitted.contains(parent)))
+        {
+            Require(++steps <= history.parents.size());
+            parent = history.parents.at(parent);
+        }
         history.tips.erase(parent);
     }
     auto rows = db.Prepare(
-        "SELECT id,json_extract(manifest,'$.parent_id'),manifest FROM snapshots WHERE edition_id=?");
+        "SELECT id,json_extract(manifest,'$.parent_id'),manifest FROM snapshots WHERE edition_id=?1 "
+        "UNION ALL SELECT id,parent_id,'' FROM snapshot_removals WHERE edition_id=?1");
     rows.Bind(1, mapping.edition);
     while (rows.Step())
     {
@@ -50,7 +70,7 @@ History ReadHistory(Database& db, const Mapping& mapping, const Archive& archive
         {
             throw Error(7, "SNAPSHOT_CONFLICT", "相同快照的父记录不一致，已停止进度检查");
         }
-        if (archive.snapshots.contains(rows.Text(0)))
+        if (archive.snapshots.contains(rows.Text(0)) && !rows.Text(2).empty())
         {
             auto local = Json::parse(rows.Text(2));
             local["game_id"] = mapping.remoteGame;

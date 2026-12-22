@@ -172,6 +172,14 @@ CREATE TABLE snapshots (
     revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0)
 ) STRICT;
 CREATE INDEX snapshot_time ON snapshots(edition_id,created_at);
+CREATE TABLE snapshot_removals (
+    id TEXT PRIMARY KEY,
+    edition_id TEXT NOT NULL REFERENCES editions(id),
+    parent_id TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK(revision>1),
+    deleted_by TEXT NOT NULL
+) STRICT;
+CREATE INDEX removed_edition ON snapshot_removals(edition_id);
 CREATE TABLE save_heads (
     edition_id TEXT PRIMARY KEY REFERENCES editions(id),
     snapshot_id TEXT NOT NULL REFERENCES snapshots(id)
@@ -205,7 +213,7 @@ CREATE TABLE sync_bindings (
 CREATE TABLE snapshot_sync (
     snapshot_id TEXT NOT NULL REFERENCES snapshots(id) ON DELETE CASCADE,
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
-    state TEXT NOT NULL CHECK(state IN ('present','expired')),
+    state TEXT NOT NULL CHECK(state IN ('present','expired','deleted')),
     checked_at TEXT NOT NULL,
     PRIMARY KEY(snapshot_id,remote_id)
 ) STRICT;
@@ -257,6 +265,7 @@ CREATE VIEW private_ids AS
     UNION ALL SELECT id FROM installations WHERE edition_id IN private_editions
     UNION ALL SELECT id FROM sessions WHERE edition_id IN private_editions
     UNION ALL SELECT id FROM snapshots WHERE edition_id IN private_editions
+    UNION ALL SELECT id FROM snapshot_removals WHERE edition_id IN private_editions
     UNION ALL SELECT id FROM screenshots WHERE game_id IN private_games
     UNION ALL SELECT id FROM routes WHERE game_id IN private_games
     UNION ALL SELECT remote_edition FROM sync_bindings WHERE edition_id IN private_editions

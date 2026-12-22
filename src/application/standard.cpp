@@ -55,7 +55,8 @@ std::size_t IncomingSnapshots(Database& db, const Json& snapshots)
 {
     // 保留策略可能在本轮淘汰部分记录。按筛选后的清单统计会进入本机时间线的新快照。
     auto count = db.Prepare("SELECT count(*) FROM json_each(?) j WHERE NOT EXISTS "
-                            "(SELECT 1 FROM snapshots WHERE id=json_extract(j.value,'$.id'))");
+                            "(SELECT 1 FROM snapshots WHERE id=json_extract(j.value,'$.id')) AND NOT EXISTS "
+                            "(SELECT 1 FROM snapshot_removals WHERE id=json_extract(j.value,'$.id'))");
     count.Bind(1, snapshots.dump());
     Require(count.Step());
     return static_cast<std::size_t>(count.Number(0));
@@ -135,6 +136,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     auto& archive = catalog.archive;
     Json result;
     const bool changed = Match(db, target, mapping, main, scope, request, upload, result);
+    auto deleted = saves ? MergeRemovals(db, mapping, archive, upload, request.tag) : Json::object();
     if (request.progress)
     {
         return Progress(db, scope, target, request, mapping, archive, revision,
@@ -204,6 +206,10 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         snapshots["edition_id"] = edition;
         snapshots["upload"] = 0;
         snapshots["expire"] = 0;
+        if (!deleted.empty())
+        {
+            snapshots["delete"] = deleted.size();
+        }
     }
     auto publish = [&](const Mapping& item, const std::string& domain, Json batch)
     {
@@ -275,8 +281,21 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
             auto delta = MergeSaves(store, catalog, mapping, objects, local, target.at("keep"));
             range.at("saves")["upload"] = delta.at("snapshots").size();
             range.at("saves")["expire"] = delta.at("expired").size();
-            if (!delta.at("snapshots").empty() || !delta.at("expired").empty() || (changed && !sessions))
+            if (!deleted.empty() || !delta.at("snapshots").empty() || !delta.at("expired").empty() ||
+                (changed && !sessions))
             {
+                if (!deleted.empty())
+                {
+                    // 已有对象同时写入目标级屏蔽，旧读取器也能排除已移除的快照。
+                    for (const auto& [key, marker] : deleted.items())
+                    {
+                        if (archive.expired.contains(key))
+                        {
+                            delta["expired"][key] = archive.expired.at(key);
+                        }
+                    }
+                    delta["deleted"] = std::move(deleted);
+                }
                 publish(mapping, "saves", std::move(delta));
             }
         }

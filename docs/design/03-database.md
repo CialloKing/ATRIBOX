@@ -43,6 +43,7 @@ erDiagram
 | P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, state, deleted_by, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。修订前保存旧值。已删除会话的 deleted_by 为 NULL 时仅本机移除，UUID 为确认同步删除的设备，空字符串保留早期远端未记录来源的删除 |
 | P4 | rule_catalog、save_rules、snapshots、save_heads、restore_journal | 规则绑定安装实例，自动备份按运行事件去重。快照清单记录版本、逻辑父快照和条目，恢复日志记录前后快照与每步进度 |
 | P5 | remotes、sync_bindings、snapshot_sync(snapshot_id, remote_id) | 首次同步后保存仓库身份和版本映射。会话保留原始设备 ID，外来设备不注册成本机设备。每个快照按目标记录最后确认的状态和 UTC 时间，本机删除快照或解除目标时相应记录随之删除 |
+| P5 | snapshot_removals(id, edition_id, parent_id, revision, deleted_by) | 独立保留已移除 ID 和父链。deleted_by 为空只阻止本机重新导入，设备 UUID 表示可随快照同步的删除。受本机引用保护的副本可以保留，snapshot_sync 区分 present、expired 和 deleted |
 | P6 | remotes.options、deliveries(remote_id, batch)、transfers(remote_id, installation_id) | 为各目标保存已确认批次、待重试版本、次数、到期时间和错误码。会话删除沿用修订记录，目标淘汰保存在远端批次，已验证块按档案和目标缓存在 transfers 目录 |
 | P7 | grants、approvals、receipts、audit、undo、tasks、task_items、events | 保存授权摘要与范围、一次性计划、按身份隔离的回执、脱敏审计、修订保护的撤销前值、逐项任务检查点和事件序号 |
 | P8 | games.hidden、privacy、private_sync、routes、screenshots | 在普通查询前排除隐私作品。口令验证值和逐目标权限分开保存，任务按隐私变更代次复核。笔记随路线记录，标签复用 metadata_fields。快照受外键保护，剧透截图不可作背景 |

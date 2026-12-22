@@ -56,6 +56,27 @@ void ValidateSession(const Json& record)
     }
 }
 
+bool MergeDeletion(Json& deleted, const std::string& id, const Json& marker)
+{
+    const auto& revision = marker.at("revision");
+    const auto& parent = marker.at("parent_id");
+    Require(Identifier(id) && marker.size() == 4 && Identifier(marker.at("edition_id")) &&
+            Identifier(marker.at("deleted_by")) && (parent == "" || (parent != id && Identifier(parent))) &&
+            revision.is_number_integer() && revision.get<std::int64_t>() > 1);
+    if (deleted.contains(id))
+    {
+        const auto& old = deleted.at(id);
+        Require(old.at("edition_id") == marker.at("edition_id") && old.at("parent_id") == parent);
+        if (old.at("revision") > revision ||
+            (old.at("revision") == revision && old.at("deleted_by") >= marker.at("deleted_by")))
+        {
+            return false;
+        }
+    }
+    deleted[id] = marker;
+    return true;
+}
+
 namespace
 {
 Json Version(Statement& row, int column)
@@ -96,6 +117,13 @@ Main ReadMain(const Repository& git, const Index& refs)
             Require(IdentityPath(document) == path);
             AddIdentity(main, document);
         }
+        else if (path.starts_with("deletions/"))
+        {
+            // 单标签取回也读取 main，分步发布留下的旧标签不能绕过删除。
+            const auto id = path.substr(std::string_view("deletions/").size(), 36);
+            Require(path == "deletions/" + id + ".json" &&
+                    MergeDeletion(main.deleted, id, Json::parse(bytes)));
+        }
         else if (path.starts_with("merges/"))
         {
             auto row = Json::parse(bytes);
@@ -109,6 +137,10 @@ Main ReadMain(const Repository& git, const Index& refs)
         }
     }
     ValidateIdentities(main);
+    for (const auto& [id, marker] : main.deleted.items())
+    {
+        Require(main.editions.contains(marker.at("edition_id").get<std::string>()));
+    }
     ResolveMerges(main);
     for (const auto& [path, bytes] : main.original)
     {
@@ -153,6 +185,10 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, Index
     };
     write(main.identities);
     write(main.releases);
+    for (const auto& [id, marker] : main.deleted.items())
+    {
+        put("deletions/" + id + ".json", marker.dump());
+    }
     for (const auto& [id, event] : main.merges)
     {
         put("merges/" + id + ".json", event.dump());

@@ -306,8 +306,9 @@ void LibraryWindow::ShowSaves()
             QStringList targets, checked;
             for (const auto& entry : row.at("sync"))
             {
-                const auto state = entry.at("state") == "present" ? Ui("已保存", "Saved", "保存済み")
-                                                                  : Ui("已淘汰", "Expired", "期限切れ");
+                const auto state = entry.at("state") == "present"   ? Ui("已保存", "Saved", "保存済み")
+                                   : entry.at("state") == "deleted" ? Ui("已删除", "Deleted", "削除済み")
+                                                                    : Ui("已淘汰", "Expired", "期限切れ");
                 const auto line = Text(entry, "remote") + " · " + state;
                 targets << line;
                 checked << line + "    " + history::Time(entry.at("checked_at"));

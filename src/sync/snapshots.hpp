@@ -11,6 +11,8 @@ struct Archive
     std::string root;
     Json retained = Json::object();
     Json expired = Json::object();
+    Json deleted = Json::object();
+    std::set<std::string> omitted;
     Json anomalies = Json::array();
     Records snapshots;
     Index trees;
@@ -24,6 +26,9 @@ Archive ReadArchive(const Repository& git, const Index& refs, const Main& main,
 Json Statistics(const Archive& archive, const std::string& edition = "", const std::string& selected = "");
 Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive);
 Records LocalSnapshots(Database& db, const Mapping& mapping);
+void ApplyDeletions(Archive& archive);
+Json MergeRemovals(Database& db, const Mapping& mapping, Archive& archive, bool upload,
+                   const std::string& selected);
 void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& add, const Mapping& mapping,
                     const Records& local, Archive& archive, int keep);
 void Trim(Archive& archive, const std::string& edition, int keep, const std::set<std::string>& locked = {});

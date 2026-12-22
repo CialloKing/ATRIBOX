@@ -33,6 +33,7 @@ struct Main
     Records identities;
     Records releases;
     Records sessions;
+    Json deleted = Json::object();
     Records merges;
     Index canonical;
     Index original;
@@ -41,6 +42,7 @@ struct Main
 
 bool Timestamp(const std::string& text);
 void ValidateSession(const Json& record);
+bool MergeDeletion(Json& deleted, const std::string& id, const Json& marker);
 Main ReadMain(const Repository& git, const Index& refs);
 void WriteMain(const Repository& git, const Index& refs, const Main& main, Index& changes);
 Records LocalSessions(Database& db, const Mapping& mapping);

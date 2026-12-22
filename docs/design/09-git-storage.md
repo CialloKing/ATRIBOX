@@ -22,6 +22,7 @@ git init --bare $repo
 第二台设备独立登记作品后，先运行 `sync run --dry-run`。已有绑定、同一 UUID 和已确认的外部 ID 必须指向同一作品。任何来源出现矛盾都返回 `IDENTITY_CONFLICT`。同名、别名、开发商和日期、程序摘要仅供核对。用 `--remote-game <作品 ID>` 确认同一作品并保留独立版本，或用 `--remote-game new` 确认分开。仅在确定存档兼容时传入 `--remote-edition <版本 ID>` 共用该远端版本。成功后保存映射。预览只使用本地 Git 缓存，不发布或修改时间线。
 
 - `atribox.json` 只含 format、protocol_version 和 repository_id。
+- `deletions/<快照 UUID>.json` 在 main 中保存显式删除的版本 ID、父快照 ID、修订和删除设备。单标签取回同样先核对 main。分步发布中断后，即使旧汇总或标签仍在也不能重新导入该快照。下次同步只清理与已知子树匹配的受管标签。目标的自动淘汰不写入 main。
 - `games/<作品 UUID>/identity.json` 包含标题、原名、别名、开发商、发行日期、创建时间和已确认的外部 ID。沿用 11 个资料源的校验规则，鲲 Galgame 的本机 nextmoe 对应协议 kungal。ID 数组目前每来源接收一个字符串，缺失的来源可以在后续同步补齐。
 - `games/<作品 UUID>/editions/<版本 UUID>.json` 保存版本名、Steam AppID、独立的 save_compatibility_id 和可用的程序 BLAKE3 摘要、长度。仅尝试读取不超过 128 MiB 的已登记程序。无摘要时照常同步。
 - `sessions/<设备 UUID>/<年月>.jsonl` 继续按版本索引原始会话，保留修订与删除标记。同步所选版本及该作品已在目标登记的其他版本的会话。载入外来会话时登记缺少的版本，不创建安装实例。仅当前所选版本交换快照。首次并发发布失败会重新读取目标并重新匹配。

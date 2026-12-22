@@ -457,6 +457,12 @@ bool Approve(QWidget& parent, const Json& preview)
                          .arg(saves.at("upload").get<int>())
                          .arg(saves.at("download").get<int>())
                          .arg(saves.at("expire").get<int>());
+            if (saves.contains("delete"))
+            {
+                lines << QString(Ui("同步删除 %1 份快照", "Propagate %1 snapshot deletions",
+                                    "削除を同期する保存 %1 件"))
+                             .arg(saves.at("delete").get<int>());
+            }
             if (preview.at("direction") != "download")
             {
                 lines << QString(Ui("新增 %1 个块（%2），复用 %3 个块。", "%1 new chunks (%2), %3 reused.",
@@ -477,11 +483,11 @@ bool Approve(QWidget& parent, const Json& preview)
     {
         confirm.setInformativeText(
             QString(Ui("目标  %1\n远端版本  %2\n合并后 %3 条会话，更新 %4 个引用，其中移除 %5 "
-                       "个过期标签。\n下载到时间线，不覆盖本机存档。",
+                       "个快照标签。\n下载到时间线，不覆盖本机存档。",
                        "Target  %1\nRemote edition  %2\n%3 merged sessions, %4 ref changes, removing %5 "
-                       "expired tags.\nDownloads do not replace local saves.",
+                       "snapshot tags.\nDownloads do not replace local saves.",
                        "同期先  %1\nリモート版  %2\n統合後 %3 件、参照更新 %4 件、うち %5 "
-                       "件の期限切れタグを削除。\n手元のセーブは保持されます。"))
+                       "件の保存タグを削除。\n手元のセーブは保持されます。"))
                 .arg(Text(preview, "remote"), Text(preview, "remote_edition"))
                 .arg(preview.at("sessions").get<int>())
                 .arg(changes.size())
