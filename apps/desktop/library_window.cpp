@@ -604,6 +604,15 @@ QWidget* LibraryWindow::Details()
     subtitle_ = Label("");
     subtitle_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(subtitle_);
+    relatedPanel_ = new QWidget(panel);
+    relatedLayout_ = new QVBoxLayout(relatedPanel_);
+    relatedLayout_->setContentsMargins(0, 0, 0, 0);
+    relatedLayout_->setSpacing(2);
+    relatedLayout_->addWidget(Label(Ui("关联作品 · 点击填入搜索", "Related games · Click to fill search",
+                                       "関連作品 · クリックして検索欄へ"),
+                                    "caption"));
+    relatedPanel_->hide();
+    layout->addWidget(relatedPanel_);
     status_ = Label("");
     auto* summary = new QHBoxLayout;
     summary->addWidget(status_);
@@ -842,6 +851,13 @@ void LibraryWindow::ShowDetails()
                                 .arg(items_->count()));
     }
     details_->setVisible(game != nullptr);
+    relatedPanel_->setVisible(false);
+    for (int index = relatedLayout_->count() - 1; index > 0; --index)
+    {
+        auto* item = relatedLayout_->takeAt(index);
+        delete item->widget();
+        delete item;
+    }
     personal_->clear();
     personal_->hide();
     review_->setText(Ui("个人评价与笔记…", "My review and notes…", "個人評価とメモ…"));
@@ -866,6 +882,37 @@ void LibraryWindow::ShowDetails()
     subtitle_->setToolTip(Qt::convertFromPlainText(subtitle));
     subtitle_->setText(
         items_->Compact() ? subtitle : subtitle_->fontMetrics().elidedText(subtitle, Qt::ElideRight, 256));
+    const auto metadata = library_.GetMetadata(game->id);
+    if (const auto* info = std::get_if<Metadata>(&metadata))
+    {
+        const auto related = info->fields.find("related");
+        if (related != info->fields.end())
+        {
+            QStringList seen;
+            for (const auto& value : Text(related->second.value).split('\n', Qt::SkipEmptyParts))
+            {
+                const auto relatedTitle = value.trimmed();
+                if (relatedTitle.isEmpty() || seen.contains(relatedTitle))
+                {
+                    continue;
+                }
+                seen << relatedTitle;
+                auto* search = new QPushButton(relatedTitle, relatedPanel_);
+                search->setObjectName("link");
+                search->setProperty("relatedSearch", true);
+                search->setToolTip(Ui("打开资料搜索并预填此标题", "Open metadata search with this title",
+                                      "タイトルを入力した資料検索を開く"));
+                search->setStyleSheet("text-align: left;");
+                relatedLayout_->addWidget(search);
+                connect(search, &QPushButton::clicked, this,
+                        [this, relatedTitle, source = Text(related->second.source)]
+                        {
+                            SearchRelated(relatedTitle, source);
+                        });
+            }
+            relatedPanel_->setVisible(!seen.isEmpty());
+        }
+    }
     title_->setToolTip(Qt::convertFromPlainText(title));
     title_->setText(items_->Compact() ? title : title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
     const auto& status = StatusFor(Text(game->status));

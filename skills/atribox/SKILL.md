@@ -24,6 +24,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 对 `game.list` 和 `game.search` 使用 `sort` 指定 title、created_at、last_played、play_seconds 或 released。降序在字段名前加 `-`，翻页保持相同条件。
 - 启动前检查 `game.launch` 预览的 `run_state`。若已启动或正在交接，不重复发起启动。记录返回的 `preset_id` 和 `preset_review`，确认时用原值传 `preset`、`preset_review`、`installation` 和 `if_revision`，再按启动审批流程执行。Linux 和 macOS 只支持 direct，审阅标记绑定本机程序内容；Steam 安装实例会返回 `STEAM_LAUNCH_UNSUPPORTED`。遇到 `PRESET_UNTRUSTED` 或 `PRESET_CHANGED` 时停止并交由本机用户审阅。助手不得导入或信任方案。切换游戏窗口由玩家在桌面操作。Linux 和 macOS 的启动不自动创建会话或计时，不要根据 PID 推断已写入游玩记录。继续游玩时用 `session.list` 的 installation_id 核对本机实例。缺失或有歧义时让玩家选择。
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。不要按同名自动关联其他站点。
+- 桌面详情中的相关作品标题可打开预填检索词和来源的资料搜索。该入口在玩家点击联网搜索前不发送请求，候选仍须由玩家核对和确认。CLI 与 MCP 自动化继续用 `metadata.search`、`metadata.bind`，不得替玩家自动关联。
 - 同一作品要关联多个已确认的来源时，在 `metadata.bind` 的 `also` 数组中逐项提供额外的 `来源:ID`。核对 `candidates` 和 `merged` 后再审批。`references` 仅是线索，存在多个编号、版本差异或证据冲突时让玩家核对。出现 `BINDING_CONFLICT` 时停止，不改绑。档案级字段来源顺序由本机所有者调整。
 - 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。遇到版本冲突，重新读取并展示变化。
 - 授权清单允许时，用 `route.list` 和 `screenshot.list` 读取作品进度，保留剧透占位。不要请求解锁口令、展开剧透或从旧回执推断隐藏作品。通关和隐私同步由玩家本人确认。

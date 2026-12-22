@@ -15,6 +15,7 @@ class QLabel;
 class QLineEdit;
 class QMenu;
 class QListWidget;
+class QVBoxLayout;
 class GameList;
 class OrderedList;
 class QPushButton;
@@ -98,6 +99,8 @@ class LibraryWindow : public QWidget
     QSplitter* panes_;
     QString view_;
     void ShowDetails();
+    void SearchRelated(const QString& title, const QString& source);
+    void ShowMetadata(const QString& query, const QString& source);
     void ShowProgram();
     void ChooseCover();
     void EditMetadata();
@@ -160,6 +163,8 @@ class LibraryWindow : public QWidget
     QLabel* title_;
     QLabel* subtitle_;
     QLabel* status_;
+    QWidget* relatedPanel_;
+    QVBoxLayout* relatedLayout_;
     QComboBox* programs_;
     QLabel* path_;
     QLabel* added_;

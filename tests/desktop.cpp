@@ -325,8 +325,18 @@ int main(int argc, char** argv)
     }
 
     const auto directory = FilePath(profile.path());
+    const atri::Library metadataLibrary(directory / "atri.db");
+    const auto metadataGames = std::get<atri::Games>(metadataLibrary.List());
+    atri::Subject relatedSubject("nextmoe", "12");
+    relatedSubject.fields["related"] = "关联作品甲\n关联作品乙\n关联作品甲";
+    if (metadataGames.size() != 1 ||
+        std::holds_alternative<atri::Error>(metadataLibrary.ApplySubject(
+            metadataGames.front().id, relatedSubject, metadataGames.front().revision, true)))
+    {
+        return 30;
+    }
 #ifdef Q_OS_WIN
-    const atri::Library presetLibrary(directory / "atri.db");
+    const auto& presetLibrary = metadataLibrary;
     const auto games = std::get<atri::Games>(presetLibrary.List());
     if (games.size() != 1 || games.front().editions.front().installations.size() != 1)
     {
@@ -358,6 +368,41 @@ int main(int argc, char** argv)
     if (items->count() != 1 || items->viewMode() != QListView::IconMode || title->text() != "星空")
     {
         return 3;
+    }
+    QList<QPushButton*> relatedButtons;
+    for (auto* button : window.findChildren<QPushButton*>())
+    {
+        if (button->property("relatedSearch").toBool())
+        {
+            relatedButtons.push_back(button);
+        }
+    }
+    if (relatedButtons.size() != 2 || relatedButtons.front()->text() != "关联作品甲")
+    {
+        return 31;
+    }
+    bool relatedSearchReady = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                           auto* query = dialog ? dialog->findChild<QLineEdit*>("metadataQuery") : nullptr;
+                           auto* source = dialog ? dialog->findChild<QComboBox*>("metadataSource") : nullptr;
+                           relatedSearchReady = query && query->text() == "关联作品甲" && source &&
+                                                source->currentData() == "nextmoe";
+                           if (dialog)
+                           {
+                               dialog->reject();
+                           }
+                       });
+    relatedButtons.front()->click();
+    const auto unchangedMetadata = metadataLibrary.GetMetadata(metadataGames.front().id);
+    const auto* unchanged = std::get_if<atri::Metadata>(&unchangedMetadata);
+    if (!relatedSearchReady || !unchanged || unchanged->external_ids.size() != 1 ||
+        unchanged->external_ids.at("nextmoe") != "12" || !unchanged->fields.contains("related") ||
+        unchanged->fields.at("related").value != "关联作品甲\n关联作品乙\n关联作品甲")
+    {
+        return 32;
     }
 #ifdef Q_OS_WIN
     auto* launchPresets = window.findChild<QComboBox*>("launchPresets");

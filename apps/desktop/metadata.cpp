@@ -151,6 +151,24 @@ void LibraryWindow::EditMetadata()
     {
         return;
     }
+    ShowMetadata(Text(Current()->title), QString());
+}
+
+void LibraryWindow::SearchRelated(const QString& title, const QString& source)
+{
+    if (!Current())
+    {
+        return;
+    }
+    ShowMetadata(title, source);
+}
+
+void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& initialSource)
+{
+    if (!Current())
+    {
+        return;
+    }
     const auto labels = FieldLabels();
     const auto id = Current()->id;
     auto initial = library_.GetMetadata(id);
@@ -205,12 +223,19 @@ void LibraryWindow::EditMetadata()
 
     auto* top = new QHBoxLayout;
     QComboBox source;
+    source.setObjectName("metadataSource");
     const auto providers = MetadataSources();
     for (const auto& provider : providers)
     {
         source.addItem(provider.name, provider.key);
     }
-    QLineEdit query(Text(Current()->title));
+    const auto sourceIndex = source.findData(initialSource);
+    if (sourceIndex >= 0)
+    {
+        source.setCurrentIndex(sourceIndex);
+    }
+    QLineEdit query(initialQuery);
+    query.setObjectName("metadataQuery");
     QPushButton search(Ui("联网搜索", "Search online", "オンライン検索"));
     search.setDefault(true);
     top->addWidget(&source);
