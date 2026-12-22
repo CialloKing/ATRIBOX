@@ -5,6 +5,8 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <thread>
 
@@ -118,17 +120,28 @@ std::wstring Quote(const std::string& value)
     return result + L'"';
 }
 
-int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err)
+std::wstring GitExecutable()
 {
     std::wstring paths(32768, L'\0'), binary(paths);
     const auto length = GetEnvironmentVariableW(L"PATH", paths.data(), static_cast<DWORD>(paths.size()));
     if (!length || length >= paths.size())
     {
-        Unavailable();
+        return {};
     }
     const auto found = SearchPathW(paths.c_str(), L"git.exe", nullptr, static_cast<DWORD>(binary.size()),
                                    binary.data(), nullptr);
     if (!found || found >= binary.size())
+    {
+        return {};
+    }
+    binary.resize(found);
+    return binary;
+}
+
+int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err)
+{
+    const auto binary = GitExecutable();
+    if (binary.empty())
     {
         Unavailable();
     }
@@ -257,6 +270,32 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
 }
 #endif
 } // namespace
+
+bool GitAvailable()
+{
+    // 本地诊断只检查搜索路径，不执行 PATH 中的程序。
+#ifdef _WIN32
+    return !GitExecutable().empty();
+#else
+    const auto* value = std::getenv("PATH");
+    std::string_view paths = value ? value : "";
+    for (;;)
+    {
+        const auto end = paths.find(':');
+        const auto path = std::filesystem::path(paths.substr(0, end)) / "git";
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(path, ec) && ::access(path.c_str(), X_OK) == 0)
+        {
+            return true;
+        }
+        if (end == paths.npos)
+        {
+            return false;
+        }
+        paths.remove_prefix(end + 1);
+    }
+#endif
+}
 
 GitReply RunGit(const std::vector<std::string>& arguments, std::string_view input)
 {

@@ -201,7 +201,7 @@ $cli = '.\atribox-cli.exe'
 | batch run --stdin | 每行一个 JSON 请求，按输入顺序处理 |
 | task list / get / pause / resume / cancel / retry | 列出任务或用 --id 选择一项。get 可配 --wait 和 --timeout 秒 |
 | events list / subscribe | 可用 --after 指定上次序号，--kind 指定事件。订阅以 JSONL 输出，--timeout 秒限制订阅时间 |
-| doctor run | 只读检查，--full 复核内容，--remote 选择要主动访问的同步目标 |
+| doctor run | 只读检查档案与安装实例，--full 复核内容，--remote 选择要主动访问的同步目标。见[诊断与修复预览](16-error-recovery.md#诊断) |
 
 `--profile` 是 `--data-dir` 的别名，值为档案目录。`--json` 返回完整信封。`--jsonl` 对列表逐行输出对象，对批次逐行输出完整结果。`--quiet` 省略普通成功输出，`--verbose` 将请求 ID 写到标准错误。所有命令均可非交互调用，接受 `--non-interactive`。缺少确认时直接报错。
 

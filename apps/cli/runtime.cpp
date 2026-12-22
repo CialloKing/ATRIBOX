@@ -325,6 +325,15 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
                 }
                 return Dispatch(library, spec, args, view);
             });
+        if (name == "doctor.run" && result.contains("exit_code"))
+        {
+            // 档案打不开时仍保留原错误码，脚本可从 details 读取只读修复建议。
+            const auto& issue = result.at("issues").front();
+            auto failure = Failure(
+                Error(result.at("exit_code"), issue.at("code"), result.at("message"), issue.at("retryable")));
+            failure.body["error"]["details"] = std::move(result);
+            return failure;
+        }
         return Success(std::move(result), output);
     };
     Reply reply;

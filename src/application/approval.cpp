@@ -239,6 +239,10 @@ void Filter(const Identity& user, const std::string& op, Json& data)
             }
         }
     }
+    if (op == "doctor.run")
+    {
+        data.erase("device_id");
+    }
     if (!game.empty() && (op == "sync.inspect" || (op == "doctor.run" && data.contains("remote"))))
     {
         // 目标级汇总可能混入其他作品的版本、设备和快照，按作品授权时只显示连通状态。

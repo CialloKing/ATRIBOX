@@ -1,4 +1,5 @@
 #include "application/library.hpp"
+#include "application/automation.hpp"
 #include "application/backups.hpp"
 #include "application/batch_edit.hpp"
 #include "application/batch_metadata.hpp"
@@ -755,6 +756,8 @@ void CheckDatabaseRecovery(const fs::path& root)
     Require(Value(backups.List()).size() == 3, "manual and scheduled backups");
     const auto target = root / "restored";
     std::ofstream(file, std::ios::binary) << "broken";
+    Require(automation::Diagnose(Library(file), "", false, "").at("database") == "damaged",
+            "failed to diagnose damaged library");
     Value(backups.Restore(id, target, true, false));
     Require(!fs::exists(target), "restore preview wrote data");
     Value(backups.Restore(id, target, false, true));
@@ -771,6 +774,8 @@ void CheckDatabaseRecovery(const fs::path& root)
     const auto mismatch = target / "atri.db";
     Database(mismatch, Access::Write).Execute("ALTER TABLE privacy DROP COLUMN generation");
     const auto before = HashFile(mismatch);
+    Require(automation::Diagnose(Library(mismatch), "", false, "").at("database") == "unsupported",
+            "failed to diagnose incompatible library");
     Require(std::get<Error>(Library(mismatch).List()).code == "UNSUPPORTED_SCHEMA" &&
                 std::get<Error>(Library(mismatch).Add("禁止写入")).code == "UNSUPPORTED_SCHEMA" &&
                 std::get<Error>(DatabaseBackups(mismatch).Create()).code == "UNSUPPORTED_SCHEMA" &&

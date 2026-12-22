@@ -25,4 +25,8 @@
 
 ## 诊断
 
-doctor 默认只读。数据库、安装路径、存档对象、Git 汇总和标签、远端配置与依赖按模块检查。完整哈希由用户触发。返回稳定问题码、影响对象、可重试性和修复预览。离线不影响本地计时。空间不足显示暂存、恢复副本和最终文件需求，不擅自清理游戏或保护中的存档。
+`doctor run --json` 默认只读，报告 application_id、当前程序的结构标识 schema_version、SQLite 运行库版本、PATH 中能否找到 Git，以及检查的安装实例和存档对象数。本机所有者还能核对 device_id。只有配置了 Git 目标才把缺少 Git 列为问题。检查不运行游戏或 Git，显式指定 --remote 时才会访问同步目标。
+
+每个问题包含 code、object_id、retryable、suggestion 和 repair_preview。按 repair_preview.operation 和 impact 核对操作及影响。诊断不会执行建议、迁移或重建数据库。空档案返回 absent。损坏、结构不匹配和其他应用的库分别返回 INVALID_DATABASE、UNSUPPORTED_SCHEMA 和 FOREIGN_DATABASE，退出码 11，诊断保留在 error.details 中。数据库权限不足返回 DATABASE_ACCESS_DENIED，退出码 5。
+
+安装问题带作品、版本及安装实例 ID。EXECUTABLE_NOT_FOUND 时先检查磁盘，确认移动后预览 game.relocate。EXECUTABLE_ACCESS_DENIED 时核对读取和执行权限，EXECUTABLE_UNAVAILABLE 时检查占用或磁盘状态。均不改写原路径。默认执行 SQLite 快速检查，--full 执行完整检查并核对存档内容摘要。
