@@ -33,6 +33,7 @@ class LibraryWindow : public QWidget
 #endif
 
   protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 #ifdef Q_OS_WIN
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;

@@ -19,6 +19,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QFocusEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -67,14 +68,20 @@ const auto libraryStyle = R"qss(
             stop: 0.16 transparent, stop: 0.19 #607894, stop: 0.31 #607894, stop: 0.34 transparent);
     }
     QPushButton:hover, QComboBox:hover, QLineEdit:focus { border-color: #368ceb; }
-    QPushButton:focus, QComboBox:focus { border-color: #619fe2; }
+    QComboBox:focus { border-color: #619fe2; }
+    QPushButton { outline: none; }
     QPushButton:checked, QPushButton:pressed { background: #e1f0ff; color: #1666bf; border-color: #88bdf7; }
     QPushButton#primary { background: #287ee0; border-color: #287ee0; color: white; font-weight: bold; }
     QPushButton#primary:hover { background: #1d6dc9; border-color: #1d6dc9; }
     QPushButton#primary:disabled { background: #edf2f8; border-color: #edf2f8; color: #7287a0; }
-    QPushButton:focus, QPushButton#primary:focus, QPushButton#link:focus, QPushButton#editCover:focus,
+    QPushButton[keyboardFocus="true"]:focus {
+        border: 2px solid #368ceb; padding: 0 11px; min-height: 32px;
+    }
+    QPushButton#primary[keyboardFocus="true"]:focus { border: 2px solid #1b3557; }
+    QPushButton#link[keyboardFocus="true"]:focus, QPushButton#editCover[keyboardFocus="true"]:focus {
+        border: 2px solid #368ceb; padding: 0 2px; min-height: 22px;
+    }
     QComboBox:focus, QLineEdit:focus, QListWidget:focus { outline: 2px solid #368ceb; outline-offset: -2px; }
-    QPushButton#primary:focus { outline-color: white; outline-offset: -4px; }
     QComboBox QAbstractItemView { background: white; selection-background-color: #e1f0ff; selection-color: #1666bf; }
     QTableWidget, QPlainTextEdit { background: palette(base); border: 1px solid #dce5f0; padding: 4px; }
     QTableWidget::item:selected, QListWidget::item:selected { background: #e1f0ff; color: #1666bf; }
@@ -114,6 +121,8 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
 {
     setWindowTitle("AtriBox");
     setObjectName("window");
+    // 添加作品等对话框在运行时创建，和主窗口共用同一套焦点提示。
+    qApp->installEventFilter(this);
     setAcceptDrops(true);
     setMinimumSize(832, 536);
     resize(1160, 756);
@@ -170,6 +179,32 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
     connect(privacy, &QTimer::timeout, this, &LibraryWindow::UpdateLaunch);
     privacy->start(1000);
     setProperty("startInTray", tray_.isVisible() && settings_.value("startInTray", false).toBool());
+}
+
+bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    const bool focusIn = event->type() == QEvent::FocusIn;
+    if (!focusIn && event->type() != QEvent::MouseButtonPress)
+    {
+        return false;
+    }
+    // 点回已有焦点的按钮或点击空白处都不会触发新的 FocusIn。
+    auto* button = qobject_cast<QPushButton*>(focusIn ? watched : QApplication::focusWidget());
+    if (!button)
+    {
+        return false;
+    }
+    const auto reason = focusIn ? static_cast<QFocusEvent*>(event)->reason() : Qt::MouseFocusReason;
+    const bool keyboard =
+        reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason || reason == Qt::ShortcutFocusReason;
+    if (button->property("keyboardFocus").toBool() != keyboard)
+    {
+        button->setProperty("keyboardFocus", keyboard);
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+        button->update();
+    }
+    return false;
 }
 
 void LibraryWindow::Rebuild()
