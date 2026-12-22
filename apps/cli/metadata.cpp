@@ -144,9 +144,10 @@ struct Options
                 throw Error(2, "INVALID_ARGUMENT", "请按 来源:ID 指定额外条目，各站最多一个");
             }
         }
-        for (const auto& [site, key] : targets)
+        for (auto& [site, key] : targets)
         {
-            if (!ValidExternalId(site, key))
+            key = ParseExternalId(site, key);
+            if (key.empty())
             {
                 throw Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
             }
@@ -156,14 +157,17 @@ struct Options
             }
         }
         Subjects subjects;
-        subjects.push_back(Unwrap(FetchSubject(source, target)));
+        subjects.push_back(Unwrap(FetchSubject(source, targets.at(source))));
         for (const auto& [site, key] : targets)
         {
             if (site != source)
             {
+                // 上一站返回前其他入口可能已经隐藏或修订作品。
+                Unwrap(library.Show(id, current.revision));
                 subjects.push_back(Unwrap(FetchSubject(site, key)));
             }
         }
+        Unwrap(library.Show(id, current.revision));
         if (preview)
         {
             auto result = Describe(current);

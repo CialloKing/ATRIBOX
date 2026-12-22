@@ -222,11 +222,78 @@ bool ValidExternalId(const std::string& source, const std::string& id)
     return provider && provider->valid(id);
 }
 
+std::string ParseExternalId(const std::string& source, const std::string& input)
+{
+    if (ValidExternalId(source, input))
+    {
+        return input;
+    }
+    if (source != "bangumi" || input.size() > 2048 || input.find_first_of("\r\n\\") != input.npos ||
+        input.find('\0') != input.npos)
+    {
+        return "";
+    }
+    // 仅提取固定站点的作品编号。查询参数、片段或用户粘贴的网址不会成为网络请求地址。
+    std::string_view url(input);
+    url = url.substr(0, url.find_first_of("?#"));
+    constexpr std::string_view prefix = "/subject/";
+    const auto path = url.find(prefix);
+    if (path == url.npos)
+    {
+        return "";
+    }
+    std::string host(url.substr(0, path));
+    for (char& ch : host)
+    {
+        if (ch >= 'A' && ch <= 'Z')
+        {
+            ch = static_cast<char>(ch + 'a' - 'A');
+        }
+    }
+    std::string_view domain(host);
+    if (domain.starts_with("https://"))
+    {
+        domain.remove_prefix(8);
+    }
+    else if (domain.starts_with("http://"))
+    {
+        domain.remove_prefix(7);
+    }
+    if (domain != "bgm.tv" && domain != "bangumi.tv" && domain != "chii.in")
+    {
+        return "";
+    }
+    auto id = url.substr(path + prefix.size());
+    if (id.ends_with('/'))
+    {
+        id.remove_suffix(1);
+    }
+    return PositiveId<std::uint32_t>(id) ? std::string(id) : "";
+}
+
 Result<Subjects> SearchSubjects(const std::string& source, const std::string& query,
                                 MetadataLanguage language)
 {
-    if (query.find_first_not_of(" \t\r\n") == std::string::npos || query.size() > 512 ||
-        query.find('\0') != std::string::npos)
+    const bool link = query.find("://") != query.npos || query.find("/subject/") != query.npos;
+    if (link ||
+        (source == "bangumi" && !query.empty() && query.find_first_not_of("0123456789") == query.npos))
+    {
+        if (source != "bangumi")
+        {
+            return Error(2, "INVALID_QUERY", "请使用标题检索，条目链接仅适用于 Bangumi");
+        }
+        auto detail = FetchSubject(source, query, language);
+        if (auto* error = std::get_if<Error>(&detail))
+        {
+            return *error;
+        }
+        Subjects result;
+        result.push_back(std::get<Subject>(std::move(detail)));
+        return result;
+    }
+    const auto term = source == "bangumi" && query.starts_with("title:") ? query.substr(6) : query;
+    if (term.find_first_not_of(" \t\r\n") == std::string::npos || term.size() > 512 ||
+        term.find('\0') != std::string::npos)
     {
         return Error(2, "INVALID_QUERY", "请输入有效的检索词");
     }
@@ -235,7 +302,7 @@ Result<Subjects> SearchSubjects(const std::string& source, const std::string& qu
     {
         return Error(2, "INVALID_SOURCE", "请选择已注册的资料来源");
     }
-    return Lookup(*provider, query, false, language);
+    return Lookup(*provider, term, false, language);
 }
 
 Result<std::string> FetchCover(const std::string& url)
@@ -255,11 +322,12 @@ Result<Subject> FetchSubject(const std::string& source, const std::string& exter
                              MetadataLanguage language)
 {
     const auto* provider = FindProvider(source);
-    if (!provider || !provider->valid(externalId))
+    const auto id = ParseExternalId(source, externalId);
+    if (!provider || id.empty())
     {
         return Error(2, "INVALID_EXTERNAL_ID", "资料来源或外部 ID 无效");
     }
-    auto result = Lookup(*provider, externalId, true, language);
+    auto result = Lookup(*provider, id, true, language);
     if (const auto* error = std::get_if<Error>(&result))
     {
         return *error;

@@ -552,6 +552,14 @@ void CheckLibrary(const fs::path& root)
                 std::get<Error>(FetchCover("https://lain.bgm.tv.invalid/pic/cover/a")).code ==
                     "UNSUPPORTED_IMAGE_SOURCE",
             "untrusted metadata source");
+    Require(ParseExternalId("bangumi", "https://bgm.tv/subject/42/?from=test#summary") == "42" &&
+                ParseExternalId("bangumi", "http://Bangumi.tv/subject/42") == "42" &&
+                ParseExternalId("bangumi", "chii.in/subject/42") == "42" &&
+                ParseExternalId("bangumi", "https://bgm.tv.invalid/subject/42").empty() &&
+                ParseExternalId("bangumi", "https://bgm.tv/subject/42/ep").empty() &&
+                ParseExternalId("steam", "https://bgm.tv/subject/42").empty() &&
+                !ValidExternalId("bangumi", "https://bgm.tv/subject/42"),
+            "Bangumi links are input only");
     Subject subject("bangumi", "42");
     subject.fields["description"] = "原简介";
     subject.fields["aliases"] = "STARS";
