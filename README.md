@@ -16,7 +16,7 @@ Qt 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安�
 
 ## 构建
 
-需要 C++20 编译器、CMake 3.25+、Ninja、Git 与可用的 vcpkg。将环境变量 VCPKG_ROOT 指向 vcpkg 根目录。首次构建需要获取清单中的依赖。Windows 使用 Visual Studio 的 x64 开发者 PowerShell。
+需要 C++20 编译器、CMake 3.25+、Ninja、Git 与可用的 vcpkg。桌面预设还使用同一工具链的 C 编译器写入 PNG 长图。将环境变量 VCPKG_ROOT 指向 vcpkg 根目录。首次构建需要获取清单中的依赖。Windows 使用 Visual Studio 的 x64 开发者 PowerShell。
 
 ```powershell
 cmake --preset windows-release

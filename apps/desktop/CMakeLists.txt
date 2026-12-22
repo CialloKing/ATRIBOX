@@ -6,13 +6,13 @@ add_library(atribox-desktop STATIC
     artwork.cpp batch_edit.cpp batch_metadata.cpp collections.cpp commands.cpp cover_editor.cpp
     discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
     link_review.cpp metadata.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
-    sessions.cpp statistics.cpp sync.cpp library_sync.cpp)
+    sessions.cpp statistics.cpp report_image.cpp png_rows.c sync.cpp library_sync.cpp)
 if(WIN32)
     target_sources(atribox-desktop PRIVATE capture.cpp login.cpp progress.cpp)
     target_link_libraries(atribox-desktop PRIVATE ole32 shell32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)
-target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent)
+target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent PNG::PNG)
 qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
 qt_add_executable(ATRIBOX WIN32 MACOSX_BUNDLE main.cpp)
