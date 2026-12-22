@@ -196,7 +196,7 @@ void LibraryWindow::Rebuild()
         content_->hide();
         content_->deleteLater();
     }
-    uiLanguage = settings_.value("language", 0).toInt();
+    SetUiLanguage(settings_.value("language", 0).toInt());
     Appearance();
     content_ = new QWidget;
     this->layout()->addWidget(content_);
@@ -1119,7 +1119,8 @@ void LibraryWindow::ShowProgram()
         const auto result = presets.List();
         if (const auto* error = std::get_if<Error>(&result))
         {
-            launchPresets_->addItem(Text(error->code));
+            launchPresets_->addItem(ErrorText(*error));
+            launchPresets_->setItemData(0, Text(error->code), Qt::ToolTipRole);
             launchPresets_->setEnabled(false);
             reviewPreset_->setEnabled(false);
         }
@@ -1173,14 +1174,16 @@ void LibraryWindow::PreviewCover()
         return;
     }
     QDialog preview(this);
-    preview.setWindowTitle(Text(game->title));
+    const auto title = Text(game->display_title.empty() ? game->title : game->display_title);
+    preview.setWindowTitle(title);
     preview.setObjectName("coverPreview");
     auto* layout = new QVBoxLayout(&preview);
     auto* image = new QLabel;
     const auto cover = Cover(directory_, Text(game->id));
     image->setPixmap(cover.scaled(size() * 0.8, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     layout->addWidget(image);
-    auto* name = Label(Text(game->title));
+    auto* name = Label(title);
+    name->setToolTip(Qt::convertFromPlainText(title));
     name->setWordWrap(true);
     name->setMaximumWidth(qMax(300, image->pixmap().width()));
     name->setAlignment(Qt::AlignCenter);
@@ -1190,7 +1193,7 @@ void LibraryWindow::PreviewCover()
 
 void LibraryWindow::Report(const Error& error)
 {
-    QMessageBox::warning(this, Text(error.code), Text(error.message));
+    QMessageBox::warning(this, Text(error.code), ErrorText(error));
 }
 
 #ifdef Q_OS_WIN

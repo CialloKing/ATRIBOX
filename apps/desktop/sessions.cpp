@@ -185,7 +185,7 @@ void LibraryWindow::ShowSessions()
                 refresh.setEnabled(true);
                 if (const auto* error = std::get_if<Error>(&result))
                 {
-                    status.setText(QString::fromStdString(error->message));
+                    status.setText(ErrorText(*error));
                     start.setEnabled(true);
                     return;
                 }

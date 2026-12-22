@@ -348,7 +348,7 @@ void LibraryWindow::Scan(const QString& root)
         auto result = Discover(library_, request);
         if (const auto* error = std::get_if<Error>(&result))
         {
-            status.setText(QString::fromStdString(error->message));
+            status.setText(ErrorText(*error));
             return false;
         }
         auto& found = std::get<ScanResult>(result).candidates;
@@ -576,7 +576,7 @@ void LibraryWindow::Scan(const QString& root)
                         setControls(true);
                         if (const auto* error = std::get_if<Error>(&result))
                         {
-                            status.setText(QString::fromStdString(error->message));
+                            status.setText(ErrorText(*error));
                             return;
                         }
                         auto& found = std::get<ScanResult>(result);
@@ -716,7 +716,7 @@ void LibraryWindow::Scan(const QString& root)
                                                   c.steam_app_id, subjects);
                     if (const auto* error = std::get_if<Error>(&result))
                     {
-                        setResult(row, QString::fromStdString(error->message));
+                        setResult(row, ErrorText(*error));
                         ++failed;
                         continue;
                     }

@@ -60,7 +60,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
         restore.setEnabled(false);
         if (const auto* error = std::get_if<Error>(&entries))
         {
-            list.addItem(QString::fromStdString(error->message));
+            list.addItem(ErrorText(*error));
             return;
         }
         for (const auto& entry : std::get<DatabaseBackups::Json>(entries))
@@ -91,7 +91,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
         dialog.setEnabled(true);
         if (const auto* error = std::get_if<Error>(&result))
         {
-            QMessageBox::warning(&dialog, brandName, QString::fromStdString(error->message));
+            QMessageBox::warning(&dialog, brandName, ErrorText(*error));
             return;
         }
         const auto& data = std::get<DatabaseBackups::Json>(result);

@@ -135,7 +135,7 @@ bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
                          const auto result = SaveSourceOrder(library.File(), order);
                          if (const auto* error = std::get_if<Error>(&result))
                          {
-                             QMessageBox::warning(&dialog, brandName, Text(error->message));
+                             QMessageBox::warning(&dialog, brandName, ErrorText(*error));
                              return;
                          }
                          dialog.accept();
@@ -228,7 +228,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     const auto providers = MetadataSources();
     for (const auto& provider : providers)
     {
-        source.addItem(provider.name, provider.key);
+        source.addItem(SourceName(provider.key), provider.key);
     }
     const auto sourceIndex = source.findData(initialSource);
     if (sourceIndex >= 0)
@@ -390,7 +390,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                         busy(false);
                         if (const auto* error = std::get_if<Error>(&result))
                         {
-                            preview.setPlainText(Text(error->message));
+                            preview.setPlainText(ErrorText(*error));
                             return;
                         }
                         for (const auto& item : std::get<Subjects>(result))
@@ -440,7 +440,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                         busy(false);
                         if (const auto* error = std::get_if<Error>(&result))
                         {
-                            preview.setPlainText(Text(error->message));
+                            preview.setPlainText(ErrorText(*error));
                             return;
                         }
                         candidate = std::get<Subject>(result);

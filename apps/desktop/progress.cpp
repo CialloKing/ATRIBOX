@@ -73,8 +73,7 @@ bool ChooseProgress(QWidget& parent, const std::filesystem::path& file, const st
     const auto listed = service.ProgressTargets(installation);
     if (const auto* error = std::get_if<Error>(&listed))
     {
-        QMessageBox::warning(&parent, QString::fromStdString(error->code),
-                             QString::fromStdString(error->message));
+        QMessageBox::warning(&parent, QString::fromStdString(error->code), ErrorText(*error));
         return false;
     }
     const auto& targets = std::get<Json>(listed);
@@ -175,7 +174,7 @@ bool ChooseProgress(QWidget& parent, const std::filesystem::path& file, const st
                     check.setEnabled(true);
                     if (const auto* error = std::get_if<Error>(&response))
                     {
-                        status.setText(QString::fromStdString(error->message));
+                        status.setText(ErrorText(*error));
                         details.setPlainText(QString::fromStdString(error->code));
                         return;
                     }
@@ -227,7 +226,7 @@ bool ChooseProgress(QWidget& parent, const std::filesystem::path& file, const st
                                  if (const auto* error = std::get_if<Error>(&response))
                                  {
                                      reset();
-                                     status.setText(QString::fromStdString(error->message));
+                                     status.setText(ErrorText(*error));
                                      details.setPlainText(QString::fromStdString(error->code));
                                      return;
                                  }

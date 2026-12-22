@@ -1,6 +1,6 @@
-#include "application/sources.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
+#include "subject.hpp"
 #include "ui.hpp"
 
 #include <QComboBox>
@@ -123,7 +123,7 @@ void LibraryWindow::EditFilters()
     source.addItem(any);
     for (const auto& provider : MetadataSources())
     {
-        source.addItem(provider.name, provider.key);
+        source.addItem(SourceName(provider.key), provider.key);
     }
     developer.addItem(any);
     for (int i = 0; i < developers_->count(); ++i)
@@ -249,7 +249,7 @@ void LibraryWindow::EditFilters()
         update.setEnabled(named);
         if (!rows)
         {
-            count.setText(QString::fromStdString(std::get<Error>(games).message));
+            count.setText(ErrorText(std::get<Error>(games)));
             return;
         }
         count.setText(

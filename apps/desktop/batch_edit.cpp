@@ -77,7 +77,7 @@ bool ReviewRows(QWidget* parent, const QString& action, const EditRows& rows, bo
         if (row.error)
         {
             ++failed;
-            result = QString::fromStdString(row.error->message);
+            result = ErrorText(*row.error);
             if (!preview)
             {
                 title->setCheckState(Qt::Checked);

@@ -36,8 +36,7 @@ bool Read(QWidget& parent, Result<Json> result, Json& data)
 {
     if (const auto* error = std::get_if<Error>(&result))
     {
-        QMessageBox::warning(&parent, Ui("同步目标", "Sync targets", "同期先"),
-                             QString::fromStdString(error->message));
+        QMessageBox::warning(&parent, Ui("同步目标", "Sync targets", "同期先"), ErrorText(*error));
         return false;
     }
     data = std::get<Json>(std::move(result));

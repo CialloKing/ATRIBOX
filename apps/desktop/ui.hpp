@@ -2,6 +2,14 @@
 #include "core/path.hpp"
 #include <QString>
 
+namespace atri
+{
+struct Error;
+}
+
+void SetUiLanguage(int language);
+QString ErrorText(const atri::Error& error);
+
 inline constexpr char brandName[] = "ATRIBOX";
 
 // POSIX 的宽字符路径转换会受区域设置影响。桌面和 CLI 共用 UTF-8 路径边界。

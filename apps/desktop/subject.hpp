@@ -128,6 +128,18 @@ inline QString SourceName(const std::string& key)
     {
         return Ui("合并标签", "Merged tags", "統合タグ");
     }
+    if (key == "erogamescape")
+    {
+        return Ui("批评空间（经 NextMoe）", "ErogameScape via NextMoe", "批評空間（NextMoe 経由）");
+    }
+    if (key == "touchgal")
+    {
+        return Ui("TouchGal（需令牌）", "TouchGal (token required)", "TouchGal（トークン必須）");
+    }
+    if (key == "nextmoe")
+    {
+        return Ui("鲲 Galgame / NextMoe", "NextMoe", "NextMoe");
+    }
     for (const auto& provider : atri::MetadataSources())
     {
         if (key == provider.key)

@@ -217,7 +217,7 @@ void LibraryWindow::Unlock()
                 dialog.setEnabled(true);
                 if (const auto* error = std::get_if<Error>(&result))
                 {
-                    status.setText(QString::fromStdString(error->code));
+                    status.setText(ErrorText(*error));
                 }
                 else
                 {

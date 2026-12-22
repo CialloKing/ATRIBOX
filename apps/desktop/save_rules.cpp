@@ -310,7 +310,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                     observe.setEnabled(true);
                     if (const auto* error = std::get_if<Error>(&result))
                     {
-                        hint.setText(QString::fromStdString(error->message));
+                        hint.setText(ErrorText(*error));
                         baseline = nullptr;
                         observe.setText(start);
                         return;
@@ -444,8 +444,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         auto result = saves.Configure(installation, rules, revision, preview, !preview, listFiles);
         if (const auto* error = std::get_if<Error>(&result))
         {
-            QMessageBox::warning(&dialog, Ui("存档规则", "Save rules", "保存ルール"),
-                                 QString::fromStdString(error->message));
+            QMessageBox::warning(&dialog, Ui("存档规则", "Save rules", "保存ルール"), ErrorText(*error));
             return nullptr;
         }
         return std::get<Json>(std::move(result));
@@ -494,7 +493,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             if (const auto* error = std::get_if<Error>(&rules))
             {
                 QMessageBox::warning(&dialog, Ui("导出规则", "Export rules", "ルールを書き出す"),
-                                     QString::fromStdString(error->message));
+                                     ErrorText(*error));
                 return;
             }
             QSaveFile target(QFileDialog::getSaveFileName(&dialog,

@@ -157,7 +157,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     lookup->addWidget(new QLabel(Ui("资料来源", "Source", "情報源")));
     for (const auto& provider : MetadataSources())
     {
-        source_.addItem(provider.name, provider.key);
+        source_.addItem(SourceName(provider.key), provider.key);
     }
     source_.setObjectName("importSource");
     source_.addItem(Ui("混合搜索", "Mixed search", "複数サイト検索"), "mixed");
@@ -171,7 +171,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     const auto selected = settings.value("import/sites", QStringList() << "bangumi" << "vndb").toStringList();
     for (const auto& provider : MetadataSources())
     {
-        auto* site = sites_.addAction(provider.name);
+        auto* site = sites_.addAction(SourceName(provider.key));
         site->setCheckable(true);
         site->setData(provider.key);
         site->setChecked(selected.contains(provider.key));
@@ -403,7 +403,7 @@ void ImportDialog::Select(const QString& path, const QString& program)
             if (const auto* error = std::get_if<Error>(&result))
             {
                 manual_.show();
-                status_.setText(Text(error->message));
+                status_.setText(ErrorText(*error));
                 return;
             }
             const auto& candidates = std::get<ScanResult>(result).candidates;
@@ -698,10 +698,10 @@ void ImportDialog::Search()
                     progressBySite_[site] =
                         error->code == "SOURCE_TOKEN_REQUIRED"
                             ? Ui("缺少令牌，已跳过", "Skipped, token required", "トークンなし、スキップ")
-                            : Text(error->message);
+                            : ErrorText(*error);
                     if (!Mixed())
                     {
-                        status_.setText(Text(error->message));
+                        status_.setText(ErrorText(*error));
                     }
                 }
                 else
@@ -792,7 +792,7 @@ void ImportDialog::Preview(int row)
             const auto& hit = hits_[row];
             if (const auto* error = std::get_if<Error>(&result))
             {
-                status_.setText(Text(error->message));
+                status_.setText(ErrorText(*error));
             }
             else
             {
@@ -926,7 +926,7 @@ void ImportDialog::Save(bool link)
                      "This entry is already linked. Check the result or use Link program on the existing "
                      "game.",
                      "連携済みの作品です。候補を確認するか既存作品の「プログラム登録」を使ってください。")
-                : Text(error->message));
+                : ErrorText(*error));
         status_.show();
         return;
     }

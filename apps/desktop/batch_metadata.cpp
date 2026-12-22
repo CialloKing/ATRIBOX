@@ -110,7 +110,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     {
         if (BatchSourceAvailable(site.key))
         {
-            auto* action = menu_.addAction(site.name);
+            auto* action = menu_.addAction(SourceName(site.key));
             action->setData(site.key);
             action->setCheckable(true);
             connect(action, &QAction::toggled, this,
@@ -276,7 +276,7 @@ void BatchDialog::Inspect(int i)
         const auto info = library_.GetMetadata(item.game);
         if (const auto* error = std::get_if<Error>(&info))
         {
-            ResultText(i, Text(error->message));
+            ResultText(i, ErrorText(*error));
             row.failed = true;
             return;
         }
@@ -284,7 +284,7 @@ void BatchDialog::Inspect(int i)
         const auto game = library_.Show(item.game, row.current.revision);
         if (const auto* error = std::get_if<Error>(&game))
         {
-            ResultText(i, Text(error->message));
+            ResultText(i, ErrorText(*error));
             row.failed = true;
             return;
         }
@@ -480,7 +480,7 @@ void BatchDialog::Next()
         if (const auto* error = std::get_if<Error>(&result))
         {
             row.failed = true;
-            ResultText(i, Text(error->message));
+            ResultText(i, ErrorText(*error));
         }
         else
         {
@@ -531,7 +531,7 @@ void BatchDialog::Next()
             auto* box = selected.box;
             if (const auto* error = std::get_if<Error>(&result))
             {
-                selected.error = Text(error->message);
+                selected.error = ErrorText(*error);
                 box->setPlaceholderText(selected.error);
             }
             else if (searching)

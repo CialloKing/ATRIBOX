@@ -231,7 +231,7 @@ void LinkReview::AddSite(const std::string& site, Subjects choices)
                         }
                         if (const auto* error = std::get_if<Error>(&result))
                         {
-                            note->setText(QString::fromStdString(error->message));
+                            note->setText(ErrorText(*error));
                             return;
                         }
                         detail->subject = std::get<Subject>(std::move(result));

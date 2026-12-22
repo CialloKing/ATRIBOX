@@ -42,7 +42,7 @@ int main(int argc, char** argv)
     if (const auto* error = std::get_if<atri::Error>(&check))
     {
         QSettings settings(PathText(folder / "desktop.ini"), QSettings::IniFormat);
-        uiLanguage = settings.value("language", 0).toInt();
+        SetUiLanguage(settings.value("language", 0).toInt());
         ManageBackups(nullptr, file, error);
         return error->exit_code;
     }
