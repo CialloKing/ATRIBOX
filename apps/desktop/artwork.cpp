@@ -239,28 +239,27 @@ bool SaveCrop(const QString& directory, const QString& id, const QVariantMap& cr
     return settings.status() == QSettings::NoError;
 }
 
-bool SaveCover(const QString& directory, const QString& id, const QImage& image, const QVariantMap& crop)
+bool SaveArtwork(const QString& path, const QImage& image)
 {
-    const auto path = CoverPath(directory, id);
-    const QDir profile(directory);
-    if (path.isEmpty() || image.isNull() || !profile.mkpath("covers"))
+    const QFileInfo target(path);
+    if (path.isEmpty() || image.isNull() || !QDir().mkpath(target.absolutePath()))
     {
         return false;
     }
-    const QFileInfo target(path);
     const QFileInfo folder(target.absolutePath());
     if (folder.isSymLink() || folder.isJunction() || target.isSymLink())
     {
         return false;
     }
-    // 只替换档案内的展示副本，写入中断或解码失败保留旧封面。
+    // 只替换档案内的展示副本，写入中断或解码失败保留旧图。
     QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit())
-    {
-        return false;
-    }
+    return file.open(QIODevice::WriteOnly) && image.save(&file, "PNG") && file.commit();
+}
+
+bool SaveCover(const QString& directory, const QString& id, const QImage& image, const QVariantMap& crop)
+{
     // 从资料页下载的新封面也必须清除旧图的取景参数。
-    return SaveCrop(directory, id, crop);
+    return SaveArtwork(CoverPath(directory, id), image) && SaveCrop(directory, id, crop);
 }
 
 void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, bool fill)

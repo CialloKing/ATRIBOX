@@ -570,6 +570,9 @@ QWidget* LibraryWindow::Details()
     menu->addAction(Ui("作品资料与来源…", "Metadata and sources…", "作品情報と取得元…"), this,
                     &LibraryWindow::EditMetadata)
         ->setObjectName("metadata.show");
+    menu->addAction(Ui("角色与声优…", "Characters and cast…", "キャラクターと声優…"), this,
+                    &LibraryWindow::ShowCast)
+        ->setObjectName("ui.cast");
     menu->addAction(Ui("重新定位所选程序…", "Locate program…", "プログラムの再指定…"), this,
                     &LibraryWindow::RelocateProgram)
         ->setObjectName("game.relocate");

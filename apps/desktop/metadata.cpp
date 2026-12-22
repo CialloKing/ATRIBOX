@@ -2,6 +2,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "metadata_request.hpp"
 #include "subject.hpp"
 #include "ui.hpp"
 
@@ -19,7 +20,6 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <stop_token>
 #include <utility>
 
 using namespace atri;
@@ -29,32 +29,6 @@ namespace
 QString Text(const std::string& value)
 {
     return QString::fromStdString(value);
-}
-
-template <typename Work>
-auto ForVisibleGame(const Library& library, const Metadata& info, std::stop_token stop, Work work)
-{
-    // 请求可能要在线程池中排队。到实际发送时再校验，返回时也不把旧资料交给已变化的窗口。
-    return [library, id = info.game_id, revision = info.revision, stop,
-            work = std::move(work)]() -> decltype(work())
-    {
-        const auto current = library.Show(id, revision);
-        if (const auto* error = std::get_if<Error>(&current))
-        {
-            return *error;
-        }
-        if (stop.stop_requested())
-        {
-            return Error(6, "CANCELLED", "已取消查询");
-        }
-        auto result = work();
-        const auto after = library.Show(id, revision);
-        if (const auto* error = std::get_if<Error>(&after))
-        {
-            return *error;
-        }
-        return result;
-    };
 }
 
 QVBoxLayout* RelatedGames(QDialog& dialog, const QString& title, const Games& found, const std::string& id,

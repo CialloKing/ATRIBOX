@@ -15,6 +15,7 @@ QImage ReadCover(const QString& path);
 QImage CropCover(const QImage& image, const QVariantMap& crop);
 QPixmap Cover(const QString& directory, const QString& id, bool thumbnail = false);
 QImage DecodeCover(const std::string& bytes);
+bool SaveArtwork(const QString& path, const QImage& image);
 bool SaveCover(const QString& directory, const QString& id, const QImage& image,
                const QVariantMap& crop = QVariantMap());
 bool SaveCrop(const QString& directory, const QString& id, const QVariantMap& crop);

@@ -146,7 +146,9 @@ Windows 下点击“启动游戏”、双击作品和按 Enter 都会直接启�
 
 在“资料与来源”中选择[资料站点](docs/design/05-metadata.md)，搜索作品或输入外部 ID，预览后确认关联。同一作品可分别关联多个来源，在“各来源的内容”中逐字段比较。选取来源可将该值复制到编辑框，保存并锁定后仅对当前作品生效。打开“档案字段来源顺序”可离线预览、调整或恢复九个字段的来源顺序，保存后对当前档案生效。
 
-- Bangumi、VNDB、Steam、CnGal、鲲 Galgame / NextMoe、月幕 Galgame、Hikarinagi、DLsite 和 2DFan 都可按名称或 ID 查询。VNDB 作品和发行版分别使用 `v` 和 `r` 编号，和 Steam 商店资料可同时保留。月幕开放接口仅限非商业用途。
+点击关联作品标题，先看库内同名和别名匹配，也可以联网只读预览。在详情的更多操作中打开“角色与声优”，可按来源查看配音关系并单独下载 VNDB 角色图片。已下载的图片可离线查看。
+
+- Bangumi、VNDB、Steam、CnGal、鲲 Galgame / NextMoe、月幕 Galgame、Hikarinagi、DLsite 和 2DFan 都可按名称或 ID 查询。VNDB 作品和发行版分别使用 `v` 和 `r` 编号，可与 Steam 商店资料同时保留。月幕开放接口仅限非商业用途。
 - 选择“批评空间（经 NextMoe）”时，检索词或 ErogameScape ID 会发给 NextMoe。可在“评分”中查看该目录收录的批评空间分数。
 - [TouchGal](https://developer.touchgal.com/docs/api) 需要个人 API 令牌。在 Windows 凭据管理器中添加通用凭据，地址填 `AtriBox/metadata/touchgal`，用户名可填 `TouchGal`，密码填令牌。也可为查询进程设置 `ATRIBOX_TOUCHGAL_TOKEN`。
 

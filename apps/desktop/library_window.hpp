@@ -106,6 +106,7 @@ class LibraryWindow : public QWidget
     void RememberProgram(const std::string& game, const std::string& selection);
     void ChooseCover();
     void EditMetadata();
+    void ShowCast();
     void ShowSessions();
     void ShowSaves();
     void PreviewCover();
