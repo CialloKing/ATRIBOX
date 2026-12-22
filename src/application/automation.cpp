@@ -125,7 +125,7 @@ Json Execute(const Library& library, const Identity& user, const Json& spec, con
             }
             claimed = true;
         }
-        if (spec.at("undo") && std::filesystem::exists(file))
+        if (!dry && spec.at("undo") && std::filesystem::exists(file))
         {
             auto db = storage::OpenLibrary(file, Access::Read);
             Transaction tx(db, Access::Read);

@@ -79,6 +79,13 @@ struct GameChanges
     std::optional<std::int64_t> expected_revision;
 };
 
+struct GameUpdate
+{
+    Game current;
+    std::string title;
+    std::string status;
+};
+
 using Games = std::vector<Game>;
 using DeveloperGroups = std::map<std::string, std::set<std::string>>;
 
@@ -111,6 +118,7 @@ class Library
     ATRIBOX_API Result<std::string> ActivityStamp() const;
     ATRIBOX_API Result<Game> Show(const std::string& id,
                                   std::optional<std::int64_t> expected_revision = std::nullopt) const;
+    ATRIBOX_API Result<GameUpdate> PreviewUpdate(const std::string& id, const GameChanges& changes) const;
     ATRIBOX_API Result<Game> Update(const std::string& id, const GameChanges& changes) const;
     ATRIBOX_API Result<Game> Remove(const std::string& id, std::optional<std::int64_t> expected_revision,
                                     bool preview, bool confirmed) const;

@@ -79,7 +79,7 @@
 | game search | --query 离线检索原文、标题拼音或首字母，支持按空格分隔的有序标题片段。完整命中优先，同一等级沿用作品排序。可叠加 --status 和 --developer 筛选 |
 | game list / search 组合条件 | --installed yes/no 按本机登记，--source 按已关联站点。--rating-min/max（个人 1–10）、--seconds-min/max（累计秒）、--released-from/to（YYYY、YYYY-MM 或 YYYY-MM-DD）为闭区间，可只给一端，忽略未评分或未知日期。--personal-tag 和 --site-tag 可重复，分别用 --personal-mode 和 --site-mode 指定 all（默认）、any、exclude。不同条件取交集 |
 | game show | 以 --id 精确读取 |
-| game update | --id 和至少一项 --title、--status，支持 --if-revision |
+| game update | --id 和至少一项 --title、--status，支持 --if-revision 和 --dry-run。预览返回当前作品、修订及有变化字段的 changes |
 | game remove | --id，仅逻辑移除，--dry-run 预览，--yes 明确确认，支持 --if-revision |
 | game launch | Windows、Linux、macOS。--id 与 --dry-run 预览，多实例时指定 --installation。Linux 和 macOS 仅支持 direct；Windows 还支持 Steam 和具名启动方案。预览返回 preset_id、preset_name、preset_review 和 working_directory。确认时传相同的 --installation、--if-revision、--preset、--preset-review 和 --yes |
 | preset list | 仅 Windows。--installation，列出方案、默认方案和最近成功使用的方案 |
@@ -223,7 +223,9 @@ $demo = Join-Path $env:TEMP ('atribox-' + [guid]::NewGuid())
 & $cli --data-dir $demo game list --fields id,title,revision --limit 1 --json
 ```
 
-`request_id` 用于追踪，`idempotency_key` 用于防重。同步批次也可在命令行传 `--idempotency-key` 为未指定键的行按位置派生键，重试时应保持原顺序。部分失败退出 12，JSON 模式查看 `error.details.items`。只重试失败项时使用各行原有的键。授权管理不接受批量输入。
+批量修改状态前先执行 `batch run --stdin --dry-run --jsonl`。每行使用 `game.update`，在 arguments 传 id、if_revision 和 status。预览返回 `data.changes.status.before` 和 `after`，无变化时 changes 为空对象。整批预览强制各行使用 dry_run，不支持预览的行报错，不可同时指定 --async。核对后使用同一批输入移除命令行的 --dry-run 提交。每行按自己的修订和授权执行，失败不会回滚已成功项。
+
+`request_id` 用于追踪，`idempotency_key` 用于防重。game.update 对有效作品 UUID 另返回 object_id 和 retryable。同步批次也可在命令行传 `--idempotency-key` 为未指定键的行按位置派生键，重试时应保持原顺序。部分失败退出 12，JSON 模式查看 `error.details.items`。只重试失败项时使用各行原有的键。若修订冲突，先重读并核对差异，修改参数后使用新键。授权管理不接受批量输入。
 
 使用 `--async` 把支持的单项操作或整批交给独立后台进程。以提交结果的 `data.id` 查询进度。助手需 task.get 权限。审批、任务、事件与重试约束详见 [Agent 使用说明](15-agent.md)。
 

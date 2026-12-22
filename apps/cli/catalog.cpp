@@ -171,6 +171,12 @@ Json Catalog(const CLI::App& app)
             item["description"] = sub->get_description();
             item["input_schema"] = Input(*sub);
             item["output_schema"] = Output();
+            if (name == "game.update")
+            {
+                auto& result = item["output_schema"]["properties"];
+                result["object_id"]["type"] = "string";
+                result["retryable"]["type"] = "boolean";
+            }
             item["api_version"] = 1;
             item["permission"] = Permission(name);
             item["read_only"] = item.at("permission") == "read" || name == "privacy.list" ||

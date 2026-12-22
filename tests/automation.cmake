@@ -29,6 +29,18 @@ string(JSON projected GET "${result}" data 0 id)
 if(NOT field_error STREQUAL "INVALID_FIELD" OR NOT projected STREQUAL game)
     message(FATAL_ERROR "Invalid game query contract")
 endif()
+file(WRITE "${root}/preview.jsonl"
+    "{\"operation\":\"game.update\",\"arguments\":{\"id\":\"${game}\",\"status\":\"playing\",\"dry_run\":false}}\n"
+    [=[{"operation":"game.add","arguments":{"title":"unexpected"}}]=])
+execute_process(COMMAND "${CLI}" --data-dir "${root}" batch run --stdin --dry-run --json
+    INPUT_FILE "${root}/preview.jsonl" OUTPUT_VARIABLE preview RESULT_VARIABLE rc ENCODING UTF-8)
+string(JSON after GET "${preview}" error details items 0 data changes status after)
+run(0 game list)
+string(JSON count LENGTH "${result}" data)
+string(JSON status GET "${result}" data 0 status)
+if(NOT rc EQUAL 12 OR NOT after STREQUAL "playing" OR NOT count EQUAL 1 OR NOT status STREQUAL "unplayed")
+    message(FATAL_ERROR "Unsafe batch preview")
+endif()
 run(0 agent grant --operation game.remove --game "${game}" --yes)
 string(JSON token GET "${result}" data token)
 set(ENV{ATRIBOX_AGENT_TOKEN} "${token}")

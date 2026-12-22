@@ -4,6 +4,7 @@
 #include "application/tasks.hpp"
 #include "core/path.hpp"
 #include "database/database.hpp"
+#include "sync/repository.hpp"
 #include <algorithm>
 #include <ranges>
 
@@ -348,6 +349,19 @@ Reply Runtime::Call(const Json& input, const std::string& task) const
         reply = Failure(Error(1, "INTERNAL_ERROR", "操作未能完成"));
     }
     reply.body["request_id"] = id;
+    if (input.contains("operation") && input.at("operation") == "game.update")
+    {
+        // 错误也只回显调用者提供的作品 UUID，不为补齐失败结果额外查询作品。
+        reply.body["retryable"] = reply.code != 0 && reply.body.at("error").at("retryable").get<bool>();
+        if (input.contains("arguments") && input.at("arguments").contains("id"))
+        {
+            const auto& object = input.at("arguments").at("id");
+            if (object.is_string() && sync::Identifier(object.get_ref<const std::string&>()))
+            {
+                reply.body["object_id"] = object;
+            }
+        }
+    }
     return reply;
 }
 } // namespace atri::cli

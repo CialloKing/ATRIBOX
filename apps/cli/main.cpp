@@ -44,11 +44,12 @@ Json VersionInfo()
 int Run(CLI::App& app, int argc, char** argv)
 {
     bool json = false, lines = false, quiet = false, verbose = false, batchInput = false;
+    bool previewBatch = false;
     std::string dataDir, operation;
     int timeout = 0;
     bool wait = false;
     bool async = false;
-    app.add_flag("--async", async, "提交为持久化后台任务");
+    auto* background = app.add_flag("--async", async, "提交为持久化后台任务");
     app.require_subcommand(1, 1)->fallthrough();
     app.add_flag("--json", json, "输出 UTF-8 JSON");
     app.add_flag("--jsonl", lines, "逐行输出 JSON");
@@ -64,7 +65,9 @@ int Run(CLI::App& app, int argc, char** argv)
     auto* detail = schema->add_subcommand("show", "查询一项操作的 JSON Schema");
     detail->add_option("--operation", operation)->required();
     auto* batch = app.add_subcommand("batch", "逐项执行请求")->require_subcommand(1, 1);
-    batch->add_subcommand("run", "从标准输入读取 JSONL 请求")->add_flag("--stdin", batchInput)->required();
+    auto* run = batch->add_subcommand("run", "从标准输入读取 JSONL 请求");
+    run->add_flag("--stdin", batchInput)->required();
+    run->add_flag("--dry-run", previewBatch, "逐项预览，不支持预览的操作报错")->excludes(background);
     Json options = Json::object();
     std::vector<CLI::Option*> controls;
     controls.push_back(app.add_option("--fields", "逗号分隔的结果字段"));
@@ -143,6 +146,15 @@ int Run(CLI::App& app, int argc, char** argv)
         for (std::string line; std::getline(std::cin, line);)
         {
             auto input = Json::parse(line, nullptr, false);
+            if (previewBatch && input.is_object())
+            {
+                // 整批预览不可由某一行降级为写入或转交后台。未注册 dry_run 的操作会被参数校验拒绝。
+                input.erase("async");
+                if (!input.contains("arguments") || input.at("arguments").is_object())
+                {
+                    input["arguments"]["dry_run"] = true;
+                }
+            }
             if (!async && options.contains("idempotency_key") && input.is_object() &&
                 !input.contains("idempotency_key"))
             {

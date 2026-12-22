@@ -215,6 +215,7 @@ struct Options : std::enable_shared_from_this<Options>
         update->add_option("--title", changes.title);
         update->add_option("--status", changes.status, "unplayed/wishlist/playing/completed/paused/dropped");
         update->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
+        update->add_flag("--dry-run", preview, "预览标题和游玩状态差异，保留当前修订");
         auto* remove = AddOperation(game, "remove");
         remove->add_option("--id", id)->required();
         remove->add_option("--if-revision", changes.expected_revision)->check(CLI::PositiveNumber);
@@ -452,6 +453,24 @@ struct Options : std::enable_shared_from_this<Options>
         }
         if (action == "update")
         {
+            if (preview)
+            {
+                const auto edit = Unwrap(library.PreviewUpdate(id, changes));
+                auto result = Describe(edit.current);
+                result["dry_run"] = true;
+                auto& diff = result["changes"] = Json::object();
+                const auto compare = [&](const char* field, const std::string& value)
+                {
+                    if (result.at(field) != value)
+                    {
+                        diff[field]["before"] = result.at(field);
+                        diff[field]["after"] = value;
+                    }
+                };
+                compare("title", edit.title);
+                compare("status", edit.status);
+                return result;
+            }
             return Describe(Unwrap(library.Update(id, changes)));
         }
         if (action == "remove")

@@ -457,30 +457,51 @@ void storage::WriteGame(Database& db, const std::string& id, const std::string& 
     update.Step();
 }
 
+namespace
+{
+GameUpdate PrepareUpdate(Database& db, const std::string& id, const GameChanges& changes)
+{
+    if (!changes.title && !changes.status)
+    {
+        throw Error(2, "EMPTY_UPDATE", "至少指定一个要修改的字段");
+    }
+    GameUpdate edit;
+    edit.current = Find(db, id, changes.expected_revision);
+    edit.title = RequireText(changes.title.value_or(edit.current.title));
+    edit.status = changes.status.value_or(edit.current.status);
+    if (!Library::ValidStatus(edit.status))
+    {
+        throw Error(2, "INVALID_STATUS", "未知的游玩状态");
+    }
+    return edit;
+}
+} // namespace
+
+Result<GameUpdate> Library::PreviewUpdate(const std::string& id, const GameChanges& changes) const
+{
+    return Invoke(file_, Access::Read,
+                  [&](Database& db)
+                  {
+                      return PrepareUpdate(db, id, changes);
+                  });
+}
+
 Result<Game> Library::Update(const std::string& id, const GameChanges& changes) const
 {
     return Invoke(file_, Access::Write,
                   [&](Database& db)
                   {
-                      if (!changes.title && !changes.status)
-                      {
-                          throw Error(2, "EMPTY_UPDATE", "至少指定一个要修改的字段");
-                      }
+                      // 预览不占用写锁，提交时在同一事务内重查修订并计算实际差异。
                       Transaction transaction(db);
-                      auto game = Find(db, id, changes.expected_revision);
-                      const auto name = RequireText(changes.title.value_or(game.title));
-                      const auto status = changes.status.value_or(game.status);
-                      if (!ValidStatus(status))
+                      auto edit = PrepareUpdate(db, id, changes);
+                      auto& game = edit.current;
+                      if (game.title != edit.title || game.status != edit.status)
                       {
-                          throw Error(2, "INVALID_STATUS", "未知的游玩状态");
-                      }
-                      if (game.title != name || game.status != status)
-                      {
-                          WriteGame(db, game.id, name, status);
+                          WriteGame(db, game.id, edit.title, edit.status);
                           game = Find(db, game.id);
                       }
                       transaction.Commit();
-                      return game;
+                      return std::move(edit.current);
                   });
 }
 

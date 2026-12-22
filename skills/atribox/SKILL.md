@@ -26,7 +26,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。不要按同名自动关联其他站点。
 - 桌面详情中的相关作品标题可打开预填检索词和来源的资料搜索。该入口在玩家点击联网搜索前不发送请求，候选仍须由玩家核对和确认。CLI 与 MCP 自动化继续用 `metadata.search`、`metadata.bind`，不得替玩家自动关联。
 - 同一作品要关联多个已确认的来源时，在 `metadata.bind` 的 `also` 数组中逐项提供额外的 `来源:ID`。核对 `candidates` 和 `merged` 后再审批。`references` 仅是线索，存在多个编号、版本差异或证据冲突时让玩家核对。出现 `BINDING_CONFLICT` 时停止，不改绑。档案级字段来源顺序由本机所有者调整。
-- 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。遇到版本冲突，重新读取并展示变化。
+- 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。用 `game.update` 的 dry_run 核对标题和状态差异。CLI 批量修改先用 `batch run --stdin --dry-run --jsonl`，只提交确认的行。按 object_id 核对结果，遇到修订冲突，重新读取并展示变化。
 - 授权清单允许时，用 `route.list` 和 `screenshot.list` 读取作品进度，保留剧透占位。不要请求解锁口令、展开剧透或从旧回执推断隐藏作品。通关和隐私同步由玩家本人确认。
 - 用 `stats.year` 指定年份和 UTC 偏移分钟 `offset_minutes`，按需传 `exclude` 作品 ID 数组。限定单部作品的凭据必须传 `game`。区分年内有效时长和当前存储占用。导出文件由玩家在本机完成。
 - 备份前用 `rule.show` 核对位置和版本，用 `session.list` 检查运行状态。如规则为空、范围不明确或游戏仍在写入，先告知用户。备份后报告快照 ID 和是否复用。仅 Windows 提供 `save.restore` 和 `save.recover`，先核对当前授权清单。恢复前用 `save.list`、`save.diff` 核对版本和路线。恢复后保留并报告 `previous_id`。

@@ -495,7 +495,12 @@ void CheckLibrary(const fs::path& root)
     GameChanges edit;
     edit.expected_revision = first.revision;
     edit.status = "playing";
+    const auto pending = Value(library.PreviewUpdate(first.id, edit));
+    Require(pending.current.status == "unplayed" && pending.status == "playing" &&
+                Value(library.Show(first.id)).revision == 1,
+            "update preview modified game");
     const auto changed = Value(library.Update(first.id, edit));
+    Require(std::get<Error>(library.PreviewUpdate(first.id, edit)).exit_code == 7, "stale preview");
     Require(changed.revision == 2 && Value(library.Show(second.id)).status == "unplayed", "title isolation");
 #ifdef _WIN32
     LaunchRequest launch;
