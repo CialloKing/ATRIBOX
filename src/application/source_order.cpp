@@ -35,10 +35,12 @@ const SourceOrder& DefaultSourceOrder()
         };
         prefer("name_cn", "bangumi", "nextmoe", "vndb");
         prefer("original", "vndb", "bangumi", "steam");
+        prefer("english", "vndb", "steam", "bangumi", "vndb-release");
         prefer("cover", "nextmoe", "bangumi", "vndb");
         prefer("description", "bangumi", "nextmoe", "hikarinagi");
         prefer("developer", "vndb", "steam", "bangumi");
         prefer("released", "vndb", "bangumi", "steam");
+        prefer("edition", "vndb-release", "steam", "vndb", "bangumi");
         prefer("background", "steam", "vndb");
         return order;
     }();

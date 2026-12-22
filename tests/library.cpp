@@ -682,13 +682,13 @@ void CheckMetadata(const fs::path& root)
                 current.alternatives.at("rating").size() == 2 && !current.fields.contains("rating"),
             "source merge");
     auto order = DefaultSourceOrder();
-    const auto preferBangumi = [&](const char* key)
+    const auto prefer = [&](const char* key, const char* site)
     {
         auto& list = order.at(key);
-        std::iter_swap(list.begin(), std::find(list.begin(), list.end(), "bangumi"));
+        std::iter_swap(list.begin(), std::find(list.begin(), list.end(), site));
     };
-    preferBangumi("original");
-    preferBangumi("developer");
+    prefer("original", "bangumi");
+    prefer("developer", "bangumi");
     const auto preview = MergeMetadata(current, order);
     Require(preview.fields.at("original").value == "原作" && preview.fields.at("description").locked &&
                 ReadSourceOrder(file) == DefaultSourceOrder(),
@@ -733,6 +733,7 @@ void CheckMetadata(const fs::path& root)
             "duplicate bindings");
     Subject release("vndb-release", "r42");
     release.fields["edition"] = "Windows";
+    release.fields["english"] = "Deluxe";
     release.references["vndb"] = "v43";
     release.references["steam"] = "123";
     auto linked = Value(library.ApplySubject(other.id, release, 2, true));
@@ -744,6 +745,16 @@ void CheckMetadata(const fs::path& root)
             "work and release IDs");
     release.references["steam"] = "124";
     Require(CompareSubjects(local, release).reference == Evidence::Different, "conflicting store ID");
+    sites.front().fields["edition"] = "Steam";
+    sites.back().fields["english"] = "Story";
+    const auto defaults = MergeMetadata(linked, DefaultSourceOrder(), sites);
+    prefer("english", "vndb-release");
+    prefer("edition", "steam");
+    const auto chosen = MergeMetadata(defaults, order);
+    Require(defaults.fields.at("english").value == "Story" &&
+                defaults.fields.at("edition").value == "Windows" &&
+                chosen.fields.at("english").value == "Deluxe" && chosen.fields.at("edition").value == "Steam",
+            "release field selection");
 }
 
 void CheckSaves(const fs::path& root)

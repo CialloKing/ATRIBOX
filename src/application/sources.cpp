@@ -213,10 +213,6 @@ int SourcePriority(const SourceOrder& order, const std::string& field, const std
             return static_cast<int>(std::size(providers) + (sites.end() - found));
         }
     }
-    if (field == "english" || field == "edition")
-    {
-        return SourcePriority(DefaultSourceOrder(), "developer", source);
-    }
     const auto* provider = FindProvider(source);
     return provider ? static_cast<int>(std::end(providers) - provider) : 0;
 }

@@ -252,7 +252,14 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     alternatives.setReadOnly(true);
     alternatives.setPlaceholderText(Ui("关联后可在这里比较各站资料。", "Link a source to compare its data.",
                                        "連携するとデータを比較できます。"));
-    local->addWidget(new QLabel(Ui("各来源的内容", "Source values", "取得元別の情報")));
+    auto* compare = new QHBoxLayout;
+    compare->addWidget(new QLabel(Ui("各来源的内容", "Source values", "取得元別の情報")));
+    QComboBox copy;
+    copy.setObjectName("metadataCopy");
+    copy.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    copy.setPlaceholderText(Ui("复制到编辑框…", "Copy to editor…", "編集欄にコピー…"));
+    compare->addWidget(&copy, 1);
+    local->addLayout(compare);
     local->addWidget(&alternatives, 1);
     QPushButton cover(Ui("下载并替换展示封面", "Download and replace cover", "表紙を取得して変更"));
     local->addWidget(&cover);
@@ -326,13 +333,20 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                                                       SourceName(current.source));
         unlock.setEnabled(current.locked);
         alternatives.clear();
+        copy.clear();
         if (info.alternatives.contains(key))
         {
             for (const auto& [from, value] : info.alternatives.at(key))
             {
                 alternatives.appendPlainText(SourceName(from) + "\n" + Text(value) + "\n");
+                if (key != "rating")
+                {
+                    copy.addItem(SourceName(from), Text(value));
+                }
             }
         }
+        copy.setCurrentIndex(-1);
+        copy.setVisible(copy.count() > 0);
         if (key == "cover" && artwork.pixmap().isNull())
         {
             // 本地展示封面与来源地址独立。离线时也可检查当前裁剪结果，不显示占位图。
@@ -389,6 +403,14 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                           info.fields.at(field.currentData().toString().toStdString()).locked);
     };
     connect(&field, &QComboBox::currentIndexChanged, &dialog, showField);
+    connect(&copy, &QComboBox::activated, &dialog,
+            [&]
+            {
+                // 只填充草稿，保留玩家确认、继续编辑或放弃的机会。
+                editor.setPlainText(copy.currentData().toString());
+                copy.setCurrentIndex(-1);
+                editor.setFocus();
+            });
     connect(&source, &QComboBox::currentIndexChanged, &dialog, reset);
     connect(&query, &QLineEdit::textEdited, &dialog, reset);
     connect(&priority, &QPushButton::clicked, &dialog,
