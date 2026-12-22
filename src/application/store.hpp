@@ -63,7 +63,7 @@ int ReleaseDay(std::string_view date);
 std::u32string TitleKey(std::string_view text);
 void CheckFilter(const LibraryFilter& filter);
 void FilterGames(Database& db, Games& games, const LibraryFilter& filter);
-void SearchGames(Database& db, Games& games, const std::string& query);
+void SearchGames(Database& db, Games& games, const std::string& query, bool exactTitle);
 DeveloperGroups ReadDevelopers(Database& db, const std::string& game);
 void ReadDisplayFields(Database& db, Games& games, const std::string& primary, const std::string& secondary,
                        bool release);

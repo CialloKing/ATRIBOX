@@ -581,6 +581,15 @@ void CheckLibrary(const fs::path& root)
                 Value(library.List("ＳＴＡＲＳ")).at(0).id == second.id &&
                 Value(library.List("42")).at(0).id == second.id,
             "offline title and ID queries");
+    LibraryView related;
+    related.exact_title = true;
+    const auto byTitle = [&](const std::string& title)
+    {
+        return Value(library.List(title, "", "", "", related));
+    };
+    Require(byTitle("ＳＴＡＲＳ").at(0).id == second.id && byTitle("Star").empty() && byTitle("42").empty() &&
+                byTitle("A").empty() && byTitle(second.id).empty(),
+            "only full titles and aliases identify related games");
     const auto traditional = Value(library.Add("體驗版"));
     Value(library.EditField(traditional.id, "original", "シュタインズ・ゲート", 1));
     Value(library.EditField(traditional.id, "aliases", "ファンタジー\nマッチャ", 2));

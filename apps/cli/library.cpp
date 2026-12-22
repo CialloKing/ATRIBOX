@@ -192,6 +192,7 @@ struct Options : std::enable_shared_from_this<Options>
         auto* list = AddOperation(game, "list");
         auto* search = AddOperation(game, "search");
         search->add_option("--query", query)->required();
+        search->add_flag("--exact-title", view.exact_title, "只匹配完整标题、译名或逐行别名");
         auto& f = view.filter;
         const auto filters = [&](CLI::App* op)
         {

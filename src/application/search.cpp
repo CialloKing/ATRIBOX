@@ -362,7 +362,7 @@ class Query
         }
     }
 
-    Match Rank(std::string_view value, bool title) const
+    Match Rank(std::string_view value, bool title, bool exactTitle) const
     {
         if (value == literal_)
         {
@@ -370,12 +370,16 @@ class Query
         }
         if (key_.empty())
         {
-            return value.find(literal_) != std::string_view::npos ? Substring : Missing;
+            return !exactTitle && value.find(literal_) != std::string_view::npos ? Substring : Missing;
         }
         const auto folded = SearchFold(value);
         if (folded == key_)
         {
             return Normalized;
+        }
+        if (exactTitle)
+        {
+            return Missing;
         }
         if (folded.find(key_) != Text::npos)
         {
@@ -446,7 +450,7 @@ std::u32string TitleKey(std::string_view text)
     return Fold(text);
 }
 
-void SearchGames(Database& db, Games& games, const std::string& query)
+void SearchGames(Database& db, Games& games, const std::string& query, bool exactTitle)
 {
     const Query search(query);
     // 复合主键以 game_id 开头。+field 让 SQLite 每部只扫描一个连续区间，
@@ -461,7 +465,7 @@ void SearchGames(Database& db, Games& games, const std::string& query)
     std::array<Games, Missing> groups;
     for (auto& game : games)
     {
-        auto best = game.id == query ? Exact : search.Rank(game.title, true);
+        auto best = !exactTitle && game.id == query ? Exact : search.Rank(game.title, true, exactTitle);
         rows.Bind(1, game.id);
         while (best != Exact && rows.Step())
         {
@@ -469,7 +473,7 @@ void SearchGames(Database& db, Games& games, const std::string& query)
             const auto text = rows.Text(1);
             if (field == "id")
             {
-                if (text == query)
+                if (!exactTitle && text == query)
                 {
                     best = Exact;
                 }
@@ -477,7 +481,8 @@ void SearchGames(Database& db, Games& games, const std::string& query)
             }
             const bool title =
                 field == "name_cn" || field == "original" || field == "english" || field == "aliases";
-            if (title && text == game.title)
+            // 浏览关联作品时，同名角色、厂商和编号都不能算作已入库。
+            if ((title && text == game.title) || (exactTitle && !title))
             {
                 continue;
             }
@@ -486,7 +491,7 @@ void SearchGames(Database& db, Games& games, const std::string& query)
             while (!lines.empty() && best != Exact)
             {
                 const auto end = lines.find('\n');
-                best = std::min(best, search.Rank(lines.substr(0, end), title));
+                best = std::min(best, search.Rank(lines.substr(0, end), title, exactTitle));
                 if (end == std::string_view::npos)
                 {
                     break;

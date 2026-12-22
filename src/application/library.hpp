@@ -70,6 +70,7 @@ struct LibraryView
     std::string developer = "";
     LibraryFilter filter = LibraryFilter();
     bool include_activity = false;
+    bool exact_title = false;
 };
 
 struct GameChanges

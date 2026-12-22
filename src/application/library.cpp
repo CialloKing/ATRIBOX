@@ -453,6 +453,10 @@ bool Library::SupportsSort(std::string_view sort)
 Result<Games> Library::List(const std::string& query, const std::string& status, const std::string& primary,
                             const std::string& secondary, const LibraryView& view) const
 {
+    if (view.exact_title && query.find_first_not_of(" \t\r\n") == query.npos)
+    {
+        return Error(2, "INVALID_QUERY", "请填写要匹配的完整标题或别名");
+    }
     if (!SupportsSort(view.sort))
     {
         return Error(2, "INVALID_SORT", "未知的作品排序字段");
@@ -507,7 +511,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                       }
                       if (!query.empty())
                       {
-                          SearchGames(db, games, query);
+                          SearchGames(db, games, query, view.exact_title);
                       }
                       return games;
                   });
