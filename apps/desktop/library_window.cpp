@@ -58,6 +58,14 @@ const auto libraryStyle = R"qss(
         padding: 0 12px; min-height: 34px;
     }
     QLineEdit { selection-background-color: #368ceb; }
+    /* 箭头区和右内边距合计保持 28px，外框只由下拉框绘制。 */
+    QComboBox { padding-right: 4px; }
+    QComboBox::drop-down { border: none; width: 24px; }
+    QComboBox::down-arrow {
+        width: 8px; height: 4px;
+        background: qconicalgradient(cx: 0.5, cy: 1, angle: 0,
+            stop: 0.16 transparent, stop: 0.19 #607894, stop: 0.31 #607894, stop: 0.34 transparent);
+    }
     QPushButton:hover, QComboBox:hover, QLineEdit:focus { border-color: #368ceb; }
     QPushButton:focus, QComboBox:focus { border-color: #619fe2; }
     QPushButton:checked, QPushButton:pressed { background: #e1f0ff; color: #1666bf; border-color: #88bdf7; }
