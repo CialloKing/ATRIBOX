@@ -21,6 +21,7 @@ void AddTree(Archive& archive, const Repository& git, const std::string& id, con
 Archive ReadArchive(const Repository& git, const Index& refs, const Main& main,
                     Diagnosis diagnosis = Diagnosis::None);
 Json Statistics(const Archive& archive);
+Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive);
 Records LocalSnapshots(Database& db, const Mapping& mapping);
 void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& add, const Mapping& mapping,
                     const Records& local, Archive& archive, int keep);
@@ -30,4 +31,5 @@ void Download(const Repository& git, const save::Objects& objects, const Mapping
               const Archive& archive, const std::string& tag);
 void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag);
 std::string Tag(const std::string& edition, const std::string& id);
+bool ParseTag(std::string_view ref, std::string& edition, std::string& id);
 } // namespace atri::sync

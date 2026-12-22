@@ -2,7 +2,7 @@
 #include "application/save_internal.hpp"
 #include "application/sync_internal.hpp"
 #include "platform/git.hpp"
-#include "sync/repository.hpp"
+#include "sync/snapshots.hpp"
 
 #include <map>
 
@@ -175,18 +175,7 @@ void CheckRemote(Database& db, const fs::path& file, Json& report, const std::st
         auto edition = item.value("edition_id", "");
         auto object = item.value("object_id", "");
         // 未纳入汇总的引用名不可信，禁止将任意文本、路径或凭据送回调用者。
-        const auto ref = item.value("ref", "");
-        const std::string_view prefix = sync::tagPrefix;
-        if (ref.starts_with(prefix) && ref.size() == prefix.size() + 73 && ref[prefix.size() + 36] == '/')
-        {
-            const auto first = ref.substr(prefix.size(), 36);
-            const auto second = ref.substr(prefix.size() + 37);
-            if (sync::Identifier(first) && sync::Identifier(second))
-            {
-                edition = first;
-                object = second;
-            }
-        }
+        sync::ParseTag(item.value("ref", ""), edition, object);
         RemoteIssue(report, id, code, false, item.value("scope", "saves"), edition, object);
     }
 }

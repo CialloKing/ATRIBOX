@@ -31,6 +31,8 @@ sync download 另接收 --id 快照 ID，可在汇总分支不可用时只读取
 
 sync inspect 返回 logical_bytes、按内容 Blob 去重的 unique_bytes、引用可达对象的本地磁盘占用 reachable_bytes 和全部缓存文件的 cache_bytes。未取得托管方统计时 remote_physical_bytes 为 null。anomalies 中 missing 表示标签缺失，mismatch 表示内容冲突，orphan 表示未被汇总确认，cleanup_pending 表示尚未清理。
 
+Git 的 scopes 以远端版本 UUID 为键。每个版本列出快照数、逻辑与去重字节数、内容 Blob 数、可达字节数和异常标签数。版本可达对象从汇总中的快照子树与该版本的受管标签共同计算，缺少标签时仍计入子树。跨版本共享的对象在各自范围内各计一次。目标总量直接从受管引用计算，包含 main 和汇总开销，不能把各版本相加代替。缓存以整个目标为单位。
+
 ## 新设备导入作品
 
 桌面打开“设置 → 从同步目标导入作品”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。

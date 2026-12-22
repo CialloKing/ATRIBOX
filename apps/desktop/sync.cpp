@@ -252,6 +252,21 @@ QString Description(const Json& stats, const QString& edition)
                  .arg(stats.at("snapshots").size())
                  .arg(stats.at("expired").size());
     const auto key = edition.toStdString();
+    if (stats.contains("scopes") && stats.at("scopes").contains(key))
+    {
+        const auto& scope = stats.at("scopes").at(key);
+        lines << QString(Ui("所选版本合计 %1    去重后 %2    可达对象 %3",
+                            "Edition total %1    Unique %2    Reachable %3",
+                            "選択した版の合計 %1    重複除外 %2    到達可能 %3"))
+                     .arg(QLocale().formattedDataSize(scope.at("logical_bytes").get<qint64>()),
+                          QLocale().formattedDataSize(scope.at("unique_bytes").get<qint64>()),
+                          QLocale().formattedDataSize(scope.at("reachable_bytes").get<qint64>()));
+    }
+    if (stats.contains("remote_physical_bytes") && stats.at("remote_physical_bytes").is_null())
+    {
+        lines << Ui("托管端实际占用未知。", "Remote physical size is unknown.",
+                    "リモートの実使用量は不明です。");
+    }
     if (stats.at("editions").contains(key))
     {
         const auto owner = stats.at("editions").at(key).get<std::string>();

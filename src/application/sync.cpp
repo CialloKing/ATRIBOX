@@ -363,7 +363,8 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     {
                         return ImportWork(db, target, main, request);
                     }
-                    auto result = Statistics(ReadArchive(git, refs, main, diagnosis));
+                    const auto archive = ReadArchive(git, refs, main, diagnosis);
+                    auto result = Statistics(archive);
                     result["repository_id"] = main.repository;
                     DescribeIdentities(main, result);
                     if (storage::ContainsPrivateData(db, result.dump()))
@@ -380,6 +381,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         return result;
                     }
                     result["reachable_bytes"] = git.Reachable(refs);
+                    result["scopes"] = GitScopes(git, refs, main, archive);
                     std::uint64_t bytes = 0;
                     for (const auto& entry : fs::recursive_directory_iterator(cache))
                     {

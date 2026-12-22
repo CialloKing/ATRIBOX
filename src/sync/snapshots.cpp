@@ -135,6 +135,29 @@ std::string Tag(const std::string& edition, const std::string& id)
     return tagPrefix + edition + "/" + id;
 }
 
+bool ParseTag(std::string_view ref, std::string& edition, std::string& id)
+{
+    if (!ref.starts_with(tagPrefix))
+    {
+        return false;
+    }
+    ref.remove_prefix(std::string_view(tagPrefix).size());
+    const auto slash = ref.find('/');
+    if (slash == ref.npos)
+    {
+        return false;
+    }
+    const std::string first(ref.substr(0, slash));
+    const std::string second(ref.substr(slash + 1));
+    if (!Identifier(first) || !Identifier(second))
+    {
+        return false;
+    }
+    edition = first;
+    id = second;
+    return true;
+}
+
 Archive ReadArchive(const Repository& git, const Index& refs, const Main& main, Diagnosis diagnosis)
 {
     Archive archive;
@@ -238,6 +261,7 @@ Json Statistics(const Archive& archive)
     {
         auto item = archive.retained.at(id);
         item["id"] = id;
+        item["kind"] = row.at("kind");
         item["device_id"] = row.at("device_id");
         item["parent_id"] = row.at("parent_id");
         item["created_at"] = row.at("created_at");
@@ -254,6 +278,65 @@ Json Statistics(const Archive& archive)
     result["logical_bytes"] = logical;
     result["unique_bytes"] = unique;
     result["content_blobs"] = objects.size();
+    return result;
+}
+
+Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive)
+{
+    struct Scope
+    {
+        std::uint64_t logical = 0;
+        std::size_t count = 0;
+        std::size_t anomalies = 0;
+        Sizes blobs;
+        Index roots;
+    };
+    std::map<std::string, Scope> scopes;
+    for (const auto& [edition, game] : main.editions)
+    {
+        scopes.try_emplace(edition);
+    }
+    for (const auto& [id, row] : archive.snapshots)
+    {
+        auto& scope = scopes.at(row.at("edition_id"));
+        scope.logical += row.at("size").get<std::uint64_t>();
+        ++scope.count;
+        const auto& blobs = archive.sizes.at(id);
+        scope.blobs.insert(blobs.begin(), blobs.end());
+        // 汇总中的子树不依赖独立标签。即使标签缺失也必须计入该版本。
+        scope.roots[id] = archive.trees.at(id);
+    }
+    std::string edition, snapshot;
+    for (const auto& [ref, oid] : refs)
+    {
+        if (ParseTag(ref, edition, snapshot))
+        {
+            scopes[edition].roots[ref] = oid;
+        }
+    }
+    for (const auto& item : archive.anomalies)
+    {
+        if (ParseTag(item.at("ref").get_ref<const std::string&>(), edition, snapshot))
+        {
+            ++scopes[edition].anomalies;
+        }
+    }
+    auto result = Json::object();
+    for (const auto& [key, scope] : scopes)
+    {
+        std::uint64_t unique = 0;
+        for (const auto& [oid, bytes] : scope.blobs)
+        {
+            unique += bytes;
+        }
+        auto& item = result[key];
+        item["snapshots"] = scope.count;
+        item["logical_bytes"] = scope.logical;
+        item["unique_bytes"] = unique;
+        item["content_blobs"] = scope.blobs.size();
+        item["tag_anomalies"] = scope.anomalies;
+        item["reachable_bytes"] = git.Reachable(scope.roots);
+    }
     return result;
 }
 
