@@ -117,7 +117,8 @@ jobs:
           $core = if ($IsWindows) { 'atribox-core.dll' } elseif ($IsMacOS) { 'libatribox-core.dylib' } else { 'libatribox-core.so' }
           if (!(Test-Path -LiteralPath "build/stage-headless/$core" -PathType Leaf)) { throw 'Missing shared core library' }
           $files = Get-ChildItem build/stage-headless -Recurse
-          if ($files | Where-Object { $_.Name -match '^(lib)?Qt[56]|^ATRIBOX(\.exe|\.app)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
+          # 保持大小写敏感，避免把 skills/atribox 目录当成 Linux 桌面程序。
+          if ($files | Where-Object { $_.Name -cmatch '^(lib)?Qt[56]|^ATRIBOX(\.exe|\.app)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
             throw 'Desktop files in headless installation'
           }
           if ($files | Where-Object Name -Match '-test(\.exe)?$') { throw 'Test executable installed' }
