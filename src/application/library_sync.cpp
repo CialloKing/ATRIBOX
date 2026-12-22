@@ -366,6 +366,10 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
         {
             ApplyWork(db, target, store, selected, work, initialized);
             item["revision"] = Revision(db, game);
+            if (group)
+            {
+                item["ok"] = true;
+            }
         }
         catch (const Error& error)
         {
@@ -373,7 +377,9 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
             {
                 throw;
             }
+            item["ok"] = false;
             item["error"]["code"] = error.code;
+            item["error"]["exit_code"] = error.exit_code;
             item["error"]["retryable"] = error.retryable;
             result["failed"] = result.at("failed").get<int>() + 1;
         }

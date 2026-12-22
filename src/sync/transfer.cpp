@@ -248,9 +248,10 @@ Json TransferStore::Block(const std::string& domain, std::string_view bytes)
     const auto digest = Digest(bytes);
     const auto context = repository + "/" + digest;
     const auto key = domain + "/" + digest;
-    auto& id = known_[key];
-    if (!id.empty())
+    std::string id;
+    if (const auto match = known_.find(key); match != known_.end())
     {
+        id = match->second;
         ++reused_;
     }
     else
@@ -279,14 +280,15 @@ Json TransferStore::Block(const std::string& domain, std::string_view bytes)
         }
         else
         {
-            ++uploaded_;
-            // 预览和执行使用同一去重结果，按压缩、加密后的实际块长统计。
-            uploadBytes_ += wire.size();
             if (!preview_)
             {
                 Put(name, wire);
             }
+            ++uploaded_;
+            uploadBytes_ += wire.size();
         }
+        // 分类内其他作品会继续传输，只有写入并回读成功的块才能供后续作品复用。
+        known_.emplace(key, id);
     }
     Json part;
     part["digest"] = digest;

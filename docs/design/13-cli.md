@@ -170,7 +170,9 @@ $plan.data
 & $cli @scope --choose note=local --sync-state $plan.data.sync_state --yes
 ```
 
-按本机分类选择时，把 `--game $game` 换成 `--collection $collection`，收藏夹使用 `favorites`。可加多个 `--exclude $game` 排除作品。分类名和成员关系不上传。预览的 items 只列允许同步的作品和字段名。隐藏、已移除及排除的作品不参与。成员、作品或目标发生变化后重新预览。确认时逐作品提交，检查 failed 和各项 error，已成功的作品不会因后续失败回滚。有冲突时单独用 --game 查看及选择版本。
+按本机分类选择时，把 `--game $game` 换成 `--collection $collection`，收藏夹使用 `favorites`。可加多个 `--exclude $game` 排除作品。分类名和成员关系不上传。预览的 items 只列允许同步的作品和字段名。隐藏、已移除及排除的作品不参与。成员、作品或目标发生变化后重新预览。有冲突时单独用 --game 查看及选择版本。
+
+确认时逐作品提交，已成功的作品不会因后续失败回滚。部分成功返回 PARTIAL_SUCCESS（退出码 12），全部失败返回 BATCH_FAILED（首个错误退出码）。从 `error.details.failed` 和 `error.details.items` 查看失败数与逐项结果。成功项带 ok 和 revision，失败项带 ok 和 error。排除已完成作品后重新预览即可重试。
 
 ## 标准存储与密钥
 
