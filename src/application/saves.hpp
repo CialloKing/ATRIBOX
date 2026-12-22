@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/library.hpp"
 
 #include <nlohmann/json.hpp>
@@ -21,18 +23,20 @@ class Saves
 {
   public:
     using Json = nlohmann::json;
-    explicit Saves(std::filesystem::path database);
-    Result<Json> Rules(const std::string& installation, bool detect = false) const;
-    Result<Json> Backup(const std::string& installation, const std::string& name = "",
-                        std::int64_t automaticEvent = 0) const;
-    Result<Json> List(const std::string& installation) const;
-    Result<Json> Compare(const std::string& installation, const std::string& from,
-                         const std::string& to) const;
-    Result<Json> Edit(const std::string& snapshot, std::int64_t revision, const Json& changes) const;
-    Result<Json> Export(const std::string& snapshot, const std::filesystem::path& directory) const;
-    Result<Json> Restore(const RestoreRequest& request) const;
-    Result<Json> Configure(const std::string& installation, const Json& rules, std::int64_t gameRevision,
-                           bool preview, bool confirmed) const;
+    ATRIBOX_API explicit Saves(std::filesystem::path database);
+    ATRIBOX_API Result<Json> Rules(const std::string& installation, bool detect = false) const;
+    ATRIBOX_API Result<Json> Backup(const std::string& installation, const std::string& name = "",
+                                    std::int64_t automaticEvent = 0) const;
+    ATRIBOX_API Result<Json> List(const std::string& installation) const;
+    ATRIBOX_API Result<Json> Compare(const std::string& installation, const std::string& from,
+                                     const std::string& to) const;
+    ATRIBOX_API Result<Json> Edit(const std::string& snapshot, std::int64_t revision,
+                                  const Json& changes) const;
+    ATRIBOX_API Result<Json> Export(const std::string& snapshot,
+                                    const std::filesystem::path& directory) const;
+    ATRIBOX_API Result<Json> Restore(const RestoreRequest& request) const;
+    ATRIBOX_API Result<Json> Configure(const std::string& installation, const Json& rules,
+                                       std::int64_t gameRevision, bool preview, bool confirmed) const;
 
   private:
     std::filesystem::path file_;

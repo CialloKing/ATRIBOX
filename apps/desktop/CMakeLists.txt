@@ -1,4 +1,4 @@
-find_package(Qt6 6.12.0 EXACT REQUIRED COMPONENTS Widgets Concurrent)
+find_package(Qt6 6.12.0 EXACT REQUIRED GLOBAL COMPONENTS Widgets Concurrent)
 
 add_library(atribox-desktop STATIC
     artwork.cpp batch_edit.cpp batch_metadata.cpp collections.cpp commands.cpp cover_editor.cpp
@@ -13,33 +13,43 @@ target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Q
 qt_add_executable(AtriBox WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(AtriBox PRIVATE atribox-desktop)
 set_target_properties(AtriBox PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+atribox_copy_runtime_dlls(AtriBox)
 
-install(TARGETS AtriBox RUNTIME DESTINATION . BUNDLE DESTINATION .)
+install(TARGETS AtriBox
+    RUNTIME_DEPENDENCY_SET atribox-runtime
+    RUNTIME DESTINATION .
+    BUNDLE DESTINATION .)
 # 月幕等来源提供 WebP 封面，部署时只带界面实际使用的插件。
 if(NOT TARGET Qt6::QWebpPlugin)
     message(FATAL_ERROR "Install Qt Image Formats or run cmake -P cmake/prepare-qt.cmake")
 endif()
 if(WIN32)
     # Windows 便携模式要求程序、Qt DLL 与 portable.flag 同目录。
-    install(FILES $<TARGET_FILE:Qt6::Core> $<TARGET_FILE:Qt6::Gui> $<TARGET_FILE:Qt6::Widgets>
-                  $<TARGET_FILE:Qt6::Concurrent> DESTINATION .)
     install(FILES $<TARGET_FILE:Qt6::QWindowsIntegrationPlugin> DESTINATION platforms)
     install(FILES $<TARGET_FILE:Qt6::QJpegPlugin> $<TARGET_FILE:Qt6::QWebpPlugin> DESTINATION imageformats)
     install(FILES qt.conf DESTINATION .)
 else()
-    # 开发安装使用构建时的 Qt SDK，保留其库搜索路径。
-    set_property(TARGET AtriBox PROPERTY INSTALL_RPATH "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
+    # 开发安装可复用 SDK，同时从安装目录载入共享核心和 vcpkg 运行库。
+    if(APPLE)
+        set_property(TARGET AtriBox APPEND PROPERTY INSTALL_RPATH "@executable_path/../../../")
+    endif()
+    set_property(TARGET AtriBox APPEND PROPERTY INSTALL_RPATH "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS}")
 endif()
 
 if(BUILD_TESTING)
     add_executable(atribox-desktop-test "${PROJECT_SOURCE_DIR}/tests/desktop.cpp")
+    # 与各程序共用构建目录中的运行库，避免为测试复制另一套间接依赖。
+    set_target_properties(atribox-desktop-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
     target_link_libraries(atribox-desktop-test PRIVATE atribox-desktop)
+    atribox_copy_runtime_dlls(atribox-desktop-test)
     add_test(NAME desktop.library COMMAND atribox-desktop-test "$<TARGET_FILE:atribox-cli>")
     set_tests_properties(desktop.library PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 20)
     if(WIN32)
+        # Qt DLL 与程序同目录后，离屏插件仍从开发 SDK 读取。
         set_tests_properties(desktop.library PROPERTIES
-            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+            ENVIRONMENT_MODIFICATION
+                "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;QT_PLUGIN_PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}")
     endif()
 endif()

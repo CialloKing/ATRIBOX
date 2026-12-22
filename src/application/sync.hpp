@@ -1,4 +1,6 @@
 #pragma once
+
+#include "core/export.hpp"
 #include "core/result.hpp"
 #include <filesystem>
 #include <nlohmann/json.hpp>
@@ -44,16 +46,18 @@ class Sync
 {
   public:
     using Json = nlohmann::json;
-    explicit Sync(std::filesystem::path database);
-    Result<Json> Add(const std::string& name, const std::string& url, int keep, bool confirmed,
-                     const RemoteOptions& options = RemoteOptions()) const;
-    static Result<Json> Key(const std::filesystem::path& output, const std::filesystem::path& recovery,
-                            const std::filesystem::path& source, bool confirmed);
-    Result<Json> List() const;
-    Result<Json> Remove(const std::string& name, bool confirmed) const;
-    Result<Json> Inspect(const std::string& name) const;
-    Result<Json> Batch(const std::vector<std::string>& names, const SyncRequest& request, bool retry) const;
-    Result<Json> Run(const SyncRequest& request) const;
+    ATRIBOX_API explicit Sync(std::filesystem::path database);
+    ATRIBOX_API Result<Json> Add(const std::string& name, const std::string& url, int keep, bool confirmed,
+                                 const RemoteOptions& options = RemoteOptions()) const;
+    ATRIBOX_API static Result<Json> Key(const std::filesystem::path& output,
+                                        const std::filesystem::path& recovery,
+                                        const std::filesystem::path& source, bool confirmed);
+    ATRIBOX_API Result<Json> List() const;
+    ATRIBOX_API Result<Json> Remove(const std::string& name, bool confirmed) const;
+    ATRIBOX_API Result<Json> Inspect(const std::string& name) const;
+    ATRIBOX_API Result<Json> Batch(const std::vector<std::string>& names, const SyncRequest& request,
+                                   bool retry) const;
+    ATRIBOX_API Result<Json> Run(const SyncRequest& request) const;
 
   private:
     std::filesystem::path file_;

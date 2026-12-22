@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
+if(POLICY CMP0207)
+    cmake_policy(SET CMP0207 NEW)
+endif()
 project(AtriBox VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -6,6 +9,23 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
 option(ATRIBOX_DESKTOP "Build the Qt desktop application" OFF)
+
+if(APPLE)
+    set(CMAKE_INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+    set(CMAKE_INSTALL_RPATH "$ORIGIN")
+endif()
+
+function(atribox_copy_runtime_dlls target)
+    if(WIN32)
+        # CTest launches binaries directly, so keep their shared dependencies beside the executable.
+        add_custom_command(TARGET "${target}" POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                $<TARGET_RUNTIME_DLLS:${target}> "$<TARGET_FILE_DIR:${target}>"
+            COMMAND_EXPAND_LISTS
+            VERBATIM)
+    endif()
+endfunction()
 
 find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(blake3 CONFIG REQUIRED)
@@ -24,7 +44,7 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-add_library(atribox-core STATIC
+add_library(atribox-core SHARED
     src/application/approval.cpp
     src/application/audit.cpp
     src/application/automation.cpp
@@ -86,11 +106,20 @@ add_library(atribox-core STATIC
     src/sync/transfer.cpp
     src/sync/catalog.cpp
 )
+set_target_properties(atribox-core PROPERTIES
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN ON)
+atribox_copy_runtime_dlls(atribox-core)
 target_include_directories(atribox-core PUBLIC src)
-target_compile_definitions(atribox-core PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
-target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json
-                      PRIVATE unofficial::sqlite3::sqlite3 CURL::libcurl BLAKE3::blake3
-                              pugixml::pugixml unofficial-sodium::sodium zstd::libzstd_static)
+target_compile_definitions(atribox-core PRIVATE ATRIBOX_CORE_BUILD ATRIBOX_VERSION="${PROJECT_VERSION}")
+# Database 的公开 RAII 类型使用 SQLite 句柄删除器，调用者也需要相应头文件和导入库。
+target_link_libraries(atribox-core PUBLIC nlohmann_json::nlohmann_json unofficial::sqlite3::sqlite3
+                      PRIVATE CURL::libcurl BLAKE3::blake3
+                              pugixml::pugixml unofficial-sodium::sodium zstd::libzstd)
+install(TARGETS atribox-core
+    RUNTIME_DEPENDENCY_SET atribox-runtime
+    RUNTIME DESTINATION .
+    LIBRARY DESTINATION .)
 if(WIN32)
     target_link_libraries(atribox-core PRIVATE winhttp version crypt32)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/application/presets_windows.cpp
@@ -100,7 +129,8 @@ if(WIN32)
                                         src/application/worker_windows.cpp src/application/watch_windows.cpp)
     add_executable(atriboxd apps/daemon/main.cpp)
     target_link_libraries(atriboxd PRIVATE atribox-core CLI11::CLI11)
-    install(TARGETS atriboxd RUNTIME DESTINATION .)
+    atribox_copy_runtime_dlls(atriboxd)
+    install(TARGETS atriboxd RUNTIME_DEPENDENCY_SET atribox-runtime RUNTIME DESTINATION .)
 elseif(UNIX)
     target_sources(atribox-core PRIVATE src/application/launch_posix.cpp src/platform/process_posix.cpp)
 endif()
@@ -110,7 +140,8 @@ add_executable(atribox-cli apps/cli/main.cpp apps/cli/metadata.cpp apps/cli/sess
                            apps/cli/worker.cpp apps/cli/mcp.cpp apps/cli/runtime.cpp apps/cli/output.cpp)
 target_link_libraries(atribox-cli PRIVATE atribox-core CLI11::CLI11 nlohmann_json::nlohmann_json)
 target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSION}")
-install(TARGETS atribox-cli RUNTIME DESTINATION .)
+atribox_copy_runtime_dlls(atribox-cli)
+install(TARGETS atribox-cli RUNTIME_DEPENDENCY_SET atribox-runtime RUNTIME DESTINATION .)
 install(FILES LICENSE docs/design/13-cli.md docs/design/14-mcp.md docs/design/15-agent.md
               docs/design/16-error-recovery.md DESTINATION .)
 install(FILES src/core/unihan/LICENSE.txt DESTINATION licenses RENAME Unicode-17.0.0.txt)
@@ -124,17 +155,46 @@ if(ATRIBOX_DESKTOP)
     add_subdirectory(apps/desktop)
 endif()
 
+set(_atribox_runtime_directories
+    "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin"
+    "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib")
+set(_atribox_pre_exclude_regexes)
+set(_atribox_post_exclude_regexes)
+if(WIN32)
+    list(APPEND _atribox_pre_exclude_regexes "api-ms-" "ext-ms-")
+    list(APPEND _atribox_post_exclude_regexes ".*[Ss]ystem32.*" ".*[Ww]indows/SysWOW64/.*")
+elseif(APPLE)
+    list(APPEND _atribox_post_exclude_regexes "^/System/Library/.*" "^/usr/lib/.*")
+else()
+    list(APPEND _atribox_post_exclude_regexes "^/lib/.*" "^/usr/lib/.*")
+endif()
+if(ATRIBOX_DESKTOP)
+    list(APPEND _atribox_runtime_directories "$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
+install(RUNTIME_DEPENDENCY_SET atribox-runtime
+    PRE_EXCLUDE_REGEXES ${_atribox_pre_exclude_regexes}
+    POST_EXCLUDE_REGEXES ${_atribox_post_exclude_regexes}
+    DIRECTORIES ${_atribox_runtime_directories}
+    RUNTIME DESTINATION .
+    LIBRARY DESTINATION .
+    FRAMEWORK DESTINATION .)
+
 if(BUILD_TESTING)
     add_executable(atribox-library-test tests/library.cpp)
     target_link_libraries(atribox-library-test PRIVATE atribox-core)
+    atribox_copy_runtime_dlls(atribox-library-test)
+    add_test(NAME library.lifecycle COMMAND atribox-library-test)
     if(WIN32)
         add_dependencies(atribox-library-test atriboxd)
+        # 启动测试会把自身复制为临时游戏程序，子进程仍需找到构建目录中的共享库。
+        set_tests_properties(library.lifecycle PROPERTIES
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:atribox-core>")
     endif()
-    add_test(NAME library.lifecycle COMMAND atribox-library-test)
     if(UNIX)
         add_executable(atribox-launch-fixture tests/launch_fixture.cpp)
         add_executable(atribox-launch-test tests/launch.cpp)
         target_link_libraries(atribox-launch-test PRIVATE atribox-core)
+        atribox_copy_runtime_dlls(atribox-launch-test)
         add_dependencies(atribox-launch-test atribox-launch-fixture)
         add_test(NAME launch.lifecycle COMMAND atribox-launch-test $<TARGET_FILE:atribox-launch-fixture>)
         set_tests_properties(launch.lifecycle PROPERTIES TIMEOUT 15)

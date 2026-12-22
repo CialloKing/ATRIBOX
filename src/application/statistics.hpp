@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/library.hpp"
 #include <nlohmann/json.hpp>
 
@@ -13,6 +15,6 @@ struct YearFilter
     std::string game;
 };
 
-Result<nlohmann::json> Statistics(const Library& library, const YearFilter& filter);
-std::string FormatReport(const nlohmann::json& report, const std::string& format);
+ATRIBOX_API Result<nlohmann::json> Statistics(const Library& library, const YearFilter& filter);
+ATRIBOX_API std::string FormatReport(const nlohmann::json& report, const std::string& format);
 } // namespace atri

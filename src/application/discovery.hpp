@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/library.hpp"
 
 namespace atri
@@ -33,10 +35,10 @@ struct ScanResult
     std::vector<std::string> skipped;
 };
 
-Result<ScanResult> Discover(const Library& library, const ScanOptions& options);
+ATRIBOX_API Result<ScanResult> Discover(const Library& library, const ScanOptions& options);
 // 单作品导入只对唯一或已挑选的程序做完整识别。多候选时用原目录和选中的路径再次调用。
-Result<ScanResult> DiscoverGame(const Library& library, const std::filesystem::path& root,
-                                const std::filesystem::path& program = {});
+ATRIBOX_API Result<ScanResult> DiscoverGame(const Library& library, const std::filesystem::path& root,
+                                            const std::filesystem::path& program = {});
 #ifdef _WIN32
 struct WatchedRoot
 {
@@ -46,8 +48,8 @@ struct WatchedRoot
     std::vector<std::string> pending;
 };
 using WatchedRoots = std::vector<WatchedRoot>;
-Result<WatchedRoots> Watches(const Library& library);
-Result<std::string> Watch(const Library& library, const ScanOptions& options);
-Result<bool> Unwatch(const Library& library, const std::string& id);
+ATRIBOX_API Result<WatchedRoots> Watches(const Library& library);
+ATRIBOX_API Result<std::string> Watch(const Library& library, const ScanOptions& options);
+ATRIBOX_API Result<bool> Unwatch(const Library& library, const std::string& id);
 #endif
 } // namespace atri

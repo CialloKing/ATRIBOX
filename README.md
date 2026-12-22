@@ -32,6 +32,10 @@ ctest --preset windows-release
 | Linux x64 | `linux-release` | `linux-desktop` |
 | macOS Apple Silicon | `macos-release` | `macos-desktop` |
 
+三个平台的预设均使用动态链接 vcpkg triplet。`atribox-core` 作为共享库供 CLI、Windows 后台和桌面程序共同使用。安装阶段收集程序实际依赖的共享库，Windows 候选包将它们与程序放在同一目录。可执行文件和共享库按版本成套交付，升级时一并替换。
+
+从旧版静态构建目录切换时，首次配置加 `--fresh`，清除旧依赖路径缓存。
+
 ## Linux 和 macOS 桌面
 
 在 Ubuntu 24.04 安装构建工具和 Qt 所需的系统库。仅构建无界面版时可以省略第二条命令。
@@ -54,7 +58,7 @@ ctest --preset "$preset"
 cmake --install "build/$preset" --prefix "build/stage-$preset"
 ```
 
-运行 `build/stage-linux-desktop/AtriBox` 或打开 `build/stage-macos-desktop/AtriBox.app`。开发安装依赖原位置的 Qt SDK。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
+运行 `build/stage-linux-desktop/AtriBox` 或打开 `build/stage-macos-desktop/AtriBox.app`。开发安装会收集 vcpkg 共享库，Qt SDK 和相应插件仍需保留原位置。桌面与 CLI 共用 `$XDG_DATA_HOME/atribox`，未设置时使用 `$HOME/.local/share/atribox`，也可用 `--data-dir` 指定档案。
 
 Linux 和 macOS 可整理作品、查看会话、直接启动已登记的本机程序、手动备份和导出快照、管理同步目标。扫描仍识别 Windows 游戏目录和 `.exe`。Steam 协议启动、具名启动方案、进程计时、目录监听、自动备份、窗口截图、注册表和覆盖恢复依赖 Windows。Linux 和 macOS 的直接启动不会自动创建会话或计时。
 

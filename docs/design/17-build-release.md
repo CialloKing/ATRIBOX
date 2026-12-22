@@ -6,11 +6,12 @@ C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用�
 
 [构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets 与 Concurrent。Windows 两种预设都带游戏监控后台。`cmake -P cmake/prepare-qt.cmake` 按主机下载并校验 Qt Base 和 Qt Image Formats 6.12.0，Linux 另外准备 ICU。也可将 `QTDIR` 指向已有的对应 SDK。
 
-Linux 的 `AtriBox` 和 macOS 的 `AtriBox.app` 在开发安装时保留 SDK 库搜索路径，需要保留相应 SDK。Windows 开发安装目录按 CMake 导入目标收集 Core、Gui、Widgets、Concurrent、Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
+Linux 的 `AtriBox` 和 macOS 的 `AtriBox.app` 在开发安装时保留 SDK 库搜索路径，需要保留相应 Qt SDK 和插件。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录还会收集 Core、Gui、Widgets、Concurrent、Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
 
 Windows 配置和增量构建使用同一控制台编码。输入、输出代码页不一致时，Ninja 可能无法识别本地化的 MSVC 头文件列表。若 `ninja -C build/windows-desktop -t deps` 对包含头文件的目标显示零依赖，可在开发者终端执行 `chcp.com 65001`，再用 `cmake --preset windows-desktop --fresh` 和 `cmake --build --preset windows-desktop --clean-first` 重建依赖。
 
-- CI 在 Windows Server 2022 x64、Ubuntu 24.04 x64 和 macOS 26 ARM64 分别编译、测试和安装两种预设。三个平台均运行 Qt 离屏交互测试。Windows Release 采用链接时优化与未使用代码消除，按各程序合计大小评估重复链接。Qt 用动态库，其他依赖优先静态，符号独立。不使用 UPX。
+- CI 在 Windows Server 2022 x64、Ubuntu 24.04 x64 和 macOS 26 ARM64 分别编译、测试和安装两种预设。三个平台均运行 Qt 离屏交互测试。Windows、Linux 和 macOS 使用动态 vcpkg 依赖。`atribox-core` 构建为共享库，由 CLI、Windows 后台和 Qt 桌面复用，减少重复链接。Windows Release 仍采用链接时优化与未使用代码消除。不使用 UPX。
+- 核心库只显式导出入口共用的接口，内部实现默认隐藏。可执行文件和共享库使用相同编译器、运行库和版本成套交付，更新时一并替换，不承诺独立的跨版本 C++ ABI。
 - 主要测试入口为 Application API，使用临时真实数据库、文件和隔离 Git 远端。CLI 检查退出码和 JSON，MCP 检查协议边界，GUI 检查启动与关键交互。保留风险高的回归，不测简单访问器。测试目标独立，禁止进包。
 - 记录机器、缓存状态、样本量和重复测量结果。初始目标为冷启动 2 秒、热启动 800 毫秒、CLI 简单查询 100 毫秒以内。基础检索 1000 款 50 毫秒、10000 款 200 毫秒以内。后台空闲 CPU 0.2% 和内存 30 MiB，GUI 空闲内存 150 MiB。完整便携 ZIP 争取 50 MiB 内，无 GUI ZIP 争取 15 MiB 内。这些数值是目标。
 
@@ -48,7 +49,7 @@ Windows 配置和增量构建使用同一控制台编码。输入、输出代码
 powershell.exe -NoProfile -File .\packaging\windows\verify.ps1 -Packages build\packages
 ```
 
-打包使用 windeployqt、指定的 Windows 和 JPEG 插件以及应用目录内的 MSVC 运行库。附依赖版本、许可证和桌面 Qt SBOM。解压后逐文件核对 SHA256，生成 `SHA256SUMS.txt`。Git 同步需要另装 Git。GitHub Actions 日常运行构建与测试，手动运行工作流时增加 Windows 打包、验收和候选包归档。正式发布需要另行授权。
+打包使用 windeployqt、指定的 Windows 和 JPEG 插件、共享核心与 vcpkg 运行库以及应用目录内的 MSVC 运行库。附依赖版本、许可证和桌面 Qt SBOM。解压后逐文件核对 SHA256，生成 `SHA256SUMS.txt`。Git 同步需要另装 Git。GitHub Actions 日常运行构建与测试，手动运行工作流时增加 Windows 打包、验收和候选包归档。正式发布需要另行授权。
 
 验收脚本仅适用于未安装 AtriBox 的测试机。默认校验三包哈希，限制 PATH 为系统目录，使用临时档案测试启动、备份和恢复，执行当前用户安装与卸载并核对测试数据库哈希。脚本输出日志和临时文件路径。
 

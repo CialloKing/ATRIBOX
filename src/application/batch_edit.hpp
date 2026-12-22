@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/library.hpp"
 
 namespace atri
@@ -34,6 +36,6 @@ struct EditRow
 };
 
 using EditRows = std::vector<EditRow>;
-Result<EditRows> EditSelection(const Library& library, const std::vector<EditTarget>& targets,
-                               const BatchChange& change, bool preview);
+ATRIBOX_API Result<EditRows> EditSelection(const Library& library, const std::vector<EditTarget>& targets,
+                                           const BatchChange& change, bool preview);
 } // namespace atri

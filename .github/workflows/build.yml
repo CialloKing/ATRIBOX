@@ -82,6 +82,8 @@ jobs:
           cmake --build --preset $release
           ctest --preset $release
           cmake --install "build/$release" --prefix build/stage
+          $core = if ($IsWindows) { 'atribox-core.dll' } elseif ($IsMacOS) { 'libatribox-core.dylib' } else { 'libatribox-core.so' }
+          if (!(Test-Path -LiteralPath "build/stage/$core" -PathType Leaf)) { throw 'Missing shared core library' }
           & "./build/stage/atribox-cli" agent capabilities --json
 
           cmake -P cmake/prepare-qt.cmake
@@ -91,6 +93,8 @@ jobs:
           cmake --build --preset $desktop
           ctest --preset $desktop
           cmake --install "build/$desktop" --prefix build/stage-desktop
+          if (!(Test-Path -LiteralPath "build/stage-desktop/$core" -PathType Leaf)) { throw 'Missing shared core library' }
+          & "./build/stage-desktop/atribox-cli" version --json
           if (Get-ChildItem build/stage-desktop -File -Recurse -Include '*-test','*-test.exe') {
             throw 'Test executable installed'
           }
@@ -99,7 +103,7 @@ jobs:
             $app = if ($IsMacOS) { 'AtriBox.app/Contents/MacOS/AtriBox' } else { 'AtriBox' }
             & "./build/stage-desktop/$app" --help
           } else {
-            foreach ($file in 'AtriBox.exe','atribox-cli.exe','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
+            foreach ($file in 'AtriBox.exe','atribox-cli.exe','atribox-core.dll','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
               if (!(Test-Path "build/stage-desktop/$file")) { throw "Missing $file" }
             }
             if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {

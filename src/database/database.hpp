@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -9,8 +11,8 @@
 
 namespace atri
 {
-int DatabaseSchemaId();
-std::string NewId();
+ATRIBOX_API int DatabaseSchemaId();
+ATRIBOX_API std::string NewId();
 
 enum class Access
 {
@@ -22,13 +24,13 @@ enum class Access
 class Statement
 {
   public:
-    Statement(sqlite3* db, const char* sql);
-    void Bind(int index, const std::string& value);
-    void Bind(int index, std::int64_t value);
-    bool Step();
-    void Reset();
-    std::string Text(int column) const;
-    std::int64_t Number(int column) const;
+    ATRIBOX_API Statement(sqlite3* db, const char* sql);
+    ATRIBOX_API void Bind(int index, const std::string& value);
+    ATRIBOX_API void Bind(int index, std::int64_t value);
+    ATRIBOX_API bool Step();
+    ATRIBOX_API void Reset();
+    ATRIBOX_API std::string Text(int column) const;
+    ATRIBOX_API std::int64_t Number(int column) const;
 
   private:
     std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> stmt_;
@@ -39,13 +41,13 @@ class Database
     friend class Transaction;
 
   public:
-    Database(const std::filesystem::path& file, Access access);
-    std::filesystem::path File() const;
-    Statement Prepare(const char* sql);
-    void Execute(const char* sql);
-    std::int64_t Changes() const;
-    void BackupTo(const std::filesystem::path& destination);
-    void Verify(bool full);
+    ATRIBOX_API Database(const std::filesystem::path& file, Access access);
+    ATRIBOX_API std::filesystem::path File() const;
+    ATRIBOX_API Statement Prepare(const char* sql);
+    ATRIBOX_API void Execute(const char* sql);
+    ATRIBOX_API std::int64_t Changes() const;
+    ATRIBOX_API void BackupTo(const std::filesystem::path& destination);
+    ATRIBOX_API void Verify(bool full);
 
   private:
     std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)> db_;
@@ -55,11 +57,11 @@ class Database
 class Transaction
 {
   public:
-    explicit Transaction(Database& database, Access mode = Access::Write);
-    ~Transaction();
+    ATRIBOX_API explicit Transaction(Database& database, Access mode = Access::Write);
+    ATRIBOX_API ~Transaction();
     Transaction(const Transaction&) = delete;
     Transaction& operator=(const Transaction&) = delete;
-    void Commit();
+    ATRIBOX_API void Commit();
 
   private:
     Database& database_;

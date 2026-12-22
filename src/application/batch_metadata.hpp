@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/library.hpp"
 
 #include <functional>
@@ -23,10 +25,10 @@ struct BatchQuery
     std::string external_id;
 };
 
-bool BatchSourceAvailable(const std::string& site);
-Result<Subjects> BatchLookup(const Library& library, const BatchQuery& query,
-                             const MetadataRequests& requests);
-const std::vector<std::string>& FillFields();
-Subjects SelectFill(const Metadata& current, const Subjects& subjects, const std::set<std::string>& fields,
-                    bool missingOnly);
+ATRIBOX_API bool BatchSourceAvailable(const std::string& site);
+ATRIBOX_API Result<Subjects> BatchLookup(const Library& library, const BatchQuery& query,
+                                         const MetadataRequests& requests);
+ATRIBOX_API const std::vector<std::string>& FillFields();
+ATRIBOX_API Subjects SelectFill(const Metadata& current, const Subjects& subjects,
+                                const std::set<std::string>& fields, bool missingOnly);
 } // namespace atri

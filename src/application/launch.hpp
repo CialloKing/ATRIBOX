@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/library.hpp"
 
 namespace atri
@@ -37,7 +39,9 @@ struct LaunchInfo
 };
 
 #if defined(_WIN32) || defined(__unix__) || defined(__APPLE__)
-Result<RunState> GameState(const Library& library, const std::string& installation, bool activate = false);
-Result<LaunchInfo> Launch(const Library& library, const std::string& id, const LaunchRequest& request);
+ATRIBOX_API Result<RunState> GameState(const Library& library, const std::string& installation,
+                                       bool activate = false);
+ATRIBOX_API Result<LaunchInfo> Launch(const Library& library, const std::string& id,
+                                      const LaunchRequest& request);
 #endif
 } // namespace atri

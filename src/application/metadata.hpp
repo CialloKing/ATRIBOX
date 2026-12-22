@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "core/result.hpp"
 
 #include <cstdint>
@@ -40,13 +42,14 @@ struct Metadata
 
 using Subjects = std::vector<Subject>;
 using SourceOrder = std::map<std::string, std::vector<std::string>>;
-const SourceOrder& DefaultSourceOrder();
-SourceOrder ReadSourceOrder(const std::filesystem::path& file);
-Result<SourceOrder> SaveSourceOrder(const std::filesystem::path& file, const SourceOrder& order);
-Metadata MergeMetadata(Metadata data, const SourceOrder& order, const Subjects& subjects = Subjects());
-const std::vector<std::string>& MetadataFields();
-bool ValidExternalId(const std::string& source, const std::string& id);
-Result<Subjects> SearchSubjects(const std::string& source, const std::string& query);
-Result<Subject> FetchSubject(const std::string& source, const std::string& externalId);
-Result<std::string> FetchCover(const std::string& url);
+ATRIBOX_API const SourceOrder& DefaultSourceOrder();
+ATRIBOX_API SourceOrder ReadSourceOrder(const std::filesystem::path& file);
+ATRIBOX_API Result<SourceOrder> SaveSourceOrder(const std::filesystem::path& file, const SourceOrder& order);
+ATRIBOX_API Metadata MergeMetadata(Metadata data, const SourceOrder& order,
+                                   const Subjects& subjects = Subjects());
+ATRIBOX_API const std::vector<std::string>& MetadataFields();
+ATRIBOX_API bool ValidExternalId(const std::string& source, const std::string& id);
+ATRIBOX_API Result<Subjects> SearchSubjects(const std::string& source, const std::string& query);
+ATRIBOX_API Result<Subject> FetchSubject(const std::string& source, const std::string& externalId);
+ATRIBOX_API Result<std::string> FetchCover(const std::string& url);
 } // namespace atri

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "core/result.hpp"
 #include "platform/process.hpp"
 #include <nlohmann/json.hpp>
@@ -27,8 +29,8 @@ struct WorkerStatus
 };
 
 #ifdef _WIN32
-Result<WorkerStatus> ControlWorker(const std::filesystem::path& file, WorkerAction action,
-                                   const nlohmann::json& payload = nlohmann::json::object());
-Result<bool> RunWorker(const std::filesystem::path& file, bool persistent);
+ATRIBOX_API Result<WorkerStatus> ControlWorker(const std::filesystem::path& file, WorkerAction action,
+                                               const nlohmann::json& payload = nlohmann::json::object());
+ATRIBOX_API Result<bool> RunWorker(const std::filesystem::path& file, bool persistent);
 #endif
 } // namespace atri

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/metadata.hpp"
 
 #include <filesystem>
@@ -22,12 +24,12 @@ struct MatchEvidence
     Evidence release = Evidence::Unknown;
     bool differentEdition = false;
     bool differentOriginal = false;
-    int Rank() const;
+    ATRIBOX_API int Rank() const;
 };
 
-MatchEvidence CompareSubjects(const Subject& selected, const Subject& candidate);
-std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
-                                       const std::filesystem::path& selected,
-                                       const std::filesystem::path& folder = {});
-std::optional<std::size_t> UniqueTitleMatch(const Subjects& matches, const std::string& title);
+ATRIBOX_API MatchEvidence CompareSubjects(const Subject& selected, const Subject& candidate);
+ATRIBOX_API std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
+                                                   const std::filesystem::path& selected,
+                                                   const std::filesystem::path& folder = {});
+ATRIBOX_API std::optional<std::size_t> UniqueTitleMatch(const Subjects& matches, const std::string& title);
 } // namespace atri

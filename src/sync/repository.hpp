@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "platform/git.hpp"
 
 #include <filesystem>
@@ -12,7 +14,7 @@ inline constexpr auto mainRef = "refs/heads/main";
 inline constexpr auto savesRef = "refs/heads/saves";
 inline constexpr auto tagPrefix = "refs/tags/saves/";
 
-bool Identifier(const std::string& value);
+ATRIBOX_API bool Identifier(const std::string& value);
 void Require(bool condition);
 std::string Lookup(const Index& index, const std::string& key);
 std::string GitLocation(const std::string& location);

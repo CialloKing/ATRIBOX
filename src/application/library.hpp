@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/metadata.hpp"
 
 #include <cstdint>
@@ -82,38 +84,42 @@ using DeveloperGroups = std::map<std::string, std::set<std::string>>;
 class Library
 {
   public:
-    static bool SupportsSort(std::string_view sort);
-    explicit Library(std::filesystem::path file);
-    const std::filesystem::path& File() const;
-    Result<Game> Add(std::string title, std::string edition = "默认版",
-                     const std::filesystem::path& executable = "", const std::string& steamAppId = "",
-                     const std::optional<Subject>& confirmedSubject = std::nullopt) const;
-    Result<Game> Add(std::string title, std::string edition, const std::filesystem::path& executable,
-                     const std::string& steamAppId, const Subjects& confirmedSubjects) const;
-    Result<Game> Install(const std::string& id, const std::string& edition,
-                         const std::filesystem::path& executable,
-                         std::optional<std::int64_t> expected_revision, const std::string& steamAppId = "",
-                         const Subjects& confirmedSubjects = Subjects()) const;
-    Result<Game> Relocate(const std::string& id, const std::string& installationId,
-                          const std::filesystem::path& executable, std::int64_t expected_revision,
-                          bool preview, bool confirmed) const;
-    Result<Games> List(const std::string& query = "", const std::string& status = "",
-                       const std::string& primary = "", const std::string& secondary = "",
-                       const LibraryView& view = LibraryView()) const;
-    Result<DeveloperGroups> Developers(const std::string& game = "") const;
-    Result<std::string> ActivityStamp() const;
-    Result<Game> Show(const std::string& id,
-                      std::optional<std::int64_t> expected_revision = std::nullopt) const;
-    Result<Game> Update(const std::string& id, const GameChanges& changes) const;
-    Result<Game> Remove(const std::string& id, std::optional<std::int64_t> expected_revision, bool preview,
-                        bool confirmed) const;
-    Result<Metadata> GetMetadata(const std::string& id) const;
-    Result<Metadata> ApplySubject(const std::string& id, const Subject& subject,
-                                  std::int64_t expected_revision, bool confirmed) const;
-    Result<Metadata> ApplySubjects(const std::string& id, const Subjects& subjects,
-                                   std::int64_t expected_revision, bool confirmed) const;
-    Result<Metadata> EditField(const std::string& id, const std::string& field,
-                               const std::optional<std::string>& value, std::int64_t expected_revision) const;
+    ATRIBOX_API static bool SupportsSort(std::string_view sort);
+    ATRIBOX_API explicit Library(std::filesystem::path file);
+    ATRIBOX_API const std::filesystem::path& File() const;
+    ATRIBOX_API Result<Game> Add(std::string title, std::string edition = "默认版",
+                                 const std::filesystem::path& executable = "",
+                                 const std::string& steamAppId = "",
+                                 const std::optional<Subject>& confirmedSubject = std::nullopt) const;
+    ATRIBOX_API Result<Game> Add(std::string title, std::string edition,
+                                 const std::filesystem::path& executable, const std::string& steamAppId,
+                                 const Subjects& confirmedSubjects) const;
+    ATRIBOX_API Result<Game> Install(const std::string& id, const std::string& edition,
+                                     const std::filesystem::path& executable,
+                                     std::optional<std::int64_t> expected_revision,
+                                     const std::string& steamAppId = "",
+                                     const Subjects& confirmedSubjects = Subjects()) const;
+    ATRIBOX_API Result<Game> Relocate(const std::string& id, const std::string& installationId,
+                                      const std::filesystem::path& executable, std::int64_t expected_revision,
+                                      bool preview, bool confirmed) const;
+    ATRIBOX_API Result<Games> List(const std::string& query = "", const std::string& status = "",
+                                   const std::string& primary = "", const std::string& secondary = "",
+                                   const LibraryView& view = LibraryView()) const;
+    ATRIBOX_API Result<DeveloperGroups> Developers(const std::string& game = "") const;
+    ATRIBOX_API Result<std::string> ActivityStamp() const;
+    ATRIBOX_API Result<Game> Show(const std::string& id,
+                                  std::optional<std::int64_t> expected_revision = std::nullopt) const;
+    ATRIBOX_API Result<Game> Update(const std::string& id, const GameChanges& changes) const;
+    ATRIBOX_API Result<Game> Remove(const std::string& id, std::optional<std::int64_t> expected_revision,
+                                    bool preview, bool confirmed) const;
+    ATRIBOX_API Result<Metadata> GetMetadata(const std::string& id) const;
+    ATRIBOX_API Result<Metadata> ApplySubject(const std::string& id, const Subject& subject,
+                                              std::int64_t expected_revision, bool confirmed) const;
+    ATRIBOX_API Result<Metadata> ApplySubjects(const std::string& id, const Subjects& subjects,
+                                               std::int64_t expected_revision, bool confirmed) const;
+    ATRIBOX_API Result<Metadata> EditField(const std::string& id, const std::string& field,
+                                           const std::optional<std::string>& value,
+                                           std::int64_t expected_revision) const;
 
   private:
     std::filesystem::path file_;

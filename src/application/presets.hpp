@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/library.hpp"
 #include <nlohmann/json.hpp>
 
@@ -23,11 +25,12 @@ class LaunchPresets
     {
     }
 
-    Result<Json> List() const;
-    Result<Json> Show(const std::string& id) const;
-    Result<Json> Import(const Json& definition, std::int64_t revision, const std::string& replace = "") const;
-    Result<Json> Change(PresetChange action, const std::string& id, std::int64_t revision,
-                        const std::string& review = "") const;
+    ATRIBOX_API Result<Json> List() const;
+    ATRIBOX_API Result<Json> Show(const std::string& id) const;
+    ATRIBOX_API Result<Json> Import(const Json& definition, std::int64_t revision,
+                                    const std::string& replace = "") const;
+    ATRIBOX_API Result<Json> Change(PresetChange action, const std::string& id, std::int64_t revision,
+                                    const std::string& review = "") const;
 
   private:
     std::filesystem::path file_;

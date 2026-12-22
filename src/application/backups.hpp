@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "core/result.hpp"
 
 #include <filesystem>
@@ -11,12 +13,12 @@ class DatabaseBackups
 {
   public:
     using Json = nlohmann::json;
-    explicit DatabaseBackups(std::filesystem::path file);
-    Result<bool> Check() const;
-    Result<Json> List() const;
-    Result<Json> Create(bool beforeUpgrade = false) const;
-    Result<Json> Restore(const std::string& id, const std::filesystem::path& directory, bool preview,
-                         bool confirmed) const;
+    ATRIBOX_API explicit DatabaseBackups(std::filesystem::path file);
+    ATRIBOX_API Result<bool> Check() const;
+    ATRIBOX_API Result<Json> List() const;
+    ATRIBOX_API Result<Json> Create(bool beforeUpgrade = false) const;
+    ATRIBOX_API Result<Json> Restore(const std::string& id, const std::filesystem::path& directory,
+                                     bool preview, bool confirmed) const;
 
   private:
     std::filesystem::path file_;

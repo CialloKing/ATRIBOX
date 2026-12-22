@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "application/sync.hpp"
 
 namespace atri
@@ -15,7 +17,7 @@ struct PrivacyRequest
     bool confirmed = false;
 };
 
-Result<std::int64_t> PrivacyGeneration(const std::filesystem::path& file);
-Result<Sync::Json> Privacy(const std::filesystem::path& file, const PrivacyRequest& request,
-                           const std::string& password);
+ATRIBOX_API Result<std::int64_t> PrivacyGeneration(const std::filesystem::path& file);
+ATRIBOX_API Result<Sync::Json> Privacy(const std::filesystem::path& file, const PrivacyRequest& request,
+                                       const std::string& password);
 } // namespace atri

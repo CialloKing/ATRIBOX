@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "core/result.hpp"
 
 #include <filesystem>
@@ -7,5 +9,6 @@
 
 namespace atri
 {
-Result<std::filesystem::path> DataDirectory(const std::optional<std::filesystem::path>& requested);
+ATRIBOX_API Result<std::filesystem::path> DataDirectory(
+    const std::optional<std::filesystem::path>& requested);
 } // namespace atri

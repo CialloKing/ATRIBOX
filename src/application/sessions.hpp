@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/export.hpp"
+
 #include "core/result.hpp"
 
 #include <cstdint>
@@ -48,18 +50,18 @@ Targets ReadPrograms(Database& db, const std::string& installation = "");
 class Playtime
 {
   public:
-    explicit Playtime(std::filesystem::path database);
-    Result<Targets> Programs() const;
-    Result<Targets> SetPrograms(const std::string& game, const std::string& installation,
-                                const std::vector<std::filesystem::path>& programs,
-                                std::int64_t revision) const;
-    Result<Sessions> List(const std::string& game = "") const;
-    Result<Session> Edit(const std::string& id, std::int64_t revision, std::int64_t seconds,
-                         bool remove = false) const;
+    ATRIBOX_API explicit Playtime(std::filesystem::path database);
+    ATRIBOX_API Result<Targets> Programs() const;
+    ATRIBOX_API Result<Targets> SetPrograms(const std::string& game, const std::string& installation,
+                                            const std::vector<std::filesystem::path>& programs,
+                                            std::int64_t revision) const;
+    ATRIBOX_API Result<Sessions> List(const std::string& game = "") const;
+    ATRIBOX_API Result<Session> Edit(const std::string& id, std::int64_t revision, std::int64_t seconds,
+                                     bool remove = false) const;
 
     // 仅由持有当前档案监控权的后台调用。时间参数必须排除系统休眠。
-    Result<bool> Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush = false,
-                        const ActiveInstallations& active = ActiveInstallations());
+    ATRIBOX_API Result<bool> Sample(const ProcessGroups& groups, std::int64_t awakeMs, bool flush = false,
+                                    const ActiveInstallations& active = ActiveInstallations());
 
   private:
     std::filesystem::path file_;
