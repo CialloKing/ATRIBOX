@@ -354,6 +354,11 @@ Json Approved(const Library& library, const Identity& user, const Request& reque
     if (op == "rule.import")
     {
         CheckRoots(user, preview);
+        if (user.scope.at("preapprove") &&
+            !preview.at("rules").value("compatible_editions", Json::array()).empty())
+        {
+            throw Error(5, "PERMISSION_DENIED", "共享其他版本的快照需要独立审批");
+        }
     }
 
     auto db = storage::OpenLibrary(library.File(), Access::Write);

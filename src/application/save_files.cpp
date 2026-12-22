@@ -206,9 +206,10 @@ bool Excluded(const Root& root, const std::string& relative)
 Json Layout(const Scope& scope)
 {
     Json roots = Json::object();
-    for (const auto& root : scope.roots)
+    // 离线时间线即使在游戏磁盘未挂载时，也能核对逻辑根，无需访问安装路径。
+    for (const auto& root : scope.definition.at("roots"))
     {
-        roots[root.id] = root.kind;
+        roots[root.at("id").get<std::string>()] = root.value("kind", "directory");
     }
     return roots;
 }

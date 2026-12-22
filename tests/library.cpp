@@ -753,6 +753,20 @@ void CheckSaves(const fs::path& root)
     std::ifstream(slot) >> bytes;
     Require(bytes == "original" && Value(saves.List(installation)).size() == 2, "restore or rollback point");
 #endif
+    const auto other = root / "second.exe";
+    std::ofstream(other) << "another edition";
+    const auto updated = Value(Library(file).Install(game.id, "新版", other, 2));
+    const auto& version = *std::ranges::find(updated.editions, "新版", &Edition::name);
+    const auto& receiver = version.installations.front().id;
+    Value(saves.Configure(receiver, rule, updated.revision, false, true));
+    Require(Value(saves.List(receiver)).empty(), "shared before approval");
+    auto shared = rule;
+    shared["compatible_editions"] = Saves::Json::array();
+    shared["compatible_editions"].push_back(game.editions.front().id);
+    Value(saves.Configure(receiver, shared, updated.revision + 1, false, true));
+    Require(Value(saves.List(receiver)).front().at("shared") &&
+                !Value(saves.ExportRules(receiver)).contains("compatible_editions"),
+            "local edition permission missing or exported");
 }
 
 void CheckDatabaseRecovery(const fs::path& root)

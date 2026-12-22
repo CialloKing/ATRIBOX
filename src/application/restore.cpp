@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <memory>
 #include <set>
 
 #ifdef _WIN32
@@ -27,7 +28,8 @@ void Offline(const fs::path& file, const Scope& scope)
     Targets targets;
     for (const auto& item : std::get<Targets>(programs))
     {
-        if (item.edition_id == scope.edition)
+        if (item.edition_id == scope.edition ||
+            std::ranges::find(scope.compatible, item.edition_id) != scope.compatible.end())
         {
             targets.push_back(item);
         }
@@ -115,8 +117,7 @@ std::string RegistryBytes(const Objects& objects, const Json& entry)
 
 void CheckSnapshot(const Scope& scope, const Objects& objects, const Json& snapshot)
 {
-    if (snapshot.at("edition_id") != scope.edition || snapshot.at("game_id") != scope.game ||
-        snapshot.at("roots") != Layout(scope))
+    if (!CanReadSnapshot(scope, snapshot) || snapshot.at("roots") != Layout(scope))
     {
         throw Error(7, "INCOMPATIBLE_EDITION", "快照版本或存档根与本机规则不匹配");
     }
@@ -254,14 +255,25 @@ void Log(Database& db, const Scope& scope, const Json& steps)
     update.Step();
 }
 
-void Finish(Database& db, const Scope& scope, const std::string& id)
+std::string Finish(Database& db, const Scope& scope, const Json& destination)
 {
     Transaction tx(db);
-    SetHead(db, scope.edition, id);
+    auto id = destination.at("id").get<std::string>();
+    if (destination.at("edition_id") != scope.edition)
+    {
+        // 兼容版本只提供内容。目标版本沿用自己的父快照和同步身份，不能借用来源的当前指针。
+        const auto local = Record(db, scope, destination.at("entries"), "manual", "从兼容版本恢复");
+        id = local.at("id").get<std::string>();
+    }
+    else
+    {
+        SetHead(db, scope.edition, id);
+    }
     auto done = db.Prepare("DELETE FROM restore_journal WHERE edition_id=?");
     done.Bind(1, scope.edition);
     done.Step();
     tx.Commit();
+    return id;
 }
 
 struct Journal
@@ -397,8 +409,8 @@ void CheckStaging(const Journal& journal, const Scope& scope, const Objects& obj
     }
 }
 
-void ApplyFiles(Database& db, const fs::path& file, const Objects& objects, const Scope& scope,
-                Journal& journal, const Json& current, bool rollback)
+std::string ApplyFiles(Database& db, const fs::path& file, const Objects& objects, const Scope& scope,
+                       Journal& journal, const Json& current, bool rollback)
 {
     const auto& destination = rollback ? journal.previous : journal.target;
     const auto& files = destination.at("entries");
@@ -426,7 +438,7 @@ void ApplyFiles(Database& db, const fs::path& file, const Objects& objects, cons
     {
         throw Error(11, "RESTORE_VERIFY_FAILED", "恢复后存档与清单不一致");
     }
-    Finish(db, scope, destination.at("id"));
+    return Finish(db, scope, destination);
 }
 } // namespace
 } // namespace atri::save
@@ -452,6 +464,12 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                  {
                      const auto scope = Load(db, file_, request.installation);
                      ScopeLock lock(file_, scope.edition);
+                     // 一个游戏的兼容版本可能写入同一物理目录，检查进程后也要阻止它们启动。
+                     std::vector<std::unique_ptr<ScopeLock>> related;
+                     for (const auto& edition : scope.compatible)
+                     {
+                         related.push_back(std::make_unique<ScopeLock>(file_, edition));
+                     }
                      Offline(file_, scope);
                      Journal journal;
                      const Objects objects(file_);
@@ -480,6 +498,8 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                      Budget(save::fs::canonical(file_), scope, current, files);
                      Json result = Describe(scope);
                      result["snapshot_id"] = desired.at("id");
+                     result["source_edition_id"] = desired.at("edition_id");
+                     result["shared"] = desired.at("edition_id") != scope.edition;
                      result["recovery"] = request.recovery;
                      result["changes"] = Changes(current, files);
                      result["plan"] = Digest(result.dump() + current.dump() + desired.dump());
@@ -511,7 +531,8 @@ Result<Saves::Json> Saves::Restore(const RestoreRequest& request) const
                      result["previous_id"] = journal.previous.at("id");
                      try
                      {
-                         ApplyFiles(db, file_, objects, scope, journal, current, rollback);
+                         result["current_id"] =
+                             ApplyFiles(db, file_, objects, scope, journal, current, rollback);
                      }
                      catch (...)
                      {

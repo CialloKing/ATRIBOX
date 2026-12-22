@@ -29,6 +29,7 @@ struct Scope
     std::int64_t revision = 0;
     Json definition;
     std::vector<Root> roots;
+    std::vector<std::string> compatible;
 };
 
 Scope Load(Database& db, const fs::path& file, const std::string& installation, bool required = true);
@@ -70,6 +71,7 @@ Json Capture(const Objects& objects, const Scope& scope, bool store, bool timest
              Json* selection = nullptr);
 Json Selection(const Objects& objects, const Scope& scope);
 Json Layout(const Scope& scope);
+bool CanReadSnapshot(const Scope& scope, const Json& snapshot);
 Json Snapshot(Database& db, const std::string& id);
 Json Changes(const Json& from, const Json& to);
 Json ExpiringSnapshots(Database& db, const Scope& scope, const std::string& next);

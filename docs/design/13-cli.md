@@ -39,14 +39,14 @@
 | rule detect | --installation，先列已确认的选择器，再列引擎规则和常用目录。candidates 含 source、engine、category、confidence、evidence、location 和可供核对的 root。不会绑定候选 |
 | rule observe | --installation，采样程序目录内文件的大小与修改时间。再次执行时用 --file 指定首轮 JSON，candidates 只列新增和修改的文件。助手授权必须指定 --root |
 | rule show | --installation，返回当前规则、已解析的位置、作品修订和规则修订 |
-| rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置及下一次新建自动快照时的预计淘汰项 expire_after_next，--yes 确认规则 |
+| rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置、[兼容版本](08-save-management.md#本机兼容版本) compatible_editions 及下一次新建自动快照时的预计淘汰项 expire_after_next，--yes 确认规则 |
 | rule export | --installation，不带 --json 时直接输出[可交换的 JSON 规则](08-save-management.md#规则文件)。无法用变量表示的本机位置返回 NON_PORTABLE_RULE |
 | save backup | --installation，可选 --name。--dry-run 按根预览 included、excluded 和总字节数。正式备份内容未变时返回原快照且 unchanged 为 true |
-| save list | --installation，按创建时间倒序列出版本的快照。sync 按目标列出 remote、remote_id、state（present 或 expired）和最后确认时间 checked_at，空数组表示没有可见记录 |
+| save list | --installation，按创建时间倒序列出快照。edition_name 标明版本，shared 表示由兼容版本提供，此时 current 恒为 false。sync 按目标列出 remote、remote_id、state（present 或 expired）和最后确认时间 checked_at，空数组表示没有可见记录 |
 | save diff | --installation、--id 目标快照，可选 --from 起点快照，默认以当前本地进度为起点 |
 | save update | --id、--if-revision 快照修订，以及 --name、--note、--lock 或 --unlock |
 | save export | --id、--directory，导出到尚不存在的目录，包括 manifest.json 和各根内容 |
-| save restore | 仅 Windows。--installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam |
+| save restore | 仅 Windows。--installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam。source_edition_id 和 snapshot_id 标明来源，执行成功返回接收方的 current_id 与恢复前的 previous_id |
 | save recover | 仅 Windows。--installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
 | remote add | --name、--url、--yes。--kind 默认 git，另支持 local、smb、webdav、s3 和 sftp。--keep 为每版本自动快照保留数，Git 默认 3，其他默认 10 |
 | remote keygen | --out 密钥文件、--recovery 独立恢复文件和 --yes。两个输出都需使用尚不存在的本地绝对路径 |

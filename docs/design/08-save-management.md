@@ -43,6 +43,14 @@ atribox-cli --json rule observe --installation <安装实例> --file before.json
 
 导入不支持的规则版本返回 UNSUPPORTED_RULE_SCHEMA。无法解析根变量时返回 SAVE_BASE_UNAVAILABLE 或 STEAM_USERDATA_UNKNOWN。单个位置的问题用从 0 开始的 roots 下标定位。解析失败不会覆盖已确认的规则。
 
+## 本机兼容版本
+
+默认只显示当前版本的快照。若两个版本存档格式兼容，在接收方安装实例的规则中设置 `"compatible_editions": ["来源版本 UUID"]`，预览并确认。来源 ID 可从 `rule detect` 的 other_editions 或作品详情核对。只接受同一作品的其他版本，最多 64 项。省略该字段或提交空数组即可取消。规则导出不携带本机授权。
+
+共享按接收方单向生效。相互读取需分别确认，不能通过第三个版本间接获得授权。来源快照的根 ID 和类型必须与本机规则完全一致，恢复还会核对排除项、游戏进程和内容。各版本独立备份、淘汰和同步。共享本身不会更改路径、合并版本或上传其他版本的快照。
+
+Windows 手动恢复使用接收方的本机位置。恢复前保留当前进度，写入验证成功后在接收方记录一份手动快照，内容相同则复用。来源快照和来源版本的当前指针均不改变。撤销共享不删除此前已恢复到本版本的副本。
+
 ## 后台备份
 
 通过 ATRIBOX 启动会按需运行后台。从资源管理器启动前可用 daemon start 开启持续监听。只有实际运行的安装实例使用已确认的规则。用 rule show 查看 activity 和 last_result。运行期间为 playing，等待退出备份为 pending，空闲为 idle。上次结果为 saved、unchanged 或具体错误码。

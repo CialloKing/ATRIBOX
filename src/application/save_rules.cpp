@@ -160,6 +160,38 @@ bool Contains(const fs::path& parent, fs::path child)
 
 namespace
 {
+void ReadCompatibility(Database& db, Scope& scope)
+{
+    scope.compatible.clear();
+    if (!scope.definition.contains("compatible_editions"))
+    {
+        return;
+    }
+    const auto& ids = scope.definition.at("compatible_editions");
+    if (!ids.is_array() || ids.size() > 64)
+    {
+        InvalidRule();
+    }
+    auto match = db.Prepare("SELECT 1 FROM editions WHERE game_id=?1 AND id=?2");
+    match.Bind(1, scope.game);
+    for (const auto& value : ids)
+    {
+        if (!value.is_string())
+        {
+            InvalidRule();
+        }
+        const auto id = value.get<std::string>();
+        match.Bind(2, id);
+        if (id == scope.edition || !match.Step() ||
+            std::ranges::find(scope.compatible, id) != scope.compatible.end())
+        {
+            throw Error(7, "INCOMPATIBLE_EDITION", "兼容版本必须是同一作品下不重复的其他版本");
+        }
+        scope.compatible.push_back(id);
+        match.Reset();
+    }
+}
+
 void Resolve(Scope& scope, const fs::path& file)
 {
     auto& rules = scope.definition;
@@ -175,7 +207,7 @@ void Resolve(Scope& scope, const fs::path& file)
     for (const auto& [key, value] : rules.items())
     {
         if (key != "schema_version" && key != "roots" && key != "auto_exit" && key != "interval_minutes" &&
-            key != "on_change" && key != "keep" && key != "hotkey")
+            key != "on_change" && key != "keep" && key != "hotkey" && key != "compatible_editions")
         {
             InvalidRule();
         }
@@ -320,6 +352,7 @@ Scope Load(Database& db, const fs::path& file, const std::string& installation, 
     if (scope.revision)
     {
         scope.definition = Json::parse(row.Text(6));
+        ReadCompatibility(db, scope);
         if (required)
         {
             Resolve(scope, file);
@@ -384,6 +417,17 @@ Result<Saves::Json> Saves::Rules(const std::string& installation, bool detect) c
             if (detect)
             {
                 result["candidates"] = save::Candidates(db, scope);
+                auto& editions = result["other_editions"] = Json::array();
+                const auto game = storage::Find(db, scope.game, scope.gameRevision);
+                for (const auto& edition : game.editions)
+                {
+                    if (edition.id != scope.edition)
+                    {
+                        auto& other = editions.emplace_back();
+                        other["id"] = edition.id;
+                        other["name"] = edition.name;
+                    }
+                }
             }
             return result;
         });
@@ -395,6 +439,8 @@ Result<Saves::Json> Saves::ExportRules(const std::string& installation) const
                        [&](Database& db)
                        {
                            auto scope = save::Load(db, file_, installation);
+                           // 本机版本 ID 和授权不能随可移植的文件选择器传到另一份档案。
+                           scope.definition.erase("compatible_editions");
                            auto& roots = scope.definition.at("roots");
                            for (std::size_t i = 0; i < roots.size(); ++i)
                            {
@@ -432,6 +478,7 @@ Result<Saves::Json> Saves::Configure(const std::string& installation, const Json
             }
             const auto old = scope.definition;
             scope.definition = rules;
+            save::ReadCompatibility(db, scope);
             save::Resolve(scope, file_);
             if (!preview && old != scope.definition)
             {

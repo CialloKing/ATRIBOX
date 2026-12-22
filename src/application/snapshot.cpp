@@ -1,6 +1,7 @@
 #include "application/save_internal.hpp"
 #include "core/formats.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <thread>
@@ -41,6 +42,18 @@ Json Snapshot(Database& db, const std::string& id)
     snapshot["revision"] = row.Number(5);
     snapshot["current"] = row.Number(6) != 0;
     return snapshot;
+}
+
+bool CanReadSnapshot(const Scope& scope, const Json& snapshot)
+{
+    if (snapshot.at("game_id") != scope.game)
+    {
+        return false;
+    }
+    const auto edition = snapshot.at("edition_id").get<std::string>();
+    return edition == scope.edition ||
+           (std::ranges::find(scope.compatible, edition) != scope.compatible.end() &&
+            snapshot.at("roots") == Layout(scope));
 }
 
 Json Changes(const Json& from, const Json& to)
@@ -90,6 +103,7 @@ Json ExpiringSnapshots(Database& db, const Scope& scope, const std::string& next
         SELECT id FROM snapshots WHERE edition_id=?1 AND locked=0 AND id<>?2
          AND json_extract(manifest,'$.kind')='automatic'
          AND id NOT IN (SELECT snapshot_id FROM routes WHERE snapshot_id IS NOT NULL)
+         AND id NOT IN (SELECT target_id FROM restore_journal)
          ORDER BY created_at DESC,rowid DESC LIMIT -1 OFFSET ?3
     )sql");
     rows.Bind(1, scope.edition);
@@ -235,14 +249,27 @@ Result<Saves::Json> Saves::List(const std::string& installation) const
                                   'remote_id',r.id,'remote',r.name,'state',t.state,'checked_at',t.checked_at)
                                   ORDER BY r.name)
                               FROM snapshot_sync t JOIN remotes r ON r.id=t.remote_id
-                             WHERE t.snapshot_id=s.id)
-                         FROM snapshots s WHERE s.edition_id=? ORDER BY s.created_at DESC,s.rowid DESC
+                             WHERE t.snapshot_id=s.id),e.name
+                         FROM snapshots s JOIN editions e ON e.id=s.edition_id
+                         WHERE s.edition_id=?1 OR s.edition_id IN (SELECT value FROM json_each(?2))
+                         ORDER BY s.created_at DESC,s.rowid DESC
                      )sql");
                      rows.Bind(1, scope.edition);
+                     rows.Bind(2, Json(scope.compatible).dump());
                      auto result = Json::array();
                      while (rows.Step())
                      {
                          auto item = Snapshot(db, rows.Text(0));
+                         if (!CanReadSnapshot(scope, item))
+                         {
+                             continue;
+                         }
+                         item["edition_name"] = rows.Text(2);
+                         item["shared"] = item.at("edition_id") != scope.edition;
+                         if (item.at("shared"))
+                         {
+                             item["current"] = false;
+                         }
                          item["sync"] = Json::parse(rows.Text(1));
                          item["count"] = item.at("entries").size();
                          item.erase("entries");
@@ -256,21 +283,20 @@ Result<Saves::Json> Saves::List(const std::string& installation) const
 Result<Saves::Json> Saves::Compare(const std::string& installation, const std::string& from,
                                    const std::string& to) const
 {
-    return Apply(file_, Access::Read,
-                 [&](Database& db)
-                 {
-                     const auto scope = Load(db, file_, installation, from.empty());
-                     const auto target = Snapshot(db, to);
-                     const auto source = from.empty() ? Json(nullptr) : Snapshot(db, from);
-                     if (target.at("edition_id") != scope.edition ||
-                         (!from.empty() && source.at("edition_id") != scope.edition))
-                     {
-                         throw Error(7, "INCOMPATIBLE_EDITION", "无法直接比较不同版本的存档");
-                     }
-                     const auto files =
-                         from.empty() ? Capture(Objects(file_), scope, false) : source.at("entries");
-                     return Changes(files, target.at("entries"));
-                 });
+    return Apply(
+        file_, Access::Read,
+        [&](Database& db)
+        {
+            const auto scope = Load(db, file_, installation, from.empty());
+            const auto target = Snapshot(db, to);
+            const auto source = from.empty() ? Json(nullptr) : Snapshot(db, from);
+            if (!CanReadSnapshot(scope, target) || (!from.empty() && !CanReadSnapshot(scope, source)))
+            {
+                throw Error(7, "INCOMPATIBLE_EDITION", "无法直接比较不同版本的存档");
+            }
+            const auto files = from.empty() ? Capture(Objects(file_), scope, false) : source.at("entries");
+            return Changes(files, target.at("entries"));
+        });
 }
 
 Result<Saves::Json> Saves::Edit(const std::string& snapshot, std::int64_t revision, const Json& changes) const
