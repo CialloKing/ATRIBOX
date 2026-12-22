@@ -16,6 +16,10 @@
 #include <QPushButton>
 #include <QTimer>
 
+#ifdef Q_OS_WIN
+#include "login.hpp"
+#endif
+
 void LibraryWindow::Preferences()
 {
     QDialog dialog(this);
@@ -68,6 +72,24 @@ void LibraryWindow::Preferences()
                          "Ctrl+Alt+F9 で手前のゲームを撮影"));
     option("spoiler",
            Ui("新截图默认标记为剧透", "Mark new screenshots as spoilers", "新しい画像をネタバレにする"));
+    const auto shortcut = LoginShortcut::ForProfile(directory_);
+    const auto state = shortcut.State();
+    QCheckBox login(Ui("登录 Windows 时启动", "Start when I sign in to Windows", "Windows ログオン時に起動"));
+    login.setObjectName("login");
+    login.setChecked(state == LoginState::On || state == LoginState::AllUsers);
+    login.setEnabled(state == LoginState::Off || state == LoginState::On);
+    if (state == LoginState::AllUsers)
+    {
+        login.setText(Ui("登录启动由整机安装管理", "Sign-in launch is managed for all users",
+                         "ログオン時の起動は全ユーザー共通の設定です"));
+    }
+    else if (state == LoginState::Unavailable)
+    {
+        login.setText(Ui("登录启动不可用，请检查已有快捷方式",
+                         "Sign-in launch unavailable. Check existing shortcut.",
+                         "ログオン設定を利用できません。ショートカットを確認してください"));
+    }
+    form->addRow(&login);
 #endif
     option("startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
     option("tray", Ui("关闭窗口时保留在托盘", "Close to tray", "閉じるとトレイに格納"));
@@ -119,6 +141,13 @@ void LibraryWindow::Preferences()
         settings_.setValue("secondary", secondary.currentData());
         for (auto* check : dialog.findChildren<QCheckBox*>())
         {
+#ifdef Q_OS_WIN
+            // 登录启动以系统快捷方式为准，不把另一台电脑的状态保存在便携档案中。
+            if (check == &login)
+            {
+                continue;
+            }
+#endif
             settings_.setValue(check->objectName(), check->isChecked());
         }
         settings_.sync();
@@ -127,6 +156,17 @@ void LibraryWindow::Preferences()
             QMessageBox::warning(this, brandName,
                                  Ui("设置保存失败", "Could not save settings", "設定を保存できません"));
         }
+#ifdef Q_OS_WIN
+        else if (login.isEnabled() && login.isChecked() != (state == LoginState::On) &&
+                 !shortcut.SetEnabled(login.isChecked()))
+        {
+            QMessageBox::warning(
+                this, brandName,
+                Ui("登录启动设置失败，请检查启动文件夹与已有快捷方式。",
+                   "Could not update sign-in launch. Check the Startup folder and shortcut.",
+                   "ログオン設定を更新できません。スタートアップフォルダーを確認してください。"));
+        }
+#endif
         Rebuild();
     }
 }

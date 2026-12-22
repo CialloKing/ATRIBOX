@@ -3,6 +3,7 @@
 #ifdef Q_OS_WIN
 #include "application/presets.hpp"
 #include "application/sessions.hpp"
+#include "login.hpp"
 #endif
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
@@ -562,6 +563,24 @@ int main(int argc, char** argv)
         return 33;
     }
     const auto cli = app.arguments().at(1);
+#ifdef Q_OS_WIN
+    // 使用隔离目录，任何测试结果都不能改动实际的登录启动项。
+    auto login = LoginShortcut::ForProfile(profile.path());
+    login.user = profile.filePath("user.lnk");
+    login.common = profile.filePath("common.lnk");
+    if (login.arguments.isEmpty() || login.State() != LoginState::Off || !login.SetEnabled(true) ||
+        login.State() != LoginState::On)
+    {
+        return 36;
+    }
+    auto other = login;
+    other.arguments.clear();
+    if (other.SetEnabled(false) || !QFile::copy(login.user, login.common) || !login.SetEnabled(false) ||
+        login.State() != LoginState::AllUsers || login.SetEnabled(false) || !QFile::exists(login.common))
+    {
+        return 37;
+    }
+#endif
     if (!CheckInstallations(profile.path(), cli))
     {
         return 35;
