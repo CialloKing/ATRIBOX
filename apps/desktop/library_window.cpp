@@ -459,9 +459,9 @@ QWidget* LibraryWindow::Browser()
     auto* welcome = new QVBoxLayout(empty_);
     welcome->setSpacing(18);
     welcome->addStretch(2);
-    auto* book = new QLabel;
-    book->setPixmap(BrandIcon().pixmap(QSize(72, 72), devicePixelRatioF()));
-    welcome->addWidget(book, 0, Qt::AlignCenter);
+    auto* icon = new QLabel;
+    icon->setPixmap(BrandIcon().pixmap(QSize(72, 72), devicePixelRatioF()));
+    welcome->addWidget(icon, 0, Qt::AlignCenter);
     emptyMessage_ = Label("", "empty");
     emptyMessage_->setAlignment(Qt::AlignCenter);
     welcome->addWidget(emptyMessage_);

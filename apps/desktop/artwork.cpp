@@ -288,25 +288,5 @@ void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, bool
 
 QIcon BrandIcon()
 {
-    QPixmap mark(128, 128);
-    mark.fill(Qt::transparent);
-    QPainter painter(&mark);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(Qt::NoPen);
-    QLinearGradient blue(0, 0, 90, 128);
-    blue.setColorAt(0, QColor("#5bbcff"));
-    blue.setColorAt(1, QColor("#276ee7"));
-    painter.setBrush(blue);
-    painter.drawRoundedRect(mark.rect(), 33, 33);
-    QPainterPath book;
-    book.moveTo(20, 39);
-    book.quadTo(42, 35, 60, 49);
-    book.lineTo(60, 100);
-    book.quadTo(42, 86, 20, 90);
-    book.closeSubpath();
-    painter.fillPath(book, Qt::white);
-    painter.translate(128, 0);
-    painter.scale(-1, 1);
-    painter.fillPath(book, QColor("#cfedff"));
-    return QIcon(mark);
+    return QIcon(":/icons/carrot.png");
 }

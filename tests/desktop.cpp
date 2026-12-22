@@ -446,6 +446,10 @@ bool CheckScan(const QString& directory)
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
+    if (BrandIcon().pixmap(36, 36).isNull())
+    {
+        return 34;
+    }
     QTemporaryDir profile(QDir::tempPath() + "/ATRIBOX 星空-XXXXXX");
     if (!profile.isValid() || argc != 2)
     {

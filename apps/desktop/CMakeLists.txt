@@ -12,6 +12,8 @@ if(WIN32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)
 target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent)
+qt_add_resources(atribox-desktop brand
+    PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
 qt_add_executable(ATRIBOX WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(ATRIBOX PRIVATE atribox-desktop)
 set_target_properties(ATRIBOX PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
