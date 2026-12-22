@@ -9,6 +9,7 @@ using Names = std::set<std::string>;
 using Json = Sync::Json;
 inline constexpr std::size_t maxObject = 32 * 1024 * 1024;
 void CheckPolicy(const std::string& direction, const std::string& scope, const std::string& trigger);
+bool ValidEncryption(const std::string& mode, bool git);
 std::string Location(const std::filesystem::path& database, const std::string& url,
                      const RemoteOptions& options, Json& settings);
 std::string ReadFileBytes(const std::filesystem::path& path, std::size_t limit = maxObject);

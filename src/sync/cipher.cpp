@@ -221,6 +221,7 @@ Cipher::~Cipher()
 bool Cipher::Enabled(const std::string& domain) const
 {
     return policy_ == "all" || policy_ == domain ||
+           (policy_ == "sessions,saves" && (domain == "sessions" || domain == "saves")) ||
            (policy_ == "files" && (domain == "saves" || domain == "game"));
 }
 

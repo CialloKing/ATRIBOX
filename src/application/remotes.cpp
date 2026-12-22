@@ -21,6 +21,7 @@ std::string PolicyState(const std::string& id, std::int64_t keep, const Json& op
     policy["direction"] = options.value("direction", "both");
     policy["scope"] = options.value("scope", "both");
     policy["trigger"] = options.value("trigger", "normal");
+    policy["encrypt"] = options.value("encrypt", "none");
     return Digest(policy.dump());
 }
 } // namespace
@@ -42,22 +43,21 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     result["keep"] = row.Number(4);
     result["options"] = Sync::Json::parse(row.Text(5));
     auto& options = result.at("options");
-    if (row.Text(1) == "git")
+    const bool git = row.Text(1) == "git";
+    // 既有明文 Git 目标的配置是空对象。其他目标缺失加密设置时不得自动回退到明文。
+    if (git && options.is_object() && options.empty())
     {
-        // 既有明文 Git 目标的配置是空对象。需要密钥时不得自动回退到明文。
-        if (options.empty())
-        {
-            options["encrypt"] = "none";
-        }
-        if (!options.contains("encrypt") ||
-            (options.at("encrypt") != "none" && options.at("encrypt") != "saves") ||
-            (options.at("encrypt") == "saves" &&
-             (!options.contains("key_file") || !options.contains("credential"))))
-        {
-            throw Error(11, "INVALID_REMOTE", "Git 目标加密设置无效");
-        }
+        options["encrypt"] = "none";
     }
-    else
+    const bool hasKey = options.contains("key_file");
+    if (!options.contains("encrypt") || !options.at("encrypt").is_string() ||
+        !ValidEncryption(options.at("encrypt"), git) || hasKey != (options.at("encrypt") != "none") ||
+        (hasKey && (!options.at("key_file").is_string() || options.at("key_file") == "" ||
+                    !options.contains("credential") || !options.at("credential").is_string())))
+    {
+        throw Error(11, "INVALID_REMOTE", "目标加密设置无效");
+    }
+    if (!git)
     {
         options["trigger"] = options.value("trigger", "normal");
         CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));

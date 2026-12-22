@@ -29,10 +29,33 @@ bool Timestamp(const std::string& text)
 
 namespace
 {
-std::string Path(const Json& row)
+std::string SessionPath(const Cipher& cipher, const std::string& repository, const Json& row)
 {
-    return "sessions/" + row.at("device_id").get<std::string>() + "/" +
-           row.at("started_at").get<std::string>().substr(0, 7) + ".jsonl";
+    const auto month =
+        row.at("device_id").get<std::string>() + "/" + row.at("started_at").get<std::string>().substr(0, 7);
+    if (!cipher.Enabled("sessions"))
+    {
+        return "sessions/" + month + ".jsonl";
+    }
+    // 仍按设备和月份增量写入，避免在路径上直接暴露设备和游玩月份。
+    return "sessions/" + cipher.Identity("git/" + repository + "/sessions/" + month) + ".bin";
+}
+
+Json Header(const std::string& repository, const Cipher& cipher)
+{
+    Json identity;
+    identity["format"] = "atribox/git";
+    identity["protocol_version"] = sync_protocol_version;
+    identity["repository_id"] = repository;
+    if (cipher.Enabled("saves"))
+    {
+        identity["saves_key"] = cipher.Identity("git/" + repository);
+    }
+    if (cipher.Enabled("sessions"))
+    {
+        identity["sessions_key"] = cipher.Identity("git/" + repository + "/sessions");
+    }
+    return identity;
 }
 
 } // namespace
@@ -106,13 +129,16 @@ Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
     Require(identity.at("format") == "atribox/git" && Identifier(identity.at("repository_id")));
     CheckProtocol(identity);
     main.repository = identity.at("repository_id");
-    const bool encrypted = cipher.Enabled("saves");
-    if (identity.contains("saves_key") != encrypted ||
-        (encrypted && identity.at("saves_key") != cipher.Identity("git/" + main.repository)))
+    const auto expected = Header(main.repository, cipher);
+    for (const auto* key : {"saves_key", "sessions_key"})
     {
-        throw UnlockError(11, "AUTHENTICATION_FAILED", "Git 目标的加密范围或密钥不匹配。");
+        if (identity.contains(key) != expected.contains(key) ||
+            (expected.contains(key) && expected.at(key) != identity.at(key)))
+        {
+            throw UnlockError(11, "AUTHENTICATION_FAILED", "Git 目标的加密范围或密钥不匹配。");
+        }
     }
-    Require(identity.size() == (encrypted ? 4 : 3));
+    Require(identity.size() == expected.size());
     main.original["atribox.json"] = identity.dump();
     files.erase("atribox.json");
     main.original.merge(git.ReadBlobs(files));
@@ -140,7 +166,9 @@ Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
         }
         else
         {
-            Require(path == "atribox.json" || (path.starts_with("sessions/") && path.ends_with(".jsonl")));
+            Require(path == "atribox.json" ||
+                    (path.starts_with("sessions/") &&
+                     path.ends_with(cipher.Enabled("sessions") ? ".bin" : ".jsonl")));
         }
     }
     ValidateIdentities(main);
@@ -149,18 +177,25 @@ Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
         Require(main.editions.contains(marker.at("edition_id").get<std::string>()));
     }
     ResolveMerges(main);
-    for (const auto& [path, bytes] : main.original)
+    for (auto& [path, bytes] : main.original)
     {
         if (!path.starts_with("sessions/"))
         {
             continue;
         }
+        if (cipher.Enabled("sessions"))
+        {
+            // 保留认证后的原文用于变化比较。无变化的月份沿用原树中的密文。
+            bytes = cipher.Decode("sessions", "git/" + main.repository + "/" + path, bytes);
+        }
+        Require(!bytes.empty());
         std::istringstream lines(bytes);
         for (std::string line; std::getline(lines, line);)
         {
             auto row = Json::parse(line);
             ValidateSession(row);
-            Require(Path(row) == path && main.editions.contains(row.at("edition_id").get<std::string>()));
+            Require(SessionPath(cipher, main.repository, row) == path &&
+                    main.editions.contains(row.at("edition_id").get<std::string>()));
             const auto id = row.at("id").get<std::string>();
             Require(main.sessions.emplace(id, std::move(row)).second);
         }
@@ -171,23 +206,23 @@ Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
 void WriteMain(const Repository& git, const Index& refs, const Main& main, const Cipher& cipher,
                Index& changes)
 {
-    Json identity;
-    identity["format"] = "atribox/git";
-    identity["protocol_version"] = sync_protocol_version;
-    identity["repository_id"] = main.repository;
-    if (cipher.Enabled("saves"))
-    {
-        identity["saves_key"] = cipher.Identity("git/" + main.repository);
-    }
     Index edits;
     auto put = [&](const std::string& path, const std::string& bytes)
     {
         if (!main.original.contains(path) || main.original.at(path) != bytes)
         {
-            edits[path] = git.Blob(bytes);
+            if (path.starts_with("sessions/") && cipher.Enabled("sessions"))
+            {
+                edits[path] =
+                    git.Blob(cipher.Encode("sessions", "git/" + main.repository + "/" + path, bytes));
+            }
+            else
+            {
+                edits[path] = git.Blob(bytes);
+            }
         }
     };
-    put("atribox.json", identity.dump());
+    put("atribox.json", Header(main.repository, cipher).dump());
     const auto write = [&](const Records& documents)
     {
         for (const auto& [id, document] : documents)
@@ -208,7 +243,7 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, const
     Index months;
     for (const auto& [id, row] : main.sessions)
     {
-        months[Path(row)] += row.dump() + "\n";
+        months[SessionPath(cipher, main.repository, row)] += row.dump() + "\n";
     }
     for (const auto& [name, bytes] : months)
     {

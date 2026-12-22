@@ -221,18 +221,23 @@ void CheckPolicy(const std::string& direction, const std::string& scope, const s
     }
 }
 
+bool ValidEncryption(const std::string& mode, bool git)
+{
+    return mode == "none" || mode == "sessions" || mode == "saves" || mode == "sessions,saves" ||
+           (!git && (mode == "all" || mode == "game" || mode == "files"));
+}
+
 std::string Location(const fs::path& database, const std::string& url, const RemoteOptions& o, Json& settings)
 {
     CheckPolicy(o.direction, o.scope, o.trigger);
+    const auto mode = o.encrypt == "saves,sessions" ? "sessions,saves" : o.encrypt;
     if ((!o.credential.empty() && !Token(o.credential)) || o.limitKiB < 0 ||
-        (o.keyFile.empty() != (o.encrypt == "none")) ||
-        (o.encrypt != "none" && o.encrypt != "all" && o.encrypt != "sessions" && o.encrypt != "saves" &&
-         o.encrypt != "game" && o.encrypt != "files"))
+        (o.keyFile.empty() != (mode == "none")) || !ValidEncryption(mode, o.kind == "git"))
     {
         Invalid();
     }
     settings["credential"] = o.credential;
-    settings["encrypt"] = o.encrypt;
+    settings["encrypt"] = mode;
     if (!o.keyFile.empty())
     {
         const auto key = FromUtf8(o.keyFile);
@@ -248,9 +253,8 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     if (o.kind == "git")
     {
         const auto location = GitLocation(url);
-        if ((o.encrypt != "none" && o.encrypt != "saves") || (!o.credential.empty() && o.keyFile.empty()) ||
-            !o.hostKey.empty() || o.limitKiB || o.direction != "both" || o.scope != "both" ||
-            o.trigger != "normal" ||
+        if ((!o.credential.empty() && o.keyFile.empty()) || !o.hostKey.empty() || o.limitKiB ||
+            o.direction != "both" || o.scope != "both" || o.trigger != "normal" ||
             (!o.keyFile.empty() && FromUtf8(location).is_absolute() &&
              save::Contains(FromUtf8(location), FromUtf8(o.keyFile))))
         {

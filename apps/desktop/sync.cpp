@@ -85,6 +85,10 @@ QString EncryptionText(const QString& mode)
     {
         return Ui("仅会话", "Sessions only", "履歴のみ");
     }
+    if (mode == "sessions,saves")
+    {
+        return Ui("会话和存档", "Sessions and saves", "履歴とセーブ");
+    }
     if (mode == "game")
     {
         return Ui("仅本体", "Game only", "本体のみ");
@@ -194,10 +198,10 @@ QString Add(QWidget& parent, const Sync& service)
         const QSignalBlocker guard(encrypt);
         const auto selection = encrypt.count() ? encrypt.currentData().toString() : QString("none");
         encrypt.clear();
-        QStringList modes = {"none", "saves"};
+        QStringList modes = {"none", "saves", "sessions", "sessions,saves"};
         if (kind.currentData() != "git")
         {
-            modes << "all" << "files" << "game" << "sessions";
+            modes << "all" << "files" << "game";
         }
         for (const auto& mode : modes)
         {
@@ -263,16 +267,26 @@ QString Add(QWidget& parent, const Sync& service)
                       : Ui("已存在的独立目录", "Existing dedicated folder", "既存の専用フォルダー"));
         if (git)
         {
-            QString text = Ui("请使用独立的私人仓库。登录凭据交由系统 Git 管理。",
-                              "Use a dedicated private repository. Git manages sign-in.",
-                              "専用の非公開リポジトリを使用してください。ログイン情報は Git が管理します。");
+            QString text = Ui(
+                "请使用独立的私人仓库。登录由系统 Git 管理。作品身份仍可读。",
+                "Use a dedicated private repository. Git manages sign-in. Work identities remain readable.",
+                "専用の非公開リポジトリを使用してください。ログインは Git "
+                "が管理します。作品情報は平文です。");
             if (encrypted)
             {
-                text +=
-                    Ui(" 加密存档文件与快照清单，作品身份和会话仍可读。凭据名只用于解锁密钥。",
-                       " Save files and manifests are encrypted. Work identities and sessions remain "
-                       "readable. The credential name is only for unlocking the key.",
-                       " セーブと一覧を暗号化します。作品情報と履歴は平文です。資格情報名は鍵の解除用です。");
+                if (encrypt.currentData() == "saves")
+                {
+                    text += Ui(" 保护存档文件与清单，会话仍可读。",
+                               " Save files and manifests are protected. Sessions remain readable.",
+                               " セーブと一覧を暗号化します。履歴は平文です。");
+                }
+                else if (encrypt.currentData() == "sessions")
+                {
+                    text += Ui(" 存档仍可读。", " Save files remain readable.", " セーブは平文です。");
+                }
+                text += Ui(" 凭据名只用于解锁密钥。请另存恢复文件。",
+                           " The credential name unlocks the key. Keep the recovery file separately.",
+                           " 資格情報名は鍵の解除用です。復旧ファイルを別に保管してください。");
             }
             hint.setText(text);
             return;
@@ -635,7 +649,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         if (index >= 0)
         {
             const auto& options = targets.at(index).at("options");
-            const auto protection = QString(Ui("加密 %1", "Encryption %1", "暗号化 %1"))
+            const auto protection = QString(Ui("客户端加密 · %1", "Encryption · %1", "暗号化 · %1"))
                                         .arg(EncryptionText(Text(options, "encrypt")));
             const auto prefix = standard ? PolicyText(options) + "    " : QString();
             status.setText(prefix + protection + "    " + status.text());
