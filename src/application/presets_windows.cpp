@@ -180,7 +180,7 @@ Json Context(Database& db, const std::string& installation,
 {
     auto row = db.Prepare(R"sql(
         SELECT g.id,g.revision,i.default_preset,i.last_preset,i.executable,s.app_id
-        FROM installations i JOIN editions e ON i.edition_id=e.id JOIN accessible_games g ON e.game_id=g.id
+        FROM local_installations i JOIN editions e ON i.edition_id=e.id JOIN accessible_games g ON e.game_id=g.id
         LEFT JOIN steam_apps s ON i.id=s.installation_id WHERE i.id=? AND g.deleted_at IS NULL
     )sql");
     row.Bind(1, installation);

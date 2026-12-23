@@ -14,7 +14,8 @@ void ObserveSaves(Database& db, const std::set<std::string>& installations)
 {
     // 计时可以合并同版本的多个进程，备份必须保留实际运行的安装实例。
     std::vector<std::pair<std::string, bool>> changes;
-    auto rows = db.Prepare("SELECT installation_id, activity='playing' FROM save_rules");
+    auto rows = db.Prepare("SELECT installation_id, activity='playing' FROM save_rules WHERE installation_id "
+                           "IN (SELECT id FROM local_installations)");
     while (rows.Step())
     {
         const auto id = rows.Text(0);
@@ -63,7 +64,7 @@ void Refresh(Database& db, Jobs& jobs, std::int64_t now)
     auto rows = db.Prepare(R"sql(
         SELECT installation_id,event,activity,json_extract(definition,'$.interval_minutes'),
                json_extract(definition,'$.on_change'),json_extract(definition,'$.hotkey')
-          FROM save_rules WHERE activity<>'idle'
+          FROM save_rules WHERE activity<>'idle' AND installation_id IN (SELECT id FROM local_installations)
     )sql");
     Jobs current;
     while (rows.Step())

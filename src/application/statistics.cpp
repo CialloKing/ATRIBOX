@@ -198,9 +198,8 @@ void MeasureInstallations(Database& db, Json& report)
     };
     {
         // 只按已登记路径判断目录重叠，不访问未选作品、目标或密钥。
-        auto rows =
-            db.Prepare("SELECT e.game_id,i.id,i.executable FROM installations i "
-                       "JOIN editions e ON e.id=i.edition_id WHERE i.device_id=(SELECT id FROM devices)");
+        auto rows = db.Prepare("SELECT e.game_id,i.id,i.executable FROM local_installations i "
+                               "JOIN editions e ON e.id=i.edition_id");
         while (rows.Step())
         {
             protect(FromUtf8(rows.Text(2)).parent_path());

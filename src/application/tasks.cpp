@@ -8,7 +8,8 @@ namespace
 Json Describe(Database& db, const Identity& user, const std::string& id, bool details = false)
 {
     auto row = db.Prepare("SELECT actor,state,created_at,source,count(*),count(ok),sum(ok=0) "
-                          "FROM tasks JOIN task_items ON task_id=id WHERE id=? GROUP BY id");
+                          "FROM tasks JOIN task_items ON task_id=id WHERE id=? AND device_id=(SELECT id FROM "
+                          "current_device) GROUP BY id");
     row.Bind(1, id);
     if (!row.Step() || (!user.Owner() && row.Text(0) != user.actor))
     {
@@ -110,8 +111,8 @@ Json Submit(const Library& library, const Identity& user, const Json& requests, 
             }
             return Describe(db, user, existing.Text(0));
         }
-        auto add = db.Prepare("INSERT INTO tasks(id,actor,source,state,fingerprint,submission) "
-                              "VALUES(?,?,?,'queued',?,?)");
+        auto add = db.Prepare("INSERT INTO tasks(id,actor,source,state,fingerprint,submission,device_id) "
+                              "VALUES(?,?,?,'queued',?,?,(SELECT id FROM current_device))");
         add.Bind(1, id);
         add.Bind(2, user.actor);
         add.Bind(3, user.source);
@@ -149,7 +150,8 @@ Json Task(const Library& library, const Identity& user, const std::string& opera
     if (operation == "task.list")
     {
         auto rows = Json::array();
-        auto query = db.Prepare("SELECT id FROM tasks WHERE actor=?1 OR ?1='owner' ORDER BY rowid DESC");
+        auto query = db.Prepare("SELECT id FROM tasks WHERE device_id=(SELECT id FROM current_device) AND "
+                                "(actor=?1 OR ?1='owner') ORDER BY rowid DESC");
         query.Bind(1, user.actor);
         while (query.Step())
         {
@@ -209,7 +211,8 @@ void Work(const Library& library, const Identity& user, const std::string& id, c
         std::int64_t index = 0;
         {
             Transaction tx(db);
-            auto job = db.Prepare("SELECT state FROM tasks WHERE id=? AND actor=?");
+            auto job = db.Prepare("SELECT state FROM tasks WHERE id=? AND actor=? AND device_id=(SELECT id "
+                                  "FROM current_device)");
             job.Bind(1, id);
             job.Bind(2, user.actor);
             if (!job.Step() || (job.Text(0) != "queued" && job.Text(0) != "running"))

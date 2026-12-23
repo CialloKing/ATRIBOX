@@ -49,7 +49,7 @@ Endpoint Address(const fs::path& file, Database& db)
         throw Error(5, "IDENTITY_UNAVAILABLE", "无法取得当前用户标识");
     }
     std::unique_ptr<void, decltype(&LocalFree)> buffer(text, LocalFree);
-    auto device = db.Prepare("SELECT id FROM devices LIMIT 1");
+    auto device = db.Prepare("SELECT id FROM current_device LIMIT 1");
     if (!device.Step())
     {
         throw Error(11, "INVALID_DATABASE", "缺少档案的设备信息");
@@ -360,7 +360,10 @@ class Monitor
         {
             return !stopped;
         }
-        return db_.Prepare("SELECT 1 FROM save_rules WHERE activity='pending' LIMIT 1").Step();
+        return db_
+            .Prepare("SELECT 1 FROM save_rules WHERE activity='pending' AND installation_id IN (SELECT id "
+                     "FROM local_installations) LIMIT 1")
+            .Step();
     }
 
   private:

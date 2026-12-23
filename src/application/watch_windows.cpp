@@ -28,15 +28,15 @@ Result<WatchedRoots> ReadRoots(const Library& library, bool includePaths)
             std::set<std::string> installed;
             if (includePaths)
             {
-                auto paths = db.Prepare("SELECT executable FROM installations");
+                auto paths = db.Prepare("SELECT executable FROM local_installations");
                 while (paths.Step())
                 {
                     installed.insert(PathKey(FromUtf8(paths.Text(0)).parent_path()));
                 }
             }
-            auto items =
-                db.Prepare("SELECT id,root,depth,ignored,steam,state,CASE WHEN ? THEN matches ELSE '[]' END "
-                           "FROM watched_roots ORDER BY root");
+            auto items = db.Prepare(
+                "SELECT id,root,depth,ignored,steam,state,CASE WHEN ? THEN matches ELSE '[]' END "
+                "FROM watched_roots WHERE device_id=(SELECT id FROM current_device) ORDER BY root");
             items.Bind(1, includePaths);
             WatchedRoots roots;
             while (items.Step())
@@ -129,18 +129,19 @@ void RefreshRoot(const Library& library, const WatchedRoot& root, Subscription& 
         }
     }
     // 盘符断开时保留上次候选。修改配置会生成新 ID，旧扫描不能覆盖新配置。
-    const auto stored = Invoke(library.File(), Access::Write,
-                               [&](Database& db)
-                               {
-                                   auto update = db.Prepare(
-                                       "UPDATE watched_roots SET state=?1, "
-                                       "matches=CASE WHEN ?1='ready' THEN ?2 ELSE matches END WHERE id=?3");
-                                   update.Bind(1, state);
-                                   update.Bind(2, paths.dump());
-                                   update.Bind(3, root.id);
-                                   update.Step();
-                                   return true;
-                               });
+    const auto stored =
+        Invoke(library.File(), Access::Write,
+               [&](Database& db)
+               {
+                   auto update = db.Prepare("UPDATE watched_roots SET state=?1, "
+                                            "matches=CASE WHEN ?1='ready' THEN ?2 ELSE matches END WHERE "
+                                            "id=?3 AND device_id=(SELECT id FROM current_device)");
+                   update.Bind(1, state);
+                   update.Bind(2, paths.dump());
+                   update.Bind(3, root.id);
+                   update.Step();
+                   return true;
+               });
     link.dirty = std::holds_alternative<Error>(stored) || (link.handle && state != "ready");
 }
 } // namespace
@@ -171,35 +172,38 @@ Result<std::string> Watch(const Library& library, const ScanOptions& options)
     {
         return *failure;
     }
-    return Invoke(library.File(), Access::Write,
-                  [&](Database& db)
-                  {
-                      const auto root = fs::canonical(options.root);
-                      const auto id = NewId();
-                      auto item = db.Prepare(
-                          "INSERT OR REPLACE INTO watched_roots(id,path_key,root,depth,ignored,steam) "
-                          "VALUES(?,?,?,?,?,?)");
-                      item.Bind(1, id);
-                      item.Bind(2, PathKey(root));
-                      item.Bind(3, Utf8(root));
-                      item.Bind(4, options.depth);
-                      item.Bind(5, Json(options.ignore).dump());
-                      item.Bind(6, options.steam);
-                      item.Step();
-                      return id;
-                  });
+    return Invoke(
+        library.File(), Access::Write,
+        [&](Database& db)
+        {
+            const auto root = fs::canonical(options.root);
+            const auto id = NewId();
+            auto item = db.Prepare(
+                "INSERT OR REPLACE INTO watched_roots(id,path_key,root,depth,ignored,steam,device_id) "
+                "VALUES(?,?,?,?,?,?,(SELECT id FROM current_device))");
+            item.Bind(1, id);
+            item.Bind(2, PathKey(root));
+            item.Bind(3, Utf8(root));
+            item.Bind(4, options.depth);
+            item.Bind(5, Json(options.ignore).dump());
+            item.Bind(6, options.steam);
+            item.Step();
+            return id;
+        });
 }
 
 Result<bool> Unwatch(const Library& library, const std::string& id)
 {
-    return Invoke(library.File(), Access::Write,
-                  [&](Database& db)
-                  {
-                      auto remove = db.Prepare("DELETE FROM watched_roots WHERE id=?");
-                      remove.Bind(1, RequireText(id));
-                      remove.Step();
-                      return db.Changes() != 0;
-                  });
+    return Invoke(
+        library.File(), Access::Write,
+        [&](Database& db)
+        {
+            auto remove = db.Prepare(
+                "DELETE FROM watched_roots WHERE id=? AND device_id=(SELECT id FROM current_device)");
+            remove.Bind(1, RequireText(id));
+            remove.Step();
+            return db.Changes() != 0;
+        });
 }
 
 void WatchFolders(std::stop_token stop, const Library& library)

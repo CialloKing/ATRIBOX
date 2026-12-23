@@ -56,13 +56,14 @@ void CheckInstallation(Database& db, const save::Scope& scope)
     CheckDirectory(root);
     // 不允许把同一目录下其他程序的文件当作本次安装的本体，也不展开隐藏安装的路径。
     auto rows = db.Prepare(R"sql(
-        SELECT executable,1 FROM installations WHERE id<>?1
-        UNION ALL SELECT executable,0 FROM tracked_programs WHERE installation_id<>?1
+        SELECT executable,1 FROM local_installations WHERE id<>?1
+        UNION ALL SELECT executable,0 FROM local_programs WHERE installation_id<>?1
         UNION ALL SELECT location,0 FROM remotes WHERE kind IN ('local','smb','git')
         UNION ALL SELECT json_extract(options,'$.key_file'),0 FROM remotes
                   WHERE json_type(options,'$.key_file')='text'
         UNION ALL SELECT json_extract(j.value,'$.path'),0 FROM save_rules r,json_each(r.definition,'$.roots') j
-                  WHERE r.installation_id<>?1 AND json_extract(j.value,'$.base')='absolute'
+                  WHERE r.installation_id IN (SELECT id FROM local_installations) AND r.installation_id<>?1
+                  AND json_extract(j.value,'$.base')='absolute'
     )sql");
     rows.Bind(1, scope.installation);
     while (rows.Step())

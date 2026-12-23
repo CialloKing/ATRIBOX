@@ -22,10 +22,10 @@ void CheckStopped(Database& db, const Scope& scope)
     auto editions = scope.compatible;
     editions.push_back(scope.edition);
     auto state = db.Prepare(R"sql(
-        SELECT EXISTS(SELECT 1 FROM installations WHERE edition_id IN (SELECT value FROM json_each(?1))
+        SELECT EXISTS(SELECT 1 FROM local_installations WHERE edition_id IN (SELECT value FROM json_each(?1))
                       AND unixepoch()-launch_requested BETWEEN 0 AND 59),
                EXISTS(SELECT 1 FROM sessions WHERE edition_id IN (SELECT value FROM json_each(?1))
-                      AND device_id=(SELECT id FROM devices) AND state='running')
+                      AND device_id=(SELECT id FROM current_device) AND state='running')
     )sql");
     state.Bind(1, Json(editions).dump());
     if (!state.Step())

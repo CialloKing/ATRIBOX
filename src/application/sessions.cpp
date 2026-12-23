@@ -16,10 +16,10 @@ Targets storage::ReadPrograms(Database& db, const std::string& installation)
     // 指定计时程序后排除原启动器。只使用当前设备登记的完整路径。
     auto rows = db.Prepare(R"sql(
         SELECT e.game_id,i.edition_id,i.id,coalesce(p.executable,i.executable)
-          FROM installations i JOIN editions e ON e.id=i.edition_id
+          FROM local_installations i JOIN editions e ON e.id=i.edition_id
           JOIN accessible_games g ON g.id=e.game_id
           LEFT JOIN tracked_programs p ON p.installation_id=i.id
-         WHERE g.deleted_at IS NULL AND i.device_id=(SELECT id FROM devices) AND (?1='' OR i.id=?1)
+         WHERE g.deleted_at IS NULL AND (?1='' OR i.id=?1)
          ORDER BY i.id,p.path_key
     )sql");
     rows.Bind(1, installation);
@@ -36,7 +36,8 @@ namespace
 Sessions ReadSessions(Database& db, const std::string& game, const std::string& id = "")
 {
     auto query = db.Prepare(R"sql(
-        SELECT s.id,e.game_id,s.edition_id,s.device_id,s.started_at,s.checked_at,s.elapsed_ms/1000,s.state,s.revision,s.installation_id
+        SELECT s.id,e.game_id,s.edition_id,s.device_id,s.started_at,s.checked_at,s.elapsed_ms/1000,s.state,s.revision,
+               CASE WHEN s.device_id=(SELECT id FROM current_device) THEN s.installation_id END
           FROM sessions s JOIN editions e ON e.id=s.edition_id JOIN accessible_games g ON g.id=e.game_id
          WHERE g.deleted_at IS NULL AND (?1='' OR e.game_id=?1)
            AND ((?2='' AND s.state<>'deleted') OR s.id=?2)
@@ -85,7 +86,7 @@ void Checkpoint(Database& db, ProcessGroups pending, const Observation& sample, 
 {
     const auto tick = sample.tick;
     auto rows = db.Prepare("SELECT id,edition_id,tick_ms,processes FROM sessions WHERE state='running' "
-                           "AND device_id=(SELECT id FROM devices LIMIT 1)");
+                           "AND device_id=(SELECT id FROM current_device LIMIT 1)");
     struct Active
     {
         std::string id, edition;
@@ -134,7 +135,7 @@ void Checkpoint(Database& db, ProcessGroups pending, const Observation& sample, 
         }
         auto insert = db.Prepare(R"sql(
             INSERT INTO sessions(id,edition_id,device_id,tick_ms,processes,started_at,checked_at)
-            SELECT ?1,e.id,(SELECT id FROM devices LIMIT 1),?3,?4,
+            SELECT ?1,e.id,(SELECT id FROM current_device LIMIT 1),?3,?4,
                    strftime('%Y-%m-%dT%H:%M:%fZ',?5/1000.0,'unixepoch'),
                    strftime('%Y-%m-%dT%H:%M:%fZ',?5/1000.0,'unixepoch') FROM editions e
               JOIN accessible_games g ON g.id=e.game_id WHERE e.id=?2 AND g.deleted_at IS NULL
@@ -191,8 +192,8 @@ Result<Targets> Playtime::SetPrograms(const std::string& game, const std::string
             clear.Step();
             for (const auto& [key, path] : paths)
             {
-                auto conflict = db.Prepare("SELECT 1 FROM tracked_programs WHERE path_key=?1 UNION ALL "
-                                           "SELECT 1 FROM installations WHERE path_key=?1 AND id<>?2");
+                auto conflict = db.Prepare("SELECT 1 FROM local_programs WHERE path_key=?1 UNION ALL "
+                                           "SELECT 1 FROM local_installations WHERE path_key=?1 AND id<>?2");
                 conflict.Bind(1, key);
                 conflict.Bind(2, installation);
                 if (conflict.Step())
@@ -275,7 +276,7 @@ Result<Session> ChangeSession(const fs::path& file, const std::string& id, std::
                               "UPDATE sessions SET revision=revision+1, "
                               "elapsed_ms=CASE WHEN ?1 THEN elapsed_ms ELSE ?2 END, "
                               "state=CASE WHEN ?1 THEN 'deleted' ELSE state END, "
-                              "deleted_by=CASE WHEN ?4 THEN (SELECT id FROM devices) END WHERE id=?3");
+                              "deleted_by=CASE WHEN ?4 THEN (SELECT id FROM current_device) END WHERE id=?3");
                           edit.Bind(1, remove != nullptr);
                           edit.Bind(2, seconds * 1000);
                           edit.Bind(3, id);
@@ -326,9 +327,9 @@ Result<bool> Playtime::Sample(const ProcessGroups& groups, std::int64_t awakeMs,
                              {
                                  auto link = db.Prepare(R"sql(
                                      UPDATE sessions SET installation_id=(
-                                         SELECT id FROM installations WHERE id=?1 AND edition_id=?2)
+                                         SELECT id FROM local_installations WHERE id=?1 AND edition_id=?2)
                                      WHERE edition_id=?2 AND state='running'
-                                       AND device_id=(SELECT id FROM devices LIMIT 1)
+                                       AND device_id=(SELECT id FROM current_device LIMIT 1)
                                  )sql");
                                  link.Bind(1, installation);
                                  link.Bind(2, edition);

@@ -12,8 +12,12 @@ namespace
 {
 constexpr auto schema = R"sql(
 CREATE TABLE devices (
-    id TEXT PRIMARY KEY
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '' COLLATE NOCASE UNIQUE,
+    active INTEGER NOT NULL DEFAULT 0 CHECK(active IN (0,1))
 ) STRICT;
+CREATE UNIQUE INDEX one_active_device ON devices(active) WHERE active=1;
+CREATE VIEW current_device AS SELECT id,name FROM devices WHERE active=1;
 
 CREATE TABLE games (
     id TEXT PRIMARY KEY,
@@ -82,6 +86,7 @@ CREATE TABLE installations (
 
 CREATE INDEX visible_games ON games(title COLLATE NOCASE, id) WHERE deleted_at IS NULL;
 CREATE INDEX edition_paths ON installations(edition_id);
+CREATE VIEW local_installations AS SELECT * FROM installations WHERE device_id=(SELECT id FROM current_device);
 
 CREATE TABLE external_ids (
     game_id TEXT NOT NULL REFERENCES games(id),
@@ -115,19 +120,23 @@ CREATE TABLE launch_presets (
 CREATE TABLE tracked_programs (
     installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
     executable TEXT NOT NULL,
-    path_key TEXT PRIMARY KEY
+    path_key TEXT NOT NULL,
+    PRIMARY KEY(installation_id,path_key)
 ) STRICT;
-CREATE INDEX tracked_installations ON tracked_programs(installation_id);
+CREATE INDEX tracked_paths ON tracked_programs(path_key);
+CREATE VIEW local_programs AS SELECT * FROM tracked_programs WHERE installation_id IN (SELECT id FROM local_installations);
 
 CREATE TABLE watched_roots (
     id TEXT PRIMARY KEY,
-    path_key TEXT NOT NULL UNIQUE,
+    device_id TEXT NOT NULL REFERENCES devices(id),
+    path_key TEXT NOT NULL,
     root TEXT NOT NULL,
     depth INTEGER NOT NULL CHECK(depth BETWEEN 0 AND 32),
     ignored TEXT NOT NULL,
     steam INTEGER NOT NULL,
     state TEXT NOT NULL DEFAULT 'pending',
-    matches TEXT NOT NULL DEFAULT '[]'
+    matches TEXT NOT NULL DEFAULT '[]',
+    UNIQUE(device_id,path_key)
 ) STRICT;
 
 CREATE TABLE sessions (
@@ -199,8 +208,10 @@ CREATE TABLE snapshot_removals (
 ) STRICT;
 CREATE INDEX removed_edition ON snapshot_removals(edition_id);
 CREATE TABLE save_heads (
-    edition_id TEXT PRIMARY KEY REFERENCES editions(id),
-    snapshot_id TEXT NOT NULL REFERENCES snapshots(id)
+    device_id TEXT NOT NULL REFERENCES devices(id),
+    edition_id TEXT NOT NULL REFERENCES editions(id),
+    snapshot_id TEXT NOT NULL REFERENCES snapshots(id),
+    PRIMARY KEY(device_id,edition_id)
 ) STRICT;
 CREATE TABLE restore_journal (
     edition_id TEXT PRIMARY KEY REFERENCES editions(id),
@@ -369,6 +380,7 @@ CREATE TABLE undo (
 ) STRICT;
 CREATE TABLE tasks (
     id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL REFERENCES devices(id),
     actor TEXT NOT NULL,
     source TEXT NOT NULL,
     state TEXT NOT NULL CHECK(state IN ('queued','running','paused','succeeded','failed','cancelled')),
@@ -581,7 +593,7 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
         if (!CheckIdentity())
         {
             Execute(schema);
-            auto device = Prepare("INSERT INTO devices(id) VALUES(?)");
+            auto device = Prepare("INSERT INTO devices(id,active) VALUES(?,1)");
             device.Bind(1, NewId());
             device.Step();
         }
@@ -617,7 +629,7 @@ bool Database::CheckIdentity()
         throw Error(11, "UNSUPPORTED_SCHEMA", "数据库结构不匹配，请保留原库并使用匹配的程序或新档案");
     }
     // 同步只在会话和快照中保留远端设备 ID。不能在身份不明确时任选一台设备的路径。
-    if (!Prepare("SELECT 1 WHERE (SELECT count(*) FROM devices)=1").Step())
+    if (!Prepare("SELECT 1 WHERE (SELECT count(*) FROM current_device)=1").Step())
     {
         throw Error(11, "INVALID_DATABASE", "档案必须有唯一的本机设备标识");
     }

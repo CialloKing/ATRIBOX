@@ -6,7 +6,7 @@
 
 | 表 | 关键列与约束 |
 |---|---|
-| devices | id TEXT PRIMARY KEY，每份档案只登记一个本机随机 UUID，不采集硬件指纹。开库时若本机身份缺失或不唯一则拒绝使用 |
+| devices | 随机 UUID 和玩家指定的名称，不采集硬件指纹。current_device 只返回 active 为 1 的记录。部分唯一索引约束活动身份，开库时要求恰好一个 |
 | games | id TEXT PRIMARY KEY，title TEXT 非空，status TEXT 枚举，revision INTEGER 正数，created_at、updated_at 和可空 deleted_at 为 UTC 时间 |
 | editions | id TEXT PRIMARY KEY，game_id 外键，name TEXT，同一作品内名称唯一 |
 | installations | id TEXT PRIMARY KEY，edition_id、device_id 外键，executable TEXT 本机绝对路径，path_key TEXT 用于设备内去重，唯一键为设备与 path_key |
@@ -23,6 +23,8 @@ erDiagram
 ```
 
 标题可重复，任何修改必须指明作品 UUID。新建时同时生成默认版本，安装可空。状态使用 unplayed、wishlist、playing、completed、paused、dropped。更新时校验调用者提供的 revision，提交后递增。移除设置 deleted_at 并解除本机安装关联，不接触实际游戏文件。版本与记录保留供后续导出和合并。
+
+`local_installations` 和 `local_programs` 只返回当前设备的安装和计时程序。登记路径、监听目录、异步任务、当前快照按设备隔离。作品、版本、会话和快照历史由整个档案共享，其他设备的当前快照受删除和自动淘汰保护。不能移出仍在其他设备上登记安装实例的作品。
 
 ## Bangumi 收藏
 

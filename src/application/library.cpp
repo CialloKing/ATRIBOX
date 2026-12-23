@@ -30,7 +30,7 @@ Games ReadGames(Database& db, const std::string& id, const std::string& status)
                e.id,e.name,i.id,i.device_id,i.executable,s.app_id
           FROM accessible_games g
           LEFT JOIN editions e ON e.game_id = g.id
-          LEFT JOIN installations i ON i.edition_id = e.id AND i.device_id=(SELECT id FROM devices)
+          LEFT JOIN local_installations i ON i.edition_id=e.id
           LEFT JOIN steam_apps s ON s.installation_id = i.id
          WHERE g.deleted_at IS NULL AND (?1='' OR g.id=?1)
            AND (?2='' OR g.status=?2)
@@ -109,8 +109,8 @@ std::string AddEdition(Database& db, const std::string& gameId, const std::strin
 std::string AvailablePath(Database& db, const fs::path& program, const std::string& exclude = "")
 {
     const auto key = PathKey(program);
-    auto conflict = db.Prepare("SELECT 1 FROM installations WHERE path_key=?1 AND id<>?2 UNION ALL "
-                               "SELECT 1 FROM tracked_programs WHERE path_key=?1 AND installation_id<>?2");
+    auto conflict = db.Prepare("SELECT 1 FROM local_installations WHERE path_key=?1 AND id<>?2 UNION ALL "
+                               "SELECT 1 FROM local_programs WHERE path_key=?1 AND installation_id<>?2");
     conflict.Bind(1, key);
     conflict.Bind(2, exclude);
     if (conflict.Step())
@@ -135,7 +135,7 @@ void RegisterProgram(Database& db, const std::string& editionId, const fs::path&
     const auto key = AvailablePath(db, program);
     const auto installationId = NewId();
     auto insert = db.Prepare("INSERT INTO installations(id,edition_id,device_id,executable,path_key) "
-                             "VALUES(?,?,(SELECT id FROM devices LIMIT 1),?,?)");
+                             "VALUES(?,?,(SELECT id FROM current_device LIMIT 1),?,?)");
     insert.Bind(1, installationId);
     insert.Bind(2, editionId);
     insert.Bind(3, Utf8(program));
@@ -303,7 +303,7 @@ void CheckUnlink(Database& db, const Library& library, const std::string& editio
     }
     auto active = db.Prepare(R"sql(
             SELECT 1 FROM sessions WHERE edition_id=?1 AND state='running'
-             AND device_id=(SELECT id FROM devices)
+             AND device_id=(SELECT id FROM current_device)
             UNION ALL SELECT 1 FROM save_rules WHERE installation_id=?2 AND activity<>'idle'
         )sql");
     active.Bind(1, editionId);
@@ -319,7 +319,8 @@ void storage::Detach(Database& db, const std::string& game, const std::string& e
                      const std::string& installation)
 {
     // 外键只清理实例配置，会话解除安装提示，版本和快照仍可在重新登记后使用。
-    auto unlink = db.Prepare("DELETE FROM installations WHERE id=? AND edition_id=?");
+    auto unlink = db.Prepare("DELETE FROM installations WHERE id=? AND edition_id=? AND device_id=(SELECT id "
+                             "FROM current_device)");
     unlink.Bind(1, installation);
     unlink.Bind(2, edition);
     unlink.Step();
@@ -632,8 +633,18 @@ Result<Game> Library::Remove(const std::string& id, std::optional<std::int64_t> 
             {
                 save::Guard(db, edition.id);
             }
-            auto detach = db.Prepare("DELETE FROM installations WHERE edition_id IN "
-                                     "(SELECT id FROM editions WHERE game_id=?)");
+            // 移出作品会影响整个档案，不能连带解绑另一台设备上的安装实例。
+            auto other = db.Prepare("SELECT 1 FROM installations i JOIN editions e ON e.id=i.edition_id "
+                                    "WHERE e.game_id=? AND i.device_id<>(SELECT id FROM current_device)");
+            other.Bind(1, id);
+            if (other.Step())
+            {
+                throw Error(7, "OTHER_DEVICE_INSTALLATION",
+                            "其他设备仍有此作品的安装实例，请先在对应设备解绑");
+            }
+            auto detach = db.Prepare(
+                "DELETE FROM installations WHERE device_id=(SELECT id FROM current_device) AND edition_id IN "
+                "(SELECT id FROM editions WHERE game_id=?)");
             detach.Bind(1, game.id);
             detach.Step();
             auto release = db.Prepare("DELETE FROM external_ids WHERE game_id=?");

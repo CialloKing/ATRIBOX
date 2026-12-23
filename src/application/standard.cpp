@@ -194,7 +194,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     result["changes"] = Json::array();
     std::string origin;
     {
-        auto device = db.Prepare("SELECT id FROM devices LIMIT 1");
+        auto device = db.Prepare("SELECT id FROM current_device LIMIT 1");
         Require(device.Step());
         origin = device.Text(0);
     }

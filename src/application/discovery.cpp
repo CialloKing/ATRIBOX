@@ -167,8 +167,8 @@ class Scanner
         {
             auto db = storage::OpenLibrary(file, Access::Read);
             auto paths =
-                db.Prepare("SELECT path_key FROM installations WHERE id IN private_ids UNION ALL "
-                           "SELECT path_key FROM tracked_programs WHERE installation_id IN private_ids");
+                db.Prepare("SELECT path_key FROM local_installations WHERE id IN private_ids UNION ALL "
+                           "SELECT path_key FROM local_programs WHERE installation_id IN private_ids");
             while (paths.Step())
             {
                 privatePaths_.insert(paths.Text(0));
@@ -176,6 +176,7 @@ class Scanner
             if (options_.steam)
             {
                 auto hidden = db.Prepare("SELECT app_id FROM steam_apps WHERE installation_id IN private_ids "
+                                         "AND installation_id IN (SELECT id FROM local_installations) "
                                          "UNION ALL SELECT external_id FROM external_ids "
                                          "WHERE source='steam' AND game_id IN private_ids");
                 while (hidden.Step())

@@ -22,7 +22,8 @@ Json Snapshot(Database& db, const std::string& id)
 {
     auto row = db.Prepare(
         "SELECT edition_id,manifest,name,note,locked,revision,"
-        "EXISTS(SELECT 1 FROM save_heads WHERE snapshot_id=s.id) FROM snapshots s WHERE s.id=? "
+        "EXISTS(SELECT 1 FROM save_heads WHERE snapshot_id=s.id AND device_id=(SELECT id FROM "
+        "current_device)) FROM snapshots s WHERE s.id=? "
         "AND s.edition_id IN (SELECT e.id FROM editions e JOIN accessible_games g ON g.id=e.game_id)");
     row.Bind(1, id);
     if (!row.Step())
@@ -89,15 +90,18 @@ Json Changes(const Json& from, const Json& to)
 
 std::string CurrentSnapshot(Database& db, const std::string& edition)
 {
-    auto row = db.Prepare("SELECT snapshot_id FROM save_heads WHERE edition_id=?");
+    auto row = db.Prepare("SELECT snapshot_id FROM save_heads WHERE edition_id=? AND device_id=(SELECT id "
+                          "FROM current_device)");
     row.Bind(1, edition);
     return row.Step() ? row.Text(0) : "";
 }
 
 void SetHead(Database& db, const std::string& edition, const std::string& id)
 {
-    auto head = db.Prepare("INSERT INTO save_heads(edition_id,snapshot_id) VALUES(?,?) "
-                           "ON CONFLICT(edition_id) DO UPDATE SET snapshot_id=excluded.snapshot_id");
+    auto head =
+        db.Prepare("INSERT INTO save_heads(edition_id,snapshot_id,device_id) VALUES(?,?,(SELECT id FROM "
+                   "current_device)) "
+                   "ON CONFLICT(device_id,edition_id) DO UPDATE SET snapshot_id=excluded.snapshot_id");
     head.Bind(1, edition);
     head.Bind(2, id);
     head.Step();
@@ -111,6 +115,7 @@ Json ExpiringSnapshots(Database& db, const Scope& scope, const std::string& next
          AND json_extract(manifest,'$.kind')='automatic'
          AND id NOT IN (SELECT snapshot_id FROM routes WHERE snapshot_id IS NOT NULL)
          AND id NOT IN (SELECT target_id FROM restore_journal)
+         AND id NOT IN (SELECT snapshot_id FROM save_heads WHERE device_id<>(SELECT id FROM current_device))
          ORDER BY created_at DESC,rowid DESC LIMIT -1 OFFSET ?3
     )sql");
     rows.Bind(1, scope.edition);
@@ -142,7 +147,7 @@ Json Record(Database& db, const Scope& scope, const Json& files, const std::stri
     auto info = db.Prepare(
         "SELECT id,strftime('%Y-%m-%dT%H:%M:%fZ','now'),"
         "(SELECT coalesce(sum(elapsed_ms),0)/1000 FROM sessions WHERE edition_id=? AND state<>'deleted') "
-        "FROM devices LIMIT 1");
+        "FROM current_device LIMIT 1");
     info.Bind(1, scope.edition);
     if (!info.Step())
     {
@@ -358,7 +363,8 @@ Result<Saves::Json> Saves::Remove(const std::string& snapshot, std::int64_t revi
             auto refs = db.Prepare(R"sql(
                 SELECT EXISTS(SELECT 1 FROM routes WHERE snapshot_id=?1),
                        EXISTS(SELECT 1 FROM restore_journal WHERE edition_id=?2 OR previous_id=?1 OR target_id=?1),
-                       EXISTS(SELECT 1 FROM snapshot_removals WHERE id=?1)
+                       EXISTS(SELECT 1 FROM snapshot_removals WHERE id=?1),
+                       EXISTS(SELECT 1 FROM save_heads WHERE snapshot_id=?1)
             )sql");
             refs.Bind(1, snapshot);
             refs.Bind(2, edition);
@@ -369,8 +375,7 @@ Result<Saves::Json> Saves::Remove(const std::string& snapshot, std::int64_t revi
             impact["route_linked"] = refs.Number(0) != 0;
             impact["recovery"] = refs.Number(1) != 0;
             impact["can_propagate"] = impact.at("kind") != "rollback" && !refs.Number(2);
-            impact["protected"] =
-                impact.at("locked") || impact.at("current") || refs.Number(0) || refs.Number(1);
+            impact["protected"] = impact.at("locked") || refs.Number(3) || refs.Number(0) || refs.Number(1);
             impact["count"] = impact.at("entries").size();
             impact.erase("entries");
             impact.erase("roots");
@@ -392,7 +397,7 @@ Result<Saves::Json> Saves::Remove(const std::string& snapshot, std::int64_t revi
                 auto mark = db.Prepare(R"sql(
                     INSERT INTO snapshot_removals(id,edition_id,source_remote,parent_id,revision,deleted_by)
                     SELECT id,edition_id,source_remote,json_extract(manifest,'$.parent_id'),revision+1,
-                           CASE WHEN ?2 THEN (SELECT id FROM devices) ELSE '' END
+                           CASE WHEN ?2 THEN (SELECT id FROM current_device) ELSE '' END
                       FROM snapshots WHERE id=?1 ON CONFLICT(id) DO NOTHING
                 )sql");
                 mark.Bind(1, snapshot);

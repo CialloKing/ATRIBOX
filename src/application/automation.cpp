@@ -10,8 +10,11 @@ namespace
 Json Reserve(Database& db, const Identity& user, const Request& request)
 {
     const auto key = Digest(request.key);
-    const auto hash = Digest(request.operation + "\n" + request.arguments.dump());
     Transaction tx(db);
+    // 旧回执可能带有路径和安装实例，换机不能返回另一台设备的结果。
+    auto device = db.Prepare("SELECT id FROM current_device");
+    device.Step();
+    const auto hash = Digest(device.Text(0) + "\n" + request.operation + "\n" + request.arguments.dump());
     auto old = db.Prepare("SELECT fingerprint,state,result FROM receipts WHERE actor=? AND key_hash=?");
     old.Bind(1, user.actor);
     old.Bind(2, key);

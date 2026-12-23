@@ -67,7 +67,7 @@ std::error_code CheckFile(const fs::path& file, bool executable)
 void CheckInstallations(Database& db, Json& report, const std::string& game)
 {
     auto installs =
-        db.Prepare("SELECT i.id,i.executable,j.installation_id,e.game_id,e.id FROM installations i "
+        db.Prepare("SELECT i.id,i.executable,j.installation_id,e.game_id,e.id FROM local_installations i "
                    "JOIN editions e ON e.id=i.edition_id LEFT JOIN restore_journal j "
                    "ON j.installation_id=i.id JOIN accessible_games g ON g.id=e.game_id "
                    "WHERE g.deleted_at IS NULL AND (?1='' OR e.game_id=?1)");
@@ -214,8 +214,7 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
         }
         opened.emplace(storage::OpenLibrary(file, Access::Read));
         opened->Verify(full);
-        auto identity =
-            opened->Prepare("SELECT application_id,id FROM pragma_application_id,devices LIMIT 1");
+        auto identity = opened->Prepare("SELECT application_id,id FROM pragma_application_id,current_device");
         if (!identity.Step() || !sync::Identifier(identity.Text(1)))
         {
             throw Error(11, "INVALID_DATABASE", "档案设备标识无效");

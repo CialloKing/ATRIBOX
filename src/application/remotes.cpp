@@ -69,9 +69,9 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
         result["options"].erase("credential");
     }
     result["pending"] = Sync::Json::array();
-    auto queued =
-        db.Prepare("SELECT installation_id,attempts,retry_after,error FROM transfers WHERE remote_id=? "
-                   "AND installation_id NOT IN private_ids");
+    auto queued = db.Prepare(
+        "SELECT installation_id,attempts,retry_after,error FROM transfers WHERE remote_id=? "
+        "AND installation_id IN (SELECT id FROM local_installations) AND installation_id NOT IN private_ids");
     queued.Bind(1, row.Text(0));
     while (queued.Step())
     {
@@ -248,7 +248,8 @@ Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const Sync
                 auto rows = db.Prepare(
                     "SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options FROM transfers t "
                     "JOIN remotes r ON r.id=t.remote_id WHERE retry_after<=unixepoch() "
-                    "AND t.installation_id NOT IN private_ids ORDER BY retry_after");
+                    "AND t.installation_id IN (SELECT id FROM local_installations) AND t.installation_id NOT "
+                    "IN private_ids ORDER BY retry_after");
                 while (rows.Step())
                 {
                     if (names.empty() || std::find(names.begin(), names.end(), rows.Text(0)) != names.end())

@@ -214,7 +214,7 @@ void ApplyWork(Database& db, const LibraryTarget& target, TransferStore& store, 
     Json batch;
     if (!plan.upload.empty())
     {
-        auto device = db.Prepare("SELECT id FROM devices");
+        auto device = db.Prepare("SELECT id FROM current_device");
         Require(device.Step());
         batch["game_id"] = game;
         batch["device_id"] = device.Text(0);
