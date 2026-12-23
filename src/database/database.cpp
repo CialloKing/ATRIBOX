@@ -10,6 +10,7 @@ namespace atri
 {
 namespace
 {
+// VS 2022 限制单个字符串字面量的长度。按表分段，编译期拼接后仍使用同一份建表脚本。
 constexpr auto schema = R"sql(
 CREATE TABLE devices (
     id TEXT PRIMARY KEY,
@@ -221,7 +222,8 @@ CREATE TABLE restore_journal (
     rule_revision INTEGER NOT NULL,
     steps TEXT NOT NULL DEFAULT '[]'
 ) STRICT;
-
+)sql"
+                        R"sql(
 CREATE TABLE remotes (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
