@@ -131,6 +131,9 @@ class LibraryWindow : public QWidget
     atri::RunState state_ = atri::RunState::Idle;
     void RelocateProgram();
     void UnlinkProgram();
+#ifdef _WIN32
+    void UninstallProgram();
+#endif
     void AddGame(const QString& path = QString());
     void EditGame(Action action);
     void RemoveGame();

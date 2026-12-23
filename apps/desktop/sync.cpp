@@ -660,6 +660,11 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         pull(Ui("导出本体", "Export game", "本体書き出し"));
     gameBar->addWidget(&batches, 1);
     gameBar->addWidget(&pull);
+#ifdef _WIN32
+    QPushButton restore(Ui("原地恢复…", "Restore in place…", "本体を復元…"));
+    restore.setObjectName("restoreGame");
+    gameBar->addWidget(&restore);
+#endif
     gameBar->addWidget(&push);
     layout->addWidget(&games);
     auto* bar = new QHBoxLayout;
@@ -848,6 +853,11 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             batches.setCurrentIndex(batches.count() ? 0 : -1);
             tags.setCurrentIndex(tags.count() ? 0 : -1);
             pull.setEnabled(receive && batches.count() > 0);
+#ifdef _WIN32
+            const auto& bindings = targets.at(target.currentIndex()).at("bindings");
+            restore.setEnabled(receive && batches.count() > 0 && bindings.contains(edition) &&
+                               bindings.at(edition) == chosen.toStdString());
+#endif
             push.setEnabled(options.value("direction", "both") != "download");
             run.setEnabled(true);
             download.setEnabled(receive && options.value("scope", "both") != "sessions" && tags.count() > 0);
@@ -1225,6 +1235,20 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                      {
                          gameTransfer(false);
                      });
+#ifdef _WIN32
+    QObject::connect(
+        &restore, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            if (RestoreInstallation(dialog, file, installation, target.currentText().toStdString(),
+                                    batches.currentData().toString().toStdString(),
+                                    targets.at(target.currentIndex()).at("policy_state")))
+            {
+                reload(target.currentText());
+                status.setText(Ui("本体恢复完成。", "Game files restored.", "本体を復元しました。"));
+            }
+        });
+#endif
     QObject::connect(&run, &QPushButton::clicked, &dialog,
                      [&]
                      {

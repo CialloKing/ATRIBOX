@@ -9,7 +9,7 @@ add_library(atribox-desktop STATIC
     sessions.cpp statistics.cpp report_image.cpp png_rows.c sync.cpp library_sync.cpp theme.cpp theme_editor.cpp
     ui.cpp)
 if(WIN32)
-    target_sources(atribox-desktop PRIVATE capture.cpp login.cpp progress.cpp)
+    target_sources(atribox-desktop PRIVATE capture.cpp installation.cpp login.cpp progress.cpp)
     target_link_libraries(atribox-desktop PRIVATE ole32 shell32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)

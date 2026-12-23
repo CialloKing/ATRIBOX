@@ -579,6 +579,11 @@ QWidget* LibraryWindow::Details()
     menu->addAction(Ui("解绑所选程序…", "Unlink program…", "プログラムの登録解除…"), this,
                     &LibraryWindow::UnlinkProgram)
         ->setObjectName("game.unlink");
+#ifdef _WIN32
+    menu->addAction(Ui("卸载本机游戏…", "Uninstall locally…", "この端末からアンインストール…"), this,
+                    &LibraryWindow::UninstallProgram)
+        ->setObjectName("game.uninstall");
+#endif
     menu->addAction(Ui("预览封面", "Preview cover", "表紙のプレビュー"), this, &LibraryWindow::PreviewCover)
         ->setObjectName("ui.preview");
     menu->addAction(Ui("更换或裁剪封面…", "Change or crop cover…", "表紙の変更・切り抜き…"), this,
@@ -1099,7 +1104,8 @@ void LibraryWindow::ShowProgram()
     const auto installation = programs_->currentData().toString().toStdString();
     for (auto* action : gameMenu_->actions())
     {
-        if (action->objectName() == "game.relocate" || action->objectName() == "game.unlink")
+        if (action->objectName() == "game.relocate" || action->objectName() == "game.unlink" ||
+            action->objectName() == "game.uninstall")
         {
             action->setEnabled(!installation.empty());
         }
