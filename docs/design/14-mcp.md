@@ -2,7 +2,7 @@
 
 从可信宿主启动 `atribox-cli --data-dir <档案目录> mcp serve`。进程只使用 stdin 和 stdout，按行读写 UTF-8 JSON-RPC 2.0，关闭输入即退出。后台任务有独立进程。无需网络端口、Qt 或脚本运行时。
 
-Windows 桌面的存档监控由玩家在本机授权并确认候选目录或文件。通过 MCP 启动游戏不会触发桌面的自动监控或申请管理员权限。`rule.observe` 只提供授权范围内的前后采样，不能订阅系统文件事件或监听用户目录。对比结果中的 `candidates` 是变动文件，`directories` 是据此推断的[目录候选](08-save-management.md#选择存档目录)。选择整个目录前需单独核对递归备份范围。
+Windows 桌面的存档监控由玩家在本机授权并确认候选目录或文件。通过 MCP 启动游戏不会触发桌面的自动监控或申请管理员权限。`rule.observe` 只提供授权范围内的前后采样，不能订阅系统文件事件或监听用户目录。对比结果中的 `candidates` 是变动文件，`directories` 是据此推断的[目录候选](08-save-management.md#选择存档目录)。`matched_save_files` 表示同一专用目录中符合存档命名的变动文件数。`confidence` 为 `high` 时仍需玩家确认，选择整个目录前需单独核对递归备份范围。
 
 支持 [MCP 2025-11-25 初始化](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) 和 [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)，也可协商 2025-06-18。客户端先发送 initialize 和 notifications/initialized。支持 ping、tools/list、tools/call、resources/list、resources/templates/list 和 resources/read。每行最多 4 MiB，嵌套深度至多 64。请求逐个执行，通知没有回执。
 

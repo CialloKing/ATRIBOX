@@ -43,7 +43,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。目标的 `retry` 和 `changes` 及作品限制由所有者配置。按预览返回的实际方向和范围核对，遇到 `ROUTE_DENIED` 请交给所有者检查目标及作品策略。助手直接修改会话或快照不会自动排队，审批的同步失败后重新预览并取得审批。后续普通同步仍可能包含这些记录。保留孤立引用和当前存档，修复需另行授权。
 - `save.list` 的 sync 只包含已授权目标上次确认的结果，需同时说明 checked_at。空数组不能证明远端缺少该快照。
 - 识别时先看 `rule.detect` 的 confirmed 项和排除范围，再向用户说明候选的 category、evidence 和 confidence。获准比较运行前后变化时，在授权目录内用 `rule.observe` 采样，游戏退出后用 file 指向保存的首轮 JSON。仅建议用户确认过的选择器，不自动纳入缓存、截图、机器设置或注册表。
-- `rule.observe` 的 candidates 列出变动文件，directories 列出推断出的目录。changed_files 只计入用于推断的文件。选择目录前说明未排除的子目录、未变动文件和未来新增槽位都会纳入备份。核对排除项，不同时选入目录和其中的文件，不自动扩大已有规则。
+- `rule.observe` 的 candidates 列出变动文件，directories 列出推断出的目录。用 changed_files 说明变动文件数，用可选的 matched_save_files 说明其中符合存档命名的文件数。high 仍需玩家确认，不能据此推断写入进程或授权。选择目录前说明未排除的子目录、未变动文件和未来新增槽位都会纳入备份。核对排除项，不同时选入目录和其中的文件，不自动扩大已有规则。
 - Windows 桌面启动未设置存档规则的安装实例时，默认会为 `atribox-monitor.exe` 申请管理员权限。玩家可在“设置 → 常规”关闭自动监控，或在“存档与快照 → 存档规则 → 监控游戏进程”选择普通权限的目录监听。目录监听不能确认写入进程。CLI 和 MCP 不申请此权限。玩家预览并保存后再用 `rule.show` 核对。
 - 兼容共享按安装实例单向授权。带有非空 compatible_editions 的规则需独立审批，不使用预授权。用 `rule.detect` 的 other_editions 核对版本 ID，不能根据同名目录推断兼容。恢复 shared 快照时说明来源版本和本机写入位置，执行后核对 current_id 与 previous_id。
 - 交换存档规则由所有者导出。遇到 NON_PORTABLE_RULE 时核对指定的 roots 项，避免直接分享 `rule.show` 中的本机路径。导入前确认所有 resolved 位置均在授权范围内，说明 expire_after_next 中预计于下次新建自动快照时淘汰的记录。
