@@ -103,6 +103,10 @@
 | preset revoke | 仅 Windows。--installation、--if-revision、--id 和 --yes。撤销后清除默认与最近选择 |
 | preset default | 仅 Windows。--installation、--if-revision、--id 和 --yes。自定义方案须先信任，使用 direct 恢复直接启动 |
 | preset remove | 仅 Windows。--installation、--if-revision、--id 和 --yes |
+| bangumi status | 离线查看本档案是否关联、账号编号和允许写回的字段。verified 为 false 表示本次未联网验证 |
+| bangumi link | 按[凭据说明](05-metadata.md#关联-bangumi-账号)配置后，用 --yes 联网核对并关联。切换账号前先解除旧关联 |
+| bangumi check | 联网检查外部令牌与已关联账号是否相符，失败时保留本机数据 |
+| bangumi unlink | --yes 离线删除本档案的关联、写回授权和同步基线，保留已导入内容 |
 | metadata search | --source 和 --query，联网查候选，不写入本地档案。Bangumi 可传标题、别名、数字 ID 或作品链接，纯数字标题用 title: 前缀 |
 | metadata show | --id，离线查看 external_ids、当前字段 fields 和来源明细 alternatives |
 | metadata bind | --id、--source、--external-id，可重复 --also 来源:ID。Bangumi 允许用[作品链接](05-metadata.md#已接入的来源)代替条目 ID，预览与保存均使用数字编号。--dry-run 预览，--yes 与 --if-revision 确认整组关联 |

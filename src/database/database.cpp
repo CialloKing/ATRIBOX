@@ -47,6 +47,20 @@ CREATE TABLE privacy (
     generation INTEGER NOT NULL DEFAULT 0,
     verifier TEXT NOT NULL
 ) STRICT;
+CREATE TABLE bangumi_account (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+    user_id INTEGER NOT NULL CHECK(user_id>0),
+    generation TEXT NOT NULL,
+    write_fields TEXT NOT NULL DEFAULT '[]'
+) STRICT;
+CREATE TABLE bangumi_baselines (
+    account INTEGER NOT NULL DEFAULT 1 REFERENCES bangumi_account(singleton) ON DELETE CASCADE,
+    game_id TEXT NOT NULL REFERENCES games(id),
+    subject_id TEXT NOT NULL,
+    field TEXT NOT NULL CHECK(field IN ('status','rating','comment','tags')),
+    digest TEXT NOT NULL,
+    PRIMARY KEY(game_id,subject_id,field)
+) STRICT;
 CREATE TABLE editions (
     id TEXT PRIMARY KEY,
     game_id TEXT NOT NULL REFERENCES games(id),

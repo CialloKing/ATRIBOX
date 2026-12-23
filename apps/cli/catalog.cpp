@@ -179,10 +179,11 @@ Json Catalog(const CLI::App& app)
             }
             item["api_version"] = 1;
             item["permission"] = Permission(name);
-            item["read_only"] = item.at("permission") == "read" || name == "privacy.list" ||
-                                name == "database.list" || name == "daemon.status" || name == "rule.export" ||
-                                name == "library.watched" || name == "sync.library-list" ||
-                                name == "agent.plans" || name == "agent.grants" || name == "events.subscribe";
+            item["read_only"] =
+                item.at("permission") == "read" || name == "privacy.list" || name == "database.list" ||
+                name == "daemon.status" || name == "rule.export" || name == "library.watched" ||
+                name == "sync.library-list" || name == "agent.plans" || name == "agent.grants" ||
+                name == "events.subscribe" || name == "bangumi.status" || name == "bangumi.check";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");
             item["requires_stopped"] = name == "save.restore" || name == "save.recover" ||
                                        name == "sync.progress" || name == "game.uninstall" ||
@@ -192,7 +193,7 @@ Json Catalog(const CLI::App& app)
                 !name.starts_with("agent.") && !name.starts_with("task.") && !name.starts_with("daemon.") &&
                 !name.starts_with("remote.") && !name.starts_with("events.") && name != "sync.batch" &&
                 name != "sync.retry" && name != "sync.library" && name != "sync.library-list" &&
-                name != "game.uninstall" && name != "sync.restore-game";
+                name != "game.uninstall" && name != "sync.restore-game" && !name.starts_with("bangumi.");
             item["undo"] = name == "metadata.set" || name == "game.update";
         }
     }

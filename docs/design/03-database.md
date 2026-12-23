@@ -24,6 +24,10 @@ erDiagram
 
 标题可重复，任何修改必须指明作品 UUID。新建时同时生成默认版本，安装可空。状态使用 unplayed、wishlist、playing、completed、paused、dropped。更新时校验调用者提供的 revision，提交后递增。移除设置 deleted_at 并解除本机安装关联，不接触实际游戏文件。版本与记录保留供后续导出和合并。
 
+## Bangumi 收藏
+
+`reviews.comment` 保存独立短评，`note` 仅用于作品笔记。`bangumi_account` 每份档案至多一行，记录账号数字 ID、随机授权代号和允许写回的字段。`bangumi_baselines` 按作品、条目和字段保存已确认相同的内容摘要。解除关联或恢复数据库副本时移除关联并级联删除基线，保留个人记录。令牌不入库。
+
 ## 传输记录
 
 `transfers` 只保存尚待重试的普通同步。`transfer_history` 在每次执行结束后保存同步目标 ID、完成时间（UTC 秒）、涉及的作品 ID、上下行字节、重试次数和错误码。多作品共用一次传输时只记一条。作品 ID 用于按当前权限过滤，不存路径、地址、凭据和错误正文。删除目标时级联移除其传输记录。系统 Git 无法计量的字节为 NULL。

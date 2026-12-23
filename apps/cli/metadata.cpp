@@ -1,3 +1,4 @@
+#include "application/bangumi.hpp"
 #include "application/sources.hpp"
 #include "commands.hpp"
 
@@ -7,6 +8,32 @@ namespace atri::cli
 {
 namespace
 {
+struct BangumiOptions
+{
+    bool confirmed = false;
+    Json Run(const Library& library, const std::string& action) const
+    {
+        return Unwrap(bangumi::Account(library.File(), action, confirmed));
+    }
+};
+
+void RegisterBangumi(CLI::App& app, Command& command)
+{
+    auto* group =
+        app.add_subcommand("bangumi", "当前档案的 Bangumi 账号和游戏收藏")->require_subcommand(1, 1);
+    auto args = std::make_shared<BangumiOptions>();
+    group->add_subcommand("status", "离线查看关联和写回授权");
+    group->add_subcommand("check", "联网核对令牌和已关联账号");
+    auto* link = group->add_subcommand("link", "验证外部访问令牌并关联当前档案");
+    auto* unlink = group->add_subcommand("unlink", "离线清除账号关联、同步基线和写回授权");
+    link->add_flag("--yes", args->confirmed);
+    unlink->add_flag("--yes", args->confirmed);
+    for (auto* sub : group->get_subcommands(nullptr))
+    {
+        BindCommand(sub, args, command);
+    }
+}
+
 void DescribeRating(Json& result, const std::string& source, const std::string& value)
 {
     auto& rating = result["ratings"][source];
@@ -212,6 +239,7 @@ struct Options
 
 void RegisterMetadata(CLI::App& app, Command& command)
 {
+    RegisterBangumi(app, command);
     auto* group = app.add_subcommand("metadata", "查询公开条目和维护本地资料")->require_subcommand(1, 1);
     auto args = std::make_shared<Options>();
     auto* search = group->add_subcommand("search", "联网检索，不写入本地档案");

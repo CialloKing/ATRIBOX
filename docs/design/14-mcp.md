@@ -54,6 +54,8 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 
 `game_update` 需要对应作品的写入权限和 if_revision。传 `dry_run=true` 可核对 changes 中标题、游玩状态的 before 和 after，提交时沿用该修订并去掉 dry_run。响应的 object_id 和 retryable 可用于逐项核对。
 
+Bangumi 账号与收藏操作仅限本机所有者，不注册为 MCP 工具。公开检索和条目绑定不携带收藏令牌。
+
 个人记录需分别授权 `review.show` 和 `review.set`。使用 game 限定作品，写入时传 if_revision，tag 是字符串数组。comment 是短评，note 是作品笔记，两者独立保存。默认只读入口不提供个人记录工具。写入是完整替换，须保留玩家未要求修改的其他字段。
 
 `game_search` 的 query 在本地检索，支持全拼、首字母和按顺序出现的标题片段。`exact_title=true` 仅匹配完整标题、译名或逐行别名，保留字符归一化。完整命中优先，同一级按 sort 排列。不发起资料站查询。`game_list` 和 `game_search` 的 fields、filter、sort 和 cursor 沿用 [CLI 查询校验](13-cli.md)。无匹配时也会拒绝未知字段。
