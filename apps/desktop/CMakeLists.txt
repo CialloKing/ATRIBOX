@@ -16,6 +16,10 @@ target_include_directories(atribox-desktop PUBLIC .)
 target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent PNG::PNG)
 qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
+if(APPLE)
+    # 让 CMake 统一收集共享库。vcpkg 的应用包副本会把依赖改到 Frameworks，覆盖 CLI 的同名库。
+    set(VCPKG_APPLOCAL_DEPS OFF)
+endif()
 qt_add_executable(ATRIBOX WIN32 MACOSX_BUNDLE main.cpp)
 target_link_libraries(ATRIBOX PRIVATE atribox-desktop)
 if(WIN32)
@@ -57,6 +61,12 @@ else()
     # 开发安装可复用 SDK，同时从安装目录载入共享核心和 vcpkg 运行库。
     if(APPLE)
         set_property(TARGET ATRIBOX APPEND PROPERTY INSTALL_RPATH "@executable_path/../../../")
+        # Qt 库安装到共享目录后，插件仍在构建时使用的 SDK 中。
+        set(qt_config "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/qt.conf")
+        file(GENERATE OUTPUT "${qt_config}"
+            CONTENT "[Paths]\nPlugins=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>/..\n")
+        install(FILES "${qt_config}"
+            DESTINATION ATRIBOX.app/Contents/Resources COMPONENT Desktop)
     endif()
     set_property(TARGET ATRIBOX APPEND PROPERTY INSTALL_RPATH "${qt_prefix}/lib")
     if(UNIX AND NOT APPLE)
