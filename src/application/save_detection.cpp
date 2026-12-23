@@ -144,13 +144,6 @@ std::set<std::string> DirectoryBoundaries(const Scope& scope, const fs::path& pr
     {
         protect(FromUtf8(program.executable));
     }
-    for (const auto& root : scope.roots)
-    {
-        if (root.kind != "registry")
-        {
-            protect(root.location);
-        }
-    }
     for (const auto& folder : watched)
     {
         protect(folder);
@@ -336,12 +329,7 @@ Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::File
         try
         {
             if (Contains(profile, path) || !seen.insert(PathKey(path)).second ||
-                Utf8(path.filename()).starts_with('.') ||
-                std::ranges::any_of(scope.roots,
-                                    [&](const Root& root)
-                                    {
-                                        return root.kind != "registry" && Contains(root.location, path);
-                                    }))
+                Utf8(path.filename()).starts_with('.'))
             {
                 continue;
             }
@@ -634,11 +622,8 @@ Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::str
     return save::Apply(file, Access::Read,
                        [&](Database& db)
                        {
-                           auto scope = save::MonitorScope(db, file, installation, revision);
-                           if (scope.revision)
-                           {
-                               save::Resolve(scope, file);
-                           }
+                           // 旧范围也可能选错。手动监控应按本次写入重新列出候选，保存时再校验重叠。
+                           const auto scope = save::MonitorScope(db, file, installation, revision);
                            return save::MonitorCandidates(scope, file, activity, folders);
                        });
 }

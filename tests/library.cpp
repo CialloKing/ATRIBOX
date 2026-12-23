@@ -437,6 +437,20 @@ void CheckSaveMonitor(const fs::path& root)
     const auto configured = Value(saves.Configure(installation, rules, game.revision, false, true));
     Require(!Value(saves.RequestMonitor(installation, configured.at("revision"), true)),
             "unexpected elevation with confirmed save rules");
+    // 误选整个目录后，重新监控仍要能选回其中一个文件，且监控本身不能修改已保存的范围。
+    const auto retry = dir / "retry";
+    fs::create_directories(retry);
+    const auto second = Value(StartProcess(
+        program, {"--save", Utf8(slot), Utf8(user / "profile" / "private.sav")}, retry, {}, false));
+    const auto review = Value(saves.Monitor(installation, configured.at("revision"), {user}, {},
+                                            [&]
+                                            {
+                                                std::ofstream(retry / "go") << "ready";
+                                            }));
+    Require(!ProcessMatches(second.process) && review.at("candidates").size() == 2 &&
+                review.at("directories").at(0).at("location") == Utf8(folder) &&
+                Value(saves.Rules(installation)).at("rules") == configured.at("rules"),
+            "manual monitoring excluded previously configured saves");
     const auto next = folder / "slot02" / "state.bin";
     fs::create_directories(next.parent_path());
     std::ofstream(next) << "second";
