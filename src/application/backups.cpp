@@ -152,6 +152,7 @@ void PrepareRecoveredDatabase(const fs::path& file)
         DELETE FROM private_sync;
         DELETE FROM bangumi_account;
         DELETE FROM transfers;
+        UPDATE remotes SET options=json_set(options,'$.trigger','normal') WHERE json_extract(options,'$.trigger')='retry';
         UPDATE tasks SET state='cancelled' WHERE state IN ('queued','running','paused');
         UPDATE sessions SET state='interrupted',processes='',revision=revision+1 WHERE state='running';
         UPDATE save_rules SET activity='idle';

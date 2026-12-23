@@ -1,5 +1,6 @@
 #include "application/save_internal.hpp"
 #include "application/store.hpp"
+#include "application/sync_internal.hpp"
 #include "application/watch.hpp"
 #include "application/worker.hpp"
 #include "core/path.hpp"
@@ -214,6 +215,49 @@ Handle Spawn(const fs::path& file, bool temporary)
     return Own(process.hProcess);
 }
 
+void WatchTransfers(std::stop_token stop, const fs::path& file)
+{
+    // 网络操作不能占用计时和管道线程。这里使用普通可见范围，不能继承监控隐私作品的权限。
+    const Sync service(file);
+    SyncRequest request;
+    request.confirmed = true;
+    while (!stop.stop_requested())
+    {
+        try
+        {
+            auto db = OpenLibrary(file, Access::Read);
+            while (!stop.stop_requested())
+            {
+                for (const auto& item : sync::DueRetries(db, {}, request, true))
+                {
+                    if (stop.stop_requested())
+                    {
+                        return;
+                    }
+                    // 每一项独立持久化成功或退避状态，单个目标失败不阻断后续目标。
+                    service.Run(item);
+                }
+                for (int i = 0; i < 10 && !stop.stop_requested(); ++i)
+                {
+                    std::this_thread::sleep_for(200ms);
+                }
+            }
+        }
+        catch (const Error&)
+        {
+            std::this_thread::sleep_for(1s);
+        }
+        catch (const fs::filesystem_error&)
+        {
+            std::this_thread::sleep_for(1s);
+        }
+        catch (const Json::exception&)
+        {
+            std::this_thread::sleep_for(1s);
+        }
+    }
+}
+
 class Monitor
 {
   public:
@@ -365,6 +409,10 @@ class Monitor
             .Prepare("SELECT 1 FROM save_rules WHERE activity='pending' AND installation_id IN (SELECT id "
                      "FROM local_installations) LIMIT 1")
             .Step();
+    }
+    bool Persistent() const
+    {
+        return persistent;
     }
 
   private:
@@ -542,9 +590,14 @@ Result<bool> RunWorker(const fs::path& file, bool persistent)
         Monitor monitor(file, db, persistent);
         monitor.Sample();
         std::jthread saves(WatchSaves, file);
+        std::jthread transfers;
         auto next = AwakeMilliseconds() + 400;
         while (monitor.Live())
         {
+            if (monitor.Persistent() && !transfers.joinable())
+            {
+                transfers = std::jthread(WatchTransfers, file);
+            }
             if (AwakeMilliseconds() >= next)
             {
                 monitor.Sample();

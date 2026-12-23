@@ -216,7 +216,7 @@ void CheckPolicy(const std::string& direction, const std::string& scope, const s
     if ((direction != "both" && direction != "upload" && direction != "download" &&
          direction != "disabled") ||
         (scope != "sessions" && scope != "saves" && scope != "both") ||
-        (trigger != "normal" && trigger != "manual"))
+        (trigger != "normal" && trigger != "manual" && trigger != "retry"))
     {
         throw Error(2, "INVALID_REMOTE", "请检查传输方向、常规同步范围和触发方式");
     }

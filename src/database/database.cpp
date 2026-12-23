@@ -321,6 +321,7 @@ CREATE TABLE transfers (
     remote_edition TEXT NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     retry_after INTEGER NOT NULL DEFAULT 0,
+    automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
     error TEXT NOT NULL DEFAULT '',
     PRIMARY KEY(remote_id,installation_id)
 ) STRICT;

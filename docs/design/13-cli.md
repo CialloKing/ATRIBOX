@@ -214,7 +214,7 @@ $plan.data
 网络地址使用 ASCII 路径，不含账号、密码、查询参数和片段。不跟随重定向。服务登录从进程环境变量 `ATRIBOX_USER` 和 `ATRIBOX_SECRET` 读取。可用 `ATRIBOX_CA_FILE` 指定 HTTPS 信任的 CA 文件。为不同目标配置不同的 `--credential` 名称。例如使用 `--credential NAS` 时读取 `ATRIBOX_NAS_USER`、`ATRIBOX_NAS_SECRET`、`ATRIBOX_NAS_CA_FILE` 和 `ATRIBOX_NAS_PASSWORD`。Windows 优先读取用户的通用凭据 `AtriBox/NAS`，解锁密钥使用 `AtriBox/NAS/key` 的密码。数据库仅保存凭据引用及本机密钥文件路径。
 
 - `--direction` 取 both、upload、download 或 disabled。常规同步的 `--scope` 取 both、sessions 或 saves。默认双向，传输已结束会话和快照。上传仍要读取目标清单以检查冲突。每次由用户指定安装实例和目标。
-- `--trigger` 默认 normal。设为 manual 后只在明确选择目标时同步，重试须指定 `--remote`。手动模式不改变传输方向或范围。disabled 停止访问，保留队列。调低保留数在下次允许上传存档时生效。
+- `--trigger` 默认 normal，仅在用户发起普通同步或重试时传输。设为 manual 后只在明确选择目标时同步，重试须指定 `--remote`。手动模式不改变传输方向或范围。disabled 停止访问，保留队列。调低保留数在下次允许上传存档时生效。
 - `sync run` 和 `sync download` 可在确认时传 `--sync-state` 复核预览。普通同步包含[授权转发](10-sync-protocol.md#跨目标转发)，来源下载权限变化后请重新预览。标准存储的 direction、scope 为本次有效授权。range.sessions 列出参与的远端版本，range.saves 限于选定版本。upload 统计待发布记录（含锁定更新），download 统计待合并的新会话或修订及新增快照，expire 为本目标本次淘汰数。有显式删除待发布时，range.saves.delete 单独统计数量。archive.deleted 按快照 ID 列出删除标记。下载快照不覆盖当前存档。
 - `--limit-kib` 设置每秒 KiB，默认 0 不限速。本地和共享目录按对象大小等待，网络使用 libcurl 限速。
 - `--encrypt` 默认 none，支持 all、sessions、saves、sessions,saves（会话与存档）、game 和 files（存档与本体）。标准存储可单独指定 library 或与 sessions、saves、sessions,saves、game、files 之一组合，如 `--encrypt sessions,library`。all 包含个人资料。启用时必须指定 `--key-file`。所有连接同一目标的设备要使用相同加密范围及同一数据密钥。新目标建议单独生成密钥。
@@ -250,7 +250,9 @@ $review.data | ConvertTo-Json -Depth 8
 
 `sync inspect` 的 `game_storage` 以合并归属后的远端作品 ID 为键。`logical_bytes`、`unique_bytes` 分别为保留存档的逻辑大小和去重对象大小。Git 的 `reachable_bytes` 按作品对各版本的根取并集。标准存储另列 `save_chunk_bytes`，以及全部本体批次的 `game_bytes`、`game_unique_bytes`、`game_chunk_bytes`（逻辑、整件去重、分块去重）。分块按对象 ID 去重，计明文长度。目标总量读取顶层字段，缓存为该目标本地缓存目录内的文件大小。远端物理占用无法确定时返回 null。
 
-普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。使用 `remote list` 查看 pending，retry_after 为 Unix 秒。到期后运行 `sync retry --yes`，当前版本不会自行发起后台同步。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
+普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。`remote list` 的 pending 列出本机安装实例、失败次数 attempts、错误码 error、到期时间 retry_after（Unix 秒）和后台重试资格 automatic。last_transfer 为最近一次可见传输的结果，没有记录时为 null。到期后可运行 `sync retry --yes`。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
+
+Windows 下，可用 `remote configure --name home --trigger retry --yes` 允许常驻后台重试已绑定版本的后续普通同步故障。用 `daemon start` 开启常驻后台，`daemon stop --yes` 停止接收新任务，已开始的单次传输可能继续到结束。随游戏启动的临时后台不执行重试。重试按最新本机记录与目标批次重新计算范围。明确指定远端作品、私密同步、助手审批及未绑定版本不在自动重试范围内。切回 `--trigger normal` 可关闭。队列遇到不可重试错误或授权变更后需手动处理。该模式不会主动发起新的同步。
 
 `database_schema_version` 是当前结构摘要的短整数标识，仅供 `version`、`doctor run` 和 `database restore` 对照。它不是可排序的迁移版本。开库按完整结构摘要验证，不根据短标识接受或转换档案。恢复来源不兼容时返回 `UNSUPPORTED_SCHEMA` 并保留原件。响应外层的 `schema_version` 仍是 CLI JSON 协议版本。详见[开发期数据库](03-database.md#开发期数据库)。
 

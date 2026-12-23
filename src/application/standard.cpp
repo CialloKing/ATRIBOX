@@ -358,6 +358,24 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
     const auto id = target.at("id").get<std::string>();
     const auto scope = save::Load(db, file, request.installation, false);
     const auto edition = Bind(scope, target, request).remoteEdition;
+    const bool automatic = target.at("options").at("trigger") == "retry" &&
+                           target.at("bindings").contains(scope.edition) && !request.delegated &&
+                           !request.privateRevision && request.remoteGame.empty();
+    if (request.automaticAttempt)
+    {
+        // 排队到执行之间可能已手动完成、撤权或重新退避。持有目标锁时再确认。
+        auto due =
+            db.Prepare("SELECT 1 FROM transfers WHERE remote_id=? AND installation_id=? "
+                       "AND remote_edition=? AND attempts=? AND automatic=1 AND retry_after<=unixepoch()");
+        due.Bind(1, id);
+        due.Bind(2, request.installation);
+        due.Bind(3, edition);
+        due.Bind(4, request.automaticAttempt);
+        if (!automatic || !due.Step())
+        {
+            throw Error(7, "PLAN_CHANGED", "待重试传输已变化");
+        }
+    }
     for (const auto& pending : target.at("pending"))
     {
         if (pending.at("installation_id") == request.installation)
@@ -366,6 +384,19 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
             break;
         }
     }
+    const auto pause = [&](const std::string& code)
+    {
+        if (activity.retries && !request.delegated && !request.privateRevision)
+        {
+            // 认证、内容或基线冲突需要人工处理，不能让后台持续访问故障目标。
+            auto update = db.Prepare("UPDATE transfers SET automatic=0,error=?,attempts=attempts+1 "
+                                     "WHERE remote_id=? AND installation_id=?");
+            update.Bind(1, code);
+            update.Bind(2, id);
+            update.Bind(3, request.installation);
+            update.Step();
+        }
+    };
     try
     {
         auto result = Standard(db, file, target, request, false, diagnosis, activity);
@@ -377,22 +408,37 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
     }
     catch (const Error& e)
     {
-        // 显式指定的作品不能在重试时降级成一次无约束的自动匹配。
-        if (e.retryable && request.remoteGame.empty())
+        // 助手审批和隐私授权只覆盖当次操作，不得转为所有者的待办。
+        if (e.retryable && request.remoteGame.empty() && !request.delegated && !request.privateRevision)
         {
             auto queue = db.Prepare(R"sql(
-                INSERT INTO transfers(remote_id,installation_id,remote_edition,attempts,retry_after,error)
-                VALUES(?,?,?,1,unixepoch()+5,?)
+                INSERT INTO transfers(remote_id,installation_id,remote_edition,attempts,retry_after,error,automatic)
+                VALUES(?,?,?,1,unixepoch()+5,?,?)
                 ON CONFLICT(remote_id,installation_id) DO UPDATE SET
                 remote_edition=excluded.remote_edition,error=excluded.error,attempts=attempts+1,
-                retry_after=unixepoch()+min(3600,5 << min(10,attempts))
+                retry_after=unixepoch()+min(3600,5 << min(10,attempts)),automatic=excluded.automatic
             )sql");
             queue.Bind(1, id);
             queue.Bind(2, request.installation);
             queue.Bind(3, edition);
             queue.Bind(4, e.code);
+            queue.Bind(5, automatic);
             queue.Step();
         }
+        else if (!e.retryable)
+        {
+            pause(e.code);
+        }
+        throw;
+    }
+    catch (const Json::exception&)
+    {
+        pause("INVALID_REPOSITORY");
+        throw;
+    }
+    catch (const fs::filesystem_error&)
+    {
+        pause("FILE_ACCESS_FAILED");
         throw;
     }
 }

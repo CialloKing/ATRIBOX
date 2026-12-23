@@ -124,7 +124,8 @@ void RegisterSync(CLI::App& app, Command& command)
     {
         sub->add_option("--scope", settings.scope, "both、sessions 或 saves");
         sub->add_option("--direction", settings.direction, "both、upload、download 或 disabled");
-        sub->add_option("--trigger", settings.trigger, "normal 或 manual，手动目标只接受指名重试");
+        sub->add_option("--trigger", settings.trigger,
+                        "normal、manual（仅指名重试）或 retry（Windows 常驻后台重试已绑定版本）");
     };
     policy(add, o);
     policy(configure, args->policy);

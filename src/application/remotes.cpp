@@ -24,6 +24,30 @@ std::string PolicyState(const std::string& id, std::int64_t keep, const Json& op
     policy["encrypt"] = options.value("encrypt", "none");
     return Digest(policy.dump());
 }
+
+Json LatestTransfer(Database& db, const std::string& remote)
+{
+    // 批次可能包含多个作品，任一作品不可见时不展示该批次的状态和时间。
+    auto row = db.Prepare(R"sql(
+        SELECT finished_at,retries,error FROM transfer_history h
+        WHERE remote_id=? AND NOT EXISTS(
+            SELECT 1 FROM json_each(h.games) WHERE value IN private_ids
+                OR value IN (SELECT id FROM games WHERE deleted_at IS NOT NULL)
+        )
+        ORDER BY finished_at DESC,rowid DESC LIMIT 1
+    )sql");
+    row.Bind(1, remote);
+    if (!row.Step())
+    {
+        return nullptr;
+    }
+    Json result;
+    result["finished_at"] = row.Number(0);
+    result["retries"] = row.Number(1);
+    result["error"] = row.Text(2);
+    result["ok"] = row.Text(2).empty();
+    return result;
+}
 } // namespace
 
 Sync::Json Target(Database& db, const std::string& name, bool internal)
@@ -70,7 +94,7 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     }
     result["pending"] = Sync::Json::array();
     auto queued = db.Prepare(
-        "SELECT installation_id,attempts,retry_after,error FROM transfers WHERE remote_id=? "
+        "SELECT installation_id,attempts,retry_after,error,automatic FROM transfers WHERE remote_id=? "
         "AND installation_id IN (SELECT id FROM local_installations) AND installation_id NOT IN private_ids");
     queued.Bind(1, row.Text(0));
     while (queued.Step())
@@ -80,6 +104,7 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
         item["attempts"] = queued.Number(1);
         item["retry_after"] = queued.Number(2);
         item["error"] = queued.Text(3);
+        item["automatic"] = queued.Number(4) != 0;
         result["pending"].push_back(item);
     }
     auto bindings = db.Prepare(
@@ -92,6 +117,44 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
         result["bindings"][bindings.Text(0)] = bindings.Text(1);
     }
     return result;
+}
+
+std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>& names,
+                                    const SyncRequest& request, bool automatic)
+{
+    auto rows = db.Prepare(R"sql(
+        SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options,t.attempts
+        FROM transfers t JOIN remotes r ON r.id=t.remote_id
+        JOIN local_installations i ON i.id=t.installation_id
+        JOIN editions e ON e.id=i.edition_id JOIN games g ON g.id=e.game_id
+        WHERE t.retry_after<=unixepoch() AND (NOT ? OR t.automatic=1)
+          AND g.hidden=0 AND g.deleted_at IS NULL ORDER BY t.retry_after
+    )sql");
+    rows.Bind(1, automatic);
+    std::vector<SyncRequest> pending;
+    while (rows.Step())
+    {
+        if (!names.empty() && std::find(names.begin(), names.end(), rows.Text(0)) == names.end())
+        {
+            continue;
+        }
+        const auto options = Json::parse(rows.Text(5), nullptr, false);
+        if (!options.is_object() || !options.contains("direction") || options.at("direction") == "disabled" ||
+            (automatic && (!options.contains("trigger") || options.at("trigger") != "retry")) ||
+            (names.empty() && options.contains("trigger") && options.at("trigger") == "manual"))
+        {
+            continue;
+        }
+        auto next = request;
+        next.expectedTarget = rows.Text(3);
+        next.expectedPolicy = PolicyState(next.expectedTarget, rows.Number(4), options);
+        next.remote = rows.Text(0);
+        next.installation = rows.Text(1);
+        next.remoteEdition = rows.Text(2);
+        next.automaticAttempt = automatic ? rows.Number(6) : 0;
+        pending.push_back(std::move(next));
+    }
+    return pending;
 }
 } // namespace sync
 
@@ -149,7 +212,9 @@ Result<Sync::Json> Sync::List() const
                       auto rows = db.Prepare("SELECT name FROM remotes ORDER BY name");
                       while (rows.Step())
                       {
-                          result.push_back(sync::Target(db, rows.Text(0)));
+                          auto target = sync::Target(db, rows.Text(0));
+                          target["last_transfer"] = sync::LatestTransfer(db, target.at("id"));
+                          result.push_back(std::move(target));
                       }
                       return result;
                   });
@@ -166,44 +231,51 @@ Result<Sync::Json> Sync::Configure(const std::string& name, const RemotePolicy& 
     {
         return Error(2, "INVALID_ARGUMENT", "请指定方向、范围、触发方式或保留数量（1 到 10000）");
     }
-    return Invoke(file_, Access::Write,
-                  [&](Database& db)
-                  {
-                      Transaction tx(db);
-                      const auto target = sync::Target(db, name, true);
-                      if (target.at("kind") == "git")
-                      {
-                          throw Error(2, "UNSUPPORTED_OPERATION", "此策略仅适用于标准存储目标");
-                      }
-                      const auto id = target.at("id").get<std::string>();
-                      save::ScopeLock lock(file_, "remote-" + id);
-                      if (!policy.expectedPolicy.empty() &&
-                          target.at("policy_state") != policy.expectedPolicy)
-                      {
-                          throw Error(7, "PLAN_CHANGED", "同步目标或策略已改变，请重新核对");
-                      }
-                      // 断线时也能停用。保留密钥引用、仓库身份、版本绑定和已确认批次。
-                      auto options = target.at("options");
-                      const auto update = [&](const char* key, const std::string& value)
-                      {
-                          if (!value.empty())
-                          {
-                              options[key] = value;
-                          }
-                      };
-                      update("direction", policy.direction);
-                      update("scope", policy.scope);
-                      update("trigger", policy.trigger);
-                      sync::CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
-                      auto write = db.Prepare("UPDATE remotes SET options=?, keep=? WHERE id=?");
-                      write.Bind(1, options.dump());
-                      write.Bind(2, policy.keep ? policy.keep : target.at("keep").get<int>());
-                      write.Bind(3, id);
-                      write.Step();
-                      auto result = sync::Target(db, name);
-                      tx.Commit();
-                      return result;
-                  });
+    return Invoke(
+        file_, Access::Write,
+        [&](Database& db)
+        {
+            Transaction tx(db);
+            const auto target = sync::Target(db, name, true);
+            if (target.at("kind") == "git")
+            {
+                throw Error(2, "UNSUPPORTED_OPERATION", "此策略仅适用于标准存储目标");
+            }
+            const auto id = target.at("id").get<std::string>();
+            save::ScopeLock lock(file_, "remote-" + id);
+            if (!policy.expectedPolicy.empty() && target.at("policy_state") != policy.expectedPolicy)
+            {
+                throw Error(7, "PLAN_CHANGED", "同步目标或策略已改变，请重新核对");
+            }
+            // 断线时也能停用。保留密钥引用、仓库身份、版本绑定和已确认批次。
+            auto options = target.at("options");
+            const auto update = [&](const char* key, const std::string& value)
+            {
+                if (!value.empty())
+                {
+                    options[key] = value;
+                }
+            };
+            update("direction", policy.direction);
+            update("scope", policy.scope);
+            update("trigger", policy.trigger);
+            sync::CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
+            auto write = db.Prepare("UPDATE remotes SET options=?, keep=? WHERE id=?");
+            write.Bind(1, options.dump());
+            write.Bind(2, policy.keep ? policy.keep : target.at("keep").get<int>());
+            write.Bind(3, id);
+            write.Step();
+            if (options != target.at("options") || (policy.keep && policy.keep != target.at("keep")))
+            {
+                // 修改范围后，旧队列只能由用户重新确认，切回原策略也不能复活授权。
+                auto pause = db.Prepare("UPDATE transfers SET automatic=0 WHERE remote_id=?");
+                pause.Bind(1, id);
+                pause.Step();
+            }
+            auto result = sync::Target(db, name);
+            tx.Commit();
+            return result;
+        });
 }
 
 Result<Sync::Json> Sync::Remove(const std::string& name, bool confirmed) const
@@ -241,39 +313,16 @@ Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const Sync
     std::vector<SyncRequest> pending;
     if (retry)
     {
-        const auto tasks = Invoke(
-            file_, Access::Read,
-            [&](Database& db)
-            {
-                auto rows = db.Prepare(
-                    "SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options FROM transfers t "
-                    "JOIN remotes r ON r.id=t.remote_id WHERE retry_after<=unixepoch() "
-                    "AND t.installation_id IN (SELECT id FROM local_installations) AND t.installation_id NOT "
-                    "IN private_ids ORDER BY retry_after");
-                while (rows.Step())
-                {
-                    if (names.empty() || std::find(names.begin(), names.end(), rows.Text(0)) != names.end())
-                    {
-                        const auto options = Json::parse(rows.Text(5));
-                        if (options.at("direction") == "disabled" ||
-                            (names.empty() && options.value("trigger", "normal") == "manual"))
-                        {
-                            continue;
-                        }
-                        auto next = request;
-                        next.expectedPolicy = sync::PolicyState(rows.Text(3), rows.Number(4), options);
-                        next.remote = rows.Text(0);
-                        next.installation = rows.Text(1);
-                        next.remoteEdition = rows.Text(2);
-                        pending.push_back(next);
-                    }
-                }
-                return Json();
-            });
+        auto tasks = Invoke(file_, Access::Read,
+                            [&](Database& db)
+                            {
+                                return sync::DueRetries(db, names, request, false);
+                            });
         if (const auto* failure = std::get_if<Error>(&tasks))
         {
             return *failure;
         }
+        pending = std::get<std::vector<SyncRequest>>(std::move(tasks));
     }
     else
     {

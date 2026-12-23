@@ -40,7 +40,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 同步 v2 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。
 - 标准存储先核对 direction、scope、trigger 和 range 中的会话、快照传输量、显式删除数与淘汰数。manual 只处理用户指名的目标，disabled 停止访问。普通同步可能转发此前下载的会话、快照及删除，受来源下载与目的地上传范围共同限制。策略变更后重新预览与审批，策略仅由所有者调整。
 - Windows 启动前的 `sync progress` 由玩家本人选择路线。助手启动不会检查远端，不代选分叉或推断云存档状态。断线时先保留本地进度，重连后重新核对。
-- 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。保留孤立引用和当前存档，修复需另行授权。
+- 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。助手审批的同步不会交给常驻后台自动重试，重试前重新预览并取得审批。保留孤立引用和当前存档，修复需另行授权。
 - `save.list` 的 sync 只包含已授权目标上次确认的结果，需同时说明 checked_at。空数组不能证明远端缺少该快照。
 - 识别时先看 `rule.detect` 的 confirmed 项和排除范围，再向用户说明候选的 category、evidence 和 confidence。获准比较运行前后变化时，在授权目录内用 `rule.observe` 采样，游戏退出后用 file 指向保存的首轮 JSON。仅建议用户确认过的选择器，不自动纳入缓存、截图、机器设置或注册表。
 - 兼容共享按安装实例单向授权。带有非空 compatible_editions 的规则需独立审批，不使用预授权。用 `rule.detect` 的 other_editions 核对版本 ID，不能根据同名目录推断兼容。恢复 shared 快照时说明来源版本和本机写入位置，执行后核对 current_id 与 previous_id。
