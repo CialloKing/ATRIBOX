@@ -4,6 +4,7 @@
 #include "ui.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QLabel>
@@ -15,6 +16,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 
@@ -211,7 +213,7 @@ void LibraryWindow::ReviewSaveMonitor()
     }
     const auto executable = programs_->currentData(Qt::ToolTipRole).toString();
     const Saves saves(library_.File());
-    const auto selected = MonitorSaveFiles(*this, saves, id, watch->revision, {}, *report);
+    const auto selected = MonitorSaveFiles(*this, saves, id, watch->revision, {}, nullptr, *report).roots;
     if (selected.empty())
     {
         return;
@@ -236,15 +238,16 @@ void LibraryWindow::ReviewSaveMonitor()
     }
 }
 
-Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& installation,
-                      std::int64_t revision, const std::function<void()>& launch, const Json& previous)
+SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& installation,
+                                      std::int64_t revision, const std::function<void()>& launch,
+                                      const Json* replacementTarget, const Json& previous)
 {
     const auto title = Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視");
     const auto result = saves.MonitorPlan(installation, revision);
     if (const auto* error = std::get_if<Error>(&result))
     {
         QMessageBox::warning(&parent, title, ErrorText(*error));
-        return Json::array();
+        return {};
     }
     const auto& plan = std::get<Json>(result);
     QDialog dialog(&parent);
@@ -287,6 +290,18 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
     path.setReadOnly(true);
     path.hide();
     layout->addWidget(&path);
+    auto* replacement = new QHBoxLayout;
+    QCheckBox replace(Ui("替换原位置", "Replace location", "元の場所を置き換える"));
+    replace.setObjectName("replaceSaveLocation");
+    QLineEdit original(replacementTarget ? SaveRootLabel(*replacementTarget) : QString());
+    original.setReadOnly(true);
+    original.setCursorPosition(0);
+    original.setToolTip(original.text().toHtmlEscaped());
+    replace.hide();
+    original.hide();
+    replacement->addWidget(&replace);
+    replacement->addWidget(&original, 1);
+    layout->addLayout(replacement);
     auto* buttons = new QHBoxLayout;
     QPushButton play(Ui("启动游戏", "Play", "ゲームを起動")), cancel(Ui("取消", "Cancel", "キャンセル")),
         action;
@@ -386,6 +401,24 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
         }
         return indices;
     };
+    const auto updateSelectionAction = [&]
+    {
+        const auto selected = checked();
+        // 新目录包含原文件时不能直接追加。留在结果页，让玩家确认替换，无需再运行一次游戏。
+        const bool overlap =
+            replacementTarget && !replace.isChecked() &&
+            std::ranges::any_of(selected,
+                                [&](int i)
+                                {
+                                    return SaveRootsOverlap(*replacementTarget, matches.at(i).at("root"));
+                                });
+        action.setEnabled(!overlap && !selected.empty() && selected.size() <= 64);
+        action.setText(overlap
+                           ? Ui("请勾选“替换原位置”", "Check Replace location", "置き換えを選択してください")
+                       : replace.isChecked() ? Ui("应用到列表", "Apply to list", "リストに反映")
+                                             : Ui("添加所选候选", "Add selected", "選択した候補を追加"));
+    };
+    QObject::connect(&replace, &QCheckBox::toggled, &dialog, updateSelectionAction);
     QObject::connect(&list, &QListWidget::itemChanged, &dialog,
                      [&](QListWidgetItem* current)
                      {
@@ -393,24 +426,21 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
                          {
                              return;
                          }
-                         const auto selected = checked();
-                         auto count = selected.size();
                          if (current->checkState() == Qt::Checked)
                          {
                              // 以最后一次勾选为准，允许在整个目录和几个单独的槽位之间切换。
                              const QSignalBlocker block(list);
                              const auto& root = matches.at(list.row(current)).at("root");
-                             for (const int i : selected)
+                             for (const int i : checked())
                              {
                                  if (list.item(i) != current &&
                                      SaveRootsOverlap(root, matches.at(i).at("root")))
                                  {
                                      list.item(i)->setCheckState(Qt::Unchecked);
-                                     --count;
                                  }
                              }
                          }
-                         action.setEnabled(count > 0 && count <= 64);
+                         updateSelectionAction();
                      });
     const auto finished = [&](const Result<Json>& response)
     {
@@ -474,8 +504,12 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
                                       "フォルダー %1 件、ファイル %2 件。64 件まで選択できます。"))
                                .arg(folders)
                                .arg(files.size()));
-            action.setText(Ui("添加所选候选", "Add selected", "選択した候補を追加"));
-            action.setEnabled(false);
+            if (replacementTarget)
+            {
+                replace.show();
+                original.show();
+            }
+            updateSelectionAction();
         }
         if (report.at("incomplete").get<bool>())
         {
@@ -554,12 +588,13 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
         explanation.hide();
         finished(previous);
     }
-    Json selected = Json::array();
+    SaveMonitorSelection selected;
     if (dialog.exec() == QDialog::Accepted)
     {
+        selected.replace = replace.isChecked();
         for (int index : checked())
         {
-            selected.push_back(matches.at(index).at("root"));
+            selected.roots.push_back(matches.at(index).at("root"));
         }
     }
     stop.request_stop();

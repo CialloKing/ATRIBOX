@@ -57,6 +57,22 @@ bool SaveRootsOverlap(const Json& first, const Json& second)
     return a.startsWith(b) || b.startsWith(a);
 }
 
+QString SaveRootLabel(const Json& root)
+{
+    const auto base = Text(root, "base");
+    auto label = Kind(root) + "  ·  " + Text(root, "id") + "     ";
+    label += base == "absolute" ? "" : "[" + base + "]  ";
+    label += Text(root, "path");
+    if (root.contains("exclude"))
+    {
+        for (const auto& mask : root.at("exclude"))
+        {
+            label += "   − " + QString::fromStdString(mask.get<std::string>());
+        }
+    }
+    return label;
+}
+
 QString SaveCandidateLabel(const Json& item)
 {
     const auto& category = item.at("category");
@@ -144,7 +160,24 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     QLabel hint(Ui("选择要保护的存档位置。保存前可以核对完整路径。",
                    "Select locations to protect. Review full paths before saving.",
                    "保護する場所を選び、保存前にパスを確認してください。"));
-    layout->addWidget(&hint);
+    hint.setWordWrap(true);
+    auto* header = new QHBoxLayout;
+    header->addWidget(&hint, 1);
+#ifdef Q_OS_WIN
+    const bool configured = !info.at("rules").is_null();
+    QPushButton monitor(configured ? Ui("重新监控游戏进程", "Monitor game again", "ゲームプロセスを再監視")
+                                   : Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視"));
+    monitor.setObjectName("monitorSaves");
+    monitor.setAutoDefault(false);
+    header->addWidget(&monitor);
+    if (configured)
+    {
+        hint.setText(Ui("位置选错了？选中下方要更换的位置，重新监控后勾选“替换原位置”。",
+                        "To correct a location, select it below, monitor again and check Replace location.",
+                        "変更する場所を下で選び、再監視後に「元の場所を置き換える」を選択してください。"));
+    }
+#endif
+    layout->addLayout(header);
     QListWidget list;
     list.setObjectName("saveRoots");
     list.setAlternatingRowColors(true);
@@ -175,11 +208,6 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     suggestions->addWidget(&candidates, 1);
     suggestions->addWidget(&select);
     suggestions->addWidget(&observe);
-#ifdef Q_OS_WIN
-    QPushButton monitor(Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視"));
-    monitor.setObjectName("monitorSaves");
-    suggestions->addWidget(&monitor);
-#endif
     layout->addLayout(suggestions);
     auto* switches = new QHBoxLayout;
     QCheckBox exit(Ui("退出后备份", "Back up on exit", "終了時に保存")),
@@ -261,18 +289,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         list.clear();
         for (const auto& root : roots)
         {
-            const auto base = Text(root, "base");
-            auto label = Kind(root) + "  ·  " + Text(root, "id") + "     ";
-            label += base == "absolute" ? "" : "[" + base + "]  ";
-            label += Text(root, "path");
-            if (root.contains("exclude"))
-            {
-                for (const auto& mask : root.at("exclude"))
-                {
-                    label += "   − " + QString::fromStdString(mask.get<std::string>());
-                }
-            }
-            list.addItem(label);
+            list.addItem(SaveRootLabel(root));
         }
         apply.setEnabled(!roots.empty());
         if (list.count())
@@ -325,7 +342,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                          select.setEnabled(index >= 0);
                          candidates.setToolTip(candidates.currentData(Qt::ToolTipRole).toString());
                      });
-    const auto addChoices = [&](const Json& selected)
+    const auto addChoices = [&](const Json& selected, int replaceRow = -1)
     {
         if (selected.empty())
         {
@@ -333,10 +350,15 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         }
         bool overlap = false;
         bool addedFolder = false;
+        auto next = roots;
+        if (replaceRow >= 0)
+        {
+            // 替换要么完整应用到草稿，要么保留原样，不能因新位置重叠而只删掉原位置。
+            next.erase(static_cast<Json::size_type>(replaceRow));
+        }
         for (const auto& choice : selected)
         {
-            // 保留已有的根 ID 和排除项，不能为了添加目录而静默替换旧规则。
-            if (std::ranges::any_of(roots,
+            if (std::ranges::any_of(next,
                                     [&](const Json& root)
                                     {
                                         return SaveRootsOverlap(root, choice);
@@ -345,9 +367,20 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                 overlap = true;
                 continue;
             }
-            roots.push_back(choice);
+            // 再次选中同一位置时保留根 ID 和排除项。
+            const bool unchanged = replaceRow >= 0 && RootKey(roots.at(replaceRow)) == RootKey(choice);
+            next.push_back(unchanged ? roots.at(replaceRow) : choice);
             addedFolder |= choice.value("kind", "directory") == "directory";
         }
+        if (replaceRow >= 0 && overlap)
+        {
+            hint.setText(
+                Ui("新位置与其他规则重叠，未替换。请先移除重叠的规则。",
+                   "No replacement made. Remove other overlapping rules first.",
+                   "ほかのルールと重なるため置き換えませんでした。重複するルールを外してください。"));
+            return;
+        }
+        roots = std::move(next);
         refresh();
         if (overlap)
         {
@@ -381,7 +414,11 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     QObject::connect(&monitor, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         addChoices(MonitorSaveFiles(dialog, saves, installation, revision, launch));
+                         const auto row = list.currentRow();
+                         const auto* target = row >= 0 ? &roots.at(row) : nullptr;
+                         const auto selection =
+                             MonitorSaveFiles(dialog, saves, installation, revision, launch, target);
+                         addChoices(selection.roots, selection.replace ? row : -1);
                      });
 #endif
     Json baseline;

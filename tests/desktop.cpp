@@ -147,8 +147,15 @@ bool CheckLanguage(const QString& directory)
 }
 
 #ifdef Q_OS_WIN
-bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& program)
+bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& program, bool replace)
 {
+    auto* monitor = rules.findChild<QPushButton*>("monitorSaves");
+    if (!monitor || !monitor->isVisible() || !monitor->isEnabled() ||
+        (replace &&
+         monitor->text() != Ui("重新监控游戏进程", "Monitor game again", "ゲームプロセスを再監視")))
+    {
+        return false;
+    }
     const auto folder = directory + "/Save_Data";
     const auto slot = folder + "/save01.dat";
     if (!QDir().mkpath(folder))
@@ -223,15 +230,25 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
                 const auto high = Ui("置信度高", "High confidence", "信頼度 高");
                 reviewed = group->text().contains(high) && file->text().contains(high) &&
                            group->text().contains(Ui("写入进程未知", "Writer unknown", "書き込み元不明")) &&
-                           group->checkState() == Qt::Unchecked && action->isEnabled() &&
-                           QFileInfo(path->text()) == QFileInfo(slot);
+                           group->checkState() == Qt::Unchecked && QFileInfo(path->text()) == QFileInfo(slot);
                 group->setCheckState(Qt::Checked);
-                reviewed = reviewed && file->checkState() == Qt::Unchecked;
+                auto* change = dialog->findChild<QCheckBox*>("replaceSaveLocation");
+                reviewed = reviewed && file->checkState() == Qt::Unchecked && change && change->isVisible() &&
+                           !change->isChecked() && action->isEnabled() == !replace;
+                if (reviewed && replace)
+                {
+                    change->click();
+                }
+                if (!action->isEnabled())
+                {
+                    dialog->close();
+                    return;
+                }
                 action->click();
             }
         });
     tick.start(40);
-    rules.findChild<QPushButton*>("monitorSaves")->click();
+    monitor->click();
     tick.stop();
     child.closeWriteChannel();
     auto* roots = rules.findChild<QListWidget*>("saveRoots");
@@ -246,6 +263,12 @@ bool CheckInstallations(const QString& directory, const QString& cli)
     const atri::Library library(profile / "atri.db");
     const auto game = std::get<atri::Game>(library.Add("星空", "原版"));
     const auto installed = std::get<atri::Game>(library.Install(game.id, "新版", FilePath(cli), 1));
+    auto expectedRevision = installed.revision + 2;
+    const auto confirm = []
+    {
+        auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        prompt->button(QMessageBox::Yes)->click();
+    };
     const auto program = directory + "/original.exe";
     if (!QFile::copy(cli, program))
     {
@@ -299,7 +322,7 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                                  !versions->actions().front()->isChecked();
                 versions->actions().front()->trigger();
 #ifdef Q_OS_WIN
-                explicitChoice = explicitChoice && CheckSaveMonitor(*dialog, directory, program);
+                explicitChoice = explicitChoice && CheckSaveMonitor(*dialog, directory, program, false);
 #endif
                 dialog->close();
             });
@@ -308,6 +331,39 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         {
             return false;
         }
+#ifdef Q_OS_WIN
+        // 第一次只保存了单个槽位。重开编辑器，替换为整个目录，同时保留另一条规则。
+        using Json = atri::Saves::Json;
+        const auto id = selected.toStdString();
+        const auto wrong = Json::parse(R"({"schema_version":1,"roots":[
+            {"id":"keep","base":"game","path":"savedata"},
+            {"id":"slot","base":"game","kind":"file","path":"Save_Data/save01.dat"}]})");
+        const auto configured = std::get<Json>(saves.Configure(id, wrong, info.at("revision"), false, true));
+        const auto saved = std::get<Json>(saves.Rules(id, true));
+        QTimer::singleShot(0, &window,
+                           [&]
+                           {
+                               auto* dialog = QApplication::activeModalWidget();
+                               if (CheckSaveMonitor(*dialog, directory, program, true) &&
+                                   std::get<Json>(saves.Rules(id)).at("rules") == configured.at("rules"))
+                               {
+                                   QTimer::singleShot(0, dialog, confirm);
+                                   dialog->findChild<QPushButton*>("primary")->click();
+                               }
+                               dialog->close();
+                           });
+        if (!EditSaveRules(window, saves, saved, program))
+        {
+            return false;
+        }
+        const auto roots = std::get<Json>(saves.Rules(id)).at("rules").at("roots");
+        if (roots.size() != 2 || roots.front() != wrong.at("roots").front() ||
+            roots.back().at("kind") != "directory" || roots.back().at("path") != "Save_Data")
+        {
+            return false;
+        }
+        expectedRevision += 2;
+#endif
         choices->setCurrentIndex(1 - choices->currentIndex());
         choices->setCurrentIndex(choices->findData(selected));
     }
@@ -328,12 +384,7 @@ bool CheckInstallations(const QString& directory, const QString& cli)
     {
         return false;
     }
-    QTimer::singleShot(0, &reopened,
-                       []
-                       {
-                           auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-                           prompt->button(QMessageBox::Yes)->click();
-                       });
+    QTimer::singleShot(0, &reopened, confirm);
     reopened.findChild<QAction*>("game.unlink")->trigger();
     const auto after = std::get<atri::Game>(library.Show(game.id));
 #ifdef Q_OS_WIN
@@ -361,7 +412,7 @@ bool CheckInstallations(const QString& directory, const QString& cli)
     }
 #endif
     return choices->count() == 2 && !choices->currentData().isValid() && QFile::exists(program) &&
-           after.editions.size() == installed.editions.size() && after.revision == installed.revision + 2 &&
+           after.editions.size() == installed.editions.size() && after.revision == expectedRevision &&
            choices->currentData(Qt::UserRole + 1).toString().toStdString() == game.editions.front().id;
 }
 
