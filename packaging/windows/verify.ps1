@@ -1,9 +1,14 @@
 #requires -Version 5.1
-param([Parameter(Mandatory)][string]$Packages, [switch]$IncludeMachine)
+[CmdletBinding(DefaultParameterSetName='All')]
+param(
+    [Parameter(Mandatory)][string]$Packages,
+    [Parameter(ParameterSetName='All')][switch]$IncludeMachine,
+    [Parameter(ParameterSetName='Zip',Mandatory)][switch]$ZipOnly
+)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $Packages).Path
 $registry = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{E4EB7A00-BC55-4717-B08B-AD86C5394FA8}_is1'
-if ((Test-Path -LiteralPath "HKCU:\$registry") -or (Test-Path -LiteralPath "HKLM:\$registry")) {
+if (!$ZipOnly -and ((Test-Path -LiteralPath "HKCU:\$registry") -or (Test-Path -LiteralPath "HKLM:\$registry"))) {
     throw 'Use a test machine without an existing ATRIBOX installation'
 }
 $protocol = 'HKLM:\Software\Classes\atribox'
@@ -18,15 +23,21 @@ if ($IncludeMachine) {
         throw 'Use a test machine without existing ATRIBOX shell integrations'
     }
 }
-$setup = @(Get-ChildItem -LiteralPath $source -Filter '*-setup.exe')
-if ($setup.Count -ne 1 -or $setup[0].Name -cnotmatch '^ATRIBOX-(\d+\.\d+\.\d+)-windows-x64-setup\.exe$') {
-    throw 'Expected one setup executable'
+$portable = @(Get-ChildItem -LiteralPath $source -Filter '*-portable.zip')
+if ($portable.Count -ne 1 -or $portable[0].Name -cnotmatch '^ATRIBOX-(\d+\.\d+\.\d+)-windows-x64-portable\.zip$') {
+    throw 'Expected one portable archive'
 }
 $version = $Matches[1]
 $base = "ATRIBOX-$version-windows-x64"
 $names = Get-ChildItem -LiteralPath $source -File -Name
 $checks = Get-Content -LiteralPath "$source\SHA256SUMS.txt"
-foreach ($file in "$base-setup.exe","$base-portable.zip","$base-headless.zip") {
+$artifacts = @("$base-portable.zip","$base-headless.zip")
+if (!$ZipOnly) {
+    $setup = @(Get-ChildItem -LiteralPath $source -Filter '*-setup.exe')
+    if ($setup.Count -ne 1 -or $setup[0].Name -cne "$base-setup.exe") { throw 'Expected one matching setup executable' }
+    $artifacts += "$base-setup.exe"
+}
+foreach ($file in $artifacts) {
     if ($names -cnotcontains $file) { throw "Missing package: $file" }
     $hash = (Get-FileHash -LiteralPath "$source\$file").Hash
     if ($checks -notcontains "$hash  $file") { throw "Checksum mismatch for $file" }
@@ -110,6 +121,10 @@ try {
     foreach ($type in 'portable','headless') {
         [IO.Compression.ZipFile]::ExtractToDirectory("$source\$base-$type.zip","$work\$type")
         Test-AtriPackage $type
+    }
+    if ($ZipOnly) {
+        Write-Output "ZIP checks complete. Setup and uninstall not tested. Test files in $work"
+        return
     }
     $scopes = @('CURRENTUSER')
     if ($IncludeMachine) { $scopes += 'ALLUSERS' }

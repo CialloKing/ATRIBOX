@@ -1,13 +1,14 @@
 #requires -Version 7.3
 param(
-    [Parameter(Mandatory)][string]$ISCC,
+    [Parameter(ParameterSetName='All',Mandatory)][string]$ISCC,
+    [Parameter(ParameterSetName='Zip',Mandatory)][switch]$ZipOnly,
     [string]$BuildDir = "$PSScriptRoot/../../build/windows-desktop",
     [string]$Output = "build/packages-$([guid]::NewGuid())"
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
-$compiler = (Resolve-Path -LiteralPath $ISCC).Path
+if (!$ZipOnly) { $compiler = (Resolve-Path -LiteralPath $ISCC).Path }
 $build = (Resolve-Path -LiteralPath $BuildDir).Path
 if ((Get-Content "$build/CMakeCache.txt") -notcontains 'ATRIBOX_DESKTOP:BOOL=ON') {
     throw 'Use a desktop build to create both package types'
@@ -59,7 +60,9 @@ foreach ($type in 'headless','portable') {
     if ($files | Where-Object { $_.Name -match 'test.*\.exe$|\.(obj|lib|db|pdb)$|^portable.flag$' }) { throw 'Unexpected package files' }
     if ($type -eq 'headless' -and ($files | Where-Object Name -Match '^Qt.*\.dll$|^ATRIBOX\.exe$')) { throw 'Qt in headless archive' }
     if ($type -eq 'portable') {
-        & $compiler /Q "/DStage=$dir" "/DVersion=$version" "/DDestination=$out" "$PSScriptRoot/ATRIBOX.iss"
+        if (!$ZipOnly) {
+            & $compiler /Q "/DStage=$dir" "/DVersion=$version" "/DDestination=$out" "$PSScriptRoot/ATRIBOX.iss"
+        }
         New-Item -ItemType File "$dir/portable.flag" | Out-Null
     }
     $zip = Join-Path $out "$base-$type.zip"

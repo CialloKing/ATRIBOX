@@ -66,6 +66,8 @@ Windows 候选包以 `ATRIBOX-<版本>-windows-x64-` 开头，例如 `ATRIBOX-1.
 powershell.exe -NoProfile -File .\packaging\windows\verify.ps1 -Packages build\packages
 ```
 
+不需要安装版时，可对打包和验收命令都传 `-ZipOnly`，打包时省略 `-ISCC`。此模式只检查便携版和无界面 ZIP，不运行安装或卸载，也不接受 `-IncludeMachine`。完整候选验收仍需三种包。
+
 CMake 分别扫描程序和 Windows、JPEG、WebP 插件的动态依赖，打包脚本另附本机的 MSVC 运行库。附依赖版本、许可证和桌面 Qt SBOM。解压后逐文件核对 SHA256，生成 `SHA256SUMS.txt`。Git 同步需要另装 Git。GitHub Actions 日常运行构建与测试，手动运行工作流时增加 Windows 打包、验收和候选包归档。正式发布需要另行授权。
 
 验收脚本仅适用于未安装 ATRIBOX 的测试机。默认校验三包哈希，限制 PATH 为系统目录，使用临时档案测试启动、备份和恢复，执行当前用户安装与卸载并核对测试数据库哈希。脚本输出日志和临时文件路径。
