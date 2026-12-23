@@ -54,7 +54,7 @@ Linux 和 macOS 使用对应桌面预设的构建目录。两种安装复用同�
 ```sh
 sudo apt-get install autoconf autoconf-archive automake libtool
 sudo apt-get install libgl-dev libegl-dev libopengl-dev libglu1-mesa-dev libx11-xcb-dev \
-  libxrender-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor-dev \
+  libxrender-dev libxi-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor-dev libxcb-util-dev \
   libxcb-icccm4-dev libxcb-keysyms1-dev libxcb-shape0-dev libxcb-randr0-dev libxcb-xkb-dev \
   libxcb-image0-dev libxcb-render-util0-dev libxcb-xinerama0-dev libxcb-xinput-dev libxcb-sync-dev \
   libxcb-xfixes0-dev libxcb-glx0-dev libsm-dev libwayland-dev wayland-protocols \
