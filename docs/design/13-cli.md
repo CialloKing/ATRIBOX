@@ -79,6 +79,10 @@
 | library watched | 列出目录监听和最近状态。pending 为每个未登记的目录返回一条代表程序路径。后台停止时返回最近一次结果 |
 | library unwatch | --id 移除该目录的监听，保留游戏库和实际文件 |
 | game add | 必填 --title，可选 --edition 和 --executable，创建作品和版本，可登记已有程序 |
+| device list | 本档案的设备列表、可见安装数及 current_id。只读，不采集硬件信息 |
+| device create | --name、--yes，新建独立设备身份，返回 id，保留当前选择 |
+| device rename | --id、--name、--yes，仅修改名称，不变更设备 ID |
+| device select | --from 当前设备 ID、--id 目标设备 ID。--dry-run 核对身份与撤权影响，--yes 复核后切换。切换前请先阅读[换机说明](03-database.md#便携档案换机) |
 | game install | --id、--edition、--executable，支持 --if-revision。为已有作品登记安装实例，同名版本复用，新版本与安装实例一起写入，仅记录路径 |
 | game relocate | --id、--installation、--executable、--if-revision，以 --dry-run 预览或 --yes 确认。只改路径并保留原实例 ID |
 | game uninstall | Windows 本机所有者，--id、--installation、--if-revision，可重复 --exclude 保留文件。先 --dry-run 核对，再以同一参数加 --plan 和 --yes 确认 |
@@ -94,7 +98,7 @@
 | game list / search 组合条件 | --installed yes/no 按本机登记，--source 按已关联站点。--rating-min/max（个人 1–10）、--seconds-min/max（累计秒）、--released-from/to（YYYY、YYYY-MM 或 YYYY-MM-DD）为闭区间，可只给一端，忽略未评分或未知日期。--personal-tag 和 --site-tag 可重复，分别用 --personal-mode 和 --site-mode 指定 all（默认）、any、exclude。不同条件取交集 |
 | game show | 以 --id 精确读取 |
 | game update | --id 和至少一项 --title、--status，支持 --if-revision 和 --dry-run。预览返回当前作品、修订及有变化字段的 changes |
-| game remove | --id，仅本机移出库并解除安装关联，--dry-run 预览，--yes 明确确认，支持 --if-revision。保留会话、快照、磁盘文件及远端副本 |
+| game remove | --id，从本档案移出库并解除安装关联。其他设备仍有安装时拒绝移出，--dry-run 预览，--yes 明确确认，支持 --if-revision。保留会话、快照、磁盘文件及远端副本 |
 | game launch | Windows、Linux、macOS。--id 与 --dry-run 预览，多实例时指定 --installation。Linux 和 macOS 仅支持 direct；Windows 还支持 Steam 和具名启动方案。预览返回 preset_id、preset_name、preset_review 和 working_directory。确认时传相同的 --installation、--if-revision、--preset、--preset-review 和 --yes |
 | preset list | 仅 Windows。--installation，列出方案、默认方案和最近成功使用的方案 |
 | preset show | 仅 Windows。--installation、--id，返回完整定义、程序内容哈希、trusted 和 review 指纹 |

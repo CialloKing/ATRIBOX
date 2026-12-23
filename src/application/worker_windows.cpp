@@ -1,3 +1,4 @@
+#include "application/save_internal.hpp"
 #include "application/store.hpp"
 #include "application/watch.hpp"
 #include "application/worker.hpp"
@@ -534,6 +535,7 @@ Result<bool> RunWorker(const fs::path& file, bool persistent)
         CheckLocalDatabase(file);
         storage::LocalProcessing local(file);
         auto db = OpenLibrary(file, Access::Create);
+        save::ScopeLock identity(file, "device.worker");
         const auto address = Address(file, db);
         auto pipe = Listen(address);
         std::jthread discovery(WatchFolders, Library(file));

@@ -1,5 +1,6 @@
 #include "application/library.hpp"
 #include "application/collections.hpp"
+#include "application/devices.hpp"
 #include "application/discovery.hpp"
 #include "application/installation.hpp"
 #include "application/launch.hpp"
@@ -16,6 +17,48 @@ namespace atri::cli
 {
 namespace
 {
+
+struct DeviceOptions
+{
+    DeviceRequest request;
+    Json Run(const Library& library, const std::string& action)
+    {
+        request.action = action;
+        return Unwrap(Devices(library.File(), request));
+    }
+};
+
+void RegisterDevices(CLI::App& app, Command& command)
+{
+    auto* group = app.add_subcommand("device", "管理本档案的设备身份与本机路径")->require_subcommand(1, 1);
+    auto args = std::make_shared<DeviceOptions>();
+    auto& req = args->request;
+    auto* list = group->add_subcommand("list", "查看当前身份和可选设备，不读取安装路径");
+    auto* create = group->add_subcommand("create", "创建新的设备身份，保留当前选择");
+    auto* rename = group->add_subcommand("rename", "修改设备显示名称");
+    auto* select = group->add_subcommand("select", "切换当前设备并撤销本机授权，需先关闭游戏和后台");
+    for (auto* sub : group->get_subcommands(nullptr))
+    {
+        if (sub == select || sub == rename)
+        {
+            sub->add_option("--id", req.id, "目标设备 ID")->required();
+        }
+        if (sub == rename || sub == create)
+        {
+            sub->add_option("--name", req.name, "设备显示名称")->required();
+        }
+        if (sub != list)
+        {
+            auto* yes = sub->add_flag("--yes", req.confirmed, "确认设备变更");
+            if (sub == select)
+            {
+                sub->add_option("--from", req.from, "当前设备 ID")->required();
+                sub->add_flag("--dry-run", req.preview, "仅核对设备身份")->excludes(yes);
+            }
+        }
+        BindCommand(sub, args, command);
+    }
+}
 
 Json Describe(const Game& game, bool activity = false)
 {
@@ -622,6 +665,7 @@ void PrepareGameQuery(LibraryView& view, Json& options)
 
 void RegisterLibrary(CLI::App& app, Command& command, const LibraryView& view)
 {
+    RegisterDevices(app, command);
     RegisterCollections(app, command);
     auto options = std::make_shared<Options>();
     options->view = view;

@@ -184,17 +184,18 @@ Json Catalog(const CLI::App& app)
                                 name == "library.watched" || name == "sync.library-list" ||
                                 name == "agent.plans" || name == "agent.grants" ||
                                 name == "events.subscribe" || name == "bangumi.status" ||
-                                name == "bangumi.check" || name == "bangumi.preview";
+                                name == "bangumi.check" || name == "bangumi.preview" || name == "device.list";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");
             item["requires_stopped"] = name == "save.restore" || name == "save.recover" ||
                                        name == "sync.progress" || name == "game.uninstall" ||
-                                       name == "sync.restore-game";
+                                       name == "sync.restore-game" || name == "device.select";
             item["async"] =
                 !name.starts_with("privacy.") && !name.starts_with("database.") && name != "stats.export" &&
                 !name.starts_with("agent.") && !name.starts_with("task.") && !name.starts_with("daemon.") &&
                 !name.starts_with("remote.") && !name.starts_with("events.") && name != "sync.batch" &&
                 name != "sync.retry" && name != "sync.library" && name != "sync.library-list" &&
-                name != "game.uninstall" && name != "sync.restore-game" && !name.starts_with("bangumi.");
+                name != "game.uninstall" && name != "sync.restore-game" && !name.starts_with("bangumi.") &&
+                !name.starts_with("device.");
             item["undo"] = name == "metadata.set" || name == "game.update";
         }
     }

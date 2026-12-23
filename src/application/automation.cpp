@@ -103,8 +103,8 @@ Json Execute(const Library& library, const Identity& user, const Json& spec, con
             Deny();
         }
         if (keyed && (op.starts_with("privacy.") || op.starts_with("agent.") || op.starts_with("remote.") ||
-                      op.starts_with("task.") || op.starts_with("bangumi.") || op == "sync.batch" ||
-                      op == "sync.retry"))
+                      op.starts_with("task.") || op.starts_with("bangumi.") || op.starts_with("device.") ||
+                      op == "sync.batch" || op == "sync.retry"))
         {
             throw Error(2, "INVALID_ARGUMENT", "该操作不保存幂等回执，请对单项业务请求使用幂等键");
         }
