@@ -51,26 +51,7 @@ Index SelectedGames(Database& db, const LibrarySync& request)
     {
         return {{request.game, ""}};
     }
-    auto category = db.Prepare("SELECT 1 FROM collections WHERE id=?");
-    category.Bind(1, request.collection);
-    if (!category.Step())
-    {
-        throw Error(3, "COLLECTION_NOT_FOUND", "未找到该本机分类");
-    }
-    // 在构造预览前排除隐私和已移除作品，不向调用者泄露它们的标题、ID 或数量。
-    auto rows = db.Prepare(
-        "SELECT g.id,g.title FROM collection_members m JOIN accessible_games g ON g.id=m.game_id "
-        "WHERE m.collection_id=? AND g.deleted_at IS NULL AND g.hidden=0 AND g.id NOT IN private_ids "
-        "AND g.id NOT IN (SELECT value FROM json_each(?))");
-    rows.Bind(1, request.collection);
-    rows.Bind(2, Json(request.exclude).dump());
-    Index selected;
-    while (rows.Step())
-    {
-        Require(Identifier(rows.Text(0)));
-        selected.emplace(rows.Text(0), rows.Text(1));
-    }
-    return selected;
+    return CollectionGames(db, request.collection, request.exclude);
 }
 
 struct LibraryWork

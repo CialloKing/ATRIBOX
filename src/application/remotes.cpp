@@ -25,7 +25,10 @@ void storage::QueueChange(Database& db, const std::string& edition, const std::s
           FROM sync_bindings b JOIN remotes r ON r.id=b.remote_id
           JOIN local_installations i ON i.edition_id=b.edition_id
           JOIN editions e ON e.id=i.edition_id JOIN games g ON g.id=e.game_id
+          LEFT JOIN sync_routes l ON l.remote_id=r.id AND l.game_id=g.id
          WHERE e.id=?1 AND g.hidden=0 AND g.deleted_at IS NULL AND r.kind<>'git'
+           AND (l.remote_id IS NULL OR (l.direction IN ('both','upload')
+                AND l.scope IN ('both',?2) AND l.trigger='inherit'))
            AND json_extract(r.options,'$.trigger')='changes'
            AND json_extract(r.options,'$.direction') IN ('both','upload')
            AND json_extract(r.options,'$.scope') IN ('both',?2)
@@ -152,7 +155,7 @@ std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>
                                     const SyncRequest& request, bool automatic)
 {
     auto rows = db.Prepare(R"sql(
-        SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options,t.ticket
+        SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options,t.ticket,g.id
         FROM transfers t JOIN remotes r ON r.id=t.remote_id
         JOIN local_installations i ON i.id=t.installation_id
         JOIN editions e ON e.id=i.edition_id JOIN games g ON g.id=e.game_id
@@ -168,15 +171,21 @@ std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>
             continue;
         }
         const auto options = Json::parse(rows.Text(5), nullptr, false);
-        if (!options.is_object() || !options.contains("direction") || options.at("direction") == "disabled" ||
-            (automatic && (!options.contains("trigger") ||
-                           (options.at("trigger") != "retry" && options.at("trigger") != "changes"))) ||
-            (names.empty() && options.contains("trigger") && options.at("trigger") == "manual"))
+        if (!options.is_object() || !options.contains("direction") || !options.contains("scope") ||
+            !options.contains("trigger"))
+        {
+            continue;
+        }
+        const auto route = RoutePolicy(db, rows.Text(3), rows.Text(7), options);
+        if (route.at("direction") == "disabled" ||
+            (automatic && (route.at("trigger") != "retry" && route.at("trigger") != "changes")) ||
+            (names.empty() && route.at("trigger") == "manual"))
         {
             continue;
         }
         auto next = request;
         next.expectedTarget = rows.Text(3);
+        next.expectedRoute = route.dump();
         next.expectedPolicy = PolicyState(next.expectedTarget, rows.Number(4), options);
         next.remote = rows.Text(0);
         next.installation = rows.Text(1);

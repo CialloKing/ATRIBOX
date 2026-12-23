@@ -231,6 +231,14 @@ CREATE TABLE remotes (
     options TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(options)),
     keep INTEGER NOT NULL CHECK(keep BETWEEN 1 AND 10000)
 ) STRICT;
+CREATE TABLE sync_routes (
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    game_id TEXT NOT NULL REFERENCES games(id),
+    direction TEXT NOT NULL CHECK(direction IN ('both','upload','download','disabled')),
+    scope TEXT NOT NULL CHECK(scope IN ('both','sessions','saves')),
+    trigger TEXT NOT NULL CHECK(trigger IN ('inherit','manual')),
+    PRIMARY KEY(remote_id,game_id)
+) STRICT;
 CREATE TABLE sync_bindings (
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
     edition_id TEXT NOT NULL REFERENCES editions(id),

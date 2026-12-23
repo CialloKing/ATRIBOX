@@ -78,7 +78,7 @@ Windows、Linux 和 macOS 均提供 `game_launch`。Linux 和 macOS 只接受 di
 
 同步 v2 的 `sync_run` 预览返回 remote_game 与 identity_match。通过 remote_game 确认作品归属，remote_edition 另行指定兼容版本。限定作品的授权不返回其他候选，审批覆盖该作品的会话与当前版本快照。sync import、sync merge、sync unmerge 仅供本机所有者使用，不作为 MCP 工具开放。
 
-标准目标的预览还返回 direction、scope、trigger 与 range。手动目标仍需逐次指名，停用目标拒绝访问。审批后改变策略需要重新预览。`retry` 表示 Windows 常驻后台可重试所有者授权的普通同步故障。`changes` 还允许本机会话与快照变更排队。助手执行的变更不会触发自动排队，获批的同步失败后需重新预览审批。两种模式均按传输时的当前数据计算范围。目标策略仅由所有者修改。MCP 不提供修改入口或后台队列详情。
+标准目标的预览还返回 direction、scope、trigger 与 range。手动目标仍需逐次指名，停用目标拒绝访问。审批后改变策略需要重新预览。`retry` 表示 Windows 常驻后台可重试所有者授权的普通同步故障。`changes` 还允许本机会话与快照变更排队。助手执行的变更不会触发自动排队，获批的同步失败后需重新预览审批。两种模式均按传输时的当前数据计算范围。目标策略和作品同步限制仅由所有者修改。普通同步的预览使用二者交集，范围改变后须重新预览。MCP 不提供修改入口或后台队列详情。
 
 启动前选择进度的 `sync progress` 仅供 Windows 所有者使用。MCP 的启动操作不访问远端或恢复进度。取回与恢复仍须按各自权限独立审批。
 

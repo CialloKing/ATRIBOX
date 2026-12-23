@@ -54,6 +54,7 @@
 | save restore | 仅 Windows。--installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam。source_edition_id 和 snapshot_id 标明来源，执行成功返回接收方的 current_id 与恢复前的 previous_id |
 | save recover | 仅 Windows。--installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
 | remote add | --name、--url、--yes。--kind 默认 git，另支持 local、smb、webdav、s3 和 sftp。--keep 为每版本自动快照保留数，Git 默认 3，其他默认 10 |
+| remote route | 仅所有者，按 --game 或 --collection 预览、修改标准存储的作品同步限制。见[按作品限制普通同步](#按作品限制普通同步) |
 | remote configure | 仅所有者，--name、--yes，按需指定 --direction、--scope、--trigger、--keep。标准存储离线时也能修改，未指定项、密钥与版本关联保留。可用 --policy-state 复核 remote list 的 policy_state |
 | remote keygen | --out 密钥文件、--recovery 独立恢复文件和 --yes。两个输出都需使用尚不存在的本地绝对路径 |
 | remote rekey | --key-file 原密钥或恢复文件、--out 新密钥文件和 --yes。只重新保护数据密钥，保留原文件 |
@@ -196,6 +197,15 @@ $plan.data
 按本机分类选择时，把 `--game $game` 换成 `--collection $collection`，收藏夹使用 `favorites`。可加多个 `--exclude $game` 排除作品。分类名和成员关系不上传。预览的 items 只列允许同步的作品和字段名。隐藏、已移除及排除的作品不参与。成员、作品或目标发生变化后重新预览。有冲突时单独用 --game 查看及选择版本。
 
 确认时逐作品提交，已成功的作品不会因后续失败回滚。部分成功返回 PARTIAL_SUCCESS（退出码 12），全部失败返回 BATCH_FAILED（首个错误退出码）。从 `error.details.failed` 和 `error.details.items` 查看失败数与逐项结果。成功项带 ok 和 revision，失败项带 ok 和 error。排除已完成作品后重新预览即可重试。
+
+## 按作品限制普通同步
+
+先用 `remote route --name home --collection favorites --scope saves --trigger manual --dry-run` 离线预览。核对 `items` 的作品 ID、标题、作品设置 `before` 和 `after`，以及与目标策略取交集后的 `effective_before` 和 `effective_after`。将 `--dry-run` 换成 `--route-state <route_state> --yes` 确认。目标、设置或选中作品清单变化会返回 `PLAN_CHANGED`，整个批次不写入。
+
+- `--game` 可重复，或用 `--collection` 指定收藏夹或本机分类 ID。重复作品只列一次。隐藏、移出库及本次 `--exclude` 指定的作品跳过，保留原策略。成员后来增删不会自动改写作品设置。
+- 省略的设置保持原值。只查看可传 `--game <作品ID> --dry-run`。方向 `--direction` 支持 both、upload、download、disabled。范围 `--scope` 支持 both、sessions、saves。触发方式 `--trigger` 支持 inherit 和 manual。用 `--direction both --scope both --trigger inherit` 恢复跟随目标。
+- 作品设置只能限制目标已允许的范围。方向或类型没有交集时按停用处理。任一方设为 manual 时需指名目标。修改作品限制后，该目标下此作品的已有待办转为手动。
+- 作用于关联本机作品的会话和存档，包括单份取回、启动前检查、重试和跨目标转发。不会主动传输，也不改写已传内容。新建作品导入、整库检查、本体与个人资料使用各自的显式操作和目标策略。Git 不支持此设置。
 
 ## 标准存储与密钥
 

@@ -11,6 +11,7 @@ struct RemoteArgs
     std::string name, url, output, recovery, source;
     RemoteOptions options;
     RemotePolicy policy;
+    RouteChange route;
     int keep = -1;
     bool confirmed = false;
     Json Run(const Library& library, const std::string& action) const
@@ -27,6 +28,13 @@ struct RemoteArgs
         if (action == "remove")
         {
             return Unwrap(service.Remove(name, confirmed));
+        }
+        if (action == "route")
+        {
+            auto change = route;
+            change.remote = name;
+            change.confirmed = confirmed;
+            return Unwrap(service.Route(change));
         }
         if (action == "configure")
         {
@@ -107,6 +115,15 @@ void RegisterSync(CLI::App& app, Command& command)
     auto* list = group->add_subcommand("list", "列出本地同步目标、版本关联及待重试传输");
     auto* add = group->add_subcommand("add", "登记独立的私人同步目标");
     auto* configure = group->add_subcommand("configure", "调整标准存储目标的同步策略，保留版本关联");
+    auto* route = group->add_subcommand("route", "按作品或分类预览并限制标准目标的会话和存档同步");
+    route->add_option("--game", args->route.games, "本机作品 ID，可重复");
+    route->add_option("--collection", args->route.collection, "本机分类 ID 或 favorites，按确认时的成员设置");
+    route->add_option("--exclude", args->route.exclude, "此次跳过的作品 ID，可重复");
+    route->add_option("--direction", args->route.direction, "both、upload、download 或 disabled");
+    route->add_option("--scope", args->route.scope, "both、sessions 或 saves");
+    route->add_option("--trigger", args->route.trigger, "inherit 跟随目标或 manual 仅手动");
+    route->add_flag("--dry-run", args->route.preview, "预览逐作品的设置和实际范围");
+    route->add_option("--route-state", args->route.expectedState, "确认时提供本次预览的 route_state");
     group->add_subcommand("remove", "解除本地关联，保留远端数据");
     auto* generate =
         group->add_subcommand("keygen", "使用 ATRIBOX_PASSWORD 创建密码保护的密钥文件及独立恢复密钥");

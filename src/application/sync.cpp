@@ -65,6 +65,10 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     state["remote"] = remote;
     state["target"] = target.at("id");
     state["policy"] = target.at("policy_state");
+    if (target.contains("route"))
+    {
+        state["route"] = target.at("route");
+    }
     if (target.contains("sources"))
     {
         state["sources"] = target.at("sources");
@@ -445,7 +449,7 @@ Json ForwardSources(Database& db, const save::Scope& scope, const Json& target)
 {
     // 只读取本机已有绑定的来源策略，不联系其他目标，也不向目的地传递这些本机标识。
     auto rows = db.Prepare(R"sql(
-        SELECT b.edition_id,r.id,CASE WHEN r.kind='git' THEN 'both' ELSE json_extract(r.options,'$.scope') END
+        SELECT b.edition_id,r.id,r.kind,r.options
           FROM sync_bindings b JOIN remotes r ON b.remote_id=r.id
           JOIN editions e ON b.edition_id=e.id JOIN games g ON e.game_id=g.id
          WHERE g.id=?1 AND r.id<>?2 AND (r.kind='git' OR json_extract(r.options,'$.direction') IN ('both','download'))
@@ -466,7 +470,16 @@ Json ForwardSources(Database& db, const save::Scope& scope, const Json& target)
     auto result = Json::object();
     while (rows.Step())
     {
-        result[rows.Text(0)][rows.Text(1)] = rows.Text(2);
+        if (rows.Text(2) == "git")
+        {
+            result[rows.Text(0)][rows.Text(1)] = "both";
+            continue;
+        }
+        const auto policy = RoutePolicy(db, rows.Text(1), scope.game, Json::parse(rows.Text(3)));
+        if (policy.at("direction") == "download" || policy.at("direction") == "both")
+        {
+            result[rows.Text(0)][rows.Text(1)] = policy.at("scope");
+        }
     }
     return result;
 }
@@ -619,6 +632,21 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                             storage::ContainsPrivateData(db, request.remoteGame))
                         {
                             throw Error(5, "PERMISSION_DENIED", "隐私同步需要独立授权");
+                        }
+                        if (!request.pushGame && target.at("kind") != "git")
+                        {
+                            // 目标锁同时保护作品的授权。单份取回、启动前检查和后台重试都走此处。
+                            const auto route = RoutePolicy(db, id, scope.game, target.at("options"));
+                            if (!request.expectedRoute.empty() && request.expectedRoute != route.dump())
+                            {
+                                throw Error(7, "PLAN_CHANGED", "作品同步策略已变化，请重新预览");
+                            }
+                            if (route.at("direction") == "disabled")
+                            {
+                                throw Error(5, "ROUTE_DENIED", "此作品的同步范围与目标授权没有交集或已停用");
+                            }
+                            target["route"] = route;
+                            target.at("options").update(route);
                         }
                         if (request.progress)
                         {

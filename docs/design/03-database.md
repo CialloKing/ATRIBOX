@@ -56,6 +56,7 @@ erDiagram
 | P5 | snapshot_removals(id, edition_id, parent_id, revision, deleted_by) | 独立保留已移除 ID 和父链。deleted_by 为空只阻止本机重新导入，设备 UUID 表示可随快照同步的删除。受本机引用保护的副本可以保留，snapshot_sync 区分 present、expired 和 deleted |
 | P6 | remotes.options、deliveries(remote_id, batch)、transfers(remote_id, installation_id) | 为各目标保存已确认批次、待传版本、票据、失败次数、到期时间和错误码。会话删除沿用修订记录，目标淘汰保存在远端批次，已验证块按档案和目标缓存在 transfers 目录 |
 | P6 | sessions、snapshots、snapshot_removals 的 source_remote | 空字符串标识本机创建。接收快照或新修订时记下来源目标的本机 ID。解除关联保留该值，防止旧副本被当成本机数据转发。此字段不写入传输清单 |
+| P6 | sync_routes(remote_id, game_id) | 按本机作品 ID 限制标准存储目标的会话与存档方向、类型和手动触发。未设置时跟随目标。分类仅参与预览与确认时的选择，解除目标级联删除设置 |
 | P6 | library_sync(remote_id, game_id, heads) | 按标准存储目标和作品保存逐字段确认过的事件 ID，用共同版本判断离线修改。未选字段不推进，解除目标时只删除本机关联 |
 | P7 | grants、approvals、receipts、audit、undo、tasks、task_items、events | 保存授权摘要与范围、一次性计划、按身份隔离的回执、脱敏审计、修订保护的撤销前值、逐项任务检查点和事件序号 |
 | P8 | games.hidden、privacy、private_sync、routes、screenshots | 在普通查询前排除隐私作品。口令验证值和逐目标权限分开保存，任务按隐私变更代次复核。笔记随路线记录，标签复用 metadata_fields。快照受外键保护，剧透截图不可作背景 |

@@ -85,6 +85,7 @@ add_library(atribox-core SHARED
     src/application/profile.cpp
     src/application/privacy.cpp
     src/application/remotes.cpp
+    src/application/routes.cpp
     src/application/save_rules.cpp
     src/application/save_detection.cpp
     src/application/snapshot.cpp

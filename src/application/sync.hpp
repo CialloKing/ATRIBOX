@@ -33,6 +33,18 @@ struct RemotePolicy
     std::string expectedPolicy;
 };
 
+struct RouteChange
+{
+    std::string remote;
+    std::vector<std::string> games;
+    std::string collection;
+    std::vector<std::string> exclude;
+    std::string direction, scope, trigger;
+    bool preview = false;
+    bool confirmed = false;
+    std::string expectedState;
+};
+
 struct LibrarySync
 {
     std::string remote;
@@ -73,6 +85,7 @@ struct SyncRequest
     std::string expectedPolicy;
     // 后台在目标锁内复核队列，避免重放已由其他入口完成的任务。
     std::string automaticTicket;
+    std::string expectedRoute;
     std::int64_t privateRevision = 0;
     std::vector<std::string> exclude;
     std::filesystem::path output;
@@ -92,6 +105,7 @@ class Sync
     ATRIBOX_API Result<Json> ProgressTargets(const std::string& installation) const;
     ATRIBOX_API Result<Json> Configure(const std::string& name, const RemotePolicy& policy,
                                        bool confirmed) const;
+    ATRIBOX_API Result<Json> Route(const RouteChange& request) const;
     ATRIBOX_API Result<Json> Remove(const std::string& name, bool confirmed) const;
     ATRIBOX_API Result<Json> Inspect(const std::string& name) const;
     ATRIBOX_API Result<Json> Exchange(const LibrarySync& request) const;
