@@ -57,7 +57,7 @@
 | remote rekey | --key-file 原密钥或恢复文件、--out 新密钥文件和 --yes。只重新保护数据密钥，保留原文件 |
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
 | remote remove | --name、--yes，仅解除本地关联，保留远端内容与本机快照 |
-| sync inspect | --remote 目标名，列出作品 identities、版本 releases、归属 editions、作品时长 playtime、快照和过期记录。Git 另列异常标签、目标缓存、可达体积和按版本统计的 scopes |
+| sync inspect | --remote 目标名，列出作品 identities、版本 releases、归属 editions、作品时长 playtime、快照和过期记录。两类目标均返回按作品统计的 game_storage、本机 cache_bytes 和 remote_physical_bytes。Git 另列异常标签、可达体积和按版本统计的 scopes，标准存储列出本体批次 |
 | sync library-list | 仅所有者，--remote。列出标准存储中可取回资料的作品 game_id、title 和标题冲突标记 conflict |
 | sync library | 仅所有者，指定 --remote 以及 --game 或 --collection。按需选 --metadata、--personal、--cover、--screenshots。仅支持标准存储。先 --dry-run，确认时附 --sync-state 和 --yes。单个作品可重复 --choose 字段=版本，分类可重复 --exclude 作品 ID，见[个人游戏库](#个人游戏库) |
 | sync clean | 仅所有者，[按版本清理 Git 历史](09-git-storage.md#按版本清理-git-历史)。指定 --remote、--remote-edition，可选本次 --keep。先 --dry-run，确认时附 --sync-state 和 --yes |
@@ -220,6 +220,8 @@ $plan.data.range
 预览的 included 列出待传文件相对路径，excluded 按相对路径标记排除原因。save_root 表示已确认的存档范围，private 表示内置过滤，pattern 表示附加排除规则。跳过整个目录时只列目录本身。size 为所选文件的原始总字节数。transfer.upload_bytes 为去重、压缩和可选加密后仍需上传的块字节数，不含清单、回读与网络开销。
 
 确认时可传 `--sync-state <上次预览的 sync_state>`。目标批次、关联或待传文件的路径、大小、修改时间等发生变化时返回 PLAN_CHANGED，请重新预览。桌面上传自动复核。该复核不比较修改时间和大小均未改变的文件内容，传输仍会独立计算内容摘要。
+
+`sync inspect` 的 `game_storage` 以合并归属后的远端作品 ID 为键。`logical_bytes`、`unique_bytes` 分别为保留存档的逻辑大小和去重对象大小。Git 的 `reachable_bytes` 按作品对各版本的根取并集。标准存储另列 `save_chunk_bytes`，以及全部本体批次的 `game_bytes`、`game_unique_bytes`、`game_chunk_bytes`（逻辑、整件去重、分块去重）。分块按对象 ID 去重，计明文长度。目标总量读取顶层字段，缓存为该目标本地缓存目录内的文件大小。远端物理占用无法确定时返回 null。
 
 普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。使用 `remote list` 查看 pending，retry_after 为 Unix 秒。到期后运行 `sync retry --yes`，当前版本不会自行发起后台同步。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
 

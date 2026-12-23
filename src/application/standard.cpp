@@ -98,12 +98,17 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     }
     if (inspect)
     {
-        auto result = Summary(catalog);
+        auto result = Summary(catalog, diagnosis);
         if (storage::ContainsPrivateData(db, result.dump()))
         {
             throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
         }
         result["kind"] = target.at("kind");
+        if (diagnosis == Diagnosis::None)
+        {
+            result["cache_bytes"] = CacheBytes(Below(profile, "transfers/" + id));
+            result["remote_physical_bytes"] = nullptr;
+        }
         result["batches"] = store.markers.size();
         result["empty"] = store.fresh;
         if (store.fresh)

@@ -365,7 +365,8 @@ Json Statistics(const Archive& archive, const std::string& edition, const std::s
     return result;
 }
 
-Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive)
+Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive,
+               Json* games)
 {
     struct Scope
     {
@@ -405,21 +406,55 @@ Json GitScopes(const Repository& git, const Index& refs, const Main& main, const
             ++scopes[edition].anomalies;
         }
     }
-    auto result = Json::object();
-    for (const auto& [key, scope] : scopes)
+    auto describe = [&](const Scope& scope)
     {
         std::uint64_t unique = 0;
         for (const auto& [oid, bytes] : scope.blobs)
         {
             unique += bytes;
         }
-        auto& item = result[key];
+        Json item;
         item["snapshots"] = scope.count;
         item["logical_bytes"] = scope.logical;
         item["unique_bytes"] = unique;
         item["content_blobs"] = scope.blobs.size();
         item["tag_anomalies"] = scope.anomalies;
         item["reachable_bytes"] = git.Reachable(scope.roots);
+        return item;
+    };
+    auto result = Json::object();
+    for (const auto& [key, scope] : scopes)
+    {
+        result[key] = describe(scope);
+    }
+    if (games)
+    {
+        *games = Json::object();
+        std::map<std::string, std::set<std::string>> groups;
+        for (const auto& [key, owner] : main.editions)
+        {
+            groups[main.canonical.at(owner)].insert(key);
+        }
+        for (const auto& [game, editions] : groups)
+        {
+            if (editions.size() == 1)
+            {
+                (*games)[game] = result.at(*editions.begin());
+                continue;
+            }
+            // 多版本可能共用内容和树。对根的并集只计算一次可达体积。
+            Scope combined;
+            for (const auto& key : editions)
+            {
+                const auto& scope = scopes.at(key);
+                combined.logical += scope.logical;
+                combined.count += scope.count;
+                combined.anomalies += scope.anomalies;
+                combined.blobs.insert(scope.blobs.begin(), scope.blobs.end());
+                combined.roots.insert(scope.roots.begin(), scope.roots.end());
+            }
+            (*games)[game] = describe(combined);
+        }
     }
     return result;
 }

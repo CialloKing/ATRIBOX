@@ -14,7 +14,7 @@
 
 本体上传与导出仅由所有者在桌面或 CLI 操作。MCP 常规同步不会附带本体。
 
-获准读取整个 Git 目标时，`sync_inspect` 的 scopes 按远端版本统计占用。限定作品的授权仅返回仓库身份。独立的 Git 历史清理仅供所有者在桌面或 CLI 预览和确认。
+获准读取整个目标时，`sync_inspect` 的 game_storage 按作品统计占用，Git 另有按版本统计的 scopes。限定作品的授权仅返回仓库身份。独立的 Git 历史清理仅供所有者在桌面或 CLI 预览和确认。
 
 规则导出由所有者在桌面或 CLI 执行。获准使用 `rule_import` 时，核对 resolved 中的本机位置和 expire_after_next 中下一次新建自动快照时预计淘汰的 ID，单个位置的错误用 roots 下标定位。导入仍须遵守授权目录和审批范围。
 

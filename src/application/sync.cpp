@@ -8,8 +8,30 @@
 
 namespace atri
 {
+namespace fs = std::filesystem;
 namespace sync
 {
+
+std::uint64_t CacheBytes(const fs::path& root)
+{
+    CheckPath(root);
+    std::uint64_t bytes = 0;
+    if (fs::exists(root))
+    {
+        for (auto it = fs::recursive_directory_iterator(root); it != fs::recursive_directory_iterator(); ++it)
+        {
+            if (Redirected(it->path()))
+            {
+                it.disable_recursion_pending();
+            }
+            else if (it->is_regular_file())
+            {
+                bytes += it->file_size();
+            }
+        }
+    }
+    return bytes;
+}
 
 Json VisibleArchive(Database& db, Json summary, const std::string& edition)
 {
@@ -136,7 +158,6 @@ void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& m
 namespace
 {
 using namespace sync;
-namespace fs = std::filesystem;
 Json Transfer(Database& db, const fs::path& file, const Repository& git, const Cipher& cipher,
               const Json& target, const SyncRequest& request)
 {
@@ -594,16 +615,8 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         return result;
                     }
                     result["reachable_bytes"] = git.Reachable(refs);
-                    result["scopes"] = GitScopes(git, refs, main, archive);
-                    std::uint64_t bytes = 0;
-                    for (const auto& entry : fs::recursive_directory_iterator(cache))
-                    {
-                        if (!Redirected(entry.path()) && entry.is_regular_file())
-                        {
-                            bytes += entry.file_size();
-                        }
-                    }
-                    result["cache_bytes"] = bytes;
+                    result["scopes"] = GitScopes(git, refs, main, archive, &result["game_storage"]);
+                    result["cache_bytes"] = CacheBytes(cache);
                     result["remote_physical_bytes"] = nullptr;
                     if (request.clean)
                     {

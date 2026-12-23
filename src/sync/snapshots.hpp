@@ -25,7 +25,8 @@ void AddTree(Archive& archive, GitSaves& saves, const std::string& id, const std
 Archive ReadArchive(GitSaves& saves, const Index& refs, const Main& main,
                     Diagnosis diagnosis = Diagnosis::None);
 Json Statistics(const Archive& archive, const std::string& edition = "", const std::string& selected = "");
-Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive);
+Json GitScopes(const Repository& git, const Index& refs, const Main& main, const Archive& archive,
+               Json* games = nullptr);
 Records LocalSnapshots(Database& db, const Mapping& mapping, const Json& target);
 void ApplyDeletions(Archive& archive);
 Json MergeRemovals(Database& db, const Mapping& mapping, Archive& archive, const Json* destination,

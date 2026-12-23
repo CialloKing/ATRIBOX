@@ -13,7 +13,7 @@ struct Catalog
 };
 
 Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis = Diagnosis::None);
-Json Summary(const Catalog& catalog);
+Json Summary(const Catalog& catalog, Diagnosis diagnosis);
 void ImportFiles(TransferStore& store, const Catalog& catalog, const Mapping& mapping,
                  const save::Objects& objects, const std::string& selected);
 Json MergeSaves(TransferStore& store, Catalog& catalog, const Mapping& mapping, const save::Objects& objects,

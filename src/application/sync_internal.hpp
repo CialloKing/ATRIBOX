@@ -9,6 +9,7 @@
 namespace atri::sync
 {
 struct Archive;
+std::uint64_t CacheBytes(const std::filesystem::path& root);
 Json Progress(Database& db, const save::Scope& scope, const Json& target, const SyncRequest& request,
               const Mapping& mapping, Archive& archive, const Json& revision,
               const std::function<void()>& download);

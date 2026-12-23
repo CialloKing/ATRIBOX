@@ -7,6 +7,46 @@ namespace atri::sync
 namespace fs = std::filesystem;
 namespace
 {
+struct ContentSize
+{
+    std::uint64_t logical = 0, unique = 0, chunks = 0;
+    Names files, objects;
+
+    void Add(const Json& file)
+    {
+        const auto bytes = file.at("size").get<std::uint64_t>();
+        Require(bytes <= UINT64_MAX - logical);
+        logical += bytes;
+        if (files.insert(file.at("digest")).second)
+        {
+            unique += bytes;
+        }
+        // 分块按目标对象 ID 去重。清单只有明文长度，不能据此推算密文或磁盘占用。
+        for (const auto& part : file.at("parts"))
+        {
+            if (objects.insert(part.at("object")).second)
+            {
+                chunks += part.at("size").get<std::uint64_t>();
+            }
+        }
+    }
+};
+
+struct Usage
+{
+    ContentSize saves, game;
+
+    void Describe(Json& row) const
+    {
+        row["logical_bytes"] = saves.logical;
+        row["unique_bytes"] = saves.unique;
+        row["save_chunk_bytes"] = saves.chunks;
+        row["game_bytes"] = game.logical;
+        row["game_unique_bytes"] = game.unique;
+        row["game_chunk_bytes"] = game.chunks;
+    }
+};
+
 void AddSave(Archive& archive, const Json& row, const Json& meta)
 {
     const auto id = row.at("id").get<std::string>();
@@ -214,11 +254,30 @@ Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis)
     return catalog;
 }
 
-Json Summary(const Catalog& catalog)
+Json Summary(const Catalog& catalog, Diagnosis diagnosis)
 {
     auto result = Statistics(catalog.archive);
     result["repository_id"] = catalog.main.repository;
     DescribeIdentities(catalog.main, result);
+    Usage total;
+    std::map<std::string, Usage> groups;
+    if (diagnosis == Diagnosis::None)
+    {
+        for (const auto& [id, owner] : catalog.main.canonical)
+        {
+            groups.try_emplace(owner);
+        }
+        for (const auto& [id, snapshot] : catalog.archive.snapshots)
+        {
+            auto& usage = groups.at(catalog.main.canonical.at(snapshot.at("game_id")));
+            for (const auto& [name, entry] : snapshot.at("entries").items())
+            {
+                const auto& file = catalog.files.at(entry.at("digest"));
+                usage.saves.Add(file);
+                total.saves.Add(file);
+            }
+        }
+    }
     result["games"] = Json::array();
     for (const auto& [id, batch] : catalog.games)
     {
@@ -227,7 +286,30 @@ Json Summary(const Catalog& catalog)
         row["edition_id"] = batch.at("edition_id");
         row["device_id"] = batch.at("device_id");
         row["files"] = batch.at("files").size();
+        if (diagnosis == Diagnosis::None)
+        {
+            auto& usage = groups.at(catalog.main.canonical.at(batch.at("game_id")));
+            ContentSize body;
+            for (const auto& file : batch.at("files"))
+            {
+                usage.game.Add(file);
+                total.game.Add(file);
+                body.Add(file);
+            }
+            row["game_bytes"] = body.logical;
+            row["game_unique_bytes"] = body.unique;
+            row["game_chunk_bytes"] = body.chunks;
+        }
         result["games"].push_back(row);
+    }
+    if (diagnosis == Diagnosis::None)
+    {
+        total.Describe(result);
+        auto& games = result["game_storage"] = Json::object();
+        for (const auto& [game, usage] : groups)
+        {
+            usage.Describe(games[game]);
+        }
     }
     return result;
 }

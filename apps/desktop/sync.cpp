@@ -407,16 +407,34 @@ QString Add(QWidget& parent, const Sync& service)
 QString Description(const Json& stats, const QString& edition)
 {
     QStringList lines;
+    auto size = [](const Json& row, const char* key)
+    {
+        return QLocale().formattedDataSize(row.at(key).get<qint64>());
+    };
     auto bytes = [&](const char* key)
     {
-        return QLocale().formattedDataSize(stats.at(key).get<qint64>());
+        return size(stats, key);
+    };
+    auto storage = [&](const Json& row)
+    {
+        lines << QString(Ui("存档 %1    文件去重 %2    分块去重 %3",
+                            "Saves %1    Unique files %2    Unique chunks %3",
+                            "セーブ %1    固有ファイル %2    固有チャンク %3"))
+                     .arg(size(row, "logical_bytes"), size(row, "unique_bytes"),
+                          size(row, "save_chunk_bytes"));
+        lines << QString(Ui("本体 %1    文件去重 %2    分块去重 %3",
+                            "Game files %1    Unique files %2    Unique chunks %3",
+                            "本体 %1    固有ファイル %2    固有チャンク %3"))
+                     .arg(size(row, "game_bytes"), size(row, "game_unique_bytes"),
+                          size(row, "game_chunk_bytes"));
     };
     if (stats.contains("batches"))
     {
-        lines << QString(Ui("已发布 %1 个批次    存档合计 %2    去重后 %3",
-                            "%1 batches    Saves %2    Unique %3", "%1 バッチ    セーブ %2    重複除外 %3"))
+        lines << QString(Ui("已发布 %1 个批次    本地缓存 %2", "%1 batches    Local cache %2",
+                            "%1 バッチ    キャッシュ %2"))
                      .arg(stats.at("batches").get<int>())
-                     .arg(bytes("logical_bytes"), bytes("unique_bytes"));
+                     .arg(bytes("cache_bytes"));
+        storage(stats);
     }
     else
     {
@@ -457,6 +475,19 @@ QString Description(const Json& stats, const QString& edition)
                      .arg(Text(stats.at("identities").at(id), "title"))
                      .arg(time.at("sessions").get<qint64>())
                      .arg(QLocale().toString(time.at("elapsed_ms").get<qint64>() / 3600000.0, 'f', 2));
+        const auto& usage = stats.at("game_storage").at(id);
+        if (usage.contains("game_bytes"))
+        {
+            storage(usage);
+        }
+        else
+        {
+            lines << QString(Ui("作品存档 %1    去重后 %2    可达对象 %3",
+                                "Game saves %1    Unique %2    Reachable %3",
+                                "作品のセーブ %1    重複除外 %2    到達可能 %3"))
+                         .arg(size(usage, "logical_bytes"), size(usage, "unique_bytes"),
+                              size(usage, "reachable_bytes"));
+        }
     }
     for (const auto& anomaly : stats.at("anomalies"))
     {
