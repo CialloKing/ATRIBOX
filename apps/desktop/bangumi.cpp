@@ -1,7 +1,7 @@
 #include "application/bangumi.hpp"
+#include "accounts.hpp"
 #include "async.hpp"
 #include "game_list.hpp"
-#include "library_window.hpp"
 #include "ui.hpp"
 
 #include <QCheckBox>
@@ -16,18 +16,10 @@
 #include <QSignalBlocker>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <map>
+#include <set>
 
-namespace
-{
-using namespace atri;
-using Json = bangumi::Json;
-
-QString Text(const Json& value)
-{
-    return QString::fromStdString(value.get_ref<const std::string&>());
-}
-
-QString Field(const std::string& field)
+QString BangumiField(const std::string& field)
 {
     if (field == "status")
     {
@@ -38,6 +30,16 @@ QString Field(const std::string& field)
         return Ui("评分", "Rating", "評価");
     }
     return field == "comment" ? Ui("短评", "Comment", "短評") : Ui("个人标签", "Tags", "個人タグ");
+}
+
+namespace
+{
+using namespace atri;
+using Json = bangumi::Json;
+
+QString Text(const Json& value)
+{
+    return QString::fromStdString(value.get_ref<const std::string&>());
 }
 
 QString Value(const std::string& field, const Json& value)
@@ -108,9 +110,6 @@ class CollectionDialog final : public QDialog
     QWidget page_;
     QPushButton save_{Ui("保存权限", "Save permissions", "権限を保存")};
     QLabel account_, status_;
-    QPushButton link_{Ui("关联账号", "Link account", "連携")};
-    QPushButton check_{Ui("检查授权", "Check token", "認証を確認")};
-    QPushButton unlink_{Ui("解除关联", "Unlink", "連携解除")};
     QPushButton preview_{Ui("联网预览", "Preview online", "取得して確認")};
     QPushButton retry_{Ui("复查失败项", "Review failures", "失敗分を再確認")};
     QPushButton apply_{Ui("核对所选更改…", "Review changes…", "変更を確認…")};
@@ -135,9 +134,6 @@ class CollectionDialog final : public QDialog
         retry_.hide();
         user_ = info.value("user_id", std::int64_t(0));
         save_.setEnabled(false);
-        link_.setVisible(!user_);
-        check_.setVisible(user_ != 0);
-        unlink_.setVisible(user_ != 0);
         preview_.setEnabled(user_ != 0);
         const auto allowed = info.at("write_fields").get<std::set<std::string>>();
         for (const auto& [key, box] : grants_)
@@ -146,11 +142,9 @@ class CollectionDialog final : public QDialog
             box->setChecked(allowed.contains(key));
         }
         account_.setText(user_ ? QString("Bangumi  ·  %1").arg(user_) : Ui("未关联", "Not linked", "未連携"));
-        status_.setText(info.at("verified").get<bool>()
-                            ? Ui("账号已核实", "Account verified", "認証済み")
-                            : Ui("关联和授权保存在本档案。预览只读取游戏收藏。",
-                                 "Link and permissions are local to this profile. Preview is read-only.",
-                                 "連携と権限はこのプロファイル専用です。プレビューは読み取りのみです。"));
+        status_.setText(Ui("关联和授权保存在本档案。预览只读取游戏收藏。",
+                           "Link and permissions are local to this profile. Preview is read-only.",
+                           "連携と権限はこのプロファイル専用です。プレビューは読み取りのみです。"));
     }
 
     void ShowAccount(const Result<Json>& result)
@@ -176,7 +170,7 @@ class CollectionDialog final : public QDialog
             if (box->isChecked())
             {
                 fields.push_back(key);
-                names << Field(key);
+                names << BangumiField(key);
             }
         }
         const auto message =
@@ -219,29 +213,6 @@ class CollectionDialog final : public QDialog
                     return;
                 }
                 done(std::get<Json>(std::move(result)));
-            });
-    }
-
-    void Connect(const std::string& action)
-    {
-        if (action == "link" &&
-            QMessageBox::question(
-                this, "Bangumi",
-                Ui("用外部访问令牌验证账号并关联当前档案？初次关联只允许读取。",
-                   "Verify the external token and link this profile? New links are read-only.",
-                   "外部トークンを確認し、このプロファイルに連携しますか？ 初期設定は読み取り専用です。"),
-                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
-        {
-            return;
-        }
-        Run(
-            [file = file_, action](std::stop_token stop)
-            {
-                return bangumi::Account(file, action, true, stop);
-            },
-            [this](const Json& info)
-            {
-                AccountView(info);
             });
     }
 
@@ -290,7 +261,7 @@ class CollectionDialog final : public QDialog
             for (const auto& [field, diff] : item.at("fields").items())
             {
                 auto* row = new QTreeWidgetItem(parent);
-                row->setText(0, Field(field));
+                row->setText(0, BangumiField(field));
                 row->setData(0, Qt::UserRole, QString::fromStdString(field));
                 row->setText(1, Value(field, diff.at("local")));
                 row->setText(2, Value(field, diff.at("remote")));
@@ -448,48 +419,7 @@ class CollectionDialog final : public QDialog
         layout->addWidget(&page_, 1);
         auto* content = new QVBoxLayout(&page_);
         content->setContentsMargins(0, 0, 0, 0);
-        auto* account = new QHBoxLayout;
-        content->addLayout(account);
-        account->addWidget(&account_, 1);
-        account->addWidget(&link_);
-        account->addWidget(&check_);
-        account->addWidget(&unlink_);
-        link_.setObjectName("linkAccount");
-        unlink_.setObjectName("unlinkAccount");
-        connect(&link_, &QPushButton::clicked, this,
-                [this]
-                {
-                    Connect("link");
-                });
-        connect(&check_, &QPushButton::clicked, this,
-                [this]
-                {
-                    Connect("check");
-                });
-        connect(
-            &unlink_, &QPushButton::clicked, this,
-            [this]
-            {
-                if (QMessageBox::question(
-                        this, "Bangumi",
-                        Ui("解除本档案的关联和写回授权？保留导入内容与外部凭据。",
-                           "Unlink and revoke write access? Imported records and external credentials will "
-                           "be kept.",
-                           "連携と書き込み権限を解除しますか？ 取り込んだ内容と外部の認証情報は残ります。"),
-                        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
-                {
-                    ShowAccount(bangumi::Account(file_, "unlink", true));
-                }
-            });
-        auto* help = new QLabel(
-            Ui("令牌可由 Windows 通用凭据 AtriBox/metadata/bangumi 或环境变量 ATRIBOX_BANGUMI_TOKEN 提供。",
-               "Use Windows credential AtriBox/metadata/bangumi or the ATRIBOX_BANGUMI_TOKEN environment "
-               "variable.",
-               "Windows 汎用資格情報 AtriBox/metadata/bangumi または環境変数 ATRIBOX_BANGUMI_TOKEN "
-               "を使用します。"));
-        help->setWordWrap(true);
-        help->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        content->addWidget(help);
+        content->addWidget(&account_);
         auto* permissions = new QHBoxLayout;
         content->addLayout(permissions);
         permissions->addWidget(new QLabel(Ui("允许写回", "Allow updates", "書き込みを許可")));
@@ -497,7 +427,7 @@ class CollectionDialog final : public QDialog
         save->setObjectName("saveGrants");
         for (const auto* name : {"status", "rating", "tags", "comment"})
         {
-            auto* box = new QCheckBox(Field(name));
+            auto* box = new QCheckBox(BangumiField(name));
             grants_[name] = box;
             box->setObjectName(name);
             permissions->addWidget(box);
@@ -508,9 +438,9 @@ class CollectionDialog final : public QDialog
                         preview_.setEnabled(false);
                         retry_.hide();
                         save->setEnabled(true);
-                        status_.setText(Ui("请保存权限或重新检查账号后再预览。",
-                                           "Save permissions or check the account again before previewing.",
-                                           "権限を保存するか、アカウントを再確認してください。"));
+                        status_.setText(Ui("请先保存权限，再预览收藏。",
+                                           "Save permissions before previewing.",
+                                           "プレビューの前に権限を保存してください。"));
                     });
         }
         permissions->addStretch();

@@ -22,6 +22,12 @@ const auto libraryStyle = R"qss(
     QSplitter::handle { background: @border; }
     QSplitter::handle:hover { background: @accent; }
     #panel { background: @base; border-left: 1px solid @border; }
+    #settingsTabs::pane { border: none; }
+    #settingsTabs QTabBar::tab { color: @muted; padding: 8px 16px; border-bottom: 2px solid @border; }
+    #settingsTabs QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
+    QFrame[accountPanel="true"] { background: @base; border: 1px solid @border; border-radius: 10px; }
+    QLabel#accountTitle { font-size: 17px; font-weight: bold; }
+    #settingsTabs QPushButton:disabled { color: @muted; background: @window; }
     #brand { font: bold 23px "Segoe UI"; color: @text; }
     #heading { font-size: 22px; font-weight: bold; }
     #title { font-size: 20px; font-weight: bold; }

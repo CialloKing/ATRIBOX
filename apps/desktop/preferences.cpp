@@ -1,3 +1,4 @@
+#include "accounts.hpp"
 #include "application/sessions.hpp"
 #include "artwork.hpp"
 #include "library_window.hpp"
@@ -17,6 +18,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QTabWidget>
 #include <QTimer>
 
 #ifdef Q_OS_WIN
@@ -29,14 +31,27 @@ void LibraryWindow::Preferences()
     dialog.setWindowTitle(Ui("设置", "Settings", "設定"));
     QVBoxLayout layout(&dialog);
     layout.setContentsMargins(16, 16, 16, 16);
-    QScrollArea scroll;
-    scroll.setWidgetResizable(true);
+    QTabWidget tabs;
+    tabs.setObjectName("settingsTabs");
+    layout.addWidget(&tabs, 1);
+    auto addPage = [&](QWidget* content, const QString& title)
+    {
+        auto* scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setWidget(content);
+        tabs.addTab(scroll, title);
+    };
     auto* page = new QWidget;
     auto* form = new QFormLayout(page);
     form->setContentsMargins(8, 8, 16, 12);
     form->setSpacing(13);
-    scroll.setWidget(page);
-    layout.addWidget(&scroll, 1);
+    addPage(page, Ui("常规", "General", "一般"));
+    addPage(ExternalAccounts(library_.File(),
+                             [this]
+                             {
+                                 Refresh();
+                             }),
+            Ui("外部账号", "External accounts", "外部アカウント"));
     QComboBox language, metadataLanguage, theme, primary, secondary;
     language.addItems(QStringList() << "简体中文" << "English" << "日本語");
     language.setCurrentIndex(uiLanguage);
@@ -75,16 +90,6 @@ void LibraryWindow::Preferences()
     form->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
     form->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
     form->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &metadataLanguage);
-    QPushButton bangumi(
-        Ui("账号和游戏收藏…", "Account and game collection…", "アカウントとゲームのコレクション…"));
-    bangumi.setObjectName("bangumiCollection");
-    form->addRow("Bangumi", &bangumi);
-    connect(&bangumi, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                ManageBangumi(&dialog, library_.File());
-                Refresh();
-            });
     QHBoxLayout themes;
     themes.addWidget(&theme, 1);
     QPushButton customize(Ui("调色…", "Colors…", "配色…"));
@@ -194,9 +199,9 @@ void LibraryWindow::Preferences()
     // 高缩放时只滚动选项，保留底部保存和取消按钮。
     layout.addWidget(buttons);
     page->ensurePolished();
-    const auto preferred = page->sizeHint() + QSize(48, 94);
-    dialog.resize(
-        preferred.expandedTo(QSize(445, 0)).boundedTo(screen()->availableGeometry().size() - QSize(48, 88)));
+    const auto preferred = page->sizeHint() + QSize(48, 136);
+    dialog.resize(preferred.expandedTo(QSize(600, 600))
+                      .boundedTo(screen()->availableGeometry().size() - QSize(48, 88)));
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     const auto action = dialog.exec();
@@ -212,7 +217,7 @@ void LibraryWindow::Preferences()
         settings_.setValue("customTheme", custom.Encode());
         settings_.setValue("primary", primary.currentData());
         settings_.setValue("secondary", secondary.currentData());
-        for (auto* check : dialog.findChildren<QCheckBox*>())
+        for (auto* check : page->findChildren<QCheckBox*>())
         {
 #ifdef Q_OS_WIN
             // 登录启动以系统快捷方式为准，不把另一台电脑的状态保存在便携档案中。

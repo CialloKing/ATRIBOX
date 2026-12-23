@@ -36,6 +36,7 @@
 #include <QScrollBar>
 #include <QSemaphore>
 #include <QSlider>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -66,6 +67,42 @@ bool CheckCoverGrid(const QString& directory)
     return true;
 }
 
+bool CheckAccounts(QWidget& dialog)
+{
+    auto* tabs = dialog.findChild<QTabWidget*>("settingsTabs");
+    if (!tabs || tabs->tabText(1) != Ui("外部账号", "External accounts", "外部アカウント"))
+    {
+        return false;
+    }
+    tabs->setCurrentIndex(1);
+    for (const auto* site : {"touchgal", "bangumi"})
+    {
+        auto* panel = tabs->findChild<QFrame*>(site);
+        if (!panel || !panel->isVisible() || !panel->findChild<QPushButton*>("verifyToken"))
+        {
+            return false;
+        }
+        bool masked = false;
+        // 只查看输入框并取消，测试不能替换当前用户的系统凭据。
+        QTimer::singleShot(0, panel,
+                           [&]
+                           {
+                               auto* editor = QApplication::activeModalWidget();
+                               auto* input = editor->findChild<QLineEdit*>("accessToken");
+                               masked = input && input->text().isEmpty() &&
+                                        input->echoMode() == QLineEdit::Password;
+                               editor->close();
+                           });
+        panel->findChild<QPushButton*>("editToken")->click();
+        if (!masked)
+        {
+            return false;
+        }
+    }
+    return tabs->findChild<QPushButton*>("manageTargets") &&
+           tabs->findChild<QPushButton*>("bangumiCollection");
+}
+
 bool CheckLanguage(const QString& directory)
 {
     const auto profile = directory + "/language";
@@ -84,7 +121,8 @@ bool CheckLanguage(const QString& directory)
                                auto* cancel = buttons->button(QDialogButtonBox::Cancel);
                                translated = language->currentText() == (step == 0 ? "简体中文" : "English") &&
                                             save->text() == (step == 0 ? "保存" : "Save") &&
-                                            cancel->text() == (step == 0 ? "取消" : "Cancel");
+                                            cancel->text() == (step == 0 ? "取消" : "Cancel") &&
+                                            CheckAccounts(*dialog);
                                language->setCurrentText(step == 0 ? "English" : "简体中文");
                                (step == 0 ? save : cancel)->click();
                            });
