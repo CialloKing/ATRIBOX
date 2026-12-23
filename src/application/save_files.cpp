@@ -214,6 +214,12 @@ Json Layout(const Scope& scope)
     return roots;
 }
 
+std::int64_t FileTimeTicks(fs::file_time_type time)
+{
+    // libc++ 的文件时钟可用 128 位计数。保留本机刻度，统一交给 JSON 和 to_string 支持的整数类型。
+    return static_cast<std::int64_t>(time.time_since_epoch().count());
+}
+
 Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps, Json* selection)
 {
     auto read = [&](const fs::path& path)
@@ -224,7 +230,7 @@ Json Capture(const Objects& objects, const Scope& scope, bool store, bool timest
         }
         // 运行期间只轮询大小和修改时间，变更后再按完整内容验证。
         Json stamp;
-        stamp["time"] = fs::last_write_time(path).time_since_epoch().count();
+        stamp["time"] = FileTimeTicks(fs::last_write_time(path));
         stamp["size"] = fs::file_size(path);
         return stamp;
     };

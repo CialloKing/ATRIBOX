@@ -68,6 +68,7 @@ class Objects
 
 bool Contains(const fs::path& parent, fs::path child);
 bool Excluded(const Root& root, const std::string& relative);
+std::int64_t FileTimeTicks(fs::file_time_type time);
 Json Capture(const Objects& objects, const Scope& scope, bool store, bool timestamps = false,
              Json* selection = nullptr);
 Json Selection(const Objects& objects, const Scope& scope);

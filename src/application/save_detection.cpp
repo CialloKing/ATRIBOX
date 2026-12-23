@@ -236,7 +236,7 @@ Json Observe(const Scope& scope, const fs::path& file, const Json& before)
         const std::string relative(bytes.begin(), bytes.end());
         const auto id = Digest(relative);
         const auto stamp = Digest(std::to_string(item->file_size()) + "/" +
-                                  std::to_string(item->last_write_time().time_since_epoch().count()));
+                                  std::to_string(FileTimeTicks(item->last_write_time())));
         files[id] = stamp;
         if (!before.is_null())
         {

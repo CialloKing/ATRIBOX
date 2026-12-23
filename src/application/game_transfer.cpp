@@ -109,7 +109,7 @@ std::uint64_t WalkFiles(const save::Scope& scope, const SyncRequest& request, Js
             // 先核对预览过的文件清单，避免把确认期间新增的文件直接发往远端。
             auto& item = revision["game_files"][name];
             item["size"] = bytes;
-            item["modified"] = it->last_write_time().time_since_epoch().count();
+            item["modified"] = save::FileTimeTicks(it->last_write_time());
         }
         found |= path == scope.executable;
         if (sources)
