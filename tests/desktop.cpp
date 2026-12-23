@@ -33,6 +33,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QSemaphore>
 #include <QSlider>
@@ -454,8 +455,22 @@ bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& i
             return false;
         }
     }
-    return Cover(directory, id).size() == original.size() && file.open(QIODevice::ReadOnly) &&
-           file.readAll() == bytes;
+    // 滚动后控件坐标可能正确，但封面仍画在旧位置。检查蓝色封面是否随内容移入、移出视口顶部。
+    auto* details = window.findChild<QScrollArea*>("gameDetails");
+    details->setMaximumHeight(320);
+    QApplication::processEvents();
+    const auto nearTop = [&]
+    {
+        const auto frame = details->viewport()->grab().toImage();
+        return frame.pixelColor(frame.width() / 2, qRound(24 * frame.devicePixelRatio()));
+    };
+    details->verticalScrollBar()->setValue(60);
+    const auto scrolled = nearTop();
+    details->verticalScrollBar()->setValue(0);
+    const auto restored = nearTop();
+    details->setMaximumHeight(QWIDGETSIZE_MAX);
+    return scrolled == Qt::blue && restored != Qt::blue && Cover(directory, id).size() == original.size() &&
+           file.open(QIODevice::ReadOnly) && file.readAll() == bytes;
 }
 
 bool CheckBatch(const QString& directory)

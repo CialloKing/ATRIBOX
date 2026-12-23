@@ -29,6 +29,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTextDocument>
@@ -543,6 +544,7 @@ void LibraryWindow::SetLayout(const QString& view)
 QWidget* LibraryWindow::Details()
 {
     auto* scroll = new QScrollArea;
+    scroll->setObjectName("gameDetails");
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setFixedWidth(316);
@@ -633,6 +635,12 @@ QWidget* LibraryWindow::Details()
     art_ = new QLabel;
     art_->setFixedSize(260, 156);
     layout->addWidget(art_, 0, Qt::AlignHCenter);
+    // 淡入效果会缓存封面在视口中的位置。滚动时立即结束淡入，让封面随详情一起重绘。
+    connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, art_,
+            [art = art_]
+            {
+                art->setGraphicsEffect(nullptr);
+            });
     title_ = Label("", "title");
     title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(title_);
@@ -1058,7 +1066,9 @@ void LibraryWindow::ShowDetails()
         transition->setDuration(150);
         transition->setStartValue(0.35);
         transition->setEndValue(1.0);
-        transition->start(QAbstractAnimation::DeleteWhenStopped);
+        // 动画是效果的子对象，结束后一起释放，避免静态封面继续使用效果缓存。
+        connect(transition, &QPropertyAnimation::finished, fade, &QObject::deleteLater);
+        transition->start();
     }
 
     {
