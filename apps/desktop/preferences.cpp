@@ -164,6 +164,17 @@ void LibraryWindow::Preferences()
                 ManageSync(dialog, library_.File(), "", "");
                 Refresh();
             });
+    auto* devices = new QPushButton(Ui("便携档案与设备…", "Profile devices…", "プロファイルと端末…"));
+    devices->setObjectName("manageDevices");
+    form->addRow(devices);
+    connect(devices, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                if (ChooseDevice(&dialog, library_.File()))
+                {
+                    Refresh();
+                }
+            });
     auto* backups =
         new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
     form->addRow(backups);

@@ -4,7 +4,7 @@ find_package(Qt6 6.12.1 EXACT CONFIG REQUIRED GLOBAL COMPONENTS Widgets Concurre
 
 add_library(atribox-desktop STATIC
     artwork.cpp bangumi.cpp batch_edit.cpp batch_metadata.cpp cast.cpp collections.cpp commands.cpp cover_editor.cpp
-    discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
+    devices.cpp discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
     link_review.cpp metadata.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
     sessions.cpp statistics.cpp report_image.cpp png_rows.c sync.cpp library_sync.cpp theme.cpp theme_editor.cpp
     ui.cpp)

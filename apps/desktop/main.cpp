@@ -23,6 +23,7 @@ int main(int argc, char** argv)
     parser.addOption(QCommandLineOption("data-dir", "本地数据目录", "directory"));
     parser.addOption(QCommandLineOption("import", "预填扫描路径，等待用户确认", "path"));
     parser.addOption(QCommandLineOption("show", "直接显示主窗口"));
+    parser.addOption(QCommandLineOption("choose-device", "在打开已有游戏库前核对并选择本机设备"));
     parser.process(app);
 
     std::optional<std::filesystem::path> requested;
@@ -46,8 +47,18 @@ int main(int argc, char** argv)
         ManageBackups(nullptr, file, error);
         return error->exit_code;
     }
+    if (parser.isSet("choose-device"))
+    {
+        QSettings settings(PathText(folder / "desktop.ini"), QSettings::IniFormat);
+        SetUiLanguage(settings.value("language", 0).toInt());
+        if (!ChooseDevice(nullptr, file))
+        {
+            return 0;
+        }
+    }
     LibraryWindow window(folder);
-    if (!window.property("startInTray").toBool() || parser.isSet("show") || parser.isSet("import"))
+    if (!window.property("startInTray").toBool() || parser.isSet("show") || parser.isSet("import") ||
+        parser.isSet("choose-device"))
     {
         window.show();
     }
