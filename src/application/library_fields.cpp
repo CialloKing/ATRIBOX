@@ -343,6 +343,15 @@ void ApplyFields(Database& db, const std::string& game, bool create, const Recor
             tag.Bind(2, field.substr(4));
             tag.Step();
         }
+        else if (field == "comment")
+        {
+            // 短评来自单独确认的收藏导入，不从个人笔记推断，也不改写笔记。
+            auto edit = db.Prepare("INSERT INTO reviews(game_id,rating,note,comment) VALUES(?,0,'',?) "
+                                   "ON CONFLICT(game_id) DO UPDATE SET comment=excluded.comment");
+            edit.Bind(1, game);
+            edit.Bind(2, value.get<std::string>());
+            edit.Step();
+        }
         else if (field == "rating" || field == "note")
         {
             auto edit = db.Prepare(

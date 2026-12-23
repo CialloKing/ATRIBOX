@@ -1,0 +1,211 @@
+#include "application/bangumi_internal.hpp"
+#include "application/library_fields.hpp"
+#include "application/store.hpp"
+#include "core/content.hpp"
+
+namespace atri::bangumi
+{
+namespace
+{
+using Choices = std::map<std::string, Fields>;
+
+Link RequireLink(Database& db)
+{
+    auto link = Current(db);
+    if (!link.id)
+    {
+        throw Error(5, "ACCOUNT_REQUIRED", "请先关联 Bangumi 账号");
+    }
+    return link;
+}
+
+Json Compare(Database& db, const Link& link, const Entries& entries)
+{
+    CheckLink(db, link);
+    Json result;
+    result["user_id"] = link.id;
+    result["write_fields"] = link.fields;
+    auto& matched = result["matched"] = Json::array();
+    auto& unmatched = result["unmatched"] = Json::array();
+    // 已绑定的隐藏作品也要参与排除，不能借未匹配清单暴露其标题或条目号。
+    auto row =
+        db.Prepare("SELECT g.id,g.title,g.revision,g.status,g.hidden,g.deleted_at IS NOT NULL,"
+                   "r.rating,r.comment FROM external_ids x JOIN games g ON g.id=x.game_id "
+                   "LEFT JOIN reviews r ON r.game_id=g.id WHERE x.source='bangumi' AND x.external_id=?");
+    auto tags = db.Prepare("SELECT tag FROM personal_tags WHERE game_id=? ORDER BY tag");
+    for (const auto& [id, remote] : entries)
+    {
+        if (remote.at("private").get<bool>())
+        {
+            continue;
+        }
+        row.Reset();
+        row.Bind(1, id);
+        if (!row.Step())
+        {
+            unmatched.push_back(remote);
+            continue;
+        }
+        if (row.Number(4) || row.Number(5))
+        {
+            continue;
+        }
+        const auto game = row.Text(0);
+        Json item;
+        item["game_id"] = game;
+        item["title"] = row.Text(1);
+        item["revision"] = row.Number(2);
+        item["subject_id"] = id;
+        item["subject_title"] = remote.at("title");
+        Json local;
+        local["status"] = row.Text(3);
+        local["rating"] = row.Number(6);
+        local["comment"] = row.Text(7);
+        auto& values = local["tags"] = Json::array();
+        tags.Reset();
+        tags.Bind(1, game);
+        while (tags.Step())
+        {
+            values.push_back(tags.Text(0));
+        }
+        for (const auto& [field, value] : remote.at("values").items())
+        {
+            auto& diff = item["fields"][field];
+            diff["local"] = local.at(field);
+            diff["remote"] = value;
+            diff["direction"] = local.at(field) == value ? "equal" : "download";
+        }
+        matched.push_back(std::move(item));
+    }
+    result["plan"] = Digest(link.generation + result.dump());
+    return result;
+}
+
+void SaveBaseline(Database& db, const std::string& game, const std::string& subject, const std::string& field,
+                  const Json& value)
+{
+    auto save = db.Prepare("INSERT INTO bangumi_baselines(game_id,subject_id,field,digest) VALUES(?,?,?,?) "
+                           "ON CONFLICT(game_id,subject_id,field) DO UPDATE SET digest=excluded.digest");
+    save.Bind(1, game);
+    save.Bind(2, subject);
+    save.Bind(3, field);
+    save.Bind(4, Digest(value.dump()));
+    save.Step();
+}
+
+void Import(Database& db, const Json& item, const Fields& selected)
+{
+    const auto game = item.at("game_id").get<std::string>();
+    const auto subject = item.at("subject_id").get<std::string>();
+    sync::Records changes;
+    for (const auto& [field, diff] : item.at("fields").items())
+    {
+        const auto& remote = diff.at("remote");
+        if (diff.at("direction") == "equal")
+        {
+            // 只有确认过的作品建立基线，预览不留下任何同步状态。
+            SaveBaseline(db, game, subject, field, remote);
+            continue;
+        }
+        if (!selected.contains(field))
+        {
+            continue;
+        }
+        if (field == "tags")
+        {
+            for (const auto& tag : diff.at("local"))
+            {
+                changes["tag." + tag.get<std::string>()] = false;
+            }
+            for (const auto& tag : remote)
+            {
+                changes["tag." + tag.get<std::string>()] = true;
+            }
+        }
+        else
+        {
+            changes[field] = remote;
+        }
+        SaveBaseline(db, game, subject, field, remote);
+    }
+    sync::ApplyFields(db, game, false, changes);
+}
+
+Choices Resolve(const Json& plan, const Request& request)
+{
+    if (plan.at("plan") != request.plan)
+    {
+        throw Error(7, "PLAN_CHANGED", "账号、作品或收藏已变化，请重新预览");
+    }
+    std::map<std::string, const Json*> index;
+    for (const auto& item : plan.at("matched"))
+    {
+        index.emplace(item.at("game_id").get<std::string>(), &item.at("fields"));
+    }
+    Choices choices;
+    for (const auto& choice : request.selected)
+    {
+        const auto it = index.find(choice.game);
+        if (it == index.end() || !it->second->contains(choice.field) || choice.direction != "download" ||
+            !choices[choice.game].emplace(choice.field, choice.direction).second)
+        {
+            throw Error(2, "INVALID_SELECTION", "请选择已匹配作品和不重复的收藏字段");
+        }
+    }
+    return choices;
+}
+} // namespace
+
+Result<Json> Preview(const std::filesystem::path& file, std::stop_token stop)
+{
+    return storage::Invoke(file, Access::Read,
+                           [&](Database& db)
+                           {
+                               CheckStop(stop);
+                               const auto link = RequireLink(db);
+                               const auto entries = Fetch(db, link, Verify(link), stop);
+                               Transaction tx(db, Access::Read);
+                               auto result = Compare(db, link, entries);
+                               CheckStop(stop);
+                               return result;
+                           });
+}
+
+Result<Json> Apply(const std::filesystem::path& file, const Request& request)
+{
+    if (!request.confirmed || request.plan.empty() || request.selected.empty())
+    {
+        return Error(6, "CONFIRMATION_REQUIRED", "请先预览，选择作品和字段并确认");
+    }
+    return storage::Invoke(file, Access::Write,
+                           [&](Database& db)
+                           {
+                               CheckStop(request.stop);
+                               const auto link = RequireLink(db);
+                               const auto entries = Fetch(db, link, Verify(link), request.stop);
+                               Transaction tx(db);
+                               const auto plan = Compare(db, link, entries);
+                               const auto choices = Resolve(plan, request);
+                               auto result = Json::object();
+                               auto& items = result["items"] = Json::array();
+                               result["failed"] = 0;
+                               for (const auto& item : plan.at("matched"))
+                               {
+                                   const auto game = item.at("game_id").get<std::string>();
+                                   if (auto it = choices.find(game); it != choices.end())
+                                   {
+                                       CheckStop(request.stop);
+                                       Import(db, item, it->second);
+                                       Json applied;
+                                       applied["game_id"] = game;
+                                       applied["fields"] = it->second;
+                                       applied["ok"] = true;
+                                       items.push_back(std::move(applied));
+                                   }
+                               }
+                               CheckStop(request.stop);
+                               tx.Commit();
+                               return result;
+                           });
+}
+} // namespace atri::bangumi

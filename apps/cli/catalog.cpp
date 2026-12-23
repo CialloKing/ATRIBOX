@@ -179,11 +179,12 @@ Json Catalog(const CLI::App& app)
             }
             item["api_version"] = 1;
             item["permission"] = Permission(name);
-            item["read_only"] =
-                item.at("permission") == "read" || name == "privacy.list" || name == "database.list" ||
-                name == "daemon.status" || name == "rule.export" || name == "library.watched" ||
-                name == "sync.library-list" || name == "agent.plans" || name == "agent.grants" ||
-                name == "events.subscribe" || name == "bangumi.status" || name == "bangumi.check";
+            item["read_only"] = item.at("permission") == "read" || name == "privacy.list" ||
+                                name == "database.list" || name == "daemon.status" || name == "rule.export" ||
+                                name == "library.watched" || name == "sync.library-list" ||
+                                name == "agent.plans" || name == "agent.grants" ||
+                                name == "events.subscribe" || name == "bangumi.status" ||
+                                name == "bangumi.check" || name == "bangumi.preview";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");
             item["requires_stopped"] = name == "save.restore" || name == "save.recover" ||
                                        name == "sync.progress" || name == "game.uninstall" ||

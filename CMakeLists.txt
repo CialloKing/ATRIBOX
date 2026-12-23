@@ -65,6 +65,7 @@ add_library(atribox-core SHARED
     src/application/backups.cpp
     src/application/batch_edit.cpp
     src/application/bangumi.cpp
+    src/application/bangumi_collection.cpp
     src/application/batch_metadata.cpp
     src/application/collections.cpp
     src/application/doctor.cpp

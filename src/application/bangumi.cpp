@@ -1,19 +1,10 @@
-#include "application/bangumi.hpp"
+#include "application/bangumi_internal.hpp"
 #include "application/sources/provider.hpp"
 #include "application/store.hpp"
 #include "platform/credential.hpp"
 
 namespace atri::bangumi
 {
-namespace
-{
-struct Link
-{
-    std::int64_t id = 0;
-    std::string generation;
-    std::set<std::string> fields;
-    bool operator==(const Link&) const = default;
-};
 
 Link Current(Database& db)
 {
@@ -40,7 +31,7 @@ void CheckLink(Database& db, const Link& link)
     }
 }
 
-Json Describe(const Link& link, bool verified)
+static Json Describe(const Link& link, bool verified)
 {
     Json result;
     result["linked"] = link.id != 0;
@@ -53,17 +44,10 @@ Json Describe(const Link& link, bool verified)
     return result;
 }
 
-[[noreturn]] void Invalid()
+[[noreturn]] static void Invalid()
 {
     throw Error(11, "INVALID_RESPONSE", "无法核对 Bangumi 返回的账号或收藏");
 }
-
-struct Session
-{
-    std::int64_t id;
-    std::string username;
-    std::vector<std::string> headers;
-};
 
 Session Verify(const Link& link)
 {
@@ -107,7 +91,114 @@ Session Verify(const Link& link)
         Invalid();
     }
 }
-} // namespace
+
+void CheckStop(std::stop_token stop)
+{
+    if (stop.stop_requested())
+    {
+        throw Error(6, "CANCELLED", "已取消收藏操作");
+    }
+}
+
+static std::string UserUrl(const Session& session)
+{
+    return "https://api.bgm.tv/v0/users/" + EncodeQuery(session.username) + "/collections";
+}
+
+static Json Entry(const Json& item)
+{
+    static const char* statuses[] = {"unplayed", "wishlist", "completed", "playing", "paused", "dropped"};
+    const auto& type = item.at("type");
+    const auto& rating = item.at("rate");
+    if (item.at("subject_type") != 4 || !item.at("subject_id").is_number_integer() ||
+        !type.is_number_integer() || type < 1 || type > 5 || !rating.is_number_integer() || rating < 0 ||
+        rating > 10 || !item.at("tags").is_array() || !item.at("private").is_boolean())
+    {
+        Invalid();
+    }
+    const auto id = item.at("subject_id").dump();
+    if (!ValidExternalId("bangumi", id))
+    {
+        Invalid();
+    }
+    auto comment = item.value("comment", "");
+    if (comment.size() > 1024 * 1024 || comment.find('\0') != comment.npos)
+    {
+        Invalid();
+    }
+    std::set<std::string> tags;
+    for (const auto& tag : item.at("tags"))
+    {
+        const auto& value = tag.get_ref<const std::string&>();
+        if (value.empty() || value.find('\0') != value.npos || value.find_first_of("\r\n") != value.npos ||
+            storage::RequireTag(value) != value)
+        {
+            Invalid();
+        }
+        tags.insert(value);
+    }
+    Json result;
+    result["subject_id"] = id;
+    result["private"] = item.at("private");
+    const auto& subject = sources::Field(item, "subject");
+    auto title = sources::Text(subject, "name_cn");
+    result["title"] = title.empty() ? sources::Text(subject, "name") : title;
+    auto& values = result["values"];
+    values["status"] = statuses[type.get<int>()];
+    values["rating"] = rating;
+    values["comment"] = std::move(comment);
+    values["tags"] = std::move(tags);
+    return result;
+}
+
+Entries Fetch(Database& db, const Link& link, const Session& session, std::stop_token stop)
+{
+    Entries result;
+    std::int64_t total = -1;
+    std::size_t bytes = 0;
+    try
+    {
+        do
+        {
+            CheckStop(stop);
+            CheckLink(db, link);
+            auto text = sources::RequestText(
+                UserUrl(session) + "?subject_type=4&limit=50&offset=" + std::to_string(result.size()), "",
+                session.headers);
+            CheckStop(stop);
+            bytes += text.size();
+            if (bytes > 64 * 1024 * 1024)
+            {
+                throw Error(11, "RESPONSE_TOO_LARGE", "收藏超过单次预览限制");
+            }
+            const auto page = Json::parse(text);
+            const auto& items = page.at("data");
+            const auto& count = page.at("total");
+            // 分页期间收藏若移动或重复，不能用残缺清单生成确认计划。
+            if (!count.is_number_integer() || count < 0 || count > 100000 || (total >= 0 && count != total) ||
+                page.at("offset") != result.size() || !items.is_array() || items.size() > 50 ||
+                result.size() + items.size() > count || (items.empty() && count > 0))
+            {
+                Invalid();
+            }
+            total = count.get<std::int64_t>();
+            for (const auto& item : items)
+            {
+                auto record = Entry(item);
+                auto id = record.at("subject_id").get<std::string>();
+                if (!result.emplace(std::move(id), std::move(record)).second)
+                {
+                    Invalid();
+                }
+            }
+        } while (result.size() < static_cast<std::size_t>(total));
+    }
+    catch (const Json::exception&)
+    {
+        Invalid();
+    }
+    return result;
+}
 
 Result<Json> Account(const std::filesystem::path& file, const std::string& action, bool confirmed)
 {

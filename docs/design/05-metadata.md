@@ -137,3 +137,9 @@ Bangumi 的检索请求超时后，改用同站的[备用搜索接口](https://g
 可选功能。本机所有者使用 [Bangumi 访问令牌](https://github.com/bangumi/api/blob/master/docs-raw/How-to-Auth.md)，Windows 可在凭据管理器添加通用凭据，地址填 `AtriBox/metadata/bangumi`，用户名填便于辨认的账号，密码填令牌。也可由宿主提供进程环境变量 `ATRIBOX_BANGUMI_TOKEN`，通用凭据优先。不要在命令参数、聊天、截图或源文件中提供令牌。
 
 运行 `bangumi link --yes` 后用 `bangumi status` 离线查看关联。只有主动关联、检查或读取收藏才向 Bangumi 发送授权头。每次联网均通过 `/v0/me` 复核账号。授权过期后更新外部令牌，再用 `bangumi check` 核对。切换账号前用 `bangumi unlink --yes` 解除当前档案的关联。此操作不会删除可能由其他档案共用的系统凭据，也不会撤销站点令牌。要彻底停用，请在站点撤销令牌并删除本机凭据。
+
+### 只读预览和导入
+
+`bangumi preview` 分页读取本账号的游戏收藏。仅按已绑定的 Bangumi 条目号匹配，不通过同名推断作品。隐藏和已移出库的作品、站点私密收藏均跳过。未匹配项只供核对，需先登记作品或通过资料页关联条目，再重新预览。预览不写入作品、基线或站点。
+
+确认时提供预览返回的 `plan`，例如 `bangumi apply --plan <plan> --download <作品UUID>:rating --download <作品UUID>:status --yes`。状态按想玩、玩过、在玩、搁置、抛弃映射为 wishlist、completed、playing、paused、dropped。0 分表示未评分。个人标签按集合整体替换，短评与作品笔记分开。纯导入只发出 GET 请求，重新核对账号、完整清单、可见性和修订后一次提交。网络中断或计划失效时保留原值。已相同的字段不增加作品修订。

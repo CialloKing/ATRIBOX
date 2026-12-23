@@ -93,7 +93,7 @@ QString ErrorText(const atri::Error& error)
         {"SOURCE_TIMEOUT", "The provider timed out. Try again later.", "応答がありません。後で再試行してください。"},
         {"SOURCE_UNAVAILABLE", "Cannot reach the provider.", "情報源に接続できません。"},
         {"SOURCE_UNAUTHORIZED", "The provider rejected the access token.", "トークンが拒否されました。"},
-        {"SOURCE_TOKEN_REQUIRED", "Set ATRIBOX_TOUCHGAL_TOKEN to use TouchGal.", "TouchGal の利用には ATRIBOX_TOUCHGAL_TOKEN を設定してください。"},
+        {"SOURCE_TOKEN_REQUIRED", "Configure an access token for this provider.", "情報源のアクセストークンを設定してください。"},
         {"SOURCE_ORDER_WRITE_FAILED", "Could not save source priorities. Check the profile folder.", "優先順位を保存できません。プロファイルのフォルダーを確認してください。"},
         {"NETWORK_UNAVAILABLE", "Check your network and proxy settings.", "ネットワークとプロキシ設定を確認してください。"},
         {"INVALID_RESPONSE", "Could not read the response.", "応答を読み取れません。"},

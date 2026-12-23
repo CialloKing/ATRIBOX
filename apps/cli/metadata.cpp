@@ -11,8 +11,30 @@ namespace
 struct BangumiOptions
 {
     bool confirmed = false;
+    std::string plan;
+    std::vector<std::string> download;
     Json Run(const Library& library, const std::string& action) const
     {
+        if (action == "preview")
+        {
+            return Unwrap(bangumi::Preview(library.File()));
+        }
+        if (action == "apply")
+        {
+            bangumi::Request request;
+            request.plan = plan;
+            request.confirmed = confirmed;
+            for (const auto& value : download)
+            {
+                const auto colon = value.find(':');
+                if (colon == value.npos)
+                {
+                    throw Error(2, "INVALID_SELECTION", "请按 作品ID:字段 指定收藏选择");
+                }
+                request.selected.emplace_back(value.substr(0, colon), value.substr(colon + 1), "download");
+            }
+            return Unwrap(bangumi::Apply(library.File(), request));
+        }
         return Unwrap(bangumi::Account(library.File(), action, confirmed));
     }
 };
@@ -24,6 +46,11 @@ void RegisterBangumi(CLI::App& app, Command& command)
     auto args = std::make_shared<BangumiOptions>();
     group->add_subcommand("status", "离线查看关联和写回授权");
     group->add_subcommand("check", "联网核对令牌和已关联账号");
+    group->add_subcommand("preview", "只读预览游戏收藏与当前档案的差异");
+    auto* apply = group->add_subcommand("apply", "按预览核对并导入指定作品的收藏字段");
+    apply->add_option("--plan", args->plan, "预览返回的 plan")->required();
+    apply->add_option("--download", args->download, "作品ID:字段，可重复");
+    apply->add_flag("--yes", args->confirmed);
     auto* link = group->add_subcommand("link", "验证外部访问令牌并关联当前档案");
     auto* unlink = group->add_subcommand("unlink", "离线清除账号关联、同步基线和写回授权");
     link->add_flag("--yes", args->confirmed);
