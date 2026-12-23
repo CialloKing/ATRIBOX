@@ -164,7 +164,7 @@ void SaveBaseline(Database& db, const std::string& game, const std::string& subj
     save.Step();
 }
 
-void Import(Database& db, const Json& item, const Fields& selected)
+void CommitFields(Database& db, const Json& item, const Fields& selected)
 {
     const auto game = item.at("game_id").get<std::string>();
     const auto subject = item.at("subject_id").get<std::string>();
@@ -180,6 +180,11 @@ void Import(Database& db, const Json& item, const Fields& selected)
         }
         if (!selected.contains(field))
         {
+            continue;
+        }
+        if (selected.at(field) == "upload")
+        {
+            SaveBaseline(db, game, subject, field, diff.at("local"));
             continue;
         }
         if (field == "tags")
@@ -217,14 +222,134 @@ Choices Resolve(const Json& plan, const Request& request)
     for (const auto& choice : request.selected)
     {
         const auto it = index.find(choice.game);
-        if (it == index.end() || !it->second->contains(choice.field) || choice.direction != "download" ||
+        if (it == index.end() || !it->second->contains(choice.field) ||
+            (choice.direction != "download" && choice.direction != "upload") ||
             !choices[choice.game].emplace(choice.field, choice.direction).second)
         {
             throw Error(2, "INVALID_SELECTION", "请选择已匹配作品和不重复的收藏字段");
         }
+        if (choice.direction == "upload" && !it->second->at(choice.field).at("can_upload").get<bool>())
+        {
+            throw Error(5, "PERMISSION_DENIED", "字段未获授权、没有差异或无法安全写回，请重新核对");
+        }
     }
     return choices;
 }
+void CheckItem(Database& db, const Link& link, const Json& item, const Json& remote)
+{
+    Entries single;
+    single.emplace(item.at("subject_id").get<std::string>(), remote);
+    const auto current = Compare(db, link, single);
+    const auto& rows = current.at("matched");
+    if (rows.size() != 1 || rows.front() != item)
+    {
+        throw Error(7, "PLAN_CHANGED", "作品、关联或可见性已变化，请重新预览");
+    }
+}
+
+void Exchange(Database& db, const Session& session, const Link& link, const Json& item, const Json& remote,
+              const Fields& selected, std::stop_token stop)
+{
+    const auto subject = item.at("subject_id").get<std::string>();
+    auto upload = Json::object();
+    auto expected = remote.at("values");
+    for (const auto& [field, direction] : selected)
+    {
+        if (direction == "upload")
+        {
+            upload[field] = item.at("fields").at(field).at("local");
+            expected[field] = upload.at(field);
+        }
+    }
+    CheckStop(stop);
+    if (!upload.empty())
+    {
+        CheckLink(db, link);
+        if (FetchEntry(session, subject) != remote.at("values"))
+        {
+            throw Error(7, "PLAN_CHANGED", "站点收藏已变化，请重新预览");
+        }
+        {
+            Transaction read(db, Access::Read);
+            CheckItem(db, link, item, remote);
+        }
+        CheckStop(stop);
+        Patch(session, subject, upload);
+        // 远端写入不能与本机事务原子提交。即使请求已返回成功也必须回读，再记录共同基线。
+        CheckLink(db, link);
+        if (FetchEntry(session, subject) != expected)
+        {
+            throw Error(7, "WRITE_UNVERIFIED", "站点回读与预期不一致，请重新预览后核对");
+        }
+    }
+    Transaction write(db);
+    CheckItem(db, link, item, remote);
+    CommitFields(db, item, selected);
+    write.Commit();
+}
+
+Json Process(Database& db, const Session& session, const Link& link, const Entries& entries,
+             const Request& request, bool exchange)
+{
+    // 纯导入作为一次本机事务提交。含站点写入时逐作品核对，等待网络时释放数据库锁。
+    std::optional<Transaction> tx;
+    tx.emplace(db, exchange ? Access::Read : Access::Write);
+    const auto plan = Compare(db, link, entries);
+    const auto choices = Resolve(plan, request);
+    if (exchange)
+    {
+        tx.reset();
+    }
+    Json result;
+    auto& items = result["items"] = Json::array();
+    int failed = 0;
+    for (const auto& item : plan.at("matched"))
+    {
+        const auto game = item.at("game_id").get<std::string>();
+        const auto it = choices.find(game);
+        if (it == choices.end())
+        {
+            continue;
+        }
+        Json applied;
+        applied["game_id"] = game;
+        applied["fields"] = it->second;
+        if (exchange)
+        {
+            try
+            {
+                Exchange(db, session, link, item, entries.at(item.at("subject_id").get<std::string>()),
+                         it->second, request.stop);
+                applied["ok"] = true;
+            }
+            catch (const Error& error)
+            {
+                ++failed;
+                applied["ok"] = false;
+                auto& detail = applied["error"];
+                detail["exit_code"] = error.exit_code;
+                detail["code"] = error.code;
+                detail["message"] = error.message;
+                detail["retryable"] = error.retryable;
+            }
+        }
+        else
+        {
+            CheckStop(request.stop);
+            CommitFields(db, item, it->second);
+            applied["ok"] = true;
+        }
+        items.push_back(std::move(applied));
+    }
+    result["failed"] = failed;
+    if (tx)
+    {
+        CheckStop(request.stop);
+        tx->Commit();
+    }
+    return result;
+}
+
 } // namespace
 
 Result<Json> Preview(const std::filesystem::path& file, std::stop_token stop)
@@ -253,30 +378,21 @@ Result<Json> Apply(const std::filesystem::path& file, const Request& request)
                            {
                                CheckStop(request.stop);
                                const auto link = RequireLink(db);
-                               const auto entries = Fetch(db, link, Verify(link), request.stop);
-                               Transaction tx(db);
-                               const auto plan = Compare(db, link, entries);
-                               const auto choices = Resolve(plan, request);
-                               auto result = Json::object();
-                               auto& items = result["items"] = Json::array();
-                               result["failed"] = 0;
-                               for (const auto& item : plan.at("matched"))
+                               bool exchange = false;
+                               for (const auto& choice : request.selected)
                                {
-                                   const auto game = item.at("game_id").get<std::string>();
-                                   if (auto it = choices.find(game); it != choices.end())
+                                   if (choice.direction == "upload")
                                    {
-                                       CheckStop(request.stop);
-                                       Import(db, item, it->second);
-                                       Json applied;
-                                       applied["game_id"] = game;
-                                       applied["fields"] = it->second;
-                                       applied["ok"] = true;
-                                       items.push_back(std::move(applied));
+                                       exchange = true;
+                                       if (!link.fields.contains(choice.field))
+                                       {
+                                           throw Error(5, "PERMISSION_DENIED", "未授权该字段写回 Bangumi");
+                                       }
                                    }
                                }
-                               CheckStop(request.stop);
-                               tx.Commit();
-                               return result;
+                               const auto session = Verify(link);
+                               const auto entries = Fetch(db, link, session, request.stop);
+                               return Process(db, session, link, entries, request, exchange);
                            });
 }
 } // namespace atri::bangumi

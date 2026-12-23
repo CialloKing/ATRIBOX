@@ -3,6 +3,8 @@
 #include "application/store.hpp"
 #include "platform/credential.hpp"
 
+#include <algorithm>
+
 namespace atri::bangumi
 {
 
@@ -105,9 +107,11 @@ static std::string UserUrl(const Session& session)
     return "https://api.bgm.tv/v0/users/" + EncodeQuery(session.username) + "/collections";
 }
 
+static constexpr std::string_view statuses[] = {"unplayed", "wishlist", "completed",
+                                                "playing",  "paused",   "dropped"};
+
 static Json Entry(const Json& item)
 {
-    static const char* statuses[] = {"unplayed", "wishlist", "completed", "playing", "paused", "dropped"};
     const auto& type = item.at("type");
     const auto& rating = item.at("rate");
     if (item.at("subject_type") != 4 || !item.at("subject_id").is_number_integer() ||
@@ -144,11 +148,59 @@ static Json Entry(const Json& item)
     auto title = sources::Text(subject, "name_cn");
     result["title"] = title.empty() ? sources::Text(subject, "name") : title;
     auto& values = result["values"];
-    values["status"] = statuses[type.get<int>()];
+    values["status"] = std::string(statuses[type.get<int>()]);
     values["rating"] = rating;
     values["comment"] = std::move(comment);
     values["tags"] = std::move(tags);
     return result;
+}
+
+Json FetchEntry(const Session& session, const std::string& subject)
+{
+    try
+    {
+        auto item = Entry(sources::Request(UserUrl(session) + "/" + subject, nullptr, session.headers));
+        if (item.at("subject_id") != subject || item.at("private").get<bool>())
+        {
+            throw Error(7, "PLAN_CHANGED", "收藏条目或可见性已变更，请重新预览");
+        }
+        return item.at("values");
+    }
+    catch (const Json::exception&)
+    {
+        Invalid();
+    }
+}
+
+void Patch(const Session& session, const std::string& subject, const Json& values)
+{
+    Json body = Json::object();
+    for (const auto& [field, value] : values.items())
+    {
+        if (field == "status")
+        {
+            const auto it = std::ranges::find(statuses, value.get<std::string>());
+            if (it == std::end(statuses) || it == std::begin(statuses))
+            {
+                throw Error(2, "INVALID_FIELD", "未游玩不能转换成站点收藏状态");
+            }
+            body["type"] = it - std::begin(statuses);
+        }
+        else if (field == "rating" || field == "tags" || field == "comment")
+        {
+            body[field == "rating" ? "rate" : field] = value;
+        }
+        else
+        {
+            throw Error(2, "INVALID_FIELD", "不支持此收藏字段");
+        }
+    }
+    auto result = PublicRequest("https://api.bgm.tv/v0/users/-/collections/" + subject, body.dump(),
+                                session.headers, JsonMethod::Patch);
+    if (auto* error = std::get_if<Error>(&result))
+    {
+        throw *error;
+    }
 }
 
 Entries Fetch(Database& db, const Link& link, const Session& session, std::stop_token stop)

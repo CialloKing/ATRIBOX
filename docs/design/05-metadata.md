@@ -118,7 +118,7 @@ Bangumi 的检索请求超时后，改用同站的[备用搜索接口](https://g
 
 计划继续完善繁简与罗马音匹配。
 
-未登录时只请求可公开访问的资料。Bangumi 登录可选，按实际权限返回结果。首次读取收藏生成差异清单，映射想玩、在玩、玩过、搁置、抛弃，未游玩不强行建收藏。开启写回后分别选择状态、评分、短评和标签，展示首次写入预览。隐私作品默认排除。认证失效只暂停该数据源。
+Bangumi 账号关联和游戏收藏的使用方式见[关联 Bangumi 账号](#关联-bangumi-账号)。
 
 ## 验收
 
@@ -136,7 +136,7 @@ Bangumi 的检索请求超时后，改用同站的[备用搜索接口](https://g
 
 可选功能。本机所有者使用 [Bangumi 访问令牌](https://github.com/bangumi/api/blob/master/docs-raw/How-to-Auth.md)，Windows 可在凭据管理器添加通用凭据，地址填 `AtriBox/metadata/bangumi`，用户名填便于辨认的账号，密码填令牌。也可由宿主提供进程环境变量 `ATRIBOX_BANGUMI_TOKEN`，通用凭据优先。不要在命令参数、聊天、截图或源文件中提供令牌。
 
-运行 `bangumi link --yes` 后用 `bangumi status` 离线查看关联。只有主动关联、检查或读取收藏才向 Bangumi 发送授权头。每次联网均通过 `/v0/me` 复核账号。授权过期后更新外部令牌，再用 `bangumi check` 核对。切换账号前用 `bangumi unlink --yes` 解除当前档案的关联。此操作不会删除可能由其他档案共用的系统凭据，也不会撤销站点令牌。要彻底停用，请在站点撤销令牌并删除本机凭据。
+运行 `bangumi link --yes` 后用 `bangumi status` 离线查看关联。只有主动关联、检查、读取或同步收藏才向 Bangumi 发送授权头。每次联网均通过 `/v0/me` 复核账号。授权过期后更新外部令牌，再用 `bangumi check` 核对。切换账号前用 `bangumi unlink --yes` 解除当前档案的关联。此操作不会删除可能由其他档案共用的系统凭据，也不会撤销站点令牌。要彻底停用，请在站点撤销令牌并删除本机凭据。
 
 ### 只读预览和导入
 
@@ -149,3 +149,7 @@ Bangumi 的检索请求超时后，改用同站的[备用搜索接口](https://g
 新关联默认只读。用 `bangumi authorize --user-id <账号编号> --field rating --field tags --yes` 仅允许写回评分和个人标签，以后每次设置整体替换授权范围。改用 `--read-only` 可离线撤销全部写回权限。权限变化后须重新预览。设置授权本身不会发送请求。
 
 已授权的字段与上次确认相同的值比较。预览中的 equal 表示一致，download 表示建议导入，upload 表示建议写回，conflict 表示两边都变了或首次核对时两边均有不同内容。未授权字段只允许导入。`can_upload` 为 false 时不能写回，包括本机未游玩状态、含空格的标签、疑似本机路径等情况。
+
+选择方向后显式确认，例如 `bangumi apply --plan <plan> --download <作品UUID>:comment --upload <作品UUID>:rating --yes`。同一字段只能选一个方向。写回需要站点令牌具备 `write:collection` 权限。只更新已有的非私密收藏，使用 [Bangumi API](https://github.com/bangumi/api/blob/master/open-api/v0.yaml) 的 PATCH 接口，不创建或删除收藏，不更改公开范围。清空评分、标签或短评也属于写回，确认前须核对。
+
+包含写回时按作品执行。每次发送前重新读取该条目并复核本地权限、作品与可见性，回读符合预期后才提交该作品的本机修改和基线。请求发出后无法撤回，站点核对与写入之间仍可能有并发修改。若站点已更新但未收到响应、回读不一致或本地提交失败，保留本地原值。部分失败返回 `PARTIAL_SUCCESS`，在 `error.details.items` 查看失败作品和所选字段。重新预览，只重试仍有差异且已核对的字段，避免重复提交已成功的写入。

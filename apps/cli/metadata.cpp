@@ -12,7 +12,7 @@ struct BangumiOptions
 {
     bool confirmed = false;
     std::string plan;
-    std::vector<std::string> download;
+    std::vector<std::string> download, upload;
     std::int64_t user = 0;
     std::vector<std::string> fields;
     bool readOnly = false;
@@ -35,15 +35,20 @@ struct BangumiOptions
             bangumi::Request request;
             request.plan = plan;
             request.confirmed = confirmed;
-            for (const auto& value : download)
+            auto select = [&](const auto& values, const std::string& direction)
             {
-                const auto colon = value.find(':');
-                if (colon == value.npos)
+                for (const auto& value : values)
                 {
-                    throw Error(2, "INVALID_SELECTION", "请按 作品ID:字段 指定收藏选择");
+                    const auto colon = value.find(':');
+                    if (colon == value.npos)
+                    {
+                        throw Error(2, "INVALID_SELECTION", "请按 作品ID:字段 指定收藏选择");
+                    }
+                    request.selected.emplace_back(value.substr(0, colon), value.substr(colon + 1), direction);
                 }
-                request.selected.emplace_back(value.substr(0, colon), value.substr(colon + 1), "download");
-            }
+            };
+            select(download, "download");
+            select(upload, "upload");
             return Unwrap(bangumi::Apply(library.File(), request));
         }
         return Unwrap(bangumi::Account(library.File(), action, confirmed));
@@ -63,9 +68,10 @@ void RegisterBangumi(CLI::App& app, Command& command)
     authorize->add_flag("--read-only", args->readOnly, "撤销全部写回授权")->excludes(fields);
     authorize->add_flag("--yes", args->confirmed);
     group->add_subcommand("preview", "只读预览游戏收藏与当前档案的差异");
-    auto* apply = group->add_subcommand("apply", "按预览核对并导入指定作品的收藏字段");
+    auto* apply = group->add_subcommand("apply", "按预览核对并同步指定作品的收藏字段");
     apply->add_option("--plan", args->plan, "预览返回的 plan")->required();
     apply->add_option("--download", args->download, "作品ID:字段，可重复");
+    apply->add_option("--upload", args->upload, "作品ID:字段，可重复，需另行授权");
     apply->add_flag("--yes", args->confirmed);
     auto* link = group->add_subcommand("link", "验证外部访问令牌并关联当前档案");
     auto* unlink = group->add_subcommand("unlink", "离线清除账号关联、同步基线和写回授权");

@@ -107,7 +107,7 @@
 | bangumi link | 按[凭据说明](05-metadata.md#关联-bangumi-账号)配置后，用 --yes 联网核对并关联。切换账号前先解除旧关联 |
 | bangumi authorize | --user-id 账号数字编号和 --yes。重复 --field 完整设置允许写回的 status、rating、tags、comment，--read-only 撤销全部写回权限 |
 | bangumi preview | 只读分页获取游戏收藏。matched 返回按字段比较的 local、remote、direction，unmatched 为待核对条目。保留 plan 用于确认 |
-| bangumi apply | --plan 和 --yes，重复传 --download 作品UUID:字段。字段仅限 status、rating、tags、comment。按预览完整替换所选字段，空值会清空原值 |
+| bangumi apply | --plan 和 --yes，可重复指定 --download 作品UUID:字段 和已授权的 --upload 作品UUID:字段，同一作品的同一字段只能选一次。字段仅限 status、rating、tags、comment。按预览完整替换所选字段，空值会清空原值 |
 | bangumi check | 联网检查外部令牌与已关联账号是否相符，失败时保留本机数据 |
 | bangumi unlink | --yes 离线删除本档案的关联、写回授权和同步基线，保留已导入内容 |
 | metadata search | --source 和 --query，联网查候选，不写入本地档案。Bangumi 可传标题、别名、数字 ID 或作品链接，纯数字标题用 title: 前缀 |

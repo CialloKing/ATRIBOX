@@ -133,7 +133,7 @@ std::string EncodeQuery(const std::string& value)
 }
 
 Result<std::string> PublicRequest(const std::string& url, const std::string& body,
-                                  const std::vector<std::string>& extraHeaders)
+                                  const std::vector<std::string>& extraHeaders, JsonMethod method)
 {
     if (!CurlReady() || !url.starts_with("https://"))
     {
@@ -163,6 +163,12 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     curl_easy_setopt(handle, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, Write);
     curl_easy_setopt(handle, CURLOPT_WRITEDATA, &response);
+    // PATCH 失败不能退回 POST。部分站点会将 POST 当作新建收藏。
+    if (method == JsonMethod::Patch &&
+        (body.empty() || curl_easy_setopt(handle, CURLOPT_CUSTOMREQUEST, "PATCH") != CURLE_OK))
+    {
+        return Error(8, "NETWORK_UNAVAILABLE", "无法创建更新请求");
+    }
     if (!body.empty())
     {
         headers.reset(curl_slist_append(nullptr, "Content-Type: application/json"));
@@ -188,7 +194,10 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
         headers.release();
         headers.reset(list);
     }
-    curl_easy_setopt(handle, CURLOPT_HTTPHEADER, headers.get());
+    if (curl_easy_setopt(handle, CURLOPT_HTTPHEADER, headers.get()) != CURLE_OK)
+    {
+        return Error(8, "NETWORK_UNAVAILABLE", "无法设置网络请求头");
+    }
     const auto result = curl_easy_perform(handle);
     long status = 0;
     curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &status);
@@ -207,6 +216,10 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     if (status == 401 && !extraHeaders.empty())
     {
         return Error(8, "SOURCE_UNAUTHORIZED", "资料站拒绝了访问令牌");
+    }
+    if (status == 403 && method == JsonMethod::Patch)
+    {
+        return Error(5, "SOURCE_WRITE_DENIED", "站点拒绝写回，请检查访问令牌的收藏写入权限");
     }
     if (status == 404)
     {
