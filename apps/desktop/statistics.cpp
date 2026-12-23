@@ -23,6 +23,7 @@
 #include <QTableWidget>
 #include <QTextCharFormat>
 #include <QTextDocument>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 using namespace atri;
@@ -53,6 +54,55 @@ void ShowStorage(QTableWidget& table, const Json& report)
     for (const auto& [id, row] : report.at("games").items())
     {
         add(QString::fromStdString(row.at("title")) + "  ·  " + QString::fromStdString(id).left(8), row);
+    }
+}
+
+void ShowTransfers(QTreeWidget& table, const Json& report)
+{
+    auto row = [](const QString& title, const Json& flow)
+    {
+        const QLocale locale;
+        auto* item = new QTreeWidgetItem;
+        item->setText(0, title);
+        int column = 1;
+        for (const auto* key : {"measured_upload_bytes", "measured_download_bytes"})
+        {
+            const auto bytes = flow.at(key).get<qint64>();
+            const auto known = flow.at("operations") != flow.at("unmeasured");
+            item->setText(column,
+                          known ? locale.formattedDataSize(bytes) : QString(Ui("未知", "Unknown", "不明")));
+            if (known)
+            {
+                item->setToolTip(column, locale.toString(bytes) + " B");
+            }
+            ++column;
+        }
+        for (const auto* key : {"operations", "failures", "retries", "unmeasured"})
+        {
+            item->setText(column++, locale.toString(flow.at(key).get<qint64>()));
+        }
+        for (int i = 1; i < column; ++i)
+        {
+            item->setTextAlignment(i, Qt::AlignRight | Qt::AlignVCenter);
+        }
+        return item;
+    };
+    if (report.at("targets").empty())
+    {
+        table.addTopLevelItem(row(Ui("没有传输记录", "No transfers", "転送履歴なし"), report));
+        return;
+    }
+    table.addTopLevelItem(row(Ui("筛选合计", "Filtered total", "絞り込み合計"), report));
+    for (const auto& [name, flow] : report.at("targets").items())
+    {
+        auto* target = row(QString::fromStdString(name), flow);
+        table.addTopLevelItem(target);
+        const auto& days = flow.at("days");
+        for (auto day = days.rbegin(); day != days.rend(); ++day)
+        {
+            target->addChild(row(QString::fromStdString(day.key()), *day));
+        }
+        target->setExpanded(report.at("targets").size() == 1);
     }
 }
 } // namespace
@@ -157,6 +207,29 @@ void LibraryWindow::ShowStatistics()
     note->setWordWrap(true);
     storageLayout->addWidget(note);
     tabs.addTab(&storagePage, Ui("本机存储", "Local storage", "ローカル容量"));
+    QWidget transfersPage;
+    auto* transfersLayout = new QVBoxLayout(&transfersPage);
+    QTreeWidget transfers;
+    transfers.setObjectName("transferHistory");
+    transfers.setHeaderLabels(
+        QStringList() << Ui("同步目标 / 日期", "Target / date", "同期先 / 日付")
+                      << Ui("已测上传", "Uploaded", "送信量") << Ui("已测下载", "Downloaded", "受信量")
+                      << Ui("操作", "Runs", "操作") << Ui("失败", "Failed", "失敗")
+                      << Ui("重试", "Retries", "再試行") << Ui("未计量", "Unmeasured", "未計測"));
+    transfers.header()->setStretchLastSection(false);
+    transfers.header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    transfers.header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    transfersLayout->addWidget(&transfers);
+    auto* legend =
+        new QLabel(Ui("按完成日期统计，展开目标查看每日记录。流量含校验回读，仅汇总实测字节。Git "
+                      "流量未知。涉及隐藏或排除作品的整次操作不显示。",
+                      "Expand a target for daily totals. Measured bytes include verification reads. Git "
+                      "traffic is unknown. Runs involving hidden or excluded games are omitted.",
+                      "同期先を展開すると完了日別に表示します。実測値には検証の読み取りを含みます。Git "
+                      "の転送量は不明です。非表示・除外作品を含む操作は表示しません。"));
+    legend->setWordWrap(true);
+    transfersLayout->addWidget(legend);
+    tabs.addTab(&transfersPage, Ui("同步流量", "Transfers", "転送量"));
     auto selection = [&]
     {
         YearFilter query;
@@ -212,6 +285,22 @@ void LibraryWindow::ShowStatistics()
     };
     connect(&tabs, &QTabWidget::currentChanged, &dialog, refreshStorage);
     connect(&exclude, &QListWidget::itemChanged, &dialog, refreshStorage);
+    auto refreshTransfers = [&]
+    {
+        if (tabs.currentWidget() != &transfersPage)
+        {
+            return;
+        }
+        transfers.clear();
+        const auto result = TransferReport(library_, selection());
+        if (const auto* error = std::get_if<Error>(&result))
+        {
+            Report(*error);
+            return;
+        }
+        ShowTransfers(transfers, std::get<Json>(result));
+    };
+    connect(&tabs, &QTabWidget::currentChanged, &dialog, refreshTransfers);
     auto render = [&](const QString& format = QString())
     {
         QString path;
@@ -303,6 +392,7 @@ void LibraryWindow::ShowStatistics()
     const auto refresh = [&]
     {
         render();
+        refreshTransfers();
     };
     connect(&year, &QSpinBox::valueChanged, &dialog, refresh);
     connect(&offset, &QSpinBox::valueChanged, &dialog, refresh);
