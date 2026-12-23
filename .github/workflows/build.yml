@@ -9,6 +9,10 @@ on:
         description: '仅验证无 Qt 构建，跳过桌面和 Windows 候选包'
         type: boolean
         default: false
+      macos:
+        description: '额外验证 macOS ARM64（运行器容量有限，可能排队）'
+        type: boolean
+        default: false
   schedule:
     # 每周独立验证核心和命令行可在没有 Qt SDK 的环境中构建。
     - cron: '17 3 * * 1'
@@ -16,22 +20,22 @@ on:
 permissions:
   contents: read
 
+env:
+  HEADLESS_ONLY: ${{ github.event_name == 'schedule' || inputs.headless == true }}
+
 jobs:
   build:
     name: ${{ matrix.platform }} / ${{ (github.event_name == 'schedule' || inputs.headless) && 'headless' || 'desktop' }}
-    env:
-      HEADLESS_ONLY: ${{ github.event_name == 'schedule' || inputs.headless == true }}
     strategy:
       fail-fast: false
       matrix:
-        # GitHub 托管的 macOS ARM64 运行器容量不足，任务排队可能超时，暂时停用 macOS CI。
         include:
           - os: windows-2022
             platform: windows
           - os: ubuntu-24.04
             platform: linux
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &build_steps
       # ATRIBOX 使用 SHA-256，vcpkg 使用 SHA-1，需按各自的提交 ID 初始化仓库。
       - uses: actions/checkout@v7
         with:
@@ -66,6 +70,12 @@ jobs:
             libfontconfig1-dev libxext-dev libxfixes-dev libxrandr-dev libxcursor-dev \
             libltdl-dev nasm \
             gperf fonts-noto-cjk
+      - name: Install macOS build tools
+        if: runner.os == 'macOS'
+        run: |
+          for tool in autoconf autoconf-archive automake libtool ninja; do
+            brew list --versions "$tool" >/dev/null || brew install "$tool"
+          done
       - uses: actions/cache@v6
         with:
           path: build/vcpkg-cache
@@ -104,11 +114,11 @@ jobs:
 
           # 桌面与无界面安装复用一次构建，组件分别收集各自的动态依赖。
           cmake --install "build/$preset" --prefix build/stage-headless --component Headless
-          $core = if ($IsWindows) { 'atribox-core.dll' } else { 'libatribox-core.so' }
+          $core = if ($IsWindows) { 'atribox-core.dll' } elseif ($IsMacOS) { 'libatribox-core.dylib' } else { 'libatribox-core.so' }
           if (!(Test-Path -LiteralPath "build/stage-headless/$core" -PathType Leaf)) { throw 'Missing shared core library' }
           $files = Get-ChildItem build/stage-headless -Recurse
           # 保持大小写敏感，避免把 skills/atribox 目录当成 Linux 桌面程序。
-          if ($files | Where-Object { $_.Name -cmatch '^(lib)?Qt[56]|^ATRIBOX(\.exe)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
+          if ($files | Where-Object { $_.Name -cmatch '^(lib)?Qt[56]|^ATRIBOX(\.exe|\.app)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
             throw 'Desktop files in headless installation'
           }
           if ($files | Where-Object Name -Match '-test(\.exe)?$') { throw 'Test executable installed' }
@@ -127,12 +137,13 @@ jobs:
           if (Get-ChildItem build/stage-desktop -File -Recurse -Include '*-test','*-test.exe') {
             throw 'Test executable installed'
           }
-          # Windows 文件系统通常不区分大小写，直接核对目录项中的文件名。
-          $desktop = if ($IsWindows) { 'ATRIBOX.exe' } else { 'ATRIBOX' }
+          # Windows 和 macOS 的默认文件系统允许路径大小写不匹配，直接核对目录项。
+          $desktop = if ($IsWindows) { 'ATRIBOX.exe' } elseif ($IsMacOS) { 'ATRIBOX.app' } else { 'ATRIBOX' }
           if ((Get-ChildItem build/stage-desktop -Name) -cnotcontains $desktop) { throw "Missing $desktop" }
           if (!$IsWindows) {
             $env:QT_QPA_PLATFORM = 'offscreen'
-            & "./build/stage-desktop/$desktop" --help
+            $app = if ($IsMacOS) { "$desktop/Contents/MacOS/ATRIBOX" } else { $desktop }
+            & "./build/stage-desktop/$app" --help
           } else {
             foreach ($file in 'atribox-cli.exe','atribox-core.dll','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
               if (!(Test-Path "build/stage-desktop/$file")) { throw "Missing $file" }
@@ -158,7 +169,7 @@ jobs:
           path: build/packages/
           if-no-files-found: error
       - name: Write isolated exchange sample
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: runner.os != 'macOS' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -168,7 +179,7 @@ jobs:
           # 保留 Linux 的执行权限和动态库软链接。样本只包含模拟远端和预期结果。
           tar -cf build/headless.tar -C build/stage-headless .
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: runner.os != 'macOS' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         with:
           name: exchange-${{ matrix.platform }}
           path: |
@@ -176,6 +187,18 @@ jobs:
             build/sample/
           retention-days: 3
           if-no-files-found: error
+
+  # GitHub 托管的 macOS ARM64 运行器容量不足时排队可能超时，独立运行以免阻塞双向交换。
+  macos:
+    if: github.event_name == 'workflow_dispatch' && inputs.macos == true
+    name: macos / ${{ inputs.headless && 'headless' || 'desktop' }}
+    strategy:
+      matrix:
+        include:
+          - os: macos-26
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps: *build_steps
 
   exchange:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
