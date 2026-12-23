@@ -1,5 +1,6 @@
 #include "game_list.hpp"
 #include "library_window.hpp"
+#include "save_rules.hpp"
 #include "ui.hpp"
 
 #include <QComboBox>
@@ -24,7 +25,8 @@ enum Action
     Join,
     Leave,
     Tag,
-    Untag
+    Untag,
+    BackupOptions
 };
 
 QString Value(const std::string& value)
@@ -162,6 +164,9 @@ QWidget* LibraryWindow::BatchPanel()
     batchAction_->addItem(Ui("移出分类或收藏夹", "Remove from collection", "分類から外す"));
     batchAction_->addItem(Ui("添加个人标签", "Add personal tag", "個人タグを追加"));
     batchAction_->addItem(Ui("移除个人标签", "Remove personal tag", "個人タグを削除"));
+#ifdef Q_OS_WIN
+    batchAction_->addItem(Ui("修改存档规则", "Edit save rules", "保存ルールを変更"));
+#endif
     layout->addWidget(batchAction_);
     batchStatus_ = new QComboBox;
     AddStatuses(*batchStatus_);
@@ -193,6 +198,14 @@ void LibraryWindow::EditBatch()
 {
     auto targets = items_->Selection();
     const auto action = batchAction_->currentIndex();
+#ifdef Q_OS_WIN
+    if (action == BackupOptions)
+    {
+        EditBackupOptions(*this, library_, targets);
+        Refresh("", true);
+        return;
+    }
+#endif
     BatchChange edit(Field::Status, batchStatus_->currentData().toString().toStdString());
     auto label = batchStatus_->currentText();
     if (action == Join || action == Leave)
