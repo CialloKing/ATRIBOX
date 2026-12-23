@@ -41,7 +41,7 @@
 | privacy allow、privacy deny | 同上，另传 --remote 允许或撤销单个目标 |
 | privacy sync | --game、--installation、--if-revision、--remote、--password-stdin。用 --dry-run 预览，核对后用 --yes 传输 |
 | rule detect | --installation，先列已确认的选择器，再列引擎规则和常用目录。candidates 含 source、engine、category、confidence、evidence、location 和可供核对的 root。不会绑定候选 |
-| rule observe | --installation，采样程序目录内文件的大小与修改时间。再次执行时用 --file 指定首轮 JSON，candidates 只列新增和修改的文件。助手授权必须指定 --root |
+| rule observe | --installation，采样程序目录内文件的大小与修改时间。再次执行时用 --file 指定首轮 JSON，candidates 列出新增和修改的文件，directories 列出据此推断的[存档目录](08-save-management.md#选择存档目录)。助手授权必须指定 --root |
 | rule show | --installation，返回当前规则、已解析的位置、作品修订和规则修订 |
 | rule import | --installation、--file、--if-revision 作品修订，--dry-run 预览实际位置、[兼容版本](08-save-management.md#本机兼容版本) compatible_editions 及下一次新建自动快照时的预计淘汰项 expire_after_next，--yes 确认规则 |
 | rule export | --installation，不带 --json 时直接输出[可交换的 JSON 规则](08-save-management.md#规则文件)。无法用变量表示的本机位置返回 NON_PORTABLE_RULE |
