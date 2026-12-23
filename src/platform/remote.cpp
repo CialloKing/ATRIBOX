@@ -292,6 +292,22 @@ class Network final : public Storage
             Set(CURLOPT_INFILESIZE_LARGE, static_cast<curl_off_t>(body.size()));
         }
         const auto code = curl_easy_perform(h);
+        // 在处理超时、鉴权失败和回读补偿前取值，保留已经传输的请求和响应体。
+        if (traffic)
+        {
+            curl_off_t sent = 0, received = 0;
+            if (curl_easy_getinfo(h, CURLINFO_SIZE_UPLOAD_T, &sent) == CURLE_OK &&
+                curl_easy_getinfo(h, CURLINFO_SIZE_DOWNLOAD_T, &received) == CURLE_OK && sent >= 0 &&
+                received >= 0)
+            {
+                traffic->uploaded += sent;
+                traffic->downloaded += received;
+            }
+            else
+            {
+                traffic->measured = false;
+            }
+        }
         long status = 0;
         curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
         if (code == CURLE_LOGIN_DENIED || status == 401 || status == 403 ||

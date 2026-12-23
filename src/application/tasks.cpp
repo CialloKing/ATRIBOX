@@ -30,7 +30,8 @@ Json Describe(Database& db, const Identity& user, const std::string& id, bool de
             SELECT coalesce(result,'null'),request,
                    privacy_generation < coalesce((SELECT generation FROM privacy),0)
                    AND (json_type(request,'$.fields') IS NOT NULL
-                        OR json_extract(request,'$.operation') IN ('stats.year','stats.storage','library.scan'))
+                        OR json_extract(request,'$.operation') LIKE 'stats.%'
+                        OR json_extract(request,'$.operation')='library.scan')
               FROM task_items WHERE task_id=? ORDER BY position
         )sql");
         items.Bind(1, id);

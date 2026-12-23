@@ -115,7 +115,7 @@ class Folder final : public Storage
         auto bytes = AccessFolder(
             [&]
             {
-                return ReadFileBytes(Below(root_, name));
+                return ReadFileBytes(Below(root_, name), maxObject, traffic);
             });
         Wait(bytes.size());
         return bytes;
@@ -174,7 +174,7 @@ class Folder final : public Storage
         }
         Wait(bytes.size());
         const auto temp = Below(root_, NewId() + ".partial");
-        WriteNew(temp, bytes);
+        WriteNew(temp, bytes, traffic);
         try
         {
             PublishNew(temp, dest);
@@ -324,7 +324,7 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     return NetworkLocation(url, o);
 }
 
-std::string ReadFileBytes(const fs::path& path, std::size_t limit)
+std::string ReadFileBytes(const fs::path& path, std::size_t limit, Traffic* traffic)
 {
     CheckPath(path);
     const auto size = fs::is_regular_file(path) ? fs::file_size(path) : UINT64_MAX;
@@ -334,15 +334,19 @@ std::string ReadFileBytes(const fs::path& path, std::size_t limit)
     }
     std::ifstream input(path, std::ios::binary);
     std::string result(static_cast<std::size_t>(size), '\0');
-    if (result.size() > limit || !input.read(result.data(), static_cast<std::streamsize>(result.size())) ||
-        input.peek() != EOF)
+    input.read(result.data(), static_cast<std::streamsize>(result.size()));
+    if (traffic)
+    {
+        traffic->downloaded += input.gcount();
+    }
+    if (!input || input.peek() != EOF)
     {
         throw Error(9, "READ_FAILED", "读取同步对象失败", true);
     }
     return result;
 }
 
-void WriteNew(const fs::path& path, std::string_view bytes)
+void WriteNew(const fs::path& path, std::string_view bytes, Traffic* traffic)
 {
     CheckPath(path);
     // 独占新建，尤其不能截断现有的密钥、硬链接或其他用户文件。
@@ -354,6 +358,10 @@ void WriteNew(const fs::path& path, std::string_view bytes)
         DWORD written = 0;
         const bool ok = WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
                         written == bytes.size();
+        if (traffic)
+        {
+            traffic->uploaded += written;
+        }
         if (CloseHandle(file) && ok)
         {
             return;
@@ -364,6 +372,10 @@ void WriteNew(const fs::path& path, std::string_view bytes)
     if (file >= 0)
     {
         const auto written = write(file, bytes.data(), bytes.size());
+        if (traffic && written > 0)
+        {
+            traffic->uploaded += written;
+        }
         if (close(file) == 0 && written == static_cast<ssize_t>(bytes.size()))
         {
             return;

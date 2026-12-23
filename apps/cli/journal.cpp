@@ -95,13 +95,17 @@ struct ReportOptions
 {
     YearFilter filter;
     bool scan = false;
-    std::string format, output;
+    std::string format, output, remote;
 
     Json Run(const Library& library, const std::string& action) const
     {
         if (action == "storage")
         {
             return Unwrap(StorageReport(library, filter, scan));
+        }
+        if (action == "transfers")
+        {
+            return Unwrap(TransferReport(library, filter, remote));
         }
         auto report = Unwrap(Statistics(library, filter));
         if (action == "year")
@@ -187,6 +191,8 @@ void RegisterJournal(CLI::App& app, Command& command)
     const auto options = std::make_shared<ReportOptions>();
     AddOperation(stats, "year");
     auto* storage = AddOperation(stats, "storage");
+    auto* transfers = AddOperation(stats, "transfers");
+    transfers->add_option("--remote", options->remote, "仅统计指定同步目标");
     storage->add_flag("--scan", options->scan, "仅本机所有者，扫描安装目录估算本体大小");
     auto* save = stats->add_subcommand("export", "导出已过滤的年度报告");
     save->add_option("--format", options->format, "json/csv/html")->required();
@@ -199,7 +205,10 @@ void RegisterJournal(CLI::App& app, Command& command)
             sub->add_option("--offset-minutes", options->filter.offsetMinutes, "UTC 偏移分钟，默认 0");
         }
         sub->add_option("--exclude", options->filter.exclude, "排除作品 ID，可重复");
-        sub->add_option("--game", options->filter.game, "仅统计指定作品");
+        if (sub != transfers)
+        {
+            sub->add_option("--game", options->filter.game, "仅统计指定作品");
+        }
         BindCommand(sub, options, command);
     }
     auto* privacy = app.add_subcommand("privacy", "隐私作品与单独同步权限")->require_subcommand(1, 1);

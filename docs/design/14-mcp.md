@@ -44,6 +44,8 @@
 
 `metadata_bind` 可用 `also` 字符串数组追加已核实的条目，例如 `["vndb:v27448"]`。每个来源只能指定一次。审批涵盖 `candidates` 全部条目及 `merged` 合并预览。任一条目失败或外部 ID 冲突时整组不写入。`references` 只供核对，空字符串表示多个编号。档案级来源偏好由本机所有者在桌面或 CLI 调整，不开放给 MCP。
 
+使用 `stats_transfers` 需要单独授予 `stats.transfers` 和指定同步目标。查询时传匹配的 remote 和 year。限定单部作品的凭据不能查看整批流量。
+
 使用 `stats_storage` 需要单独授予 `stats.storage`。只返回可见作品的档案统计，限定作品时必须指定匹配的 game。安装目录扫描仅由本机所有者主动执行。
 
 P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授予对应的 route.list、screenshot.list 和 stats.year。限定作品的年度查询必须传匹配的 game。同时具备 `screenshot.list` 和 `save.list` 权限才能从任一列表取得关联 ID。快照列表不返回剧透截图。关联和解除关联仅由本机所有者执行。MCP 不提供截图原图传输。助手不能展开剧透、解锁、变更隐私、传输隐藏作品或向文件导出报告。读取范围在分页和计数之前生效。

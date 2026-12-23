@@ -5,10 +5,18 @@
 
 namespace atri::sync
 {
+struct TransferActivity
+{
+    Traffic bytes;
+    Names games;
+    int retries = 0;
+};
+
 class TransferStore
 {
   public:
-    TransferStore(const std::filesystem::path& profile, const Json& target, bool preview);
+    TransferStore(const std::filesystem::path& profile, const Json& target, bool preview,
+                  TransferActivity* activity = nullptr);
     void Initialize();
     Json Manifest(const std::string& marker);
     std::string Publish(const std::string& domain, Json document);
@@ -24,6 +32,7 @@ class TransferStore
 
   private:
     bool preview_;
+    TransferActivity* activity_;
     Cipher cipher_;
     std::unique_ptr<Storage> store_;
     std::filesystem::path cache_;

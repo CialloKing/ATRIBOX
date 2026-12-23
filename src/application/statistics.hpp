@@ -22,5 +22,7 @@ struct YearFilter : GameSelection
 ATRIBOX_API Result<nlohmann::json> StorageReport(const Library& library, const GameSelection& filter,
                                                  bool scan);
 ATRIBOX_API Result<nlohmann::json> Statistics(const Library& library, const YearFilter& filter);
+ATRIBOX_API Result<nlohmann::json> TransferReport(const Library& library, const YearFilter& filter,
+                                                  const std::string& remote = "");
 ATRIBOX_API std::string FormatReport(const nlohmann::json& report, const std::string& format);
 } // namespace atri

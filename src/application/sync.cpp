@@ -2,6 +2,7 @@
 
 #include "sync/identity.hpp"
 #include "sync/snapshots.hpp"
+#include "sync/transfer.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -158,8 +159,18 @@ void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& m
 namespace
 {
 using namespace sync;
+Main ReadGitMain(const Repository& git, const Index& refs, const Cipher& cipher, TransferActivity& activity)
+{
+    auto main = ReadMain(git, refs, cipher);
+    for (const auto& [id, identity] : main.identities)
+    {
+        activity.games.insert(id);
+    }
+    return main;
+}
+
 Json Transfer(Database& db, const fs::path& file, const Repository& git, const Cipher& cipher,
-              const Json& target, const SyncRequest& request)
+              const Json& target, const SyncRequest& request, TransferActivity& activity)
 {
     auto scope = save::Load(db, file, request.installation, request.progress);
     save::Guard(db, scope.edition);
@@ -167,7 +178,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const C
     const auto tag = request.tag.empty() || request.progress ? "" : Tag(mapping.remoteEdition, request.tag);
     const auto refs = git.Fetch(tag);
     const auto state = request.progress ? "" : ReviewState(db, scope, target, request, refs);
-    auto main = ReadMain(git, refs, cipher);
+    auto main = ReadGitMain(git, refs, cipher, activity);
     const auto pinned = target.at("repository_id").get<std::string>();
     if (!pinned.empty() && (main.repository != pinned || (tag.empty() && !refs.contains(savesRef))))
     {
@@ -460,6 +471,86 @@ Json ForwardSources(Database& db, const save::Scope& scope, const Json& target)
     return result;
 }
 
+Json GitTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
+               bool inspect, bool merge, Diagnosis diagnosis, TransferActivity& activity)
+{
+    const auto id = target.at("id").get<std::string>();
+    if (request.pushGame || !request.gameBatch.empty())
+    {
+        throw Error(2, "UNSUPPORTED_OPERATION", "该目标不支持此操作");
+    }
+    const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
+    const Cipher cipher(target.at("options"));
+    Repository git(cache, target.at("url"));
+    if (inspect || merge || request.importWork || request.clean)
+    {
+        const auto refs = git.Fetch("", merge || request.importWork || diagnosis == Diagnosis::Identity);
+        auto main = ReadGitMain(git, refs, cipher, activity);
+        GitSaves saves(git, cipher, main.repository, Index());
+        if (target.at("repository_id") != "" && target.at("repository_id") != main.repository)
+        {
+            throw Error(7, "REPOSITORY_CHANGED", "目标仓库身份不符");
+        }
+        if (diagnosis == Diagnosis::Identity)
+        {
+            Json result;
+            result["repository_id"] = main.repository;
+            return result;
+        }
+        if (merge)
+        {
+            return ChangeMerge(db, git, refs, main, request);
+        }
+        if (request.importWork)
+        {
+            return ImportWork(db, target, main, request);
+        }
+        auto archive = ReadArchive(saves, refs, main, diagnosis);
+        auto result = Statistics(archive);
+        result["repository_id"] = main.repository;
+        DescribeIdentities(main, result);
+        if (storage::ContainsPrivateData(db, result.dump()))
+        {
+            throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
+        }
+        if (diagnosis != Diagnosis::None)
+        {
+            if (!main.repository.empty() && !refs.contains(savesRef))
+            {
+                auto& item = result["anomalies"].emplace_back();
+                item["reason"] = "SAVES_INDEX_MISSING";
+            }
+            return result;
+        }
+        result["reachable_bytes"] = git.Reachable(refs);
+        result["scopes"] = GitScopes(git, refs, main, archive, &result["game_storage"]);
+        result["cache_bytes"] = CacheBytes(cache);
+        result["remote_physical_bytes"] = nullptr;
+        if (request.clean)
+        {
+            return CleanHistory(db, saves, target, request, refs, main, archive, result);
+        }
+        return result;
+    }
+    for (int attempt = 1;; ++attempt)
+    {
+        try
+        {
+            activity.retries = attempt - 1;
+            auto result = Transfer(db, file, git, cipher, target, request, activity);
+            result["attempts"] = attempt;
+            return result;
+        }
+        catch (const Error& e)
+        {
+            if (e.code != "REMOTE_CHANGED" || attempt >= 4)
+            {
+                throw;
+            }
+        }
+    }
+}
+
 Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool inspect,
                           Diagnosis diagnosis = Diagnosis::None)
 {
@@ -487,6 +578,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     throw Error(7, "REMOTE_CHANGED", "目标配置已变化，请重试", true);
                 }
                 std::optional<save::Scope> outbound;
+                std::string localGame;
                 // 在任何远端访问前复核安装实例和授权。混合目标的全库检查会暴露历史快照。
                 {
                     auto masked = db.Prepare(
@@ -503,6 +595,7 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                     else
                     {
                         const auto scope = save::Load(db, file, request.installation, false);
+                        localGame = scope.game;
                         auto permission =
                             db.Prepare("SELECT hidden, EXISTS(SELECT 1 FROM private_sync "
                                        "WHERE game_id=?1 AND remote_id=?2) FROM games WHERE id=?1");
@@ -558,88 +651,28 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         }
                     }
                 }
-                if (target.at("kind") != "git")
-                {
-                    if (merge || request.clean)
+                return TrackTransfer(
+                    db, target, !inspect && !request.preview,
+                    [&](TransferActivity& activity)
                     {
-                        throw Error(2, "UNSUPPORTED_OPERATION", "该操作仅支持 Git 目标");
-                    }
-                    return StandardTarget(db, file, target, request, inspect, diagnosis);
-                }
-                if (request.pushGame || !request.gameBatch.empty())
-                {
-                    throw Error(2, "UNSUPPORTED_OPERATION", "该目标不支持此操作");
-                }
-                const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
-                const Cipher cipher(target.at("options"));
-                Repository git(cache, target.at("url"));
-                if (inspect || merge || request.importWork || request.clean)
-                {
-                    const auto refs =
-                        git.Fetch("", merge || request.importWork || diagnosis == Diagnosis::Identity);
-                    auto main = ReadMain(git, refs, cipher);
-                    GitSaves saves(git, cipher, main.repository, Index());
-                    if (target.at("repository_id") != "" && target.at("repository_id") != main.repository)
-                    {
-                        throw Error(7, "REPOSITORY_CHANGED", "目标仓库身份不符");
-                    }
-                    if (diagnosis == Diagnosis::Identity)
-                    {
-                        Json result;
-                        result["repository_id"] = main.repository;
-                        return result;
-                    }
-                    if (merge)
-                    {
-                        return ChangeMerge(db, git, refs, main, request);
-                    }
-                    if (request.importWork)
-                    {
-                        return ImportWork(db, target, main, request);
-                    }
-                    auto archive = ReadArchive(saves, refs, main, diagnosis);
-                    auto result = Statistics(archive);
-                    result["repository_id"] = main.repository;
-                    DescribeIdentities(main, result);
-                    if (storage::ContainsPrivateData(db, result.dump()))
-                    {
-                        throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品");
-                    }
-                    if (diagnosis != Diagnosis::None)
-                    {
-                        if (!main.repository.empty() && !refs.contains(savesRef))
+                        if (!localGame.empty())
                         {
-                            auto& item = result["anomalies"].emplace_back();
-                            item["reason"] = "SAVES_INDEX_MISSING";
+                            activity.games.insert(localGame);
                         }
-                        return result;
-                    }
-                    result["reachable_bytes"] = git.Reachable(refs);
-                    result["scopes"] = GitScopes(git, refs, main, archive, &result["game_storage"]);
-                    result["cache_bytes"] = CacheBytes(cache);
-                    result["remote_physical_bytes"] = nullptr;
-                    if (request.clean)
-                    {
-                        return CleanHistory(db, saves, target, request, refs, main, archive, result);
-                    }
-                    return result;
-                }
-                for (int attempt = 1;; ++attempt)
-                {
-                    try
-                    {
-                        auto result = Transfer(db, file, git, cipher, target, request);
-                        result["attempts"] = attempt;
-                        return result;
-                    }
-                    catch (const Error& e)
-                    {
-                        if (e.code != "REMOTE_CHANGED" || attempt >= 4)
+                        if (Identifier(request.remoteGame))
                         {
-                            throw;
+                            activity.games.insert(request.remoteGame);
                         }
-                    }
-                }
+                        if (target.at("kind") == "git")
+                        {
+                            return GitTarget(db, file, target, request, inspect, merge, diagnosis, activity);
+                        }
+                        if (merge || request.clean)
+                        {
+                            throw Error(2, "UNSUPPORTED_OPERATION", "该操作仅支持 Git 目标");
+                        }
+                        return StandardTarget(db, file, target, request, inspect, diagnosis, activity);
+                    });
             }
             catch (const Json::exception&)
             {

@@ -265,9 +265,9 @@ Json NamesOf(const Records& fields)
     return result;
 }
 
-Json ExchangeLibrary(Database& db, const LibrarySync& request)
+Json ExchangeLibrary(Database& db, const LibrarySync& request, const LibraryTarget& target,
+                     TransferActivity& activity)
 {
-    const LibraryTarget target(db, request.remote);
     const auto games = SelectedGames(db, request);
     const bool group = !request.collection.empty();
     auto selected = request;
@@ -283,6 +283,7 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
     state["exclude"] = Names(request.exclude.begin(), request.exclude.end());
     for (const auto& [game, title] : games)
     {
+        activity.games.insert(game);
         selected.game = game;
         const auto& work = works.try_emplace(game, db, target, selected).first->second;
         const auto& local = work.local;
@@ -293,7 +294,7 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
         entry["heads"] = local.heads;
         state["games"][game] = Digest(entry.dump());
     }
-    TransferStore store(target.profile, target.settings, request.preview);
+    TransferStore store(target.profile, target.settings, request.preview, &activity);
     Baseline(db, target.remote, store.markers, false);
     state["repository"] = store.fresh ? "" : store.repository;
     state["markers"] = store.markers;
@@ -456,7 +457,12 @@ Result<Sync::Json> Sync::Exchange(const LibrarySync& request) const
     return LibraryAccess(file_, request.preview ? Access::Read : Access::Write,
                          [&](Database& db)
                          {
-                             return ExchangeLibrary(db, request);
+                             const LibraryTarget target(db, request.remote);
+                             return TrackTransfer(db, target.settings, !request.preview,
+                                                  [&](TransferActivity& activity)
+                                                  {
+                                                      return ExchangeLibrary(db, request, target, activity);
+                                                  });
                          });
 }
 } // namespace atri

@@ -93,9 +93,11 @@ void Cache(const fs::path& dest, const std::string& bytes)
 }
 } // namespace
 
-TransferStore::TransferStore(const fs::path& profile, const Json& target, bool preview)
-    : preview_(preview), cipher_(target.at("options")), store_(OpenStorage(target))
+TransferStore::TransferStore(const fs::path& profile, const Json& target, bool preview,
+                             TransferActivity* activity)
+    : preview_(preview), activity_(activity), cipher_(target.at("options")), store_(OpenStorage(target))
 {
+    store_->traffic = activity ? &activity->bytes : nullptr;
     names_ = store_->List();
     fresh = names_.empty();
     for (const auto& name : names_)
@@ -222,6 +224,11 @@ Json TransferStore::Manifest(const std::string& marker)
             Identifier(document.at("device_id")) &&
             (domain == "library" || Identifier(document.at("edition_id"))) &&
             Identifier(document.at("game_id")));
+    if (activity_)
+    {
+        // 清单读取也产生流量，之后隐藏或排除其中任一作品时不能展示整批数字。
+        activity_->games.insert(document.at("game_id"));
+    }
     return document;
 }
 

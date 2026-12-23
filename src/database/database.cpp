@@ -299,6 +299,17 @@ CREATE TABLE transfers (
     PRIMARY KEY(remote_id,installation_id)
 ) STRICT;
 
+CREATE TABLE transfer_history (
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    finished_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    games TEXT NOT NULL CHECK(json_valid(games)),
+    uploaded INTEGER,
+    downloaded INTEGER,
+    retries INTEGER NOT NULL,
+    error TEXT NOT NULL
+) STRICT;
+CREATE INDEX transfer_period ON transfer_history(finished_at,remote_id);
+
 CREATE TABLE grants (
     id TEXT PRIMARY KEY,
     token_hash TEXT NOT NULL UNIQUE,

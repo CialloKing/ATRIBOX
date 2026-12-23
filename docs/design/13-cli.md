@@ -33,6 +33,7 @@
 | screenshot unlink | --game、--id、--if-revision。仅解除关联，保留截图、标记与快照 |
 | stats year | --year。可选 --game、--offset-minutes（默认 UTC）、可重复的 --exclude 作品 ID。首次登记前查询全库返回零值和空排行，不创建数据库 |
 | stats storage | 可选 --game、可重复的 --exclude，按可见作品和筛选合计列出当前存档逻辑大小、去重大小和截图大小。本机所有者可加 --scan 估算本体大小 |
+| stats transfers | --year，可选 --offset-minutes、--remote 和可重复的 --exclude。按同步目标和完成日期查看上下行字节、失败及重试 |
 | stats export | 同年度查询，另需 --format json、csv 或 html 和 --output 新文件路径。PNG 长图由桌面导出 |
 | privacy hide | --game、--if-revision、--password-stdin。--dry-run 列出绑定，--yes 确认。首次确认设置档案口令 |
 | privacy list | --password-stdin。仅本次响应返回隐藏作品、安装实例和逐目标权限 |
@@ -310,3 +311,9 @@ atribox-cli stats export --year 2026 --offset-minutes 480 --format html --output
 JSON 包含日、周、月、设备、标签、厂商和排行等明细。HTML 为独立网页，CSV 为作品排行。通关率按年内有有效时长的作品计算，取当前作品状态。设备及存储统计不展示本机路径。
 
 桌面统计的「本机存储」与 `stats storage` 共用当前可见范围。各作品的 `games` 明细单独按存档摘要去重，合计在筛选范围内重新去重。选择扫描安装目录时，`game_bytes` 采用本体上传的默认文件范围，排除已配置的存档根和常见个人设置，无存档规则时只能按默认文件名排除。未扫描、目录不可读或无法独立归属时为 null。当前未安装的作品在扫描后计零。查询不会联系同步目标。
+
+`stats transfers --year 2026 --offset-minutes 480` 按完成时间归入当地日期。顶层为合计，`targets` 以目标名为键，各目标的 `days` 按日期汇总。只计本机确认执行的同步操作，含本体、个人资料和失败操作。只读检查、诊断和预览不写历史。会读取多个作品清单的操作只记一次。若涉及隐藏、移除或显式排除的作品，整次不展示。
+
+- `operations` 统计操作次数，`failures` 含部分失败，`retries` 统计再次执行待重试的普通同步和 Git 引用冲突自动重试。
+- `uploaded_bytes`、`downloaded_bytes` 计标准存储实际读写的字节，含清单、重复校验、回读、失败前传输和网络请求响应体，排除本地缓存命中、网络头部与协议开销。本机目录和 SMB 按文件读写计量。
+- 系统 Git 或未取得字节计数的操作计入 `unmeasured`。含这类操作时总字节为 null，`measured_upload_bytes` 和 `measured_download_bytes` 仍提供可测部分。统计在操作退出前写入，强制结束进程可能缺记录。若同步成功但历史写入失败，响应带 `traffic_recorded=false`。

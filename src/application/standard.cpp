@@ -63,7 +63,7 @@ std::size_t IncomingSnapshots(Database& db, const Json& snapshots)
 }
 
 Json Standard(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
-              bool inspect, Diagnosis diagnosis = Diagnosis::None)
+              bool inspect, Diagnosis diagnosis, TransferActivity& activity)
 {
     const auto& options = target.at("options");
     const auto& direction = options.at("direction");
@@ -78,7 +78,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         throw Error(5, "ROUTE_DENIED", "传输方向或数据类型未获此目标授权");
     }
     const auto profile = fs::canonical(file).parent_path();
-    TransferStore store(profile, target, inspect || request.preview);
+    TransferStore store(profile, target, inspect || request.preview, &activity);
     if (diagnosis == Diagnosis::Identity)
     {
         Json result;
@@ -343,20 +343,28 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
 } // namespace
 
 Json StandardTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
-                    bool inspect, Diagnosis diagnosis)
+                    bool inspect, Diagnosis diagnosis, TransferActivity& activity)
 {
     if (inspect || request.preview || request.progress || request.importWork || request.pushGame ||
         !request.gameBatch.empty() || !request.tag.empty())
     {
-        return Standard(db, file, target, request, inspect, diagnosis);
+        return Standard(db, file, target, request, inspect, diagnosis, activity);
     }
     // 仅普通同步允许离线排队。本体和单次取回始终需要用户重新选择。
     const auto id = target.at("id").get<std::string>();
     const auto scope = save::Load(db, file, request.installation, false);
     const auto edition = Bind(scope, target, request).remoteEdition;
+    for (const auto& pending : target.at("pending"))
+    {
+        if (pending.at("installation_id") == request.installation)
+        {
+            activity.retries = 1;
+            break;
+        }
+    }
     try
     {
-        auto result = Standard(db, file, target, request, false);
+        auto result = Standard(db, file, target, request, false, diagnosis, activity);
         auto done = db.Prepare("DELETE FROM transfers WHERE remote_id=? AND installation_id=?");
         done.Bind(1, id);
         done.Bind(2, request.installation);

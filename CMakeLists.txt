@@ -108,6 +108,7 @@ add_library(atribox-core SHARED
     src/application/library_sync.cpp
     src/application/library_fields.cpp
     src/application/statistics.cpp
+    src/application/traffic.cpp
     src/core/content.cpp
     src/database/database.cpp
     src/platform/credential.cpp

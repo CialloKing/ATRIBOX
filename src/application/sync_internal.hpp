@@ -9,6 +9,9 @@
 namespace atri::sync
 {
 struct Archive;
+struct TransferActivity;
+Json TrackTransfer(Database& db, const Json& target, bool record,
+                   const std::function<Json(TransferActivity&)>& action);
 std::uint64_t CacheBytes(const std::filesystem::path& root);
 Json Progress(Database& db, const save::Scope& scope, const Json& target, const SyncRequest& request,
               const Mapping& mapping, Archive& archive, const Json& revision,
@@ -28,7 +31,8 @@ void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& m
 void PinRepository(Database& db, const std::string& id, const std::string& repository);
 void Baseline(Database& db, const std::string& id, const Names& markers, bool save);
 Json StandardTarget(Database& db, const std::filesystem::path& file, const Json& target,
-                    const SyncRequest& request, bool inspect, Diagnosis diagnosis);
+                    const SyncRequest& request, bool inspect, Diagnosis diagnosis,
+                    TransferActivity& activity);
 Result<Json> CheckTarget(const std::filesystem::path& file, const SyncRequest& request, Diagnosis diagnosis);
 Sync::Json Target(Database& db, const std::string& name, bool internal = false);
 } // namespace atri::sync
