@@ -1,9 +1,9 @@
 #include "async.hpp"
 #include "save_rules.hpp"
+#include "task_dialog.hpp"
 #include "ui.hpp"
 
 #include <QComboBox>
-#include <QDialog>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPlainTextEdit>
@@ -133,7 +133,7 @@ QString Value(const Json& value)
 void EditBackupOptions(QWidget& parent, const atri::Library& library,
                        const std::vector<atri::EditTarget>& targets)
 {
-    QDialog dialog(&parent);
+    TaskDialog dialog(&parent);
     dialog.setProperty("libraryReport", true);
     dialog.setWindowTitle(Ui("批量编辑存档规则", "Edit save rules", "保存ルールの一括編集"));
     dialog.resize(950, 510);
