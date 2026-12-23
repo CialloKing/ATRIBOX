@@ -40,7 +40,9 @@ In Metadata, search by title or enter an external ID, then preview the entry bef
 
 - Search Bangumi, VNDB, Steam, CnGal, Kun Galgame / NextMoe, YMGal, Hikarinagi, DLsite or 2DFan. The YMGal API is for noncommercial use only.
 - ErogameScape lookups send the query or EGS ID to NextMoe. The Rating field shows the EGS score indexed by NextMoe.
-- [TouchGal](https://developer.touchgal.com/docs/api) requires a personal API token. In Windows Credential Manager, add a generic credential for `AtriBox/metadata/touchgal` with `TouchGal` as the username and the token as the password. You can also set `ATRIBOX_TOUCHGAL_TOKEN` for the query process.
+- [TouchGal](https://developer.touchgal.com/) requires a personal API token. In **Settings → External accounts**, choose **Set token** and then **Check token**. Public Bangumi searches work without signing in. To sync your game collection, set a Bangumi token on the same page and choose **Verify and link**. New links are read-only.
+
+Windows Credential Manager shares saved tokens across your profiles. On Linux and macOS, tokens entered in the desktop app last until you quit. You can also supply `ATRIBOX_TOUCHGAL_TOKEN` or `ATRIBOX_BANGUMI_TOKEN` to the relevant process.
 
 On Windows, metadata lookups and cover downloads follow the system proxy and its exceptions. Setting `HTTPS_PROXY` or `ALL_PROXY` overrides the system proxy. Use `NO_PROXY` to connect directly to specific hosts.
 

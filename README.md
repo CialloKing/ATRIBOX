@@ -158,7 +158,9 @@ Windows 下点击“启动游戏”、双击作品和按 Enter 都会直接启�
 
 - Bangumi、VNDB、Steam、CnGal、鲲 Galgame / NextMoe、月幕 Galgame、Hikarinagi、DLsite 和 2DFan 都可按名称或 ID 查询。VNDB 作品和发行版分别使用 `v` 和 `r` 编号，可与 Steam 商店资料同时保留。月幕开放接口仅限非商业用途。
 - 选择“批评空间（经 NextMoe）”时，检索词或 ErogameScape ID 会发给 NextMoe。可在“评分”中查看该目录收录的批评空间分数。
-- [TouchGal](https://developer.touchgal.com/docs/api) 需要个人 API 令牌。在 Windows 凭据管理器中添加通用凭据，地址填 `AtriBox/metadata/touchgal`，用户名可填 `TouchGal`，密码填令牌。也可为查询进程设置 `ATRIBOX_TOUCHGAL_TOKEN`。
+- [TouchGal](https://developer.touchgal.com/) 需要个人 API 令牌。在“设置 → 外部账号”中选择“设置令牌”，再点“检查授权”。Bangumi 公开检索无需登录。要同步[游戏收藏](docs/design/05-metadata.md#关联-bangumi-账号)，在同一页设置 Bangumi 令牌并选择“验证并关联账号”，初始权限为只读。
+
+Windows 将令牌保存在当前用户的凭据管理器中，所有档案共用。Linux 和 macOS 桌面输入的令牌仅本次运行有效。也可为相应进程设置 `ATRIBOX_TOUCHGAL_TOKEN` 或 `ATRIBOX_BANGUMI_TOKEN`。详见[外部账号](docs/design/12-gui.md#外部账号)。
 
 手工编辑并锁定的字段会在刷新时保留。解锁后恢复[默认优先级](docs/design/05-metadata.md#字段合并)。需要换封面时，选择“封面”字段并点击“下载并替换展示封面”。仅刷新资料不会更换本地图片。
 
