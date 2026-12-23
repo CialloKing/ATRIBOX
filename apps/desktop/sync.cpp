@@ -8,6 +8,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
@@ -67,7 +68,41 @@ QString PolicyText(const Json& options)
     {
         text += Ui(" · 手动", " · Manual", " · 手動");
     }
+    else if (options.at("trigger") == "retry")
+    {
+        text += Ui(" · Windows 后台重试", " · Windows background retry", " · Windows 自動再試行");
+    }
     return text;
+}
+
+QString TransferStatus(const Json& target)
+{
+    const auto time = [](const Json& epoch)
+    {
+        return QLocale().toString(QDateTime::fromSecsSinceEpoch(epoch.get<qint64>()), QLocale::ShortFormat);
+    };
+    QStringList lines;
+    const auto& last = target.at("last_transfer");
+    if (!last.is_null())
+    {
+        lines << QString(Ui("最近传输  %1  ·  %2", "Last transfer  %1  ·  %2", "前回の転送  %1  ·  %2"))
+                     .arg(time(last.at("finished_at")),
+                          last.at("ok") ? QString(Ui("已完成", "Completed", "完了")) : Text(last, "error"));
+    }
+    const auto& pending = target.at("pending");
+    lines << QString(Ui("待重试  %1", "Pending retries  %1", "再試行待ち  %1")).arg(pending.size());
+    for (const auto& item : pending)
+    {
+        const auto mode = item.at("automatic") ? Ui("常驻后台", "Persistent worker", "常駐時に再試行")
+                                               : Ui("手动处理", "Manual action", "手動で対応");
+        lines << QString(Ui("安装实例 %1  ·  失败 %2 次  ·  %3\n%4  ·  最早重试 %5",
+                            "Installation %1  ·  %2 failed attempts  ·  %3\n%4  ·  Retry after %5",
+                            "インストール %1  ·  失敗 %2 回  ·  %3\n%4  ·  再試行可能 %5"))
+                     .arg(Text(item, "installation_id"))
+                     .arg(item.at("attempts").get<qint64>())
+                     .arg(Text(item, "error"), mode, time(item.at("retry_after")));
+    }
+    return lines.join("\n\n");
 }
 
 QString EncryptionText(const QString& mode)
@@ -118,8 +153,7 @@ QString EncryptionText(const QString& mode)
 struct PolicyFields
 {
     QSpinBox keep;
-    QComboBox direction, scope;
-    QCheckBox manual;
+    QComboBox direction, scope, trigger;
 
     explicit PolicyFields(QFormLayout& form)
     {
@@ -133,21 +167,24 @@ struct PolicyFields
         scope.addItem(Ui("会话和存档", "Sessions and saves", "履歴とセーブ"), "both");
         scope.addItem(Ui("仅会话", "Sessions only", "履歴のみ"), "sessions");
         scope.addItem(Ui("仅存档", "Saves only", "セーブのみ"), "saves");
-        manual.setText(Ui("仅手动同步，批量重试时跳过此目标",
-                          "Manual only. Skip retries unless this target is selected.",
-                          "手動のみ。同期先を指定しない再試行から除外します。"));
+        trigger.setObjectName("syncTrigger");
+        trigger.addItem(Ui("允许手动批量重试", "Allow manual batch retries", "手動で一括再試行"), "normal");
+        trigger.addItem(Ui("仅指名本目标时重试", "Only when selected", "指定時のみ再試行"), "manual");
+        trigger.addItem(Ui("Windows 常驻后台重试已绑定版本", "Windows worker retries linked editions",
+                           "Windows 常駐時に連携済みの版を再試行"),
+                        "retry");
         form.addRow(Ui("每个版本保留的自动快照", "Auto snapshots per edition", "各版の自動保存の保持数"),
                     &keep);
         form.addRow(Ui("传输方向", "Direction", "方向"), &direction);
         form.addRow(Ui("常规同步", "Regular sync", "通常同期"), &scope);
-        form.addRow(&manual);
+        form.addRow(Ui("离线重试", "Offline retry", "オフライン再試行"), &trigger);
     }
 
     template <typename Settings> void Apply(Settings& settings) const
     {
         settings.scope = scope.currentData().toString().toStdString();
         settings.direction = direction.currentData().toString().toStdString();
-        settings.trigger = manual.isChecked() ? "manual" : "normal";
+        settings.trigger = trigger.currentData().toString().toStdString();
     }
 };
 
@@ -162,7 +199,7 @@ void Configure(QWidget& parent, const Sync& service, const Json& target)
     fields.keep.setValue(target.at("keep").get<int>());
     fields.direction.setCurrentIndex(fields.direction.findData(Text(options, "direction")));
     fields.scope.setCurrentIndex(fields.scope.findData(Text(options, "scope")));
-    fields.manual.setChecked(options.at("trigger") == "manual");
+    fields.trigger.setCurrentIndex(fields.trigger.findData(Text(options, "trigger")));
     QLabel note(
         Ui("保留数在下次上传存档时生效。锁定、手动和分叉快照另计。",
            "Retention applies on the next save upload. Locked, manual and forked snapshots are extra.",
@@ -274,7 +311,7 @@ QString Add(QWidget& parent, const Sync& service)
         layout->setRowVisible(&credential, network || encrypted);
         layout->setRowVisible(&policy.direction, !git);
         layout->setRowVisible(&policy.scope, !git);
-        layout->setRowVisible(&policy.manual, !git);
+        layout->setRowVisible(&policy.trigger, !git);
         layout->setRowVisible(&rate, !git);
         layout->setRowVisible(keyRow, encrypted);
         choose.setVisible(!network);
@@ -639,6 +676,9 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     header->addWidget(&target, 1);
     header->addWidget(&add);
     header->addWidget(&configure);
+    QPushButton queue(Ui("传输记录", "Transfers", "転送状況"));
+    queue.setObjectName("transferStatus");
+    header->addWidget(&queue);
     header->addWidget(&remove);
     header->addWidget(&inspect);
     layout->addLayout(header);
@@ -704,6 +744,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         remove.setEnabled(index >= 0);
         const bool standard = index >= 0 && targets.at(index).at("kind") != "git";
         configure.setEnabled(standard);
+        queue.setEnabled(index >= 0);
         const bool disabled = standard && targets.at(index).at("options").at("direction") == "disabled";
         library.setVisible(standard);
         library.setEnabled(standard && !disabled);
@@ -788,6 +829,23 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                  });
     };
     QObject::connect(&target, &QComboBox::currentIndexChanged, &dialog, reset);
+    QObject::connect(&queue, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         // 队列会被常驻后台更新。只读取本机记录，避免为了查看离线原因再次连接目标。
+                         const auto id = target.currentIndex();
+                         if (id < 0)
+                         {
+                             return;
+                         }
+                         const auto expected = targets.at(id).at("id");
+                         reload(target.currentText());
+                         const auto index = target.currentIndex();
+                         if (index >= 0 && targets.at(index).at("id") == expected)
+                         {
+                             details.setPlainText(TransferStatus(targets.at(index)));
+                         }
+                     });
     QObject::connect(&library, &QPushButton::clicked, &dialog,
                      [&]
                      {
