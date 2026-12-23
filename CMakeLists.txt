@@ -172,8 +172,8 @@ target_compile_definitions(atribox-cli PRIVATE ATRIBOX_VERSION="${PROJECT_VERSIO
 atribox_copy_runtime_dlls(atribox-cli)
 install(TARGETS atribox-cli RUNTIME_DEPENDENCY_SET atribox-headless-runtime
     RUNTIME DESTINATION . COMPONENT Headless)
-install(FILES LICENSE docs/design/13-cli.md docs/design/14-mcp.md docs/design/15-agent.md
-              docs/design/16-error-recovery.md DESTINATION . COMPONENT Headless)
+install(FILES LICENSE docs/design/08-save-management.md docs/design/13-cli.md docs/design/14-mcp.md
+              docs/design/15-agent.md docs/design/16-error-recovery.md DESTINATION . COMPONENT Headless)
 install(FILES src/core/unihan/LICENSE.txt DESTINATION licenses RENAME Unicode-17.0.0.txt COMPONENT Headless)
 install(FILES skills/atribox/SKILL.md DESTINATION skills/atribox COMPONENT Headless)
 foreach(dependency IN ITEMS blake3 cli11 curl libpng libsodium libssh2 nlohmann-json openssl pugixml sqlite3 zlib zstd)
