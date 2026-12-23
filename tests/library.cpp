@@ -686,6 +686,15 @@ void CheckSteam(const fs::path& root)
     Require(first.size() == 1 && first.front().programs.size() == 2 && !fs::exists(library.File()),
             "Steam programs must be grouped by AppID without writes");
     const auto game = Value(library.Add("renamed", "edition", exe, "42"));
+#ifdef _WIN32
+    LaunchRequest preview;
+    preview.preview = true;
+    Require(Value(Launch(library, game.id, preview)).installation.steam_app_id == "42", "Steam launch plan");
+    fs::remove(manifest);
+    Require(std::get<Error>(Launch(library, game.id, preview)).code == "STEAM_APP_UNAVAILABLE",
+            "Steam launch after uninstall with leftover files");
+    std::ofstream(manifest) << R"("AppState" { "appid" "42" "installdir" "story" "StateFlags" "4" })";
+#endif
     fs::remove(exe);
     const auto moved = Value(Discover(library, scan)).candidates.at(0);
     Require(moved.Registered() && moved.installation_id.empty() && moved.steam_games.at(0) == game.id &&

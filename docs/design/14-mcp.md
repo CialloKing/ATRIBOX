@@ -54,7 +54,7 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 
 `game_list` 和 `game_search` 共用组合筛选。installed 为 yes/no，source 为已关联站点，rating_min、rating_max、seconds_min、seconds_max 为整数，released_from、released_to 为年、年月或完整日期。personal_tag 和 site_tag 分别传标签数组，personal_mode 和 site_mode 可选 all、any、exclude。范围包含边界，未评分或未知日期不匹配对应的范围。
 
-Windows、Linux 和 macOS 均提供 `game_launch`。Linux 和 macOS 只接受 direct，预览的 `preset_id` 为 `direct`，`preset_review` 绑定本机可执行文件内容。Windows 还支持本机已信任的具名方案。确认调用须保留安装实例、作品修订、方案 ID 和审阅字段，整体再经过启动操作的独立审批。受限 Agent 不能导入方案或授予方案信任。`preset.*` 管理操作只对本机 CLI 所有者身份开放，不会出现在 MCP 的 Agent 工具清单中。Windows 自定义方案未信任或其程序摘要变化时，`game_launch` 会拒绝启动。Linux 和 macOS 启动不自动创建会话或计时。
+Windows、Linux 和 macOS 均提供 `game_launch`。Linux 和 macOS 只接受 direct，预览的 `preset_id` 为 `direct`，`preset_review` 绑定本机可执行文件内容。Windows 还支持本机已信任的具名方案。对标准 Steam 安装执行登记、重新定位或 Windows 启动时需读取对应的安装清单，若凭据限制了本机目录，授权范围需包括 `steamapps`。确认调用须保留安装实例、作品修订、方案 ID 和审阅字段，整体再经过启动操作的独立审批。受限 Agent 不能导入方案或授予方案信任。`preset.*` 管理操作只对本机 CLI 所有者身份开放，不会出现在 MCP 的 Agent 工具清单中。Windows 自定义方案未信任或其程序摘要变化时，`game_launch` 会拒绝启动。Linux 和 macOS 启动不自动创建会话或计时。
 
 授权 `game.developers` 后可用 `game_developers` 列出当前范围的开发商、数量和作品 ID。`game_list` 与 `game_search` 支持用 developer 全名筛选，先限定作品权限再分组和分页。
 

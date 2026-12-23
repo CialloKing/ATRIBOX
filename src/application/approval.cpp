@@ -1,5 +1,6 @@
 #include "application/automation_internal.hpp"
 #include "application/save_internal.hpp"
+#include "application/steam_manifest.hpp"
 #include "application/sync_internal.hpp"
 
 #include <algorithm>
@@ -21,6 +22,16 @@ void Inside(const Identity& user, const fs::path& path)
     if (!save::Contains(root, fs::weakly_canonical(path)))
     {
         Deny();
+    }
+}
+
+void CheckSteamRoot(const Identity& user, const fs::path& program)
+{
+    // 授权单个游戏目录不包含上两级目录里的清单。
+    const auto folder = steam::GameFolder(fs::weakly_canonical(program));
+    if (!folder.empty())
+    {
+        Inside(user, folder.parent_path().parent_path());
     }
 }
 
@@ -163,6 +174,11 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
     {
         Deny();
     }
+    if ((op == "game.add" || op == "game.install") && args.contains("executable") &&
+        args.contains("steam_app_id"))
+    {
+        CheckSteamRoot(user, FromUtf8(args.at("executable")));
+    }
     if (user.actor == "reader")
     {
         return;
@@ -189,6 +205,11 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
             if (op == "game.launch" || op == "game.unlink" || op == "rule.detect" || op == "rule.observe")
             {
                 Inside(user, local.executable);
+            }
+            if (!local.steam.empty() && (op == "game.launch" || op == "game.relocate"))
+            {
+                CheckSteamRoot(user,
+                               op == "game.launch" ? local.executable : FromUtf8(args.at("executable")));
             }
             if ((op.starts_with("save.") && op != "save.list") || op == "rule.show" || op == "rule.detect")
             {

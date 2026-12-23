@@ -1,4 +1,5 @@
 #include "application/presets.hpp"
+#include "application/steam_manifest.hpp"
 #include "application/store.hpp"
 #include "core/content.hpp"
 #include "core/path.hpp"
@@ -327,6 +328,8 @@ Result<LaunchPresets::Json> LaunchPresets::Show(const std::string& id) const
                  [&](Database& db)
                  {
                      auto result = Context(db, installation_);
+                     // 桌面审阅、启动预览和确认时的复查都先验证清单，再读取程序指纹。
+                     steam::CheckInstalled(FromUtf8(result.at("executable")), result.at("steam_app_id"));
                      const auto selected = id.empty() ? result.at("default_preset").get<std::string>() : id;
                      result["id"] = selected;
                      if (selected == "direct")

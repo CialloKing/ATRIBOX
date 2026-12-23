@@ -1,6 +1,7 @@
 #include "application/library.hpp"
 #include "application/launch.hpp"
 #include "application/save_internal.hpp"
+#include "application/steam_manifest.hpp"
 
 #include "application/store.hpp"
 #include "core/path.hpp"
@@ -122,7 +123,7 @@ std::string AvailablePath(Database& db, const fs::path& program, const std::stri
 void RegisterProgram(Database& db, const std::string& editionId, const fs::path& program,
                      const std::string& steamAppId)
 {
-    if (!steamAppId.empty() && (program.empty() || !ValidExternalId("steam", steamAppId)))
+    if (!steamAppId.empty() && program.empty())
     {
         throw Error(2, "INVALID_STEAM_APP", "Steam 安装需要程序路径和有效的 AppID");
     }
@@ -130,6 +131,7 @@ void RegisterProgram(Database& db, const std::string& editionId, const fs::path&
     {
         return;
     }
+    steam::CheckInstalled(program, steamAppId);
     const auto key = AvailablePath(db, program);
     const auto installationId = NewId();
     auto insert = db.Prepare("INSERT INTO installations(id,edition_id,device_id,executable,path_key) "
@@ -262,6 +264,7 @@ Result<Game> Library::Relocate(const std::string& id, const std::string& install
                               continue;
                           }
                           save::Guard(db, version.id);
+                          steam::CheckInstalled(path, it->steam_app_id);
                           const auto key = AvailablePath(db, path, installationId);
                           const bool changed = it->executable != Utf8(path);
                           it->executable = Utf8(path);

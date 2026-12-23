@@ -184,4 +184,55 @@ bool LocalFolder(const fs::path& path)
     CheckPath(path);
     return fs::is_directory(path);
 }
+
+fs::path GameFolder(fs::path program)
+{
+    while (program.has_relative_path())
+    {
+        program = program.parent_path();
+        const auto common = program.parent_path();
+        if (FoldAscii(Utf8(common.filename())) == "common" &&
+            FoldAscii(Utf8(common.parent_path().filename())) == "steamapps")
+        {
+            return program;
+        }
+    }
+    return {};
+}
+
+void CheckInstalled(const fs::path& program, const std::string& id)
+{
+    if (id.empty())
+    {
+        return;
+    }
+    if (!ValidExternalId("steam", id))
+    {
+        throw Error(2, "INVALID_STEAM_APP", "无效的 Steam AppID");
+    }
+    const auto unavailable =
+        Error(3, "STEAM_APP_UNAVAILABLE",
+              "未找到有效的 Steam 安装。请在客户端安装或验证游戏文件，移动后请重新定位程序");
+    if (!fs::is_regular_file(program))
+    {
+        throw unavailable;
+    }
+    // 兼容手动登记的库外程序。标准安装必须仍由相同 AppID 的清单指向。
+    const auto folder = GameFolder(program);
+    if (folder.empty())
+    {
+        return;
+    }
+    const auto apps = folder.parent_path().parent_path();
+    CheckPath(program);
+    const auto app = ReadApp(apps / ("appmanifest_" + id + ".acf"));
+    if (!app)
+    {
+        throw unavailable;
+    }
+    if (fs::canonical(app->folder) != fs::canonical(folder))
+    {
+        throw Error(7, "STEAM_APP_MISMATCH", "Steam 清单指向其他目录，请重新扫描并核对 AppID 和安装位置");
+    }
+}
 } // namespace atri::steam

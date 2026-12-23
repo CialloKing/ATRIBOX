@@ -1,6 +1,7 @@
 #include "application/launch.hpp"
 #include "application/presets.hpp"
 #include "application/save_internal.hpp"
+#include "application/steam_manifest.hpp"
 #include "application/worker.hpp"
 
 #include "core/path.hpp"
@@ -55,6 +56,7 @@ Result<LaunchInfo> Prepare(const Game& game, const std::string& installationId)
     }
     if (!fs::is_regular_file(path))
     {
+        steam::CheckInstalled(path, plan->installation.steam_app_id);
         return Error(3, "EXECUTABLE_NOT_FOUND", "找不到已登记的游戏程序，请检查路径和磁盘");
     }
     if (fs::canonical(path) != path)
@@ -281,7 +283,7 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
             if (!ShellExecuteExW(&open))
             {
                 Handoff(db, plan.installation.id, false);
-                return Error(1, "STEAM_LAUNCH_FAILED", "无法请求 Steam 启动，请检查本机客户端");
+                return Error(1, "STEAM_LAUNCH_FAILED", "无法打开 Steam。请安装或修复客户端，登录后再试");
             }
             auto remember = db.Prepare("UPDATE installations SET last_preset=? WHERE id=?");
             remember.Bind(1, plan.preset_id);

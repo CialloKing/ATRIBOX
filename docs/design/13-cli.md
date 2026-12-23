@@ -137,6 +137,8 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 VNDB 发行版或 Steam 商店资料不会改变启动方式。
 
+对于 `steamapps/common` 下的 Steam 安装，登记、重新定位和 Windows 启动均检查清单。`STEAM_APP_UNAVAILABLE` 表示程序或清单缺失、无效或未安装，请在 Steam 客户端安装或验证游戏。`STEAM_APP_MISMATCH` 表示清单指向其他目录，请核对后重新定位。系统无法移交请求时返回 `STEAM_LAUNCH_FAILED`，修复客户端后可重试。
+
 启动预览返回 id、revision、edition、installation_id、executable、working_directory、preset_id、preset_name、preset_review、dry_run 和空 pid。确认时原样传回安装实例、作品修订、方案 ID 与审阅标记。Linux 和 macOS 的 direct 方案 ID 为 `direct`，审阅标记绑定本机可执行文件内容，这两平台不执行具名方案。方案或关联程序在预览后变化会返回 `PRESET_CHANGED`。Windows 未信任方案返回 `PRESET_UNTRUSTED`，缺少转区程序或辅助程序分别返回 `LOCALE_TOOL_NOT_FOUND` 或 `ACTION_NOT_FOUND`。成功时 pid 仅表示系统已创建进程。未选定唯一实例返回 `AMBIGUOUS_INSTALLATION`，缺少确认信息返回 `CONFIRMATION_REQUIRED`，修订已变化返回 `REVISION_CONFLICT`。助手执行启动还须通过[独立审批或预授权](15-agent.md)。
 
 启动方案只能由本机所有者管理。导入不会执行动作。审阅会显示程序路径、参数、环境变量和可执行文件内容哈希。环境变量存于本机 SQLite 且未加密，请勿保存凭据。只有本机所有者明确审阅并使用 `preset trust --yes` 后，方案才能启动。撤销或移除当前默认方案会恢复 `direct` 并清空最近选择。数据库恢复会清除方案信任。
