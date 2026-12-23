@@ -1,5 +1,4 @@
 #include "application/journal.hpp"
-#include "application/saves.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
@@ -26,6 +25,21 @@ using Json = Journal::Json;
 QString Text(const Json& value)
 {
     return QString::fromStdString(value.get<std::string>());
+}
+
+void SnapshotChoices(QComboBox& choices, const Json& snapshots)
+{
+    choices.addItem(Ui("不关联", "None", "なし"), "");
+    for (const auto& item : snapshots)
+    {
+        const auto id = Text(item.at("id"));
+        const auto label = Text(item.at("edition_name")) + " · " + Text(item.at("created_at")) + "  " +
+                           Text(item.at("name")) + " · " + id.left(8);
+        choices.addItem(label, id);
+        choices.setItemData(choices.count() - 1, Text(item.at("edition_id")), Qt::UserRole + 1);
+        choices.setItemData(choices.count() - 1, label.toHtmlEscaped() + "  " + id, Qt::ToolTipRole);
+    }
+    choices.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 }
 } // namespace
 
@@ -142,25 +156,13 @@ void LibraryWindow::ShowJournal()
     rating.setRange(0, 10);
     rating.setSpecialValueText(Ui("未评分", "Unrated", "未評価"));
     form->addRow(Ui("路线评分", "Route rating", "ルート評価"), &rating);
-    snapshots.addItem(Ui("不关联", "None", "なし"), "");
-    for (const auto& edition : game.editions)
+    const auto choices = journal.Snapshots(game.id);
+    if (const auto* error = std::get_if<Error>(&choices))
     {
-        if (edition.installations.empty())
-        {
-            continue;
-        }
-        auto saved = Saves(library_.File()).List(edition.installations.front().id);
-        if (const auto* rows = std::get_if<Json>(&saved))
-        {
-            for (const auto& row : *rows)
-            {
-                snapshots.addItem(QString::fromStdString(edition.name) + " · " + Text(row.at("created_at")) +
-                                      "  " + Text(row.at("name")),
-                                  Text(row.at("id")));
-            }
-        }
+        Report(*error);
+        return;
     }
-    snapshots.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    SnapshotChoices(snapshots, std::get<Json>(choices));
     form->addRow(Ui("快照", "Snapshot", "スナップショット"), &snapshots);
     QPlainTextEdit note;
     note.setMaximumHeight(142);
@@ -270,7 +272,7 @@ void LibraryWindow::ShowJournal()
     Refresh(game.id);
 }
 
-void LibraryWindow::ShowGallery()
+void LibraryWindow::ShowGallery(const std::string& filter)
 {
     if (!Current())
     {
@@ -278,6 +280,12 @@ void LibraryWindow::ShowGallery()
     }
     const auto game = Current()->id;
     Journal journal(library_.File());
+    const auto choices = journal.Snapshots(game);
+    if (const auto* error = std::get_if<Error>(&choices))
+    {
+        Report(*error);
+        return;
+    }
     QDialog dialog(this);
     dialog.setWindowTitle(
         Ui("截图 · Ctrl+Alt+F9", "Screenshots · Ctrl+Alt+F9", "スクリーンショット · Ctrl+Alt+F9"));
@@ -285,6 +293,7 @@ void LibraryWindow::ShowGallery()
     auto* box = new QVBoxLayout(&dialog);
     auto* row = new QHBoxLayout;
     QComboBox shots;
+    shots.setObjectName("galleryShots");
     QCheckBox reveal(Ui("展开剧透", "Reveal spoilers", "ネタバレを表示"));
     QSpinBox zoom;
     zoom.setRange(10, 300);
@@ -295,6 +304,17 @@ void LibraryWindow::ShowGallery()
     row->addWidget(&reveal);
     row->addWidget(&zoom);
     box->addLayout(row);
+    auto* link = new QHBoxLayout;
+    QComboBox snapshots;
+    snapshots.setObjectName("gallerySnapshot");
+    SnapshotChoices(snapshots, std::get<Json>(choices));
+    QPushButton locate(Ui("查看快照", "Show snapshot", "スナップショットを表示"));
+    locate.setObjectName("locateSnapshot");
+    locate.setVisible(filter.empty());
+    link->addWidget(new QLabel(Ui("关联快照", "Linked snapshot", "関連するスナップショット")));
+    link->addWidget(&snapshots, 1);
+    link->addWidget(&locate);
+    box->addLayout(link);
     QScrollArea view;
     view.setAlignment(Qt::AlignCenter);
     auto* image = new QLabel;
@@ -313,6 +333,19 @@ void LibraryWindow::ShowGallery()
     box->addLayout(actions);
     Json records;
     QPixmap original;
+    std::string jump;
+    int program = -1;
+    const auto updateLink = [&]
+    {
+        const auto edition = snapshots.currentData(Qt::UserRole + 1).toString();
+        program = edition.isEmpty() ? -1 : programs_->findData(edition, editionRole);
+        if (!edition.isEmpty() && programs_->currentData(editionRole).toString() == edition)
+        {
+            program = programs_->currentIndex();
+        }
+        locate.setEnabled(program >= 0 && !programs_->itemData(program).toString().isEmpty());
+        snapshots.setToolTip(snapshots.currentText().toHtmlEscaped());
+    };
     auto resizeImage = [&]
     {
         if (!original.isNull())
@@ -328,7 +361,7 @@ void LibraryWindow::ShowGallery()
     };
     auto select = [&]
     {
-        const auto i = shots.currentIndex();
+        const auto i = shots.currentIndex() < 0 ? -1 : shots.currentData().toInt();
         const Json item = i < 0 ? Json::object() : records.at("items").at(i);
         original = QPixmap();
         image->clear();
@@ -349,6 +382,21 @@ void LibraryWindow::ShowGallery()
         }
         spoiler.setChecked(item.value("spoiler", false));
         background.setChecked(item.value("background", false));
+        // 切换图片时移除上一张图的占位项，关闭剧透后不能保留其快照编号。
+        if (snapshots.count() > static_cast<int>(std::get<Json>(choices).size()) + 1)
+        {
+            snapshots.removeItem(snapshots.count() - 1);
+        }
+        const auto snapshot = Text(item.value("snapshot", ""));
+        if (snapshots.findData(snapshot) < 0)
+        {
+            snapshots.addItem(Ui("本机暂不可用 · ", "Not available locally · ", "端末にありません · ") +
+                                  snapshot.left(8),
+                              snapshot);
+        }
+        snapshots.setCurrentIndex(snapshots.findData(snapshot));
+        snapshots.setEnabled(item.contains("id"));
+        updateLink();
         if (original.isNull())
         {
             image->setText(i < 0 ? Ui("请在设置里启用截图快捷键", "Enable the capture hotkey in Settings",
@@ -378,16 +426,30 @@ void LibraryWindow::ShowGallery()
         records = std::get<Json>(result);
         const QSignalBlocker block(shots);
         shots.clear();
-        for (const auto& item : records.at("items"))
+        const auto& items = records.at("items");
+        for (std::size_t i = 0; i < items.size(); ++i)
         {
+            const auto& item = items.at(i);
+            if (!filter.empty() && item.value("snapshot", "") != filter)
+            {
+                continue;
+            }
             shots.addItem(item.contains("id") ? Text(item.at("created_at"))
-                                              : QString(Ui("剧透", "Spoiler", "ネタバレ")));
+                                              : QString(Ui("剧透", "Spoiler", "ネタバレ")),
+                          static_cast<int>(i));
         }
         select();
         return true;
     };
     connect(&reveal, &QCheckBox::toggled, &dialog, reload);
     connect(&shots, &QComboBox::currentIndexChanged, &dialog, select);
+    connect(&snapshots, &QComboBox::currentIndexChanged, &dialog, updateLink);
+    connect(&locate, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                jump = snapshots.currentData().toString().toStdString();
+                dialog.accept();
+            });
     connect(&zoom, &QSpinBox::valueChanged, &dialog, resizeImage);
     connect(&spoiler, &QCheckBox::toggled, &dialog,
             [&](bool checked)
@@ -401,9 +463,10 @@ void LibraryWindow::ShowGallery()
     connect(&save, &QPushButton::clicked, &dialog,
             [&]
             {
-                const auto& item = records.at("items").at(shots.currentIndex());
-                auto result = journal.Mark(game, records.at("revision"), item.at("id"), spoiler.isChecked(),
-                                           background.isChecked());
+                const auto& item = records.at("items").at(shots.currentData().toInt());
+                auto result =
+                    journal.Mark(game, records.at("revision"), item.at("id"), spoiler.isChecked(),
+                                 background.isChecked(), snapshots.currentData().toString().toStdString());
                 if (auto* error = std::get_if<Error>(&result))
                 {
                     Report(*error);
@@ -435,5 +498,13 @@ void LibraryWindow::ShowGallery()
     {
         dialog.exec();
     }
-    Refresh(game);
+    if (!jump.empty() && Current() && Current()->id == game)
+    {
+        programs_->setCurrentIndex(program);
+        ShowSaves(jump);
+    }
+    else if (filter.empty())
+    {
+        Refresh(game);
+    }
 }

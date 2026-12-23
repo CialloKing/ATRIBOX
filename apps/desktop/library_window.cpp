@@ -734,9 +734,17 @@ QWidget* LibraryWindow::Details()
     journal->addWidget(gallery);
     layout->addLayout(journal);
     connect(routes, &QPushButton::clicked, this, &LibraryWindow::ShowJournal);
-    connect(gallery, &QPushButton::clicked, this, &LibraryWindow::ShowGallery);
+    connect(gallery, &QPushButton::clicked, this,
+            [this]
+            {
+                ShowGallery();
+            });
     connect(sessions, &QPushButton::clicked, this, &LibraryWindow::ShowSessions);
-    connect(saves, &QPushButton::clicked, this, &LibraryWindow::ShowSaves);
+    connect(saves, &QPushButton::clicked, this,
+            [this]
+            {
+                ShowSaves();
+            });
     layout->addSpacing(12);
     added_ = Label("");
     layout->addWidget(added_);

@@ -56,7 +56,7 @@ class LibraryWindow : public QWidget
     void EditReview();
     QPushButton* review_;
     QLabel* personal_;
-    void ShowGallery();
+    void ShowGallery(const std::string& filter = "");
     void ShowStatistics();
     void HideGame();
     void Unlock();
@@ -108,7 +108,7 @@ class LibraryWindow : public QWidget
     void EditMetadata();
     void ShowCast();
     void ShowSessions();
-    void ShowSaves();
+    void ShowSaves(const std::string& initial = "");
     void PreviewCover();
     void ShowCommands();
     QMenu* gameMenu_;

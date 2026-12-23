@@ -151,7 +151,7 @@ Json EditDetails(QWidget& parent, const Json& row)
 }
 } // namespace
 
-void LibraryWindow::ShowSaves()
+void LibraryWindow::ShowSaves(const std::string& initial)
 {
     const auto installation = programs_->currentData().toString().toStdString();
     if (!Current() || installation.empty())
@@ -222,6 +222,9 @@ void LibraryWindow::ShowSaves()
         output(Ui("导出", "Export", "書き出し")), restore(Ui("恢复…", "Restore…", "復元…")),
         remove(Ui("移除快照…", "Remove snapshot…", "保存を削除…")), close(Ui("关闭", "Close", "閉じる"));
     bar->addWidget(&edit);
+    QPushButton pictures;
+    pictures.setObjectName("snapshotGallery");
+    bar->addWidget(&pictures);
     bar->addWidget(&compare);
     bar->addWidget(&output);
     bar->addWidget(&restore);
@@ -253,6 +256,9 @@ void LibraryWindow::ShowSaves()
         const bool ready = valid && !info.at("rules").is_null() && info.at("recovery_installation") == "";
         edit.setEnabled(valid && !rows.at(i).at("shared").get<bool>());
         remove.setEnabled(edit.isEnabled());
+        const auto count = valid ? rows.at(i).at("screenshots").size() : 0;
+        pictures.setText(QString(Ui("截图 (%1)", "Screenshots (%1)", "画像 (%1)")).arg(count));
+        pictures.setEnabled(count > 0);
         output.setEnabled(valid);
         compare.setEnabled(ready);
         restore.setEnabled(ready);
@@ -375,6 +381,13 @@ void LibraryWindow::ShowSaves()
         return rows.at(table.currentRow()).at("id").get<std::string>();
     };
     connect(&table, &QTableWidget::itemSelectionChanged, &dialog, selection);
+    connect(&pictures, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                const auto id = selected();
+                ShowGallery(id);
+                reload(id);
+            });
     connect(&close, &QPushButton::clicked, &dialog, &QDialog::reject);
     connect(&refresh, &QPushButton::clicked, &dialog,
             [&]
@@ -570,7 +583,7 @@ void LibraryWindow::ShowSaves()
             {
                 preview("rollback", Ui("回滚到恢复前", "Roll back to previous saves", "復元前に戻す"));
             });
-    if (reload())
+    if (reload(initial))
     {
         dialog.exec();
     }
