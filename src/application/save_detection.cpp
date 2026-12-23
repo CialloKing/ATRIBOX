@@ -1,4 +1,5 @@
 #include "application/save_internal.hpp"
+#include "application/sessions.hpp"
 
 #ifdef _WIN32
 #include "platform/file_monitor.hpp"
@@ -6,6 +7,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -18,15 +20,17 @@ namespace
 using storage::PathKey;
 constexpr std::size_t sampleLimit = 4096;
 
+bool HasSaveFolder(const std::string& path)
+{
+    return path.find("/save/") != std::string::npos || path.find("/saves/") != std::string::npos ||
+           path.find("/savedata/") != std::string::npos || path.find("/save_data/") != std::string::npos ||
+           path.find("/savegames/") != std::string::npos;
+}
+
 std::string Category(std::string path)
 {
-    for (auto& c : path)
-    {
-        if (c >= 'A' && c <= 'Z')
-        {
-            c += 'a' - 'A';
-        }
-    }
+    path = FoldAscii(std::move(path));
+    std::ranges::replace(path, '\\', '/');
     const auto name = "/" + path + "/";
     if (name.find("/cache/") != std::string::npos || name.find("/temp/") != std::string::npos ||
         path.ends_with(".tmp") || path.ends_with(".log"))
@@ -44,8 +48,7 @@ std::string Category(std::string path)
     {
         return "settings";
     }
-    if (name.find("/save/") != std::string::npos || name.find("/saves/") != std::string::npos ||
-        name.find("/savedata/") != std::string::npos || path.ends_with(".sav") || path.ends_with(".save") ||
+    if (HasSaveFolder(name) || path.ends_with(".sav") || path.ends_with(".save") ||
         path.ends_with(".rpgsave") || path.ends_with(".rmmzsave"))
     {
         return "save";
@@ -77,6 +80,134 @@ Json Selector(const std::string& path, const std::string& kind)
     root["kind"] = kind;
     root["path"] = path;
     return root;
+}
+
+Json FileSelector(const fs::path& game, const fs::path& location, const std::string& kind)
+{
+    if (!Contains(game, location))
+    {
+        auto root = Selector(Utf8(location), kind);
+        root["base"] = "absolute";
+        return root;
+    }
+    // ETW 给出的大小写可能与安装路径不同，不能让相对路径含有 ".."。
+    const auto relative = fs::path(location.native().substr(game.native().size())).relative_path();
+    const auto bytes = relative.generic_u8string();
+    return Selector(std::string(bytes.begin(), bytes.end()), kind);
+}
+
+#ifdef _WIN32
+std::vector<fs::path> MonitorBases(const Scope& scope)
+{
+    std::vector<fs::path> folders;
+    for (const std::string base : {"game", "documents", "saved_games", "roaming", "local", "steam_userdata"})
+    {
+        try
+        {
+            const auto path = BasePath(scope, base);
+            folders.push_back(path);
+            if (base == "local")
+            {
+                folders.push_back(path.parent_path() / "LocalLow");
+            }
+        }
+        catch (const Error&)
+        {
+            // 非 Steam 安装或系统未提供该目录。
+        }
+    }
+    return folders;
+}
+#endif
+
+std::set<std::string> DirectoryBoundaries(const Scope& scope, const fs::path& profile,
+                                          const Targets& programs, const std::vector<fs::path>& watched)
+{
+    // 不能从一次文件变化推断出对整个监听范围、游戏安装或活动档案的备份意图。
+    std::set<std::string> boundaries;
+    const auto protect = [&](fs::path path)
+    {
+        path.make_preferred();
+        while (path.has_relative_path() && boundaries.insert(PathKey(path)).second)
+        {
+            path = path.parent_path();
+        }
+    };
+    protect(profile);
+    protect(scope.executable);
+    for (const auto& program : programs)
+    {
+        protect(FromUtf8(program.executable));
+    }
+    for (const auto& root : scope.roots)
+    {
+        if (root.kind != "registry")
+        {
+            protect(root.location);
+        }
+    }
+    for (const auto& folder : watched)
+    {
+        protect(folder);
+    }
+#ifdef _WIN32
+    for (const auto& folder : MonitorBases(scope))
+    {
+        protect(folder);
+    }
+    std::error_code error;
+    protect(fs::temp_directory_path(error));
+#endif
+    return boundaries;
+}
+
+Json DirectoryCandidates(const Scope& scope, const fs::path& profile, const Json& files,
+                         const Targets& programs, const std::vector<fs::path>& watched = {})
+{
+    auto directories = Json::array();
+    if (files.empty())
+    {
+        return directories;
+    }
+    const auto boundaries = DirectoryBoundaries(scope, profile, programs, watched);
+    const auto game = scope.executable.parent_path();
+    std::map<std::string, std::size_t> groups;
+    for (const auto& file : files)
+    {
+        // 只从已核对的文件向上查找，不枚举旁边的文件。多槽位优先归到最近的专用存档目录。
+        auto folder = FromUtf8(file.at("location").get<std::string>()).parent_path().make_preferred();
+        if (!folder.has_relative_path() || boundaries.contains(PathKey(folder)) ||
+            Utf8(folder.filename()).starts_with('.'))
+        {
+            continue;
+        }
+        for (auto parent = folder; parent.has_relative_path() && !boundaries.contains(PathKey(parent));
+             parent = parent.parent_path())
+        {
+            if (HasSaveFolder("/" + FoldAscii(Utf8(parent.filename())) + "/"))
+            {
+                folder = parent;
+                break;
+            }
+        }
+        const auto [group, added] = groups.emplace(PathKey(folder), directories.size());
+        if (added)
+        {
+            auto item = Candidate(folder, FileSelector(game, folder, "directory"), file.at("source"),
+                                  file.at("engine"), Category(Utf8(folder.filename())), "contains_changes");
+            // 写入证据只属于具体文件，不能据此声称整个目录都是游戏存档。
+            item["confidence"] = "low";
+            item["changed_files"] = 0;
+            directories.push_back(std::move(item));
+        }
+        auto& item = directories.at(group->second);
+        item["changed_files"] = item.at("changed_files").get<std::size_t>() + 1;
+        if (item.at("category") == "unknown" && file.at("category") == "save")
+        {
+            item["category"] = "save";
+        }
+    }
+    return directories;
 }
 
 fs::path Probe(const fs::path& dir, const std::string& relative)
@@ -121,8 +252,9 @@ bool PossibleSave(const fs::path& relative)
 }
 
 Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::FileActivity& activity,
-                       bool exact)
+                       const std::vector<fs::path>& folders)
 {
+    const bool exact = folders.empty();
     const auto profile = fs::canonical(file).parent_path();
     const auto dir = scope.executable.parent_path();
     std::set<std::string> seen{PathKey(scope.executable)};
@@ -147,23 +279,13 @@ Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::File
             {
                 continue;
             }
-            // ETW 给出的大小写可能与安装路径不同，不能让相对路径含有 ".."。
-            const bool local = Contains(dir, path);
-            const auto relative =
-                local ? fs::path(path.native().substr(dir.native().size())).relative_path() : path;
-            const auto bytes = relative.generic_u8string();
-            const std::string name(bytes.begin(), bytes.end());
-            const auto category = Category(name);
             CheckPath(path);
             if (!fs::is_regular_file(path))
             {
                 continue;
             }
-            auto root = Selector(local ? name : Utf8(path), "file");
-            if (!local)
-            {
-                root["base"] = "absolute";
-            }
+            const auto root = FileSelector(dir, path, "file");
+            const auto category = Category(root.at("path").get<std::string>());
             auto item = Candidate(path, root, exact ? "process" : "directory", "windows", category,
                                   exact ? "write_or_rename" : "changed_while_running");
             if (!exact)
@@ -185,6 +307,7 @@ Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::File
                           {
                               return item.at("category") == "save";
                           });
+    result["directories"] = DirectoryCandidates(scope, profile, candidates, activity.targets, folders);
     return result;
 }
 
@@ -282,10 +405,10 @@ Json Candidates(Database& db, const Scope& scope)
     return candidates;
 }
 
-Json Observe(const Scope& scope, const fs::path& file, const Json& before)
+Json Observe(Database& db, const Scope& scope, const Json& before)
 {
     const auto dir = scope.executable.parent_path();
-    const auto profile = fs::canonical(file).parent_path();
+    const auto profile = fs::canonical(db.File()).parent_path();
     CheckPath(dir);
     if (dir == dir.root_path() || Contains(profile, dir))
     {
@@ -348,6 +471,8 @@ Json Observe(const Scope& scope, const fs::path& file, const Json& before)
             }
         }
     }
+    result["directories"] =
+        DirectoryCandidates(scope, profile, changes, storage::ReadPrograms(db, scope.installation));
     return result;
 }
 } // namespace save
@@ -366,34 +491,23 @@ Result<Saves::Json> Saves::MonitorPlan(const std::string& installation, std::int
                                programs.push_back(target.executable);
                            }
                            auto& folders = plan["folders"] = Json::array();
-                           for (const std::string base :
-                                {"game", "documents", "saved_games", "roaming", "local", "steam_userdata"})
+                           for (const auto& folder : save::MonitorBases(scope))
                            {
                                try
                                {
-                                   const auto path = save::BasePath(scope, base);
-                                   const auto add = [&](const save::fs::path& folder)
+                                   if (folder != folder.root_path() && !folder.native().starts_with(L"\\") &&
+                                       GetDriveTypeW(folder.root_path().c_str()) != DRIVE_REMOTE)
                                    {
-                                       if (folder != folder.root_path() &&
-                                           !folder.native().starts_with(L"\\") &&
-                                           GetDriveTypeW(folder.root_path().c_str()) != DRIVE_REMOTE)
+                                       CheckPath(folder);
+                                       if (save::fs::is_directory(folder))
                                        {
-                                           CheckPath(folder);
-                                           if (save::fs::is_directory(folder))
-                                           {
-                                               folders.push_back(Utf8(folder));
-                                           }
+                                           folders.push_back(Utf8(folder));
                                        }
-                                   };
-                                   add(path);
-                                   if (base == "local")
-                                   {
-                                       add(path.parent_path() / "LocalLow");
                                    }
                                }
                                catch (const Error&)
                                {
-                                   // 非 Steam 游戏、重定向或缺失的已知目录不阻止进程监控。
+                                   // 重定向或缺失的已知目录不阻止进程监控。
                                }
                            }
                            return plan;
@@ -464,7 +578,7 @@ Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::str
                            {
                                save::Resolve(scope, file);
                            }
-                           return save::MonitorCandidates(scope, file, activity, folders.empty());
+                           return save::MonitorCandidates(scope, file, activity, folders);
                        });
 }
 } // namespace
@@ -516,7 +630,7 @@ Result<Saves::Json> Saves::Observe(const std::string& installation, const Json& 
     return save::Apply(file_, Access::Read,
                        [&](Database& db)
                        {
-                           return save::Observe(save::Load(db, file_, installation, false), file_, baseline);
+                           return save::Observe(db, save::Load(db, file_, installation, false), baseline);
                        });
 }
 } // namespace atri

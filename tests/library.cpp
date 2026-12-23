@@ -361,12 +361,25 @@ void CheckPresets(const fs::path& root)
             "Steam preset accepted unsupported auxiliary actions");
 }
 
+void RestoreSnapshot(const Saves& saves, const std::string& installation, const std::string& id)
+{
+    RestoreRequest request;
+    request.installation = installation;
+    request.snapshot = id;
+    request.preview = true;
+    request.plan = Value(saves.Restore(request)).at("plan");
+    request.preview = false;
+    request.confirmed = true;
+    Value(saves.Restore(request));
+}
+
 void CheckSaveMonitor(const fs::path& root)
 {
     const auto dir = root / "monitor";
     const auto program = dir / "game" / "start.exe";
     const auto user = dir / u8"模拟用户";
-    const auto slot = user / "LocalLow" / "Vendor" / "Title" / "slot.sav";
+    const auto folder = user / "LocalLow" / "Vendor" / "Title" / "SaveData";
+    const auto slot = folder / "slot01" / "state.bin";
     CopyExecutable(program);
     fs::create_directories(slot.parent_path());
     const Library library(user / "profile" / "atri.db");
@@ -398,13 +411,18 @@ void CheckSaveMonitor(const fs::path& root)
     {
         StopProcess(child.process);
     }
-    const auto candidates = Value(std::move(result)).at("candidates");
-    Require(!ProcessMatches(child.process) && candidates.size() == 1 &&
+    const auto report = Value(std::move(result));
+    const auto& candidates = report.at("candidates");
+    const auto& directories = report.at("directories");
+    Require(!ProcessMatches(child.process) && candidates.size() == 2 &&
                 candidates.front().at("source") == (fallback ? "directory" : "process") &&
-                candidates.front().at("location") == Utf8(slot) &&
-                candidates.front().at("root").at("base") == "absolute" &&
+                candidates.front().at("root").at("kind") == "file" && directories.size() == 1 &&
+                directories.front().at("location") == Utf8(folder) &&
+                directories.front().at("changed_files") == 2 &&
+                directories.front().at("root").at("kind") == "directory" &&
+                directories.front().at("root").at("base") == "absolute" &&
                 Value(saves.Rules(installation)).at("rules").is_null(),
-            "external save monitor " + candidates.dump());
+            "external save monitor " + report.dump());
     stop.request_stop();
     Require(
         std::get<Error>(saves.Monitor(installation, game.revision, {user}, stop.get_token(), ready)).code ==
@@ -415,10 +433,20 @@ void CheckSaveMonitor(const fs::path& root)
     Require(std::get<Error>(request).code == "FILE_TRACE_UNAVAILABLE", "monitor outside desktop");
     Json rules;
     rules["schema_version"] = 1;
-    rules["roots"] = Json::array({candidates.front().at("root")});
+    rules["roots"] = Json::array({directories.front().at("root")});
     const auto configured = Value(saves.Configure(installation, rules, game.revision, false, true));
     Require(!Value(saves.RequestMonitor(installation, configured.at("revision"), true)),
             "unexpected elevation with confirmed save rules");
+    const auto next = folder / "slot02" / "state.bin";
+    fs::create_directories(next.parent_path());
+    std::ofstream(next) << "second";
+    const auto snapshot = Value(saves.Backup(installation));
+    std::ofstream(next) << "overwritten";
+    RestoreSnapshot(saves, installation, snapshot.at("id"));
+    std::string restored;
+    std::ifstream(next) >> restored;
+    Require(restored == "second" && Value(saves.PreviewBackup(installation)).at("count") == 3,
+            "folder backup missed a later slot");
 }
 
 int Fixture(int argc, wchar_t** wideArgv)
@@ -442,6 +470,7 @@ int Fixture(int argc, wchar_t** wideArgv)
                 const auto slot = FromUtf8(arg(2));
                 std::ofstream(slot) << "first";
                 std::ofstream(slot) << "updated";
+                std::ofstream(slot.parent_path().parent_path() / "index.dat") << "slots";
                 std::ofstream(FromUtf8(arg(3))) << "private";
                 return 0;
             }
@@ -894,8 +923,17 @@ void CheckSaves(const fs::path& root)
     const auto game = Value(Library(file).Add("存档", "原版", root / "other.exe"));
     const auto installation = game.editions.front().installations.front().id;
     const auto slot = root / "slot.bin";
-    std::ofstream(slot) << "original";
     Saves saves(file);
+    const auto baseline = Value(saves.Observe(installation)).at("observation");
+    std::ofstream(slot) << "original";
+    fs::create_directories(root / "saves" / "01");
+    std::ofstream(root / "saves" / "01" / "state") << "first";
+    const auto changes = Value(saves.Observe(installation, baseline));
+    const auto& folders = changes.at("directories");
+    Require(changes.at("candidates").size() == 2 && folders.size() == 1 &&
+                folders.front().at("root").at("base") == "game" &&
+                folders.front().at("root").at("path") == "saves",
+            "sampling did not separate the save directory from the game directory");
     const auto rule = Saves::Json::parse(
         R"({"schema_version":1,"roots":[{"id":"slot","kind":"file","base":"game","path":"slot.bin"}]})");
     auto localRule = rule;
@@ -913,14 +951,7 @@ void CheckSaves(const fs::path& root)
     std::ofstream(slot) << "changed";
     Require(Value(saves.Compare(installation, "", id)).size() == 1, "missing save diff");
 #ifdef _WIN32
-    RestoreRequest request;
-    request.installation = installation;
-    request.snapshot = id;
-    request.preview = true;
-    request.plan = Value(saves.Restore(request)).at("plan");
-    request.preview = false;
-    request.confirmed = true;
-    Value(saves.Restore(request));
+    RestoreSnapshot(saves, installation, id);
     std::string bytes;
     std::ifstream(slot) >> bytes;
     Require(bytes == "original" && Value(saves.List(installation)).size() == 2, "restore or rollback point");
