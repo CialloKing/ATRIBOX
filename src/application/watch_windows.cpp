@@ -120,7 +120,10 @@ void RefreshRoot(const Library& library, const WatchedRoot& root, Subscription& 
         {
             for (const auto& candidate : scan->candidates)
             {
-                paths.push_back(candidate.executable);
+                if (!candidate.Registered())
+                {
+                    paths.push_back(candidate.executable);
+                }
             }
             state = "ready";
         }

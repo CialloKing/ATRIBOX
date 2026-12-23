@@ -13,6 +13,7 @@
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -70,7 +71,8 @@ QComboBox* ProgramChoices(const Candidate& item)
     for (const auto& program : item.programs)
     {
         const auto full = QString::fromStdString(program);
-        choices->addItem(QFileInfo(full).fileName(), full);
+        choices->addItem(
+            item.steam_app_id.empty() ? QFileInfo(full).fileName() : QDir::toNativeSeparators(full), full);
         choices->setItemData(choices->count() - 1, full.toHtmlEscaped(), Qt::ToolTipRole);
     }
     choices->setCurrentIndex(-1);
@@ -82,6 +84,52 @@ QString Detection(const Candidate& item)
     return QString::fromStdString(item.steam_app_id.empty()
                                       ? item.reason + "  " + item.engine
                                       : "Steam " + item.steam_app_id + "  " + item.reason);
+}
+
+QString TargetLabel(const Game& game)
+{
+    auto label = QString::fromStdString(game.title) + "  ·  ";
+    QStringList ids;
+    for (const auto& edition : game.editions)
+    {
+        for (const auto& installation : edition.installations)
+        {
+            if (!installation.steam_app_id.empty())
+            {
+                ids << QString::fromStdString(installation.steam_app_id);
+            }
+        }
+    }
+    ids.removeDuplicates();
+    if (!ids.empty())
+    {
+        label += "Steam " + ids.join(", ") + "  ·  ";
+    }
+    return label + QString::fromStdString(game.id);
+}
+
+QString ChooseEdition(QWidget* parent, const Game& game, const QString& app, const QString& proposed)
+{
+    QStringList editions;
+    for (const auto& edition : game.editions)
+    {
+        editions << QString::fromStdString(edition.name);
+    }
+    if (!editions.contains(proposed))
+    {
+        editions.prepend(proposed);
+    }
+    if (editions.size() == 1)
+    {
+        return proposed;
+    }
+    // 取消时 Qt 仍可能返回默认项，必须分别核对确认状态。
+    bool accepted = false;
+    const auto selected =
+        QInputDialog::getItem(parent, Ui("选择版本", "Choose edition", "バージョンを選択"),
+                              QString::fromStdString(game.title).toHtmlEscaped() + "  ·  Steam " + app,
+                              editions, static_cast<int>(editions.indexOf(proposed)), false, &accepted);
+    return accepted ? selected : QString();
 }
 } // namespace
 
@@ -224,8 +272,7 @@ void LibraryWindow::Scan(const QString& root)
     target.addItem(Ui("新建作品", "New game", "新規作品"));
     for (const auto& game : std::get<Games>(games))
     {
-        target.addItem(QString::fromStdString(game.title + "  ·  " + game.id),
-                       QString::fromStdString(game.id));
+        target.addItem(TargetLabel(game), QString::fromStdString(game.id));
         target.setItemData(target.count() - 1, static_cast<qlonglong>(game.revision), Qt::UserRole + 1);
     }
     QPushButton apply(Ui("确认导入所选", "Import selection", "選択項目を登録")),
@@ -375,6 +422,8 @@ void LibraryWindow::Scan(const QString& root)
                 next.steam_app_id = candidate.steam_app_id;
                 next.title = candidate.title;
                 next.edition = candidate.edition;
+                next.steam_games = candidate.steam_games;
+                next.matching_games = candidate.matching_games;
             }
             next.programs = std::move(candidate.programs);
         }
@@ -575,99 +624,118 @@ void LibraryWindow::Scan(const QString& root)
     reload();
 #endif
     connect(&done, &QPushButton::clicked, &dialog, &QDialog::accept);
-    connect(&scan, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                const auto request = readOptions();
-                reviews.clear();
-                table.setRowCount(0);
-                setControls(false);
-                status.setText(Ui("正在读取目录…", "Reading folder…", "読み込み中…"));
-                RunAsync(
-                    dialog,
-                    [library = library_, request]
+    connect(
+        &scan, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            const auto request = readOptions();
+            reviews.clear();
+            table.setRowCount(0);
+            setControls(false);
+            status.setText(Ui("正在读取目录…", "Reading folder…", "読み込み中…"));
+            RunAsync(
+                dialog,
+                [library = library_, request]
+                {
+                    return Discover(library, request);
+                },
+                [&](Result<ScanResult> result)
+                {
+                    setControls(true);
+                    if (const auto* error = std::get_if<Error>(&result))
                     {
-                        return Discover(library, request);
-                    },
-                    [&](Result<ScanResult> result)
+                        status.setText(ErrorText(*error));
+                        return;
+                    }
+                    auto& found = std::get<ScanResult>(result);
+                    candidates = std::move(found.candidates);
+                    table.setRowCount(static_cast<int>(candidates.size()));
+                    for (int i = 0; i < table.rowCount(); ++i)
                     {
-                        setControls(true);
-                        if (const auto* error = std::get_if<Error>(&result))
+                        auto& c = candidates[i];
+                        const bool used = c.Registered();
+                        const bool choose = !used && c.programs.size() > 1;
+                        auto* destination = new QComboBox;
+                        destination->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+                        destination->setModel(target.model());
+                        int suggested = 0;
+                        if (!c.steam_app_id.empty())
                         {
-                            status.setText(ErrorText(*error));
-                            return;
-                        }
-                        auto& found = std::get<ScanResult>(result);
-                        candidates = std::move(found.candidates);
-                        table.setRowCount(static_cast<int>(candidates.size()));
-                        for (int i = 0; i < table.rowCount(); ++i)
-                        {
-                            auto& c = candidates[i];
-                            const bool used = !c.installation_id.empty();
-                            const bool choose = !used && c.programs.size() > 1;
-                            auto* destination = new QComboBox;
-                            destination->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-                            destination->setModel(target.model());
-                            destination->setCurrentIndex(0);
-                            destination->setEnabled(!used);
-                            table.setCellWidget(i, 5, destination);
-                            if (choose)
+                            destination->setPlaceholderText(Ui("请选择作品", "Choose a game", "作品を選択"));
+                            if (c.steam_games.size() == 1)
                             {
-                                addChoices(i, c);
+                                suggested = target.findData(QString::fromStdString(c.steam_games.front()));
                             }
-                            const auto values =
-                                QStringList()
-                                << QString::fromStdString(c.title) << QString::fromStdString(c.edition)
-                                << (choose ? Ui("请选择启动程序", "Choose program", "起動プログラムを選択")
-                                           : Detection(c))
-                                << QString::fromStdString(c.executable)
-                                << (used ? Ui("已登记", "Registered", "登録済み")
-                                    : c.matching_games.empty()
-                                        ? Ui("待确认", "Pending", "確認待ち")
-                                        : Ui("有同名作品", "Matching title", "同名の作品あり"));
-                            auto* targetCell = new QTableWidgetItem;
-                            targetCell->setFlags(used ? Qt::NoItemFlags
-                                                      : Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-                            table.setItem(i, 5, targetCell);
-                            for (int col = 0; col < values.size(); ++col)
+                            else if (used || !c.matching_games.empty() || !c.steam_games.empty())
                             {
-                                auto* cell = new QTableWidgetItem(values.at(col));
-                                if (used || choose || col > 1)
-                                {
-                                    cell->setFlags(used ? Qt::NoItemFlags
-                                                        : Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-                                }
-                                if (col == 3)
-                                {
-                                    cell->setToolTip(values.at(col).toHtmlEscaped());
-                                }
-                                table.setItem(i, col, cell);
+                                suggested = -1;
                             }
                         }
-                        status.setText(QString(Ui("发现 %1 个游戏目录，跳过 %2 "
-                                                  "项。多程序目录请先选择启动程序。双击可修改标题和版本。",
-                                                  "%1 game folders, %2 skipped. Choose a program when there "
-                                                  "are several. Double-click to edit.",
-                                                  "%1 フォルダー検出、%2 "
-                                                  "件スキップ。複数ある場合は起動プログラムを選択。ダブルクリ"
-                                                  "ックで編集できます。"))
-                                           .arg(candidates.size())
-                                           .arg(found.skipped.size()));
-                        if (!found.steam_libraries.empty())
+                        destination->setCurrentIndex(suggested);
+                        destination->setEnabled(!used);
+                        table.setCellWidget(i, 5, destination);
+                        if (choose)
                         {
-                            QStringList roots;
-                            for (const auto& name : found.steam_libraries)
-                            {
-                                roots << QString::fromStdString(name);
-                            }
-                            status.setText(
-                                status.text() +
-                                Ui("\n清单中的库 · ", "\nManifest libraries · ", "\nライブラリ · ") +
-                                roots.join("   "));
+                            addChoices(i, c);
                         }
-                        updateAction();
-                    });
-            });
+                        const auto values =
+                            QStringList()
+                            << QString::fromStdString(c.title) << QString::fromStdString(c.edition)
+                            << (choose && c.steam_app_id.empty()
+                                    ? Ui("请选择启动程序", "Choose program", "起動プログラムを選択")
+                                    : Detection(c))
+                            << QString::fromStdString(c.executable)
+                            << (!c.steam_installations.empty() && c.installation_id.empty()
+                                    ? Ui("AppID 已登记，请核对路径", "Known AppID, check path",
+                                         "登録済みの AppID・パスを確認")
+                                : used ? Ui("已登记", "Registered", "登録済み")
+                                : !c.steam_games.empty()
+                                    ? Ui("AppID 匹配，待确认", "AppID match, pending", "AppID 一致・要確認")
+                                : c.matching_games.empty()
+                                    ? Ui("待确认", "Pending", "確認待ち")
+                                    : Ui("有同名作品", "Matching title", "同名の作品あり"));
+                        auto* targetCell = new QTableWidgetItem;
+                        targetCell->setFlags(used ? Qt::NoItemFlags
+                                                  : Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+                        table.setItem(i, 5, targetCell);
+                        for (int col = 0; col < values.size(); ++col)
+                        {
+                            auto* cell = new QTableWidgetItem(values.at(col));
+                            if (used || choose || col > 1)
+                            {
+                                cell->setFlags(used ? Qt::NoItemFlags
+                                                    : Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+                            }
+                            if (col >= 2)
+                            {
+                                cell->setToolTip(values.at(col).toHtmlEscaped());
+                            }
+                            table.setItem(i, col, cell);
+                        }
+                    }
+                    status.setText(QString(Ui("发现 %1 个候选，跳过 %2 "
+                                              "项。多个程序请先选择启动程序。双击可修改标题和版本。",
+                                              "%1 candidates, %2 skipped. Choose a program when there "
+                                              "are several. Double-click to edit.",
+                                              "%1 件検出、%2 "
+                                              "件スキップ。複数ある場合は起動プログラムを選択。ダブルクリ"
+                                              "ックで編集できます。"))
+                                       .arg(candidates.size())
+                                       .arg(found.skipped.size()));
+                    if (!found.steam_libraries.empty())
+                    {
+                        QStringList roots;
+                        for (const auto& name : found.steam_libraries)
+                        {
+                            roots << QString::fromStdString(name);
+                        }
+                        status.setText(status.text() +
+                                       Ui("\n清单中的库 · ", "\nManifest libraries · ", "\nライブラリ · ") +
+                                       roots.join("   "));
+                    }
+                    updateAction();
+                });
+        });
     connect(&apply, &QPushButton::clicked, &dialog,
             [&]
             {
@@ -688,7 +756,7 @@ void LibraryWindow::Scan(const QString& root)
                 {
                     const auto row = index.row();
                     const auto& c = candidates.at(row);
-                    if (!c.installation_id.empty() || !enabled(row))
+                    if (c.Registered() || !enabled(row))
                     {
                         continue;
                     }
@@ -708,6 +776,12 @@ void LibraryWindow::Scan(const QString& root)
                         continue;
                     }
                     auto* destination = qobject_cast<QComboBox*>(table.cellWidget(row, 5));
+                    if (destination->currentIndex() < 0)
+                    {
+                        ++pending;
+                        setResult(row, Ui("请先选择登记目标", "Choose a destination", "登録先を選択"));
+                        continue;
+                    }
                     const bool create = destination->currentIndex() == 0;
                     const auto title = table.item(row, 0)->text().trimmed();
                     if (create && target.findText(title + "  ·  ", Qt::MatchStartsWith) > 0 &&
@@ -722,14 +796,35 @@ void LibraryWindow::Scan(const QString& root)
                         setResult(row, Ui("同名 · 待确认", "Namesake · pending", "同名・要確認"));
                         continue;
                     }
-                    const auto edition = table.item(row, 1)->text().toStdString();
+                    auto edition = table.item(row, 1)->text().trimmed();
+                    if (!create && !c.steam_app_id.empty())
+                    {
+                        const auto game =
+                            library_.Show(destination->currentData().toString().toStdString(),
+                                          destination->currentData(Qt::UserRole + 1).toLongLong());
+                        if (const auto* error = std::get_if<Error>(&game))
+                        {
+                            ++failed;
+                            setResult(row, ErrorText(*error));
+                            continue;
+                        }
+                        edition = ChooseEdition(&dialog, std::get<Game>(game),
+                                                QString::fromStdString(c.steam_app_id), edition);
+                        if (edition.isEmpty())
+                        {
+                            ++pending;
+                            setResult(row, Ui("未选择版本", "No edition selected", "バージョン未選択"));
+                            continue;
+                        }
+                    }
                     const auto program = FromUtf8(c.executable);
                     const Subjects none;
                     const auto& subjects = review ? review->confirmed : none;
                     const auto result =
-                        create ? library_.Add(title.toStdString(), edition, program, c.steam_app_id, subjects)
+                        create ? library_.Add(title.toStdString(), edition.toStdString(), program,
+                                              c.steam_app_id, subjects)
                                : library_.Install(destination->currentData().toString().toStdString(),
-                                                  edition, program,
+                                                  edition.toStdString(), program,
                                                   destination->currentData(Qt::UserRole + 1).toLongLong(),
                                                   c.steam_app_id, subjects);
                     if (const auto* error = std::get_if<Error>(&result))
@@ -743,12 +838,12 @@ void LibraryWindow::Scan(const QString& root)
                     if (create)
                     {
                         ++added;
-                        target.addItem(QString::fromStdString(game.title + "  ·  " + game.id),
-                                       QString::fromStdString(game.id));
+                        target.addItem(TargetLabel(game), QString::fromStdString(game.id));
                     }
                     else
                     {
                         ++linked;
+                        target.setItemText(destination->currentIndex(), TargetLabel(game));
                     }
                     target.setItemData(create ? target.count() - 1 : destination->currentIndex(),
                                        static_cast<qlonglong>(game.revision), Qt::UserRole + 1);

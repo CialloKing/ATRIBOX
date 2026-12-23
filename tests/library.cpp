@@ -662,6 +662,37 @@ void CheckLibrary(const fs::path& root)
     Require(std::get<Error>(Launch(library, second.id, preview)).exit_code == 4, "ambiguous launch");
 #endif
 }
+void CheckSteam(const fs::path& root)
+{
+    Library library(root / "steam.db");
+    const auto main = root / "main" / "steamapps";
+    const auto extra = root / "extra" / "steamapps";
+    const auto folder = extra / "common" / "story";
+    const auto exe = folder / "bin" / "start.exe";
+    fs::create_directories(main);
+    fs::create_directories(exe.parent_path());
+    std::ofstream(exe) << "fixture";
+    std::ofstream(folder / "other.exe") << "fixture";
+    std::ofstream(main / "libraryfolders.vdf")
+        << R"("libraryfolders" { "1" { "path" )" << Json(Utf8(extra.parent_path())).dump() << " } }";
+    const auto manifest = extra / "appmanifest_42.acf";
+    std::ofstream(manifest) << R"("AppState" { "appid" "42" "installdir" "story" "StateFlags" "4" })";
+    ScanOptions scan;
+    scan.root = main;
+    scan.steam = true;
+    Require(Value(Discover(library, scan)).candidates.empty(), "Steam scan exceeded selected root");
+    scan.all_steam_libraries = true;
+    const auto first = Value(Discover(library, scan)).candidates;
+    Require(first.size() == 1 && first.front().programs.size() == 2 && !fs::exists(library.File()),
+            "Steam programs must be grouped by AppID without writes");
+    const auto game = Value(library.Add("renamed", "edition", exe, "42"));
+    fs::remove(exe);
+    const auto moved = Value(Discover(library, scan)).candidates.at(0);
+    Require(moved.Registered() && moved.installation_id.empty() && moved.steam_games.at(0) == game.id &&
+                moved.steam_installations.at(0) == game.editions.at(0).installations.at(0).id,
+            "Steam rescan lost binding when the executable moved");
+}
+
 void CheckMetadata(const fs::path& root)
 {
     const auto file = root / "sources" / "atri.db";
@@ -1115,6 +1146,7 @@ int main()
     try
     {
         CheckLibrary(root);
+        CheckSteam(root);
 #ifdef _WIN32
         CheckPresets(root);
 #endif

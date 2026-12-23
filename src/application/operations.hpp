@@ -26,7 +26,7 @@ inline const Operation* FindOperation(std::string_view id)
         Operation("game.unlink", "解除指定本机安装关联及其配置，保留文件、版本和历史", "approval"),
         Operation("game.remove", "移出游戏库，保留磁盘文件", "approval"),
         Operation("game.launch", "预览或确认启动本机已登记的程序", "approval"),
-        Operation("library.scan", "只读扫描指定位置，按目录返回待确认的作品和可选程序", "read"),
+        Operation("library.scan", "只读扫描指定位置，按目录或 Steam AppID 返回候选作品和程序", "read"),
         Operation("metadata.show", "离线查看来源、锁定和有效字段", "read"),
         Operation("review.show", "读取个人记录", "read"),
         Operation("save.list", "查看版本的快照时间线", "read"),

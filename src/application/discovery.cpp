@@ -122,13 +122,14 @@ bool Auxiliary(const std::string& name)
     return false;
 }
 
-std::vector<Candidate> GroupByFolder(std::vector<Candidate> programs)
+std::vector<Candidate> GroupPrograms(std::vector<Candidate> programs)
 {
     std::map<std::string, std::size_t> folders;
     std::vector<Candidate> groups;
     for (auto& item : programs)
     {
-        const auto key = storage::PathKey(FromUtf8(item.executable).parent_path());
+        const auto key = item.steam_app_id.empty() ? storage::PathKey(FromUtf8(item.executable).parent_path())
+                                                   : item.steam_app_id;
         const auto [it, added] = folders.try_emplace(key, groups.size());
         if (added)
         {
@@ -137,7 +138,18 @@ std::vector<Candidate> GroupByFolder(std::vector<Candidate> programs)
         auto& group = groups[it->second];
         group.programs.push_back(item.executable);
         // 程序已按评分排序。复扫时优先显示已登记的程序，避免备用启动器变成新作品。
-        if (added || (group.installation_id.empty() && !item.installation_id.empty()))
+        const auto priority = [](const Candidate& candidate)
+        {
+            if (candidate.installation_id.empty())
+            {
+                return 0;
+            }
+            return std::ranges::find(candidate.steam_installations, candidate.installation_id) !=
+                           candidate.steam_installations.end()
+                       ? 2
+                       : 1;
+        };
+        if (added || priority(item) > priority(group))
         {
             item.programs = std::move(group.programs);
             group = std::move(item);
@@ -159,7 +171,24 @@ class Scanner
                            "SELECT path_key FROM tracked_programs WHERE installation_id IN private_ids");
             while (paths.Step())
             {
-                seen_.insert(paths.Text(0));
+                privatePaths_.insert(paths.Text(0));
+            }
+            if (options_.steam)
+            {
+                auto hidden = db.Prepare("SELECT app_id FROM steam_apps WHERE installation_id IN private_ids "
+                                         "UNION ALL SELECT external_id FROM external_ids "
+                                         "WHERE source='steam' AND game_id IN private_ids");
+                while (hidden.Step())
+                {
+                    privateApps_.insert(hidden.Text(0));
+                }
+                auto stores = db.Prepare("SELECT external_id,game_id FROM external_ids "
+                                         "JOIN accessible_games ON game_id=id "
+                                         "WHERE source='steam' AND deleted_at IS NULL");
+                while (stores.Step())
+                {
+                    steamGames_[stores.Text(0)].insert(stores.Text(1));
+                }
             }
         }
         for (const auto& game : games)
@@ -170,6 +199,11 @@ class Scanner
                 for (const auto& installed : edition.installations)
                 {
                     installed_[storage::PathKey(FromUtf8(installed.executable))] = installed.id;
+                    if (options_.steam && !installed.steam_app_id.empty())
+                    {
+                        steamGames_[installed.steam_app_id].insert(game.id);
+                        steamInstallations_[installed.steam_app_id].push_back(installed.id);
+                    }
                 }
             }
         }
@@ -243,11 +277,16 @@ class Scanner
         std::ranges::sort(result_.candidates,
                           [](const Candidate& a, const Candidate& b)
                           {
-                              return a.score != b.score ? a.score > b.score : a.executable < b.executable;
+                              if (a.score != b.score)
+                              {
+                                  return a.score > b.score;
+                              }
+                              return a.executable != b.executable ? a.executable < b.executable
+                                                                  : a.steam_app_id < b.steam_app_id;
                           });
         if (!single)
         {
-            result_.candidates = GroupByFolder(std::move(result_.candidates));
+            result_.candidates = GroupPrograms(std::move(result_.candidates));
         }
         return std::move(result_);
     }
@@ -273,6 +312,12 @@ class Scanner
 
     void Match(Candidate& item)
     {
+        if (!item.steam_app_id.empty())
+        {
+            const auto& games = steamGames_[item.steam_app_id];
+            item.steam_games.assign(games.begin(), games.end());
+            item.steam_installations = steamInstallations_[item.steam_app_id];
+        }
         if (const auto found = titles_.find(FoldAscii(item.title)); found != titles_.end())
         {
             item.matching_games = found->second;
@@ -283,7 +328,7 @@ class Scanner
                  const fs::path& selected = {})
     {
         const auto key = storage::PathKey(path);
-        if (!seen_.insert(key).second)
+        if (privatePaths_.contains(key) || !seen_.emplace(app, key).second)
         {
             return;
         }
@@ -414,9 +459,11 @@ class Scanner
                      [&]
                      {
                          const auto app = steam::ReadApp(file);
-                         if (app)
+                         if (app && !privateApps_.contains(app->id))
                          {
-                             Walk(app->folder, options_.depth, app->title, app->id);
+                             const auto title =
+                                 app->title.empty() ? Utf8(app->folder.filename()) : app->title;
+                             Walk(app->folder, options_.depth, title, app->id);
                          }
                          return app.has_value();
                      });
@@ -471,7 +518,10 @@ class Scanner
     fs::path gameFolder_;
     std::map<std::string, std::string> installed_;
     std::map<std::string, std::vector<std::string>> titles_;
-    std::set<std::string> seen_;
+    std::map<std::string, std::set<std::string>> steamGames_;
+    std::map<std::string, std::vector<std::string>> steamInstallations_;
+    std::set<std::string> privatePaths_, privateApps_;
+    std::set<std::pair<std::string, std::string>> seen_;
 };
 
 Result<ScanResult> Scan(const Library& library, const ScanOptions& options, bool single,

@@ -237,6 +237,8 @@ void Filter(const Identity& user, const std::string& op, Json& data)
             {
                 row.erase("matching_games");
                 row.erase("installation_id");
+                row.erase("steam_games");
+                row.erase("steam_installations");
             }
         }
     }

@@ -129,7 +129,7 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
-扫描返回 `candidates`、`skipped` 和 `steam_libraries`。每个候选对应一个完整的程序所在目录。`programs` 按评分列出该目录的程序路径，`executable` 是用于预览的建议程序，优先显示已登记的程序。`installation_id` 非空表示已登记，`matching_games` 只列同名作品 ID。
+扫描返回 `candidates`、`skipped` 和 `steam_libraries`。普通扫描按程序所在目录分组，Steam 扫描按 `steam_app_id` 分组。`programs` 按评分列出一组程序路径，`executable` 是用于预览的建议程序，优先显示已登记的程序。`installation_id` 表示程序路径已登记，`matching_games` 只列同名作品 ID。Steam 候选另有按 AppID 匹配的 `steam_games`（商店资料或本机登记的作品 ID）和 `steam_installations`（安装实例 ID）。后者非空时保留原绑定，即使程序移动也不要重复登记，应先核对是否需要 `game relocate`。
 
 `game unlink` 的 `unlink` 字段列出将随实例移除的启动方案数、跟踪程序数、存档规则修订（0 表示无规则）和待重试传输数。Steam 启动关联也会解除。文件、版本、会话和快照保留。游戏运行、启动交接、相关会话或自动备份未结束、版本有待恢复操作时，先处理这些操作再解绑。重新登记同名版本可继续查看原快照。
 

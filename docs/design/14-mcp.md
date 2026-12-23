@@ -32,7 +32,7 @@
 
 未设置令牌时提供本机只读查询，包括作品、离线资料、会话、快照列表和本地基础诊断。作品详情省略程序路径。若只允许读取部分作品，请由宿主配置[限定作品的授权](15-agent.md)。设置 `ATRIBOX_AGENT_TOKEN` 后只提供授权清单中的操作，不叠加默认权限。令牌无效、撤销或到期后拒绝请求。客户端无法通过参数改变身份、档案或权限。授权管理、凭据配置和密钥操作不提供 MCP 工具。
 
-经授权的 `library_scan` 仅扫描授权范围内的目录。启用 `steam` 也只读指定库，助手无法启用跨库扫描或取得清单中的其他库路径。每个程序所在目录返回一个候选，包含本地识别的建议标题和路径数组 `programs`。多个程序由用户指定一个，`executable` 只供预览。扫描不会自动联网或创建作品。单独扫描程序或快捷方式请使用桌面或档案所有者 CLI。`game_add` 仍需传入确认后的标题。
+经授权的 `library_scan` 仅扫描授权范围内的目录。启用 `steam` 也只读指定库，助手无法启用跨库扫描或取得清单中的其他库路径。普通扫描按目录、Steam 按 AppID 返回一个候选。`steam_games` 给出作品建议，`steam_installations` 列出现有安装实例。只授权单部作品时省略关联 ID。每个候选包含本地识别的建议标题和路径数组 `programs`。多个程序由用户指定一个，`executable` 只供预览。扫描不会自动联网或创建作品。单独扫描程序或快捷方式请使用桌面或档案所有者 CLI。`game_add` 仍需传入确认后的标题。
 
 `metadata_show` 仅查询本地资料。联网搜索需要授权 `metadata.search`。从 `tools/list` 中 `metadata_search` 的 `inputSchema.properties.source.enum` 读取已注册来源。选择 `erogamescape` 时，查询发送到 NextMoe，返回目录标题和批评空间评分。`touchgal` 需要宿主预先[配置个人令牌](13-cli.md)，不要把凭据作为工具参数。关联和刷新分别需要 `metadata.bind` 和 `metadata.refresh` 权限，按敏感操作流程预览和确认。`metadata_refresh` 可指定 `field`，候选及审批只含该字段的更新，缺项返回 `SOURCE_FIELD_MISSING`。
 

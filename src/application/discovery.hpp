@@ -26,9 +26,17 @@ struct Candidate
     int score = 0;
     std::string installation_id;
     std::vector<std::string> matching_games;
+    // AppID 的作品建议可来自商店资料。只有已登记的本机安装实例拥有启动权限。
+    std::vector<std::string> steam_games;
+    std::vector<std::string> steam_installations;
     std::vector<std::string> suggested_titles;
-    // 整库扫描按目录列出全部程序。executable 仅用于预览，不代表用户已选择。
+    // 普通扫描按目录、Steam 扫描按 AppID 列出程序。executable 仅用于预览。
     std::vector<std::string> programs;
+
+    bool Registered() const
+    {
+        return !installation_id.empty() || !steam_installations.empty();
+    }
 };
 
 struct ScanResult

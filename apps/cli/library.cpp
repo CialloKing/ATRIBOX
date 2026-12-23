@@ -406,6 +406,11 @@ struct Options : std::enable_shared_from_this<Options>
                 item["executable"] = candidate.executable;
                 item["programs"] = candidate.programs;
                 item["steam_app_id"] = candidate.steam_app_id;
+                if (!candidate.steam_app_id.empty())
+                {
+                    item["steam_games"] = candidate.steam_games;
+                    item["steam_installations"] = candidate.steam_installations;
+                }
                 item["installation_id"] = candidate.installation_id;
                 item["engine"] = candidate.engine;
                 item["reason"] = candidate.reason;
