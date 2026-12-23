@@ -154,7 +154,7 @@ Windows 10 x64（19045）、MSVC、Qt 6.12.0。无 Qt 预设 5/5，桌面预设 
 
 两端安装的 CLI 均报告应用 1.0.0 和数据库结构标识 221090375。核对清单时发现 Linux 也列出了依赖 Windows 进程检查的存档恢复、续办与回滚操作。后续修正了注册条件，并在 `cli.contract` 按平台核对。数据库恢复到新档案与存档覆盖是两项独立操作。
 
-2026-12-23，提交 `31a3ed2` 的 Windows、Linux 和 macOS [桌面构建](https://github.com/CialloKing/ATRIBOX/actions/runs/51272211160)和[无界面构建](https://github.com/CialloKing/ATRIBOX/actions/runs/51272293133)均通过，Windows 与 Linux 双向交换样本通过。GitHub 托管的 macOS ARM64 运行器容量不足，无界面任务首次排队超时，重试后通过。此后暂时停用 macOS CI，暂停发布官方 macOS 二进制包，保留[本地编译预设](17-build-release.md#构建与质量)。
+2026-12-23，提交 `31a3ed2` 的 Windows、Linux 和 macOS [桌面构建](https://github.com/CialloKing/ATRIBOX/actions/runs/51272211160)和[无界面构建](https://github.com/CialloKing/ATRIBOX/actions/runs/51272293133)均通过，Windows 与 Linux 双向交换样本通过。GitHub 托管的 macOS ARM64 运行器容量不足，无界面任务首次排队超时，重试后通过。此后 macOS CI 改为仅在手动勾选 `macos` 时运行，暂停发布官方 macOS 二进制包，保留[本地编译预设](17-build-release.md#构建与质量)。
 
 构建机已装开发工具。干净 Windows 10/11、Windows 10 1809、系统菜单实际交互、登录启动和真实线上升级仍待实测。手动打包仅归档 CI 候选包，未发布版本。
 

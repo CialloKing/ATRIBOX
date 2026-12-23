@@ -6,7 +6,7 @@
 
 **P9 · 1.0.0 候选版**　[产品规格](docs/spec.md) · [GitHub Issue #1](https://github.com/CialloKing/ATRIBOX/issues/1) · [路线图](ROADMAP.md) · [English](README.en.md)
 
-**macOS**　GitHub 托管的 macOS ARM64 运行器容量不足，任务曾排队超时。因此，项目暂时停用 macOS CI，暂停发布官方 macOS 二进制包。Apple Silicon 用户可[从源码编译](#linux-和-macos-桌面)桌面版或无界面版。
+**macOS**　GitHub 托管的 macOS ARM64 运行器容量不足，任务曾排队超时，因此 macOS CI 默认关闭，仅在手动勾选 `macos` 时运行。官方 macOS 二进制包仍暂停发布。Apple Silicon 用户可[从源码编译](#linux-和-macos-桌面)桌面版或无界面版。
 
 Qt 桌面和 CLI 共用离线游戏库。可以发现本机程序和 Steam 安装，登记多版本与安装实例，按标题、别名、标签或状态查找作品。桌面提供封面墙、列表、分栏、命令面板和存档快照时间线。Windows 独立后台负责进程计时、目录监听与自动备份。支持私人 Git、本地目录、SMB、WebDAV、S3 和 SFTP。非 Git 目标可选客户端加密和游戏本体增量传输。CLI 可独立管理档案，提供本地 MCP、按范围授权、批量任务和脱敏审计。
 
@@ -47,7 +47,9 @@ cmake --install build/windows-desktop --prefix build/stage-desktop
 
 Linux 和 macOS 使用对应桌面预设的构建目录。两种安装复用同一批核心和 CLI 二进制，无界面目录不包含 Qt。Linux 和 macOS 的桌面开发安装仍需保留 vcpkg 安装树。
 
-CI 只在 Windows 和 Linux 上运行。每次推送或提交 PR 时，两端各构建一次桌面预设并检查两种安装结果。每周和手动勾选 `headless` 时单独验证无 Qt 构建。默认手动运行还会生成并验收 Windows 候选包。
+CI 默认验证 Windows 和 Linux。每次推送或提交 PR 时，两端各构建一次桌面预设并检查两种安装结果。每周单独验证无 Qt 构建。
+
+手动运行工作流时，勾选 `macos` 可额外验证 macOS ARM64。勾选 `headless` 时，所有选中的平台只验证无 Qt 构建。未勾选 `headless` 时会验证桌面构建，并生成和验收 Windows 候选包。
 
 ## Linux 和 macOS 桌面
 
