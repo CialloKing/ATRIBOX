@@ -456,6 +456,7 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
                 for (const auto& item : matches)
                 {
                     auto* row = new QListWidgetItem(SaveCandidateLabel(item), &list);
+                    row->setToolTip(row->text().toHtmlEscaped());
                     row->setCheckState(Qt::Unchecked);
                 }
             }

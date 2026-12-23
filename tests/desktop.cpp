@@ -149,8 +149,8 @@ bool CheckLanguage(const QString& directory)
 #ifdef Q_OS_WIN
 bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& program)
 {
-    const auto folder = directory + "/Progress";
-    const auto slot = folder + "/slot.sav";
+    const auto folder = directory + "/Save_Data";
+    const auto slot = folder + "/save01.dat";
     if (!QDir().mkpath(folder))
     {
         return false;
@@ -193,11 +193,13 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
             else if (action->isEnabled() &&
                      action->text() == Ui("停止并查看", "Stop and review", "停止して確認"))
             {
-                QFile file(slot);
-                if (file.open(QIODevice::WriteOnly))
+                for (const auto& path : {slot, folder + "/save02.dat", folder + "/save03.dat"})
                 {
-                    file.write("save");
-                    file.close();
+                    QFile file(path);
+                    if (file.open(QIODevice::WriteOnly))
+                    {
+                        file.write("save");
+                    }
                 }
                 action->click();
             }
@@ -208,7 +210,7 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
             else if (list->isEnabled())
             {
                 auto* path = dialog->findChild<QLineEdit*>();
-                if (list->count() != 2 || action->isEnabled() || QFileInfo(path->text()) != QFileInfo(folder))
+                if (list->count() != 4 || action->isEnabled() || QFileInfo(path->text()) != QFileInfo(folder))
                 {
                     dialog->close();
                     return;
@@ -218,7 +220,10 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
                 group->setCheckState(Qt::Checked);
                 file->setCheckState(Qt::Checked);
                 list->setCurrentRow(1);
-                reviewed = group->checkState() == Qt::Unchecked && action->isEnabled() &&
+                const auto high = Ui("置信度高", "High confidence", "信頼度 高");
+                reviewed = group->text().contains(high) && file->text().contains(high) &&
+                           group->text().contains(Ui("写入进程未知", "Writer unknown", "書き込み元不明")) &&
+                           group->checkState() == Qt::Unchecked && action->isEnabled() &&
                            QFileInfo(path->text()) == QFileInfo(slot);
                 group->setCheckState(Qt::Checked);
                 reviewed = reviewed && file->checkState() == Qt::Unchecked;
@@ -231,7 +236,7 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
     child.closeWriteChannel();
     auto* roots = rules.findChild<QListWidget*>("saveRoots");
     return child.waitForFinished(3000) && reviewed && roots->count() == 2 &&
-           roots->item(1)->text().endsWith("Progress");
+           roots->item(1)->text().endsWith("Save_Data");
 }
 #endif
 

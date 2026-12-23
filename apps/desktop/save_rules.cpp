@@ -66,18 +66,28 @@ QString SaveCandidateLabel(const Json& item)
                           : category == "screenshot" ? Ui("截图", "Screenshot", "スクリーンショット")
                           : category == "settings"   ? Ui("机器设置", "Settings", "環境設定")
                                                      : Ui("用途未知", "Unknown", "用途不明");
-    const auto confidence =
-        item.at("confidence") == "medium" ? Ui("中", "Medium", "中") : Ui("低", "Low", "低");
+    const auto& level = item.at("confidence");
+    const auto confidence = level == "confirmed" ? Ui("已确认", "Confirmed", "確認済み")
+                            : level == "high"    ? Ui("置信度高", "High confidence", "信頼度 高")
+                            : level == "medium"  ? Ui("置信度中", "Medium confidence", "信頼度 中")
+                                                 : Ui("置信度低", "Low confidence", "信頼度 低");
+    const auto matched = item.value("matched_save_files", qulonglong(0));
     auto reason = Text(item, "engine") + " · " + Text(item, "evidence");
     if (item.contains("changed_files"))
     {
         const auto count = item.at("changed_files").get<qulonglong>();
-        reason = QString(Ui("依据 %1 个变动文件", count == 1 ? "%1 changed file" : "%1 changed files",
-                            "変更ファイル %1 件から推定"))
-                     .arg(count);
-        if (item.at("source") == "directory")
+        if (matched)
         {
-            reason += Ui(" · 写入进程未知", " · Writer unknown", " · 書き込み元不明");
+            reason = QString(Ui("%2 个变动文件中 %1 个符合存档命名", "%1 of %2 changes match save filenames",
+                                "変更 %2 件中 %1 件がセーブ名に一致"))
+                         .arg(matched)
+                         .arg(count);
+        }
+        else
+        {
+            reason = QString(Ui("依据 %1 个变动文件", count == 1 ? "%1 changed file" : "%1 changed files",
+                                "変更ファイル %1 件から推定"))
+                         .arg(count);
         }
     }
     else if (item.at("source") == "common")
@@ -89,13 +99,19 @@ QString SaveCandidateLabel(const Json& item)
         reason = item.at("evidence") == "created" ? Ui("新建", "Created", "新規")
                                                   : Ui("已修改", "Modified", "変更あり");
     }
-    else if (item.at("source") == "process")
+    if (item.at("source") == "process" || item.at("source") == "directory")
     {
-        reason = Ui("游戏写入或改名", "Game write or rename", "ゲームによる書き込み・名前変更");
+        const auto source =
+            item.at("source") == "process"
+                ? Ui("游戏写入或改名", "Game write or rename", "ゲームによる書き込み・名前変更")
+                : Ui("写入进程未知", "Writer unknown", "書き込み元不明");
+        reason = item.contains("changed_files") ? reason + " · " + source : QString(source);
     }
-    else if (item.at("source") == "directory")
+    if (matched && !item.contains("changed_files"))
     {
-        reason = Ui("写入进程未知", "Writer unknown", "書き込み元不明");
+        reason += QString(Ui(" · 同一存档目录中 %1 个文件名匹配", " · Matching names in save folder (%1)",
+                             " · 同じセーブフォルダーで %1 件の名前が一致"))
+                      .arg(matched);
     }
     const auto& root = item.at("root");
     const auto prefix = category == "registry" ? label : Kind(root) + " · " + label;
@@ -291,8 +307,9 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                 {
                     seen.insert(key);
                     candidates.addItem(SaveCandidateLabel(item));
-                    candidates.setItemData(candidates.count() - 1, Text(item, "location").toHtmlEscaped(),
-                                           Qt::ToolTipRole);
+                    const auto index = candidates.count() - 1;
+                    const auto tip = candidates.itemText(index) + "\n" + Text(item, "location");
+                    candidates.setItemData(index, tip.toHtmlEscaped(), Qt::ToolTipRole);
                     choices.push_back(item.at("root"));
                 }
             }
