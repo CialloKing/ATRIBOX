@@ -118,7 +118,7 @@ jobs:
           if (!(Test-Path -LiteralPath "build/stage-headless/$core" -PathType Leaf)) { throw 'Missing shared core library' }
           $files = Get-ChildItem build/stage-headless -Recurse
           # 保持大小写敏感，避免把 skills/atribox 目录当成 Linux 桌面程序。
-          if ($files | Where-Object { $_.Name -cmatch '^(lib)?Qt[56]|^ATRIBOX(\.exe|\.app)?$|^qt\.conf$|^(platforms|imageformats)$' }) {
+          if ($files | Where-Object { $_.Name -cmatch '^(lib)?Qt[56]|^ATRIBOX(\.exe|\.app)?$|^atribox-monitor\.exe$|^qt\.conf$|^(platforms|imageformats)$' }) {
             throw 'Desktop files in headless installation'
           }
           if ($files | Where-Object Name -Match '-test(\.exe)?$') { throw 'Test executable installed' }
@@ -145,7 +145,7 @@ jobs:
             $app = if ($IsMacOS) { "$desktop/Contents/MacOS/ATRIBOX" } else { $desktop }
             & "./build/stage-desktop/$app" --help
           } else {
-            foreach ($file in 'atribox-cli.exe','atribox-core.dll','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
+            foreach ($file in 'atribox-cli.exe','atribox-core.dll','atribox-monitor.exe','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
               if (!(Test-Path "build/stage-desktop/$file")) { throw "Missing $file" }
             }
             if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
