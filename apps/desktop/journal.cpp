@@ -61,7 +61,7 @@ void LibraryWindow::EditReview()
     const auto& record = std::get<Json>(result);
     QDialog dialog(this);
     dialog.setWindowTitle(Ui("个人评价与笔记", "My review and notes", "個人評価とメモ"));
-    dialog.resize(520, 400);
+    dialog.resize(520, 490);
     QFormLayout form(&dialog);
     form.setContentsMargins(22, 22, 22, 22);
     form.setSpacing(14);
@@ -79,6 +79,12 @@ void LibraryWindow::EditReview()
     tags.setPlaceholderText(Ui("每行一个个人标签", "One tag per line", "タグは1行に1つ"));
     tags.setMaximumHeight(100);
     form.addRow(Ui("个人标签", "My tags", "個人タグ"), &tags);
+    QPlainTextEdit comment(Text(record.at("comment")));
+    comment.setPlaceholderText(Ui("可单独选择同步到 Bangumi，保存时仅写入本机",
+                                  "Saved locally. Can be shared separately with Bangumi.",
+                                  "端末に保存します。別途 Bangumi と同期できます。"));
+    comment.setMaximumHeight(90);
+    form.addRow(Ui("短评", "Comment", "短評"), &comment);
     QPlainTextEdit note(Text(record.at("note")));
     form.addRow(Ui("作品笔记", "Notes", "作品メモ"), &note);
     QDialogButtonBox buttons;
@@ -92,6 +98,7 @@ void LibraryWindow::EditReview()
                 Review review;
                 review.rating = rating.value();
                 review.note = note.toPlainText().toStdString();
+                review.comment = comment.toPlainText().toStdString();
                 for (const auto& tag : tags.toPlainText().split('\n'))
                 {
                     if (!tag.trimmed().isEmpty())

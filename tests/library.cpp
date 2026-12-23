@@ -1014,6 +1014,7 @@ void CheckSessions(const fs::path& root)
     review.tags.emplace_back("珍藏");
     review.tags.emplace_back(" 珍藏 ");
     review.note = "个人笔记";
+    review.comment = "仅短评";
     auto saved = Value(personal.SetPersonal(game.id, Value(library.Show(game.id)).revision, review));
     Subject site("bangumi", "123");
     site.fields["tags"] = "来源标签";
@@ -1022,6 +1023,7 @@ void CheckSessions(const fs::path& root)
     const auto metadata = Value(library.ApplySubject(game.id, site, saved.at("revision"), true));
     const auto reread = Value(Journal(file).Personal(game.id));
     Require(reread.at("rating") == 9 && reread.at("note") == review.note && reread.at("tags").size() == 1 &&
+                reread.at("comment") == review.comment &&
                 Value(personal.Personal(other.id)).at("rating") == 0 &&
                 std::get<Error>(personal.SetPersonal(game.id, saved.at("revision"), Review())).code ==
                     "REVISION_CONFLICT",

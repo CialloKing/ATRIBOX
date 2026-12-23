@@ -26,11 +26,12 @@ Json ReadPersonal(Database& db, const Game& game)
     Json result;
     result["game_id"] = game.id;
     result["revision"] = game.revision;
-    auto review = db.Prepare("SELECT rating,note FROM reviews WHERE game_id=?");
+    auto review = db.Prepare("SELECT rating,note,comment FROM reviews WHERE game_id=?");
     review.Bind(1, game.id);
     const bool saved = review.Step();
     result["rating"] = saved ? review.Number(0) : 0;
     result["note"] = saved ? review.Text(1) : "";
+    result["comment"] = saved ? review.Text(2) : "";
     auto rows = db.Prepare("SELECT tag FROM personal_tags WHERE game_id=? ORDER BY tag");
     rows.Bind(1, game.id);
     auto& tags = result["tags"] = Json::array();
@@ -129,9 +130,10 @@ Result<Journal::Json> Journal::SetPersonal(const std::string& game, std::int64_t
         [&](Database& db)
         {
             if (review.rating < 0 || review.rating > 10 || review.note.size() > 1024 * 1024 ||
-                review.note.find('\0') != std::string::npos)
+                review.note.find('\0') != std::string::npos || review.comment.size() > 1024 * 1024 ||
+                review.comment.find('\0') != std::string::npos)
             {
-                throw Error(2, "INVALID_REVIEW", "请核对个人评分和笔记长度");
+                throw Error(2, "INVALID_REVIEW", "请核对个人评分、短评和笔记长度");
             }
             std::set<std::string> tags;
             for (const auto& value : review.tags)
@@ -142,15 +144,17 @@ Result<Journal::Json> Journal::SetPersonal(const std::string& game, std::int64_t
             auto current = storage::Find(db, game, revision);
             const auto previous = ReadPersonal(db, current);
             if (previous.at("rating") == review.rating && previous.at("note") == review.note &&
-                previous.at("tags") == Json(tags))
+                previous.at("comment") == review.comment && previous.at("tags") == Json(tags))
             {
                 return previous;
             }
-            auto save = db.Prepare("INSERT INTO reviews VALUES(?,?,?) ON CONFLICT(game_id) DO UPDATE SET "
-                                   "rating=excluded.rating,note=excluded.note");
+            auto save = db.Prepare("INSERT INTO reviews(game_id,rating,note,comment) VALUES(?,?,?,?) "
+                                   "ON CONFLICT(game_id) DO UPDATE SET rating=excluded.rating,"
+                                   "note=excluded.note,comment=excluded.comment");
             save.Bind(1, current.id);
             save.Bind(2, review.rating);
             save.Bind(3, review.note);
+            save.Bind(4, review.comment);
             save.Step();
             auto clear = db.Prepare("DELETE FROM personal_tags WHERE game_id=?");
             clear.Bind(1, current.id);

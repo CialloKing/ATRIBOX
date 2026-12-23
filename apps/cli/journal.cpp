@@ -51,7 +51,7 @@ struct ReviewOptions
         {
             return Unwrap(journal.Personal(game));
         }
-        if (!clear && !review.rating && review.tags.empty() && review.note.empty())
+        if (!clear && !review.rating && review.tags.empty() && review.note.empty() && review.comment.empty())
         {
             throw Error(2, "EMPTY_REVIEW", "清空个人记录请明确指定 --clear");
         }
@@ -61,7 +61,7 @@ struct ReviewOptions
 
 void ReviewCommands(CLI::App& app, Command& command)
 {
-    auto* group = app.add_subcommand("review", "作品级个人评分、标签和笔记")->require_subcommand(1, 1);
+    auto* group = app.add_subcommand("review", "作品级个人评分、标签、短评和笔记")->require_subcommand(1, 1);
     auto args = std::make_shared<ReviewOptions>();
     auto* show = AddOperation(group, "show");
     auto* set = group->add_subcommand("set", "完整替换个人记录，未指定的字段将清空");
@@ -72,6 +72,7 @@ void ReviewCommands(CLI::App& app, Command& command)
         ->excludes(clear);
     set->add_option("--tag", args->review.tags, "个人标签，可重复")->excludes(clear);
     set->add_option("--note", args->review.note, "作品笔记")->excludes(clear);
+    set->add_option("--comment", args->review.comment, "作品短评，与私人笔记分开保存")->excludes(clear);
     show->add_option("--game", args->game)->required();
     set->add_option("--game", args->game)->required();
     BindCommand(show, args, command);

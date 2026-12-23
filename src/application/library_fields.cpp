@@ -345,11 +345,12 @@ void ApplyFields(Database& db, const std::string& game, bool create, const Recor
         }
         else if (field == "rating" || field == "note")
         {
-            auto edit =
-                db.Prepare(field == "rating" ? "INSERT INTO reviews VALUES(?,?,'') ON CONFLICT(game_id) DO "
-                                               "UPDATE SET rating=excluded.rating"
-                                             : "INSERT INTO reviews VALUES(?,0,?) ON CONFLICT(game_id) DO "
-                                               "UPDATE SET note=excluded.note");
+            auto edit = db.Prepare(
+                field == "rating"
+                    ? "INSERT INTO reviews(game_id,rating,note) VALUES(?,?,'') ON CONFLICT(game_id) DO "
+                      "UPDATE SET rating=excluded.rating"
+                    : "INSERT INTO reviews(game_id,rating,note) VALUES(?,0,?) ON CONFLICT(game_id) DO "
+                      "UPDATE SET note=excluded.note");
             edit.Bind(1, game);
             if (field == "rating")
             {

@@ -23,7 +23,7 @@
 | session update | --id、--if-revision、--seconds，手工修正已结束会话 |
 | session remove | --id、--if-revision，--dry-run 预览扣除的秒数，--yes 仅本机移除已结束会话。另加 --propagate 才随下次会话上传同步删除 |
 | review show | --game 读取作品级个人记录和当前 revision。rating 为 0 表示未评分 |
-| review set | --game、--if-revision，完整替换个人记录。可传 --rating 1 到 10、多个 --tag 及 --note。省略字段清空，全部清除用 --clear |
+| review set | --game、--if-revision，完整替换个人记录。可传 --rating 1 到 10、多个 --tag、短评 --comment 及独立的作品笔记 --note。省略字段清空，全部清除用 --clear |
 | route list | --game。默认只返回剧透占位，本机所有者可用 --reveal 展开 |
 | route set | --game、--if-revision、--name。提供 --id 时完整替换，可选 --status、--date YYYY-MM-DD、--rating 0 到 10、--note、--snapshot、--spoiler。0 表示未评分，completed 需要 --yes |
 | route remove | --game、--id、--if-revision、--yes。保留关联快照 |

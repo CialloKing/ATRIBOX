@@ -231,7 +231,8 @@ CREATE TABLE private_sync (
 CREATE TABLE reviews (
     game_id TEXT PRIMARY KEY REFERENCES games(id),
     rating INTEGER NOT NULL CHECK(rating BETWEEN 0 AND 10),
-    note TEXT NOT NULL
+    note TEXT NOT NULL,
+    comment TEXT NOT NULL DEFAULT ''
 ) STRICT;
 CREATE TABLE personal_tags (
     game_id TEXT NOT NULL REFERENCES games(id),

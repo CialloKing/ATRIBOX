@@ -11,6 +11,7 @@ struct Review
     int rating = 0;
     std::vector<std::string> tags;
     std::string note;
+    std::string comment;
 };
 
 struct Route
