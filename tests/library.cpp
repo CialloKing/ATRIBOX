@@ -863,6 +863,25 @@ void CheckSaves(const fs::path& root)
     Require(Value(saves.List(receiver)).front().at("shared") &&
                 !Value(saves.ExportRules(receiver)).contains("compatible_editions"),
             "local edition permission missing or exported");
+    const Journal journal(file);
+    const auto picture = Value(journal.Capture(game.id, "\x89PNG\r\n\x1a\nfixture", false));
+    const auto shot = picture.at("id").get<std::string>();
+    const auto original = HashFile(journal.Picture(shot));
+    const auto linked = Value(journal.Link(game.id, picture.at("revision"), shot, id));
+    const auto item = Value(journal.Gallery(game.id)).at("items").front();
+    const auto choices = Value(journal.Snapshots(game.id));
+    Require(item.at("snapshot") == id && item.at("snapshot_available") && !choices.empty() &&
+                Value(saves.List(installation)).back().at("screenshots").at(0) == shot,
+            "missing screenshot or snapshot link");
+    const auto hidden = Value(journal.Mark(game.id, linked.at("revision"), shot, true, false));
+    Require(!Value(journal.Gallery(game.id)).at("items").front().contains("snapshot") &&
+                Value(saves.List(installation)).back().at("screenshots").empty(),
+            "snapshot revealed a spoiler");
+    Value(journal.Link(game.id, hidden.at("revision"), shot, ""));
+    Require(HashFile(journal.Picture(shot)) == original &&
+                Value(journal.Gallery(game.id, true)).at("items").front().at("snapshot") == "" &&
+                Value(journal.Snapshots(game.id)) == choices,
+            "unlink changed image or save");
 }
 
 void CheckDatabaseRecovery(const fs::path& root)

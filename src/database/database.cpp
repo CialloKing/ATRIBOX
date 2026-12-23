@@ -253,12 +253,15 @@ CREATE TABLE routes (
 CREATE TABLE screenshots (
     id TEXT PRIMARY KEY,
     game_id TEXT NOT NULL REFERENCES games(id),
+    snapshot_id TEXT NOT NULL DEFAULT '',
+    digest TEXT NOT NULL CHECK(length(digest)=64),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     spoiler INTEGER NOT NULL DEFAULT 0 CHECK(spoiler IN (0,1)),
     background INTEGER NOT NULL DEFAULT 0 CHECK(background IN (0,1) AND background+spoiler<=1),
     bytes INTEGER NOT NULL CHECK(bytes>0)
 ) STRICT;
 CREATE INDEX gallery ON screenshots(game_id,created_at);
+CREATE INDEX screenshot_links ON screenshots(snapshot_id) WHERE snapshot_id<>'';
 CREATE UNIQUE INDEX single_background ON screenshots(game_id) WHERE background=1;
 
 CREATE VIEW private_ids AS

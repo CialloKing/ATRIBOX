@@ -50,7 +50,7 @@ erDiagram
 | P7 | grants、approvals、receipts、audit、undo、tasks、task_items、events | 保存授权摘要与范围、一次性计划、按身份隔离的回执、脱敏审计、修订保护的撤销前值、逐项任务检查点和事件序号 |
 | P8 | games.hidden、privacy、private_sync、routes、screenshots | 在普通查询前排除隐私作品。口令验证值和逐目标权限分开保存，任务按隐私变更代次复核。笔记随路线记录，标签复用 metadata_fields。快照受外键保护，剧透截图不可作背景 |
 
-`installations.launch_requested` 只记录本机发出的交接请求，不作为运行或计时依据。`sessions.installation_id` 是本机继续游玩的提示，无法确认或解除关联时为空，不写入同步记录。`collections` 保存分类顺序和固定的 favorites 收藏夹，`collection_members` 按分类和作品组成唯一键，成员顺序相互独立。删除分类只级联解除成员关系。`reviews` 和 `personal_tags` 按作品 ID 保存个人评价和去重标签，沿用作品修订。截图本地 PNG 存于档案的 screenshots 目录，桌面偏好存于 desktop.ini。
+`installations.launch_requested` 只记录本机发出的交接请求，不作为运行或计时依据。`sessions.installation_id` 是本机继续游玩的提示，无法确认或解除关联时为空，不写入同步记录。`collections` 保存分类顺序和固定的 favorites 收藏夹，`collection_members` 按分类和作品组成唯一键，成员顺序相互独立。删除分类只级联解除成员关系。`reviews` 和 `personal_tags` 按作品 ID 保存个人评价和去重标签，沿用作品修订。`screenshots.digest` 记录 PNG 字节摘要，`snapshot_id` 为空表示未关联。截图可先于快照取回，因此保留关联 UUID，不用外键阻止快照淘汰。手工关联时确认快照属于同一作品，读取时也按作品限定。截图本地 PNG 存于档案的 screenshots 目录，桌面偏好存于 desktop.ini。
 
 ## 并发与升级
 

@@ -27,6 +27,10 @@ struct JournalOptions
         }
         if (pictures)
         {
+            if (action == "link" || action == "unlink")
+            {
+                return Unwrap(journal.Link(game, revision, route.id, route.snapshot));
+            }
             return Unwrap(journal.Mark(game, revision, route.id, route.spoiler, background));
         }
         return Unwrap(journal.Edit(game, revision, route, action == "remove", confirmed));
@@ -132,6 +136,12 @@ void JournalCommands(CLI::App* group, Command& command, bool pictures)
         mark->add_option("--id", args->route.id)->required();
         mark->add_flag("--background", args->background);
         mark->add_flag("--spoiler", args->route.spoiler);
+        auto* link = group->add_subcommand("link", "关联同一作品的快照");
+        link->add_option("--id", args->route.id)->required();
+        link->add_option("--snapshot", args->route.snapshot)->required();
+        group->add_subcommand("unlink", "只解除快照关联，保留图片和存档")
+            ->add_option("--id", args->route.id)
+            ->required();
     }
     else
     {

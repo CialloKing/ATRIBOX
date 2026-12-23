@@ -255,7 +255,10 @@ Result<Saves::Json> Saves::List(const std::string& installation) const
                                   ORDER BY r.name)
                               FROM snapshot_sync t JOIN remotes r ON r.id=t.remote_id
                              WHERE t.snapshot_id=s.id),e.name,
-                             EXISTS(SELECT 1 FROM snapshot_removals WHERE id=s.id)
+                             EXISTS(SELECT 1 FROM snapshot_removals WHERE id=s.id),
+                             (SELECT json_group_array(p.id ORDER BY p.created_at DESC,p.id)
+                                FROM screenshots p WHERE p.snapshot_id=s.id AND p.snapshot_id<>''
+                                  AND p.game_id=e.game_id AND p.spoiler=0)
                          FROM snapshots s JOIN editions e ON e.id=s.edition_id
                          WHERE s.edition_id=?1 OR s.edition_id IN (SELECT value FROM json_each(?2))
                          ORDER BY s.created_at DESC,s.rowid DESC
@@ -272,6 +275,7 @@ Result<Saves::Json> Saves::List(const std::string& installation) const
                          }
                          item["edition_name"] = rows.Text(2);
                          item["remote_deleted"] = rows.Number(3) != 0;
+                         item["screenshots"] = Json::parse(rows.Text(4));
                          item["shared"] = item.at("edition_id") != scope.edition;
                          if (item.at("shared"))
                          {

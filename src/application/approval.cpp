@@ -290,11 +290,25 @@ void Filter(const Identity& user, const std::string& op, Json& data)
         visible["snapshots"] = std::move(list);
         archive = std::move(visible);
     }
+    const auto& granted = user.scope.at("operations");
+    if (op == "screenshot.list" && std::ranges::find(granted, "save.list") == granted.end())
+    {
+        for (auto& item : data.at("items"))
+        {
+            item.erase("snapshot");
+            item.erase("snapshot_available");
+        }
+    }
     if (op == "save.list")
     {
         const auto target = user.scope.value("remote_id", "");
+        const bool pictures = std::ranges::find(granted, "screenshot.list") != granted.end();
         for (auto& item : data)
         {
+            if (!pictures)
+            {
+                item.erase("screenshots");
+            }
             // 本机保留标志是跨目标汇总，不能泄露未获授权的远端删除。
             item.erase("remote_deleted");
             auto& results = item.at("sync");
