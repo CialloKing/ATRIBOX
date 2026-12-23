@@ -7,6 +7,11 @@
 
 #include <nlohmann/json.hpp>
 
+#ifdef _WIN32
+#include <functional>
+#include <stop_token>
+#endif
+
 namespace atri
 {
 struct RestoreRequest
@@ -27,6 +32,13 @@ class Saves
     ATRIBOX_API explicit Saves(std::filesystem::path database);
     ATRIBOX_API Result<Json> Rules(const std::string& installation, bool detect = false) const;
     ATRIBOX_API Result<Json> Observe(const std::string& installation, const Json& baseline = nullptr) const;
+#ifdef _WIN32
+    ATRIBOX_API Result<Json> MonitorPlan(const std::string& installation, std::int64_t revision) const;
+    // 空目录列表要求进程写入证据。只有用户明确选定目录，才允许按运行时段收集目录变化。
+    ATRIBOX_API Result<Json> Monitor(const std::string& installation, std::int64_t revision,
+                                     const std::vector<std::filesystem::path>& folders, std::stop_token stop,
+                                     const std::function<void()>& ready) const;
+#endif
     ATRIBOX_API Result<Json> ExportRules(const std::string& installation) const;
     ATRIBOX_API Result<Json> PreviewBackup(const std::string& installation) const;
     ATRIBOX_API Result<Json> Backup(const std::string& installation, const std::string& name = "",

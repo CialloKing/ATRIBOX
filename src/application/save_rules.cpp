@@ -20,6 +20,7 @@ namespace
 {
     throw Error(2, "INVALID_SAVE_RULE", "请检查存档根、相对路径、选择器和排除项");
 }
+} // namespace
 
 fs::path BasePath(const Scope& scope, const std::string& name)
 {
@@ -89,6 +90,8 @@ fs::path BasePath(const Scope& scope, const std::string& name)
     throw Error(2, "SAVE_BASE_UNAVAILABLE", "当前系统无法解析此存档根变量");
 }
 
+namespace
+{
 void MakePortable(const Scope& scope, Json& item, std::size_t index)
 {
     // 本机允许手工指定绝对位置。只输出能在另一台设备重新解析的变量和相对选择器。

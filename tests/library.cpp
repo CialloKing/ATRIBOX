@@ -361,6 +361,52 @@ void CheckPresets(const fs::path& root)
             "Steam preset accepted unsupported auxiliary actions");
 }
 
+void CheckSaveMonitor(const fs::path& root)
+{
+    const auto dir = root / "monitor";
+    const auto program = dir / "game" / "start.exe";
+    const auto user = dir / u8"模拟用户";
+    const auto slot = user / "LocalLow" / "Vendor" / "Title" / "slot.sav";
+    CopyExecutable(program);
+    fs::create_directories(slot.parent_path());
+    const Library library(user / "profile" / "atri.db");
+    const auto game = Value(library.Add("监控", "本机", program));
+    const auto installation = game.editions.front().installations.front().id;
+    const Saves saves(library.File());
+    std::stop_source stop;
+    const auto child = Value(StartProcess(
+        program, {"--save", Utf8(slot), Utf8(user / "profile" / "private.sav")}, dir, {}, false));
+    const auto ready = [&]
+    {
+        std::ofstream(dir / "unrelated.sav") << "other process";
+        std::ofstream(dir / "go") << "ready";
+    };
+    auto result = saves.Monitor(installation, game.revision, {}, stop.get_token(), ready);
+    const auto* error = std::get_if<Error>(&result);
+    const bool fallback = error && error->code == "FILE_TRACE_DENIED";
+    if (fallback)
+    {
+        std::cerr << "ETW unavailable for this user. Testing directory notifications.\n";
+        result = saves.Monitor(installation, game.revision, {user}, stop.get_token(), ready);
+    }
+    if (std::holds_alternative<Error>(result))
+    {
+        StopProcess(child.process);
+    }
+    const auto candidates = Value(std::move(result)).at("candidates");
+    Require(!ProcessMatches(child.process) && candidates.size() == 1 &&
+                candidates.front().at("source") == (fallback ? "directory" : "process") &&
+                candidates.front().at("location") == Utf8(slot) &&
+                candidates.front().at("root").at("base") == "absolute" &&
+                Value(saves.Rules(installation)).at("rules").is_null(),
+            "external save monitor");
+    stop.request_stop();
+    Require(
+        std::get<Error>(saves.Monitor(installation, game.revision, {user}, stop.get_token(), ready)).code ==
+            "CANCELLED",
+        "monitor cancellation");
+}
+
 int Fixture(int argc, wchar_t** wideArgv)
 {
     std::vector<std::string> converted;
@@ -373,6 +419,22 @@ int Fixture(int argc, wchar_t** wideArgv)
     {
         return converted.at(static_cast<std::size_t>(index));
     };
+    if (argc == 4 && arg(1) == "--save")
+    {
+        for (int i = 0; i < 250; ++i)
+        {
+            if (fs::exists("go"))
+            {
+                const auto slot = FromUtf8(arg(2));
+                std::ofstream(slot) << "first";
+                std::ofstream(slot) << "updated";
+                std::ofstream(FromUtf8(arg(3))) << "private";
+                return 0;
+            }
+            Sleep(20);
+        }
+        return 93;
+    }
     if (argc == 3 && arg(1) == "--rewrite")
     {
         std::ofstream output(FromUtf8(arg(2)), std::ios::binary | std::ios::trunc);
@@ -1179,6 +1241,7 @@ int main()
         CheckSteam(root);
 #ifdef _WIN32
         CheckPresets(root);
+        CheckSaveMonitor(root);
 #endif
         CheckMetadata(root);
         CheckSessions(root);

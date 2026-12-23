@@ -1,0 +1,32 @@
+#pragma once
+
+#include "application/sessions.hpp"
+#include "platform/windows.hpp"
+
+#include <atomic>
+#include <functional>
+#include <stop_token>
+
+namespace atri::win
+{
+using GameProcesses = std::map<DWORD, Handle>;
+GameProcesses OpenGames(const Targets& targets);
+
+struct FileActivity
+{
+    const Targets& targets;
+    std::stop_token stop;
+    std::function<void()> ready;
+    GameProcesses processes;
+    std::set<std::filesystem::path> paths;
+    std::atomic_bool incomplete = false;
+    ULONGLONG deadline = 0;
+
+    void Attach();
+    bool Active();
+    void Record(const std::filesystem::path& path);
+};
+
+void TraceWrites(FileActivity& activity);
+void WatchChanges(FileActivity& activity, const std::vector<std::filesystem::path>& folders);
+} // namespace atri::win

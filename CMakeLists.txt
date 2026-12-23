@@ -148,9 +148,10 @@ install(TARGETS atribox-core
     RUNTIME DESTINATION . COMPONENT Headless
     LIBRARY DESTINATION . COMPONENT Headless)
 if(WIN32)
-    target_link_libraries(atribox-core PRIVATE winhttp version crypt32)
+    target_link_libraries(atribox-core PRIVATE winhttp version crypt32 advapi32 tdh)
     target_sources(atribox-core PRIVATE src/application/launch_windows.cpp src/application/presets_windows.cpp
                                         src/platform/process_windows.cpp
+                                        src/platform/file_monitor_windows.cpp src/platform/file_trace_windows.cpp
                                         src/platform/registry_windows.cpp
                                         src/application/autosave_windows.cpp
                                         src/application/worker_windows.cpp src/application/watch_windows.cpp)

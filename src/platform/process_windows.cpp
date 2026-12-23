@@ -1,3 +1,4 @@
+#include "platform/file_monitor.hpp"
 #include "platform/process.hpp"
 
 #include "core/path.hpp"
@@ -75,8 +76,10 @@ std::int64_t AwakeMilliseconds()
     return static_cast<std::int64_t>(ticks / 10000);
 }
 
-Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict,
-                                      std::set<std::string>* installations)
+namespace
+{
+Result<ProcessGroups> ScanPrograms(const Targets& targets, bool strict, std::set<std::string>* installations,
+                                   win::GameProcesses* handles)
 {
     ProcessGroups running;
     if (targets.empty())
@@ -108,8 +111,8 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict,
             {
                 continue;
             }
-            auto process =
-                win::Own(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID));
+            const DWORD access = PROCESS_QUERY_LIMITED_INFORMATION | (handles ? SYNCHRONIZE : 0);
+            auto process = win::Own(OpenProcess(access, FALSE, entry.th32ProcessID));
             DWORD length = static_cast<DWORD>(image.size());
             if (!process || !QueryFullProcessImageNameW(process.get(), 0, image.data(), &length))
             {
@@ -132,6 +135,11 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict,
                     installations->insert(match->second->installation_id);
                 }
                 running[match->second->edition_id].insert(key);
+                if (handles)
+                {
+                    // 交给监控方的是核对过用户和路径的同一个进程，避免重新按 PID 打开。
+                    handles->emplace(entry.th32ProcessID, std::move(process));
+                }
             }
             else if (strict)
             {
@@ -149,6 +157,25 @@ Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict,
         return error;
     }
 }
+} // namespace
+
+Result<ProcessGroups> RunningPrograms(const Targets& targets, bool strict,
+                                      std::set<std::string>* installations)
+{
+    return ScanPrograms(targets, strict, installations, nullptr);
+}
+
+win::GameProcesses win::OpenGames(const Targets& targets)
+{
+    GameProcesses handles;
+    const auto result = ScanPrograms(targets, false, nullptr, &handles);
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        throw *error;
+    }
+    return handles;
+}
+
 namespace
 {
 std::uint64_t Created(HANDLE process)

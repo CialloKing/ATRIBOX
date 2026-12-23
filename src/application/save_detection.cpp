@@ -1,5 +1,9 @@
 #include "application/save_internal.hpp"
 
+#ifdef _WIN32
+#include "platform/file_monitor.hpp"
+#endif
+
 #include <algorithm>
 #include <fstream>
 #include <set>
@@ -89,6 +93,107 @@ fs::path Probe(const fs::path& dir, const std::string& relative)
 }
 
 #ifdef _WIN32
+Scope MonitorScope(Database& db, const fs::path& file, const std::string& installation, std::int64_t revision)
+{
+    auto scope = Load(db, file, installation, false);
+    if (scope.gameRevision != revision)
+    {
+        throw Error(7, "OBSERVATION_CHANGED", "安装实例或作品已变化，请重新打开存档规则");
+    }
+    return scope;
+}
+
+Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::FileActivity& activity,
+                       const std::vector<fs::path>& folders)
+{
+    const auto profile = fs::canonical(file).parent_path();
+    const auto dir = scope.executable.parent_path();
+    std::set<std::string> seen{PathKey(scope.executable)};
+    for (const auto& target : activity.targets)
+    {
+        seen.insert(PathKey(FromUtf8(target.executable)));
+    }
+    const bool exact = folders.empty();
+    Json result;
+    result["incomplete"] = activity.incomplete.load();
+    auto& candidates = result["candidates"] = Json::array();
+    for (const auto& path : activity.paths)
+    {
+        try
+        {
+            if (Contains(profile, path) || !seen.insert(PathKey(path)).second ||
+                Utf8(path.filename()).starts_with('.') ||
+                std::ranges::any_of(scope.roots,
+                                    [&](const Root& root)
+                                    {
+                                        return root.kind != "registry" && Contains(root.location, path);
+                                    }))
+            {
+                continue;
+            }
+            const bool local = Contains(dir, path);
+            auto relative = path;
+            if (local)
+            {
+                relative = path.lexically_relative(dir);
+            }
+            else
+            {
+                for (const auto& folder : folders)
+                {
+                    if (Contains(folder, path))
+                    {
+                        relative = path.lexically_relative(folder);
+                        break;
+                    }
+                }
+            }
+            const auto bytes = relative.generic_u8string();
+            const std::string name(bytes.begin(), bytes.end());
+            const auto category = Category(name);
+            // 目录通知没有进程信息，过滤浏览器缓存等无关变化，保留常见的二进制存档。
+            const auto extension = FoldAscii(Utf8(path.extension()));
+            if (!exact && !local && category != "save" &&
+                !(category == "unknown" &&
+                  (extension == ".dat" || extension == ".bin" || extension == ".ksd" || extension == ".asd" ||
+                   extension == ".lsd")))
+            {
+                continue;
+            }
+            CheckPath(path);
+            if (!fs::is_regular_file(path))
+            {
+                continue;
+            }
+            auto root = Selector(local ? name : Utf8(path), "file");
+            if (!local)
+            {
+                root["base"] = "absolute";
+            }
+            auto item = Candidate(path, root, exact ? "process" : "directory", "windows", category,
+                                  exact ? "write_or_rename" : "changed_while_running");
+            if (!exact)
+            {
+                item["confidence"] = "low";
+            }
+            candidates.push_back(std::move(item));
+        }
+        catch (const Error&)
+        {
+            // 已删除的临时文件、目录联接和不可访问路径不能变成规则。
+        }
+        catch (const fs::filesystem_error&)
+        {
+        }
+    }
+    std::stable_partition(candidates.begin(), candidates.end(),
+                          [](const Json& item)
+                          {
+                              return item.at("category") == "save";
+                          });
+    return result;
+}
+
 void UnityRegistry(const Scope& scope, Json& result)
 {
     const auto dir = scope.executable.parent_path();
@@ -252,6 +357,98 @@ Json Observe(const Scope& scope, const fs::path& file, const Json& before)
     return result;
 }
 } // namespace save
+
+#ifdef _WIN32
+Result<Saves::Json> Saves::MonitorPlan(const std::string& installation, std::int64_t revision) const
+{
+    return save::Apply(file_, Access::Read,
+                       [&](Database& db)
+                       {
+                           const auto scope = save::MonitorScope(db, file_, installation, revision);
+                           Json plan;
+                           auto& programs = plan["programs"] = Json::array();
+                           for (const auto& target : storage::ReadPrograms(db, installation))
+                           {
+                               programs.push_back(target.executable);
+                           }
+                           auto& folders = plan["folders"] = Json::array();
+                           for (const std::string base :
+                                {"game", "documents", "saved_games", "roaming", "local", "steam_userdata"})
+                           {
+                               try
+                               {
+                                   const auto path = save::BasePath(scope, base);
+                                   const auto add = [&](const save::fs::path& folder)
+                                   {
+                                       if (folder != folder.root_path() &&
+                                           !folder.native().starts_with(L"\\") &&
+                                           GetDriveTypeW(folder.root_path().c_str()) != DRIVE_REMOTE)
+                                       {
+                                           CheckPath(folder);
+                                           if (save::fs::is_directory(folder))
+                                           {
+                                               folders.push_back(Utf8(folder));
+                                           }
+                                       }
+                                   };
+                                   add(path);
+                                   if (base == "local")
+                                   {
+                                       add(path.parent_path() / "LocalLow");
+                                   }
+                               }
+                               catch (const Error&)
+                               {
+                                   // 非 Steam 游戏、重定向或缺失的已知目录不阻止进程监控。
+                               }
+                           }
+                           return plan;
+                       });
+}
+
+Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t revision,
+                                   const std::vector<std::filesystem::path>& folders, std::stop_token stop,
+                                   const std::function<void()>& ready) const
+{
+    // 不在等待游戏期间持有数据库或事务。展示结果前再次校验可见性和修订。
+    auto programs = storage::Invoke(file_, Access::Read,
+                                    [&](Database& db)
+                                    {
+                                        save::MonitorScope(db, file_, installation, revision);
+                                        return storage::ReadPrograms(db, installation);
+                                    });
+    if (const auto* error = std::get_if<Error>(&programs))
+    {
+        return *error;
+    }
+    win::FileActivity activity{std::get<Targets>(programs), stop, ready};
+    try
+    {
+        if (folders.empty())
+        {
+            win::TraceWrites(activity);
+        }
+        else
+        {
+            win::WatchChanges(activity, folders);
+        }
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+    return save::Apply(file_, Access::Read,
+                       [&](Database& db)
+                       {
+                           auto scope = save::MonitorScope(db, file_, installation, revision);
+                           if (scope.revision)
+                           {
+                               save::Resolve(scope, file_);
+                           }
+                           return save::MonitorCandidates(scope, file_, activity, folders);
+                       });
+}
+#endif
 
 Result<Saves::Json> Saves::Observe(const std::string& installation, const Json& baseline) const
 {
