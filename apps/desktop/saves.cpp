@@ -403,7 +403,8 @@ void LibraryWindow::ShowSaves(const std::string& initial)
                     // 复用原启动确认、方案审阅和进度检查。弹窗期间切换安装实例时不能启动其他作品。
                     if (programs_->currentData().toString().toStdString() == installation)
                     {
-                        StartGame();
+                        // 监控弹窗已经选择了权限和范围，不能再发起第二次自动监控。
+                        StartGame(false);
                     }
                 };
                 if (read(saves.Rules(installation, true), detected) &&

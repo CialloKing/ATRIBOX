@@ -82,13 +82,14 @@ QString SaveLocations(const Saves::Json& preview)
 }
 
 bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info, const QString& executable,
-                   [[maybe_unused]] const std::function<void()>& launch)
+                   [[maybe_unused]] const std::function<void()>& launch, const Json& selectedRoots)
 {
     const auto installation = info.at("installation_id").get<std::string>();
     const auto revision = info.at("revision").get<std::int64_t>();
     const QDir game = QFileInfo(executable).absoluteDir();
     QDialog dialog(&parent);
     dialog.setWindowTitle(Ui("存档规则", "Save rules", "保存ルール"));
+    dialog.setProperty("libraryReport", true);
     dialog.resize(780, 550);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
@@ -285,6 +286,20 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             roots.push_back(choice);
         }
     };
+    const auto addMonitored = [&](const Json& selected)
+    {
+        if (!selected.empty())
+        {
+            for (const auto& choice : selected)
+            {
+                append(choice);
+            }
+            refresh();
+            hint.setText(Ui("请核对所选文件，预览并保存后生效。", "Review the files, then preview and save.",
+                            "ファイルを確認し、プレビューして保存してください。"));
+        }
+    };
+    addMonitored(selectedRoots);
     QObject::connect(&select, &QPushButton::clicked, &dialog,
                      [&]
                      {
@@ -296,19 +311,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     QObject::connect(&monitor, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         const auto selected =
-                             MonitorSaveFiles(dialog, saves, installation, revision, launch);
-                         if (!selected.empty())
-                         {
-                             for (const auto& choice : selected)
-                             {
-                                 append(choice);
-                             }
-                             refresh();
-                             hint.setText(Ui("请核对所选文件，预览并保存后生效。",
-                                             "Review the files, then preview and save.",
-                                             "ファイルを確認し、プレビューして保存してください。"));
-                         }
+                         addMonitored(MonitorSaveFiles(dialog, saves, installation, revision, launch));
                      });
 #endif
     Json baseline;

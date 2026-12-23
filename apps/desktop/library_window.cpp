@@ -721,7 +721,18 @@ QWidget* LibraryWindow::Details()
     launch_->setProperty("command", "game.launch");
     launch_->setFixedHeight(42);
     layout->addWidget(launch_);
-    connect(launch_, &QPushButton::clicked, this, &LibraryWindow::StartGame);
+    connect(launch_, &QPushButton::clicked, this,
+            [this]
+            {
+                StartGame();
+            });
+#ifdef Q_OS_WIN
+    saveMonitor_ = Button("", "link");
+    saveMonitor_->setObjectName("launchSaveMonitor");
+    saveMonitor_->hide();
+    layout->addWidget(saveMonitor_);
+    connect(saveMonitor_, &QPushButton::clicked, this, &LibraryWindow::ReviewSaveMonitor);
+#endif
     auto* history = new QHBoxLayout;
     auto* sessions = Button(Ui("游玩记录与计时", "Play history", "プレイ履歴"), "link");
     auto* saves = Button(Ui("存档与快照", "Saves", "セーブ"), "link");
@@ -801,6 +812,9 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     {
         if (privacyGeneration_ != *revision)
         {
+#ifdef Q_OS_WIN
+            saveWatches_.clear();
+#endif
             if (auto* menu = tray_.contextMenu())
             {
                 menu->close();
@@ -1325,6 +1339,7 @@ void LibraryWindow::UpdateLaunch()
     }
     launch_->setEnabled(!id.empty() && state_ != RunState::Starting);
 #ifdef Q_OS_WIN
+    UpdateSaveMonitor(id);
     launch_->setText(state_ == RunState::Running
                          ? Ui("运行中 · 切回游戏", "Running · Switch to game", "実行中 · ゲームに戻る")
                      : state_ == RunState::Starting ? Ui("正在启动…", "Starting…", "起動中…")
@@ -1336,7 +1351,7 @@ void LibraryWindow::UpdateLaunch()
 #endif
 }
 
-void LibraryWindow::StartGame()
+void LibraryWindow::StartGame([[maybe_unused]] bool automaticMonitor)
 {
     const auto* game = Current();
     if (!game || !launch_->isEnabled())
@@ -1400,16 +1415,32 @@ void LibraryWindow::StartGame()
         UpdateLaunch();
         return;
     }
+    if (automaticMonitor && settings_.value("autoSaveMonitor", true).toBool())
+    {
+        MonitorLaunch(gameId, request);
+        return;
+    }
 #endif
+    LaunchConfirmed(gameId, request);
+}
+
+void LibraryWindow::LaunchConfirmed(const std::string& gameId, const LaunchRequest& request)
+{
     RunAsync(
         *this,
         [library = library_, gameId, request]
         {
             return Launch(library, gameId, request);
         },
-        [this, id](const Result<LaunchInfo>& result)
+        [this, id = request.installation_id](const Result<LaunchInfo>& result)
         {
             launching_.erase(id);
+#ifdef Q_OS_WIN
+            if (std::holds_alternative<Error>(result))
+            {
+                saveWatches_.erase(id);
+            }
+#endif
             UpdateLaunch();
             if (const auto* error = std::get_if<Error>(&result))
             {

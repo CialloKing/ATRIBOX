@@ -128,6 +128,17 @@ void LibraryWindow::Preferences()
     effects->setDisabled(performance->isChecked());
     connect(performance, &QCheckBox::toggled, effects, &QCheckBox::setDisabled);
 #ifdef Q_OS_WIN
+    option("autoSaveMonitor",
+           Ui("未设置存档位置时，启动游戏自动申请管理员权限监控存档",
+              "Ask for admin access to find saves on launch when no rules are set",
+              "保存先が未設定なら、ゲーム起動時に管理者権限を求めてセーブを監視"),
+           true)
+        ->setToolTip(
+            Ui("仅为 atribox-monitor.exe 申请权限。拒绝授权仍会启动游戏。关闭此项会停止自动监控。",
+               "Only atribox-monitor.exe requests elevation. Declining still starts the game. Turning this "
+               "off stops automatic monitoring.",
+               "管理者権限は atribox-monitor.exe "
+               "のみが要求します。拒否してもゲームは起動します。無効にすると自動監視は終了します。"));
     option("capture", Ui("Ctrl+Alt+F9 截取前台游戏窗口", "Ctrl+Alt+F9 captures the foreground game",
                          "Ctrl+Alt+F9 で手前のゲームを撮影"));
     option("spoiler",
@@ -243,6 +254,10 @@ void LibraryWindow::Preferences()
                 Ui("登录启动设置失败，请检查启动文件夹与已有快捷方式。",
                    "Could not update sign-in launch. Check the Startup folder and shortcut.",
                    "ログオン設定を更新できません。スタートアップフォルダーを確認してください。"));
+        }
+        if (!settings_.value("autoSaveMonitor", true).toBool())
+        {
+            saveWatches_.clear();
         }
 #endif
         Rebuild();

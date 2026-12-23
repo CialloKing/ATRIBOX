@@ -1,7 +1,9 @@
 #include "async.hpp"
+#include "library_window.hpp"
 #include "save_rules.hpp"
 #include "ui.hpp"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDialog>
 #include <QLabel>
@@ -19,8 +21,223 @@
 using namespace atri;
 using Json = Saves::Json;
 
+namespace
+{
+// 等待进程不能占满负责启动游戏的线程池，尤其是只有一个可用线程时。
+QThreadPool& MonitorPool()
+{
+    static QThreadPool pool;
+    return pool;
+}
+} // namespace
+
+struct LibraryWindow::SaveWatch : std::enable_shared_from_this<SaveWatch>
+{
+    std::int64_t revision = 0;
+    std::stop_source stop;
+    std::atomic_bool ready = false;
+    std::optional<Result<Json>> result;
+    bool prompted = false;
+
+    void Start(LibraryWindow& window, const Saves::ProcessMonitor& monitor)
+    {
+        // 不让异步任务持有条目。关闭桌面、锁定隐私或关闭开关会释放条目并停止监控。
+        const auto watch = weak_from_this();
+        RunAsync(
+            window,
+            [monitor, token = stop.get_token(), watch]
+            {
+                return monitor(token,
+                               [watch]
+                               {
+                                   if (auto current = watch.lock())
+                                   {
+                                       current->ready = true;
+                                   }
+                               });
+            },
+            [&window, watch](const Result<Json>& response)
+            {
+                if (auto current = watch.lock())
+                {
+                    current->result = response;
+                    window.UpdateLaunch();
+                }
+            },
+            &MonitorPool());
+    }
+
+    ~SaveWatch()
+    {
+        stop.request_stop();
+    }
+};
+
+void LibraryWindow::MonitorLaunch(const std::string& gameId, const LaunchRequest& request)
+{
+    RunAsync(
+        *this,
+        [saves = Saves(library_.File()), request]
+        {
+            return saves.RequestMonitor(request.installation_id, *request.expected_revision, true);
+        },
+        [this, gameId, request](const Result<Saves::ProcessMonitor>& response)
+        {
+            // 在启动之前开始等待，避免启动后的辅助动作延迟连接。拒绝授权仍按原权限启动。
+            const auto* task = std::get_if<Saves::ProcessMonitor>(&response);
+            if (settings_.value("autoSaveMonitor", true).toBool() && (!task || *task))
+            {
+                auto& entry = saveWatches_[request.installation_id];
+                if (!entry || entry->result)
+                {
+                    entry = std::make_shared<SaveWatch>();
+                    entry->revision = *request.expected_revision;
+                    if (task)
+                    {
+                        entry->Start(*this, *task);
+                    }
+                    else
+                    {
+                        entry->result = std::get<Error>(response);
+                    }
+                    UpdateSaveMonitor(programs_->currentData().toString().toStdString());
+                }
+            }
+            LaunchConfirmed(gameId, request);
+        });
+}
+
+void LibraryWindow::UpdateSaveMonitor(const std::string& installation)
+{
+    const auto found = saveWatches_.find(installation);
+    if (found == saveWatches_.end())
+    {
+        saveMonitor_->hide();
+        return;
+    }
+    auto& watch = *found->second;
+    if (Current() && Current()->revision > watch.revision)
+    {
+        saveWatches_.erase(found);
+        saveMonitor_->hide();
+        return;
+    }
+    saveMonitor_->show();
+    saveMonitor_->setEnabled(true);
+    if (!watch.result)
+    {
+        if (watch.stop.stop_requested())
+        {
+            saveMonitor_->setText(Ui("正在停止存档监控…", "Stopping save monitor…", "監視を停止中…"));
+            saveMonitor_->setEnabled(false);
+        }
+        else
+        {
+            saveMonitor_->setText(watch.ready
+                                      ? Ui("存档监控中 · 停止并查看", "Monitoring saves · Stop and review",
+                                           "セーブ監視中 · 停止して確認")
+                                      : Ui("等待游戏进程 · 取消监控", "Waiting for game · Cancel monitor",
+                                           "ゲーム待機中 · 監視を中止"));
+        }
+        return;
+    }
+    const auto* report = std::get_if<Json>(&*watch.result);
+    if (!report)
+    {
+        saveMonitor_->setText(
+            Ui("未能监控存档 · 查看原因", "Save monitor unavailable · Details", "セーブ監視不可 · 詳細"));
+        return;
+    }
+    const auto count = report->at("candidates").size();
+    if (!count)
+    {
+        saveMonitor_->setText(Ui("未发现存档 · 查看说明", "No save candidates · Details", "候補なし · 詳細"));
+        return;
+    }
+    saveMonitor_->setText(
+        QString(Ui("查看 %1 个存档候选", "Review %1 save candidates", "セーブ候補 %1 件を確認")).arg(count));
+    // 超时收尾时游戏可能还在前台。只在退出或用户主动停止后提示一次，避免打断游玩。
+    if (!watch.prompted && (state_ == RunState::Idle || watch.stop.stop_requested()) &&
+        saveMonitor_->isVisible() && !isMinimized() && !QApplication::activeModalWidget())
+    {
+        watch.prompted = true;
+        QTimer::singleShot(0, saveMonitor_,
+                           [this, installation]
+                           {
+                               if (programs_->currentData().toString().toStdString() == installation &&
+                                   saveMonitor_->isVisible() && !QApplication::activeModalWidget())
+                               {
+                                   ReviewSaveMonitor();
+                               }
+                           });
+    }
+}
+
+void LibraryWindow::ReviewSaveMonitor()
+{
+    const auto id = programs_->currentData().toString().toStdString();
+    const auto found = saveWatches_.find(id);
+    if (found == saveWatches_.end())
+    {
+        return;
+    }
+    const auto watch = found->second;
+    if (!watch->result)
+    {
+        watch->stop.request_stop();
+        if (!watch->ready)
+        {
+            saveWatches_.erase(found);
+        }
+        UpdateSaveMonitor(id);
+        return;
+    }
+    watch->prompted = true;
+    const auto* report = std::get_if<Json>(&*watch->result);
+    if (!report || report->at("candidates").empty())
+    {
+        const auto reason = report ? QString(Ui("本次未发现存档文件。", "No saves were detected.",
+                                                "セーブファイルが見つかりませんでした。"))
+                                   : ErrorText(std::get<Error>(*watch->result));
+        QMessageBox::information(
+            this, Ui("存档监控", "Save monitor", "セーブ監視"),
+            reason + "\n" +
+                Ui("可在“存档与快照 → 存档规则 → 监控游戏进程”中重试或选择目录监听。",
+                   "Retry or watch folders under Saves → Save rules → Monitor game.",
+                   "「セーブ → 保存ルール → ゲームプロセスを監視」で再試行またはフォルダー監視ができます。"));
+        saveWatches_.erase(id);
+        UpdateLaunch();
+        return;
+    }
+    const auto executable = programs_->currentData(Qt::ToolTipRole).toString();
+    const Saves saves(library_.File());
+    const auto selected = MonitorSaveFiles(*this, saves, id, watch->revision, {}, *report);
+    if (selected.empty())
+    {
+        return;
+    }
+    const auto info = saves.Rules(id, true);
+    if (const auto* error = std::get_if<Error>(&info))
+    {
+        Report(*error);
+        return;
+    }
+    const auto& rules = std::get<Json>(info);
+    if (rules.at("revision") != watch->revision || !rules.at("rules").is_null())
+    {
+        saveWatches_.erase(id);
+        Refresh();
+        return;
+    }
+    if (EditSaveRules(*this, saves, rules, executable, {}, selected))
+    {
+        saveWatches_.erase(id);
+        Refresh(rules.at("game_id").get<std::string>(), true);
+    }
+}
+
 Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& installation,
-                      std::int64_t revision, const std::function<void()>& launch)
+                      std::int64_t revision, const std::function<void()>& launch, const Json& previous)
 {
     const auto title = Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視");
     const auto result = saves.MonitorPlan(installation, revision);
@@ -31,6 +248,7 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
     }
     const auto& plan = std::get<Json>(result);
     QDialog dialog(&parent);
+    dialog.setProperty("libraryReport", true);
     dialog.setWindowTitle(title);
     dialog.resize(750, 260);
     auto* layout = new QVBoxLayout(&dialog);
@@ -95,12 +313,12 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
                 ? Ui("勾选要监听的目录。只列出游戏运行期间的疑似存档，其他程序也可能写入这些文件。",
                      "Choose folders to watch during play. Other programs may also write these files.",
                      "監視するフォルダーを選択してください。ほかのプログラムの変更も含まれる場合があります。")
-                : Ui("通过 Windows "
-                     "实时跟踪查找上方程序写入或改名的本机文件。需要系统跟踪权限，不读取文件内容。",
-                     "Find local files written or renamed by the programs above. Requires Windows tracing "
-                     "permission. File contents are not read.",
-                     "上記のプログラムによる書き込みと名前変更を検出します。Windows "
-                     "の追跡権限が必要です。ファイルの内容は読みません。"));
+                : Ui("开始时会为 atribox-monitor.exe "
+                     "申请管理员权限。只跟踪上方程序写入或改名的本机文件，不读取文件内容。",
+                     "Windows will ask for administrator access for atribox-monitor.exe. Only local writes "
+                     "and renames by the listed programs are tracked. File contents are not read.",
+                     "監視開始時に atribox-monitor.exe の管理者権限を要求します。上記のプログラムによる"
+                     "書き込みと名前変更を追跡し、ファイルの内容は読みません。"));
         status.setText(Ui("可连接已运行的游戏。请在显示“监控中”后存档。等待和监控各限 10 分钟。",
                           "You can attach to a running game. Save once Monitoring appears. Waiting and "
                           "monitoring each last up to 10 minutes.",
@@ -118,7 +336,9 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
             }
         }
         dialog.resize(dialog.width(), folders ? 450 : 260);
-        action.setText(Ui("开始监控", "Start monitoring", "監視開始"));
+        action.setText(folders
+                           ? Ui("开始监控", "Start monitoring", "監視開始")
+                           : Ui("申请管理员权限并监控", "Start as administrator", "管理者権限で監視開始"));
         action.setEnabled(true);
         play.setEnabled(true);
         mode.setEnabled(true);
@@ -280,14 +500,30 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
                 action,
                 [saves, installation, revision, folders, token = stop.get_token(), ready]
                 {
-                    return saves.Monitor(installation, revision, folders, token,
-                                         [ready]
-                                         {
-                                             ready->store(true);
-                                         });
+                    const auto attached = [ready]
+                    {
+                        ready->store(true);
+                    };
+                    if (!folders.empty())
+                    {
+                        return saves.Monitor(installation, revision, folders, token, attached);
+                    }
+                    const auto request = saves.RequestMonitor(installation, revision, false);
+                    if (const auto* error = std::get_if<Error>(&request))
+                    {
+                        return Result<Json>(*error);
+                    }
+                    return std::get<Saves::ProcessMonitor>(request)(token, attached);
                 },
-                finished);
+                finished, &MonitorPool());
         });
+    if (!previous.is_null())
+    {
+        // 自动监控已经结束。沿用同一套多选和路径核对，不再次启动跟踪。
+        mode.hide();
+        explanation.hide();
+        finished(previous);
+    }
     Json selected = Json::array();
     if (dialog.exec() == QDialog::Accepted)
     {

@@ -8,6 +8,11 @@
 #include <QSystemTrayIcon>
 #include <QWidget>
 
+#ifdef Q_OS_WIN
+#include <map>
+#include <memory>
+#endif
+
 class QComboBox;
 class QScrollArea;
 class QSplitter;
@@ -124,9 +129,16 @@ class LibraryWindow : public QWidget
     QPushButton* reviewPreset_;
     void AfterLaunch(const std::string& game);
     void ResumeGame(const std::string& id);
+    struct SaveWatch;
+    std::map<std::string, std::shared_ptr<SaveWatch>> saveWatches_;
+    QPushButton* saveMonitor_;
+    void MonitorLaunch(const std::string& gameId, const atri::LaunchRequest& request);
+    void UpdateSaveMonitor(const std::string& installation);
+    void ReviewSaveMonitor();
 #endif
     QPushButton* launch_;
-    void StartGame();
+    void StartGame(bool automaticMonitor = true);
+    void LaunchConfirmed(const std::string& gameId, const atri::LaunchRequest& request);
     void UpdateLaunch();
     std::set<std::string> launching_;
     atri::RunState state_ = atri::RunState::Idle;

@@ -123,6 +123,14 @@ bool CheckLanguage(const QString& directory)
                                             save->text() == (step == 0 ? "保存" : "Save") &&
                                             cancel->text() == (step == 0 ? "取消" : "Cancel") &&
                                             CheckAccounts(*dialog);
+#ifdef Q_OS_WIN
+                               auto* monitor = dialog->findChild<QCheckBox*>("autoSaveMonitor");
+                               translated = translated && monitor && monitor->isChecked() == (step == 0);
+                               if (monitor)
+                               {
+                                   monitor->toggle();
+                               }
+#endif
                                language->setCurrentText(step == 0 ? "English" : "简体中文");
                                (step == 0 ? save : cancel)->click();
                            });
@@ -151,6 +159,7 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
     QTimer tick;
     const auto slot = directory + "/slot.sav";
     bool reviewed = false;
+    bool requested = false, watching = false;
     QObject::connect(&tick, &QTimer::timeout, &rules,
                      [&]
                      {
@@ -158,9 +167,15 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
                          auto* mode = dialog->findChild<QComboBox*>("monitorMode");
                          auto* action = dialog->findChild<QPushButton*>("primary");
                          auto* list = dialog->findChild<QListWidget*>("monitorLocations");
-                         if (mode->currentIndex() == 0)
+                         // 测试程序没有提权入口。失败后只应展示目录清单，不能自行开始监听。
+                         if (!requested)
                          {
-                             mode->setCurrentIndex(1);
+                             requested = true;
+                             action->click();
+                         }
+                         else if (!watching && mode->currentIndex() == 1 && mode->isEnabled())
+                         {
+                             watching = true;
                              for (int i = 0; i < list->count(); ++i)
                              {
                                  auto* item = list->item(i);

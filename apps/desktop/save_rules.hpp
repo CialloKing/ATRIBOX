@@ -9,7 +9,8 @@ class QWidget;
 
 #ifdef Q_OS_WIN
 atri::Saves::Json MonitorSaveFiles(QWidget& parent, const atri::Saves& saves, const std::string& installation,
-                                   std::int64_t revision, const std::function<void()>& launch);
+                                   std::int64_t revision, const std::function<void()>& launch,
+                                   const atri::Saves::Json& report = nullptr);
 void EditBackupOptions(QWidget& parent, const atri::Library& library,
                        const std::vector<atri::EditTarget>& targets);
 #endif
@@ -17,4 +18,5 @@ void EditBackupOptions(QWidget& parent, const atri::Library& library,
 QString SaveCandidateLabel(const atri::Saves::Json& item);
 QString SaveLocations(const atri::Saves::Json& preview);
 bool EditSaveRules(QWidget& parent, const atri::Saves& saves, const atri::Saves::Json& info,
-                   const QString& executable, const std::function<void()>& launch = {});
+                   const QString& executable, const std::function<void()>& launch = {},
+                   const atri::Saves::Json& selectedRoots = atri::Saves::Json::array());
