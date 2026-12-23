@@ -565,7 +565,7 @@ void LibraryWindow::ShowSaves(const std::string& initial)
     connect(&syncButton, &QPushButton::clicked, &dialog,
             [&]
             {
-                ManageSync(dialog, library_.File(), installation, info.at("edition_id"));
+                ManageSync(dialog, library_.File(), installation, info.at("edition_id"), info.at("game_id"));
                 reload();
             });
     connect(&restore, &QPushButton::clicked, &dialog,

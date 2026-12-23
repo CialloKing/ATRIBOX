@@ -1,6 +1,7 @@
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "save_rules.hpp"
+#include "sync.hpp"
 #include "ui.hpp"
 
 #include <QComboBox>
@@ -26,6 +27,7 @@ enum Action
     Leave,
     Tag,
     Untag,
+    SyncOptions,
     BackupOptions
 };
 
@@ -164,6 +166,7 @@ QWidget* LibraryWindow::BatchPanel()
     batchAction_->addItem(Ui("移出分类或收藏夹", "Remove from collection", "分類から外す"));
     batchAction_->addItem(Ui("添加个人标签", "Add personal tag", "個人タグを追加"));
     batchAction_->addItem(Ui("移除个人标签", "Remove personal tag", "個人タグを削除"));
+    batchAction_->addItem(Ui("修改同步策略", "Edit sync settings", "同期設定を変更"));
 #ifdef Q_OS_WIN
     batchAction_->addItem(Ui("修改存档规则", "Edit save rules", "保存ルールを変更"));
 #endif
@@ -198,6 +201,16 @@ void LibraryWindow::EditBatch()
 {
     auto targets = items_->Selection();
     const auto action = batchAction_->currentIndex();
+    if (action == SyncOptions)
+    {
+        std::vector<std::string> games;
+        for (const auto& target : targets)
+        {
+            games.push_back(target.id);
+        }
+        EditSyncRoutes(*this, library_.File(), games);
+        return;
+    }
 #ifdef Q_OS_WIN
     if (action == BackupOptions)
     {

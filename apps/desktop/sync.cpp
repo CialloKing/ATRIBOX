@@ -12,6 +12,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -20,6 +21,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTableWidget>
 #include <QVBoxLayout>
 
 using namespace atri;
@@ -77,6 +79,41 @@ QString PolicyText(const Json& options)
         text += Ui(" · Windows 变更后同步", " · Windows sync on change", " · Windows 変更時に同期");
     }
     return text;
+}
+
+QString ScopeName(const QString& type)
+{
+    if (type == "sessions")
+    {
+        return Ui("仅会话", "Sessions only", "履歴のみ");
+    }
+    if (type == "saves")
+    {
+        return Ui("仅存档", "Saves only", "セーブのみ");
+    }
+    return Ui("会话和存档", "Sessions and saves", "履歴とセーブ");
+}
+
+void AddRanges(QComboBox& direction, QComboBox& scope)
+{
+    for (const auto* mode : {"both", "upload", "download", "disabled"})
+    {
+        direction.addItem(Direction(mode), mode);
+    }
+    for (const auto* type : {"both", "sessions", "saves"})
+    {
+        scope.addItem(ScopeName(type), type);
+    }
+}
+
+QString RouteLabel(const Json& options)
+{
+    auto text = PolicyText(options);
+    if (options.at("trigger") == "inherit")
+    {
+        text += Ui(" · 跟随目标", " · As target", " · 同期先に従う");
+    }
+    return text + " · " + ScopeName(Text(options, "scope"));
 }
 
 QString TransferStatus(const Json& target)
@@ -170,14 +207,7 @@ struct PolicyFields
     {
         keep.setRange(1, 10000);
         keep.setValue(3);
-        const QStringList modes = QStringList() << "both" << "upload" << "download" << "disabled";
-        for (const auto& mode : modes)
-        {
-            direction.addItem(Direction(mode), mode);
-        }
-        scope.addItem(Ui("会话和存档", "Sessions and saves", "履歴とセーブ"), "both");
-        scope.addItem(Ui("仅会话", "Sessions only", "履歴のみ"), "sessions");
-        scope.addItem(Ui("仅存档", "Saves only", "セーブのみ"), "saves");
+        AddRanges(direction, scope);
         trigger.setObjectName("syncTrigger");
         trigger.addItem(Ui("允许手动批量重试", "Allow manual batch retries", "手動で一括再試行"), "normal");
         trigger.addItem(Ui("仅指名本目标时重试", "Only when selected", "指定時のみ再試行"), "manual");
@@ -672,8 +702,173 @@ bool Approve(QWidget& parent, const Json& preview)
 }
 } // namespace
 
+void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const std::vector<std::string>& games,
+                    const std::string& selected)
+{
+    Sync service(file);
+    Json targets;
+    if (!Read(parent, service.List(), targets))
+    {
+        return;
+    }
+    QDialog dialog(&parent);
+    dialog.setProperty("libraryReport", true);
+    dialog.setWindowTitle(Ui("作品同步策略", "Game sync settings", "作品ごとの同期設定"));
+    dialog.resize(1020, 490);
+    QVBoxLayout layout(&dialog);
+    QLabel hint(
+        Ui("仅限制所选作品的会话和存档。目标与作品允许的范围没有交集时停用同步。修改后已有待办转为手动。",
+           "Limit sessions and saves for the selected games. Incompatible settings disable sync. Existing "
+           "transfers switch to manual after changes.",
+           "選択した作品の履歴とセーブを制限します。許可範囲が重ならない場合は同期を停止し、変更後は待機中の"
+           "転送を手動にします。"));
+    hint.setWordWrap(true);
+    layout.addWidget(&hint);
+    QFormLayout form;
+    QComboBox target, direction, scope, trigger;
+    target.setObjectName("routeTarget");
+    target.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    target.setMinimumContentsLength(12);
+    for (const auto& remote : targets)
+    {
+        if (remote.at("kind") != "git" && (selected.empty() || remote.at("name") == selected))
+        {
+            target.addItem(Text(remote, "name") + "    ·    " + RouteLabel(remote.at("options")),
+                           Text(remote, "name"));
+        }
+    }
+    if (!target.count())
+    {
+        QMessageBox::information(&parent, dialog.windowTitle(),
+                                 Ui("请先添加标准存储目标。", "Add a standard storage target first.",
+                                    "先に標準ストレージの同期先を追加してください。"));
+        return;
+    }
+    form.addRow(Ui("同步目标", "Target", "同期先"), &target);
+    direction.setObjectName("routeDirection");
+    scope.setObjectName("routeScope");
+    trigger.setObjectName("routeTrigger");
+    for (auto* box : {&direction, &scope, &trigger})
+    {
+        box->addItem(Ui("保持原值", "No change", "変更しない"), "");
+    }
+    AddRanges(direction, scope);
+    trigger.addItem(Ui("跟随目标", "Follow target", "同期先に従う"), "inherit");
+    trigger.addItem(Ui("仅手动", "Manual only", "手動のみ"), "manual");
+    QHBoxLayout fields;
+    fields.addWidget(&direction);
+    fields.addWidget(&scope);
+    fields.addWidget(&trigger);
+    form.addRow(Ui("方向、范围和时机", "Direction, scope and timing", "方向・範囲・時機"), &fields);
+    layout.addLayout(&form);
+    QTableWidget table(0, 3);
+    table.setObjectName("routeRows");
+    table.setHorizontalHeaderLabels(QStringList()
+                                    << Ui("作品", "Game", "作品")
+                                    << Ui("作品设置（原值 → 新值）", "Game settings (before → after)",
+                                          "作品設定（変更前 → 変更後）")
+                                    << Ui("实际范围（原值 → 新值）", "Effective scope (before → after)",
+                                          "適用範囲（変更前 → 変更後）"));
+    table.horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table.setSelectionBehavior(QAbstractItemView::SelectRows);
+    table.setWordWrap(true);
+    layout.addWidget(&table);
+    QHBoxLayout buttons;
+    QLabel summary;
+    summary.setTextFormat(Qt::PlainText);
+    summary.setWordWrap(true);
+    QPushButton preview(Ui("预览差异", "Preview changes", "変更を確認")),
+        apply(Ui("确认修改", "Apply changes", "変更を適用")), close(Ui("关闭", "Close", "閉じる"));
+    preview.setObjectName("previewRoutes");
+    apply.setObjectName("applyRoutes");
+    apply.setAutoDefault(false);
+    close.setDefault(true);
+    buttons.addWidget(&summary, 1);
+    buttons.addWidget(&preview);
+    buttons.addWidget(&apply);
+    buttons.addWidget(&close);
+    layout.addLayout(&buttons);
+    RouteChange edit;
+    edit.games = games;
+    auto invalidate = [&]
+    {
+        apply.setEnabled(false);
+        table.setRowCount(0);
+        summary.clear();
+        edit.expectedState.clear();
+    };
+    auto review = [&]
+    {
+        invalidate();
+        edit.remote = target.currentData().toString().toStdString();
+        edit.direction = direction.currentData().toString().toStdString();
+        edit.scope = scope.currentData().toString().toStdString();
+        edit.trigger = trigger.currentData().toString().toStdString();
+        edit.preview = true;
+        edit.confirmed = false;
+        Json plan;
+        if (!Read(dialog, service.Route(edit), plan))
+        {
+            return;
+        }
+        edit.expectedState = plan.at("route_state").get<std::string>();
+        const auto& rows = plan.at("items");
+        table.setRowCount(int(rows.size()));
+        auto compare = [](const Json& before, const Json& after)
+        {
+            const auto text = RouteLabel(before);
+            return before == after ? text : text + "\n→ " + RouteLabel(after);
+        };
+        for (int i = 0; i < table.rowCount(); ++i)
+        {
+            const auto& row = rows.at(i);
+            const auto id = Text(row, "game_id");
+            auto* title = new QTableWidgetItem(Text(row, "title") + "  ·  " + id.left(8));
+            title->setToolTip(id);
+            table.setItem(i, 0, title);
+            table.setItem(i, 1, new QTableWidgetItem(compare(row.at("before"), row.at("after"))));
+            table.setItem(
+                i, 2, new QTableWidgetItem(compare(row.at("effective_before"), row.at("effective_after"))));
+        }
+        table.resizeRowsToContents();
+        const auto changed = plan.at("changed").get<int>();
+        summary.setText(QString(Ui("将修改 %1 / %2 部作品", "Changing %1 of %2 games", "%2 件中 %1 件を変更"))
+                            .arg(changed)
+                            .arg(rows.size()));
+        apply.setEnabled(changed > 0);
+    };
+    for (auto* box : {&target, &direction, &scope, &trigger})
+    {
+        QObject::connect(box, &QComboBox::currentIndexChanged, &dialog, invalidate);
+    }
+    QObject::connect(&preview, &QPushButton::clicked, &dialog, review);
+    QObject::connect(&apply, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         edit.confirmed = true;
+                         edit.preview = false;
+                         Json result;
+                         apply.setEnabled(false);
+                         if (Read(dialog, service.Route(edit), result))
+                         {
+                             summary.setText(
+                                 QString(Ui("已保存 %1 部作品的同步策略", "Saved settings for %1 games",
+                                            "%1 件の同期設定を保存しました"))
+                                     .arg(result.at("changed").get<int>()));
+                         }
+                         else
+                         {
+                             invalidate();
+                         }
+                     });
+    QObject::connect(&close, &QPushButton::clicked, &dialog, &QDialog::reject);
+    review();
+    dialog.exec();
+}
+
 void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::string& installation,
-                const std::string& edition)
+                const std::string& edition, const std::string& gameId)
 {
     TaskDialog dialog(&parent);
     const bool importing = installation.empty();
@@ -700,7 +895,12 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     QLabel status;
     status.setTextFormat(Qt::PlainText);
     status.setWordWrap(true);
-    layout->addWidget(&status);
+    auto* info = new QHBoxLayout;
+    QPushButton route(Ui("作品同步策略…", "Game sync settings…", "作品の同期設定…"));
+    route.setObjectName("editRoute");
+    info->addWidget(&status, 1);
+    info->addWidget(&route);
+    layout->addLayout(info);
     layout->addWidget(&versions);
     QPlainTextEdit details;
     details.setReadOnly(true);
@@ -744,7 +944,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     layout->addLayout(bar);
 
     Sync service(file);
-    Json targets, stats;
+    Json targets, stats, effective;
     auto reset = [&]
     {
         clean.hide();
@@ -758,6 +958,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         const auto index = target.currentIndex();
         remove.setEnabled(index >= 0);
         const bool standard = index >= 0 && targets.at(index).at("kind") != "git";
+        route.setVisible(standard && !gameId.empty());
         configure.setEnabled(standard);
         queue.setEnabled(index >= 0);
         const bool disabled = standard && targets.at(index).at("options").at("direction") == "disabled";
@@ -773,7 +974,25 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             const auto& options = targets.at(index).at("options");
             const auto protection = QString(Ui("客户端加密 · %1", "Encryption · %1", "暗号化 · %1"))
                                         .arg(EncryptionText(Text(options, "encrypt")));
-            const auto prefix = standard ? PolicyText(options) + "    " : QString();
+            effective = options;
+            if (standard && !gameId.empty())
+            {
+                RouteChange check;
+                check.remote = target.currentText().toStdString();
+                check.games.push_back(gameId);
+                check.preview = true;
+                auto result = service.Route(check);
+                const auto* plan = std::get_if<Json>(&result);
+                if (plan && !plan->at("items").empty())
+                {
+                    effective = plan->at("items").front().at("effective_before");
+                }
+                else
+                {
+                    effective["direction"] = "disabled";
+                }
+            }
+            const auto prefix = standard ? RouteLabel(effective) + "    " : QString();
             status.setText(prefix + protection + "    " + status.text());
         }
         if (disabled)
@@ -844,6 +1063,13 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                  });
     };
     QObject::connect(&target, &QComboBox::currentIndexChanged, &dialog, reset);
+    QObject::connect(&route, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         EditSyncRoutes(dialog, file, std::vector<std::string>(1, gameId),
+                                        target.currentText().toStdString());
+                         reload(target.currentText());
+                     });
     QObject::connect(&queue, &QPushButton::clicked, &dialog,
                      [&]
                      {
@@ -932,8 +1158,10 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                bindings.at(edition) == chosen.toStdString());
 #endif
             push.setEnabled(options.value("direction", "both") != "download");
-            run.setEnabled(true);
-            download.setEnabled(receive && options.value("scope", "both") != "sessions" && tags.count() > 0);
+            const auto mode = effective.value("direction", "both");
+            run.setEnabled(mode != "disabled");
+            download.setEnabled(mode != "disabled" && mode != "upload" &&
+                                effective.value("scope", "both") != "sessions" && tags.count() > 0);
             details.setPlainText(Description(stats, chosen));
         });
     QObject::connect(&add, &QPushButton::clicked, &dialog,
