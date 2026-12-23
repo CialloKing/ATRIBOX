@@ -37,7 +37,9 @@ QString Kind(const Json& root)
                               : Ui("目录", "Folder", "フォルダー");
 }
 
-QString CandidateLabel(const Json& item)
+} // namespace
+
+QString SaveCandidateLabel(const Json& item)
 {
     const auto& category = item.at("category");
     const QString label = category == "save"         ? Ui("存档", "Save", "セーブ")
@@ -58,9 +60,16 @@ QString CandidateLabel(const Json& item)
         reason = item.at("evidence") == "created" ? Ui("新建", "Created", "新規")
                                                   : Ui("已修改", "Modified", "変更あり");
     }
+    else if (item.at("source") == "process")
+    {
+        reason = Ui("游戏写入或改名", "Game write or rename", "ゲームによる書き込み・名前変更");
+    }
+    else if (item.at("source") == "directory")
+    {
+        reason = Ui("写入进程未知", "Writer unknown", "書き込み元不明");
+    }
     return label + " · " + confidence + " · " + reason + "    " + Text(item.at("root"), "path");
 }
-} // namespace
 
 QString SaveLocations(const Saves::Json& preview)
 {
@@ -72,7 +81,8 @@ QString SaveLocations(const Saves::Json& preview)
     return locations.join("\n");
 }
 
-bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info, const QString& executable)
+bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info, const QString& executable,
+                   [[maybe_unused]] const std::function<void()>& launch)
 {
     const auto installation = info.at("installation_id").get<std::string>();
     const auto revision = info.at("revision").get<std::int64_t>();
@@ -117,6 +127,11 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     suggestions->addWidget(&candidates, 1);
     suggestions->addWidget(&select);
     suggestions->addWidget(&observe);
+#ifdef Q_OS_WIN
+    QPushButton monitor(Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視"));
+    monitor.setObjectName("monitorSaves");
+    suggestions->addWidget(&monitor);
+#endif
     layout->addLayout(suggestions);
     auto* switches = new QHBoxLayout;
     QCheckBox exit(Ui("退出后备份", "Back up on exit", "終了時に保存")),
@@ -240,7 +255,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             {
                 if (item.at("source") != "confirmed")
                 {
-                    candidates.addItem(CandidateLabel(item));
+                    candidates.addItem(SaveCandidateLabel(item));
                     candidates.setItemData(candidates.count() - 1, Text(item, "location").toHtmlEscaped(),
                                            Qt::ToolTipRole);
                     choices.push_back(item.at("root"));
@@ -258,22 +273,44 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                          select.setEnabled(index >= 0);
                          candidates.setToolTip(candidates.currentData(Qt::ToolTipRole).toString());
                      });
+    const auto append = [&](const Json& choice)
+    {
+        if (!std::ranges::any_of(roots,
+                                 [&](const Json& root)
+                                 {
+                                     return root.at("base") == choice.at("base") &&
+                                            root.at("path") == choice.at("path");
+                                 }))
+        {
+            roots.push_back(choice);
+        }
+    };
     QObject::connect(&select, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         const auto& choice = choices.at(candidates.currentIndex());
-                         if (!std::ranges::any_of(roots,
-                                                  [&](const Json& root)
-                                                  {
-                                                      return root.at("base") == choice.at("base") &&
-                                                             root.at("path") == choice.at("path");
-                                                  }))
-                         {
-                             roots.push_back(choice);
-                             refresh();
-                         }
+                         append(choices.at(candidates.currentIndex()));
+                         refresh();
                          candidates.setCurrentIndex(-1);
                      });
+#ifdef Q_OS_WIN
+    QObject::connect(&monitor, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         const auto selected =
+                             MonitorSaveFiles(dialog, saves, installation, revision, launch);
+                         if (!selected.empty())
+                         {
+                             for (const auto& choice : selected)
+                             {
+                                 append(choice);
+                             }
+                             refresh();
+                             hint.setText(Ui("请核对所选文件，预览并保存后生效。",
+                                             "Review the files, then preview and save.",
+                                             "ファイルを確認し、プレビューして保存してください。"));
+                         }
+                     });
+#endif
     Json baseline;
     QObject::connect(
         &observe, &QPushButton::clicked, &dialog,
@@ -298,6 +335,9 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                 }
             }
             observe.setEnabled(false);
+#ifdef Q_OS_WIN
+            monitor.setEnabled(false);
+#endif
             hint.setText(Ui("正在采样…", "Sampling…", "記録中…"));
             RunAsync(
                 observe,
@@ -308,6 +348,9 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                 [&](const Result<Json>& result)
                 {
                     observe.setEnabled(true);
+#ifdef Q_OS_WIN
+                    monitor.setEnabled(true);
+#endif
                     if (const auto* error = std::get_if<Error>(&result))
                     {
                         hint.setText(ErrorText(*error));

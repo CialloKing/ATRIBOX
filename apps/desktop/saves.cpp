@@ -398,8 +398,16 @@ void LibraryWindow::ShowSaves(const std::string& initial)
             [&]
             {
                 Json detected;
+                const auto launch = [this, installation]
+                {
+                    // 复用原启动确认、方案审阅和进度检查。弹窗期间切换安装实例时不能启动其他作品。
+                    if (programs_->currentData().toString().toStdString() == installation)
+                    {
+                        StartGame();
+                    }
+                };
                 if (read(saves.Rules(installation, true), detected) &&
-                    EditSaveRules(dialog, saves, detected, executable))
+                    EditSaveRules(dialog, saves, detected, executable, launch))
                 {
                     reload();
                 }

@@ -138,6 +138,71 @@ bool CheckLanguage(const QString& directory)
     return true;
 }
 
+#ifdef Q_OS_WIN
+bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& program)
+{
+    // 临时程序等待标准输入，测试进程模拟同一时段内来源未知的目录变化。
+    QProcess child;
+    child.start(program, {"--data-dir", directory + "/fixture", "mcp", "serve"});
+    if (!child.waitForStarted(3000))
+    {
+        return false;
+    }
+    QTimer tick;
+    const auto slot = directory + "/slot.sav";
+    bool reviewed = false;
+    QObject::connect(&tick, &QTimer::timeout, &rules,
+                     [&]
+                     {
+                         auto* dialog = QApplication::activeModalWidget();
+                         auto* mode = dialog->findChild<QComboBox*>("monitorMode");
+                         auto* action = dialog->findChild<QPushButton*>("primary");
+                         auto* list = dialog->findChild<QListWidget*>("monitorLocations");
+                         if (mode->currentIndex() == 0)
+                         {
+                             mode->setCurrentIndex(1);
+                             for (int i = 0; i < list->count(); ++i)
+                             {
+                                 auto* item = list->item(i);
+                                 item->setCheckState(QFileInfo(item->text()) == QFileInfo(directory)
+                                                         ? Qt::Checked
+                                                         : Qt::Unchecked);
+                             }
+                             action->click();
+                         }
+                         else if (action->isEnabled() &&
+                                  action->text() == Ui("停止并查看", "Stop and review", "停止して確認"))
+                         {
+                             QFile file(slot);
+                             if (file.open(QIODevice::WriteOnly))
+                             {
+                                 file.write("save");
+                                 file.close();
+                             }
+                             action->click();
+                         }
+                         else if (mode->isEnabled())
+                         {
+                             dialog->close();
+                         }
+                         else if (list->isEnabled())
+                         {
+                             auto* path = dialog->findChild<QLineEdit*>();
+                             reviewed = list->count() == 1 && !action->isEnabled() &&
+                                        QFileInfo(path->text()) == QFileInfo(slot);
+                             list->item(0)->setCheckState(Qt::Checked);
+                             action->click();
+                         }
+                     });
+    tick.start(40);
+    rules.findChild<QPushButton*>("monitorSaves")->click();
+    tick.stop();
+    child.closeWriteChannel();
+    return child.waitForFinished(3000) && reviewed &&
+           rules.findChild<QListWidget*>("saveRoots")->count() == 2;
+}
+#endif
+
 bool CheckInstallations(const QString& directory, const QString& cli)
 {
     const auto profile = FilePath(directory + "/editions");
@@ -196,6 +261,9 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                 explicitChoice = empty && roots->count() == 1 && versions->actions().size() == 1 &&
                                  !versions->actions().front()->isChecked();
                 versions->actions().front()->trigger();
+#ifdef Q_OS_WIN
+                explicitChoice = explicitChoice && CheckSaveMonitor(*dialog, directory, program);
+#endif
                 dialog->close();
             });
         if (EditSaveRules(window, saves, info, program) || !explicitChoice ||
