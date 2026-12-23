@@ -425,6 +425,7 @@ Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::str
     {
         if (folders.empty())
         {
+            activity.control = pipe;
             activity.Attach();
             if (pipe)
             {

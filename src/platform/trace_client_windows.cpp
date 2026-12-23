@@ -10,8 +10,10 @@ Handle RequestTrace()
     const auto desktop = trace::Image(GetCurrentProcess());
     const auto folder = desktop.parent_path();
     const auto helper = folder / "atribox-monitor.exe";
-    if (_wcsicmp(desktop.filename().c_str(), L"ATRIBOX.exe") != 0 ||
-        GetFileAttributesW(helper.c_str()) == INVALID_FILE_ATTRIBUTES)
+    // 只请求同目录中的实际程序，不跟随重定向到其他位置的文件链接。
+    const auto attributes = GetFileAttributesW(helper.c_str());
+    if (_wcsicmp(desktop.filename().c_str(), L"ATRIBOX.exe") != 0 || attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)))
     {
         trace::Unavailable();
     }

@@ -109,16 +109,23 @@ class Folder
 
 void FileActivity::Attach()
 {
-    const auto until = GetTickCount64() + monitorLimit;
+    const auto started = GetTickCount64();
+    const auto until = started + monitorLimit;
     while (!stop.stop_requested() && GetTickCount64() < until)
     {
+        // 辅助程序提前退出时立即交还界面，不再空等十分钟。
+        if (control && !PeekNamedPipe(control, nullptr, 0, nullptr, nullptr, nullptr))
+        {
+            throw Error(9, "FILE_TRACE_UNAVAILABLE", "存档监控程序已退出，可重新申请权限或改用目录监听。");
+        }
         processes = OpenGames(targets);
         if (!processes.empty())
         {
             deadline = GetTickCount64() + monitorLimit;
             return;
         }
-        Sleep(200);
+        // 直接启动时尽快连接，启动器交接较慢时降低进程扫描频率。
+        Sleep(GetTickCount64() - started < 3000 ? 50 : 200);
     }
     if (stop.stop_requested())
     {
