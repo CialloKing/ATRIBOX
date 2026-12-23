@@ -215,5 +215,9 @@ jobs:
           $cli = if ($IsWindows) { 'atribox-cli.exe' } else { 'atribox-cli' }
           New-Item -ItemType Directory -Path build/client | Out-Null
           tar -xf build/exchange-${{ matrix.local }}/headless.tar -C build/client
+          if ($IsLinux) {
+            # 新运行器没有构建机的 vcpkg 安装树。间接依赖也要从本次解包目录加载。
+            $env:LD_LIBRARY_PATH = (Resolve-Path build/client).Path
+          }
           $python = if ($IsWindows) { 'python' } else { 'python3' }
           & $python tests/exchange.py "build/client/$cli" read build/exchange-${{ matrix.peer }}/sample
