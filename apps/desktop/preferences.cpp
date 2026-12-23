@@ -75,6 +75,16 @@ void LibraryWindow::Preferences()
     form->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
     form->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
     form->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &metadataLanguage);
+    QPushButton bangumi(
+        Ui("账号和游戏收藏…", "Account and game collection…", "アカウントとゲームのコレクション…"));
+    bangumi.setObjectName("bangumiCollection");
+    form->addRow("Bangumi", &bangumi);
+    connect(&bangumi, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                ManageBangumi(&dialog, library_.File());
+                Refresh();
+            });
     QHBoxLayout themes;
     themes.addWidget(&theme, 1);
     QPushButton customize(Ui("调色…", "Colors…", "配色…"));

@@ -12,7 +12,7 @@ namespace atri::bangumi
 using Json = nlohmann::json;
 
 ATRIBOX_API Result<Json> Account(const std::filesystem::path& file, const std::string& action,
-                                 bool confirmed = false);
+                                 bool confirmed = false, std::stop_token stop = std::stop_token());
 ATRIBOX_API Result<Json> Authorize(const std::filesystem::path& file, std::int64_t user,
                                    const std::vector<std::string>& fields, bool confirmed);
 

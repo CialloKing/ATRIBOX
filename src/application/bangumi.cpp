@@ -292,7 +292,8 @@ Result<Json> Authorize(const std::filesystem::path& file, std::int64_t user,
                            });
 }
 
-Result<Json> Account(const std::filesystem::path& file, const std::string& action, bool confirmed)
+Result<Json> Account(const std::filesystem::path& file, const std::string& action, bool confirmed,
+                     std::stop_token stop)
 {
     const bool read = action == "status" || action == "check";
     if (!read && action != "link" && action != "unlink")
@@ -330,7 +331,9 @@ Result<Json> Account(const std::filesystem::path& file, const std::string& actio
             {
                 throw Error(5, "ACCOUNT_REQUIRED", "请先关联 Bangumi 账号");
             }
+            CheckStop(stop);
             const auto session = Verify(link);
+            CheckStop(stop);
             Transaction tx(db, read ? Access::Read : Access::Write);
             CheckLink(db, link);
             if (!link.id)

@@ -21,6 +21,7 @@ class OrderedList;
 class QPushButton;
 
 void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atri::Error* failure = nullptr);
+void ManageBangumi(QWidget* parent, const std::filesystem::path& file);
 
 class LibraryWindow : public QWidget
 {
