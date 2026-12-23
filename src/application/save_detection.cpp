@@ -103,8 +103,25 @@ Scope MonitorScope(Database& db, const fs::path& file, const std::string& instal
     return scope;
 }
 
+bool PossibleSave(const fs::path& relative)
+{
+    // 在保存事件路径前过滤，以免浏览器缓存等无关变化占满 4096 项。
+    const auto bytes = relative.generic_u8string();
+    const auto name = FoldAscii(std::string(bytes.begin(), bytes.end()));
+    const auto category = Category(name);
+    if (category != "unknown")
+    {
+        return category == "save";
+    }
+    const auto file = FoldAscii(Utf8(relative.filename()));
+    return file.ends_with(".dat") || file.ends_with(".bin") || file.ends_with(".ksd") ||
+           file.ends_with(".asd") || file.ends_with(".lsd") || file.ends_with(".sl2") ||
+           (file == "persistent" && name.starts_with("renpy/")) ||
+           (file.ends_with(".json") && (file.find("save") != std::string::npos || file.starts_with("slot")));
+}
+
 Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::FileActivity& activity,
-                       const std::vector<fs::path>& folders)
+                       bool exact)
 {
     const auto profile = fs::canonical(file).parent_path();
     const auto dir = scope.executable.parent_path();
@@ -113,7 +130,6 @@ Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::File
     {
         seen.insert(PathKey(FromUtf8(target.executable)));
     }
-    const bool exact = folders.empty();
     Json result;
     result["incomplete"] = activity.incomplete.load();
     auto& candidates = result["candidates"] = Json::array();
@@ -131,35 +147,13 @@ Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::File
             {
                 continue;
             }
+            // ETW 给出的大小写可能与安装路径不同，不能让相对路径含有 ".."。
             const bool local = Contains(dir, path);
-            auto relative = path;
-            if (local)
-            {
-                relative = path.lexically_relative(dir);
-            }
-            else
-            {
-                for (const auto& folder : folders)
-                {
-                    if (Contains(folder, path))
-                    {
-                        relative = path.lexically_relative(folder);
-                        break;
-                    }
-                }
-            }
+            const auto relative =
+                local ? fs::path(path.native().substr(dir.native().size())).relative_path() : path;
             const auto bytes = relative.generic_u8string();
             const std::string name(bytes.begin(), bytes.end());
             const auto category = Category(name);
-            // 目录通知没有进程信息，过滤浏览器缓存等无关变化，保留常见的二进制存档。
-            const auto extension = FoldAscii(Utf8(path.extension()));
-            if (!exact && !local && category != "save" &&
-                !(category == "unknown" &&
-                  (extension == ".dat" || extension == ".bin" || extension == ".ksd" || extension == ".asd" ||
-                   extension == ".lsd")))
-            {
-                continue;
-            }
             CheckPath(path);
             if (!fs::is_regular_file(path))
             {
@@ -411,12 +405,14 @@ Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t
                                    const std::function<void()>& ready) const
 {
     // 不在等待游戏期间持有数据库或事务。展示结果前再次校验可见性和修订。
-    auto programs = storage::Invoke(file_, Access::Read,
-                                    [&](Database& db)
-                                    {
-                                        save::MonitorScope(db, file_, installation, revision);
-                                        return storage::ReadPrograms(db, installation);
-                                    });
+    std::filesystem::path game;
+    auto programs = storage::Invoke(
+        file_, Access::Read,
+        [&](Database& db)
+        {
+            game = save::MonitorScope(db, file_, installation, revision).executable.parent_path();
+            return storage::ReadPrograms(db, installation);
+        });
     if (const auto* error = std::get_if<Error>(&programs))
     {
         return *error;
@@ -430,7 +426,18 @@ Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t
         }
         else
         {
-            win::WatchChanges(activity, folders);
+            win::WatchChanges(activity, folders,
+                              [&](const auto& folder, const auto& relative)
+                              {
+                                  try
+                                  {
+                                      return folder == game || save::PossibleSave(relative);
+                                  }
+                                  catch (const std::filesystem::filesystem_error&)
+                                  {
+                                      return false;
+                                  }
+                              });
         }
     }
     catch (const Error& error)
@@ -445,7 +452,7 @@ Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t
                            {
                                save::Resolve(scope, file_);
                            }
-                           return save::MonitorCandidates(scope, file_, activity, folders);
+                           return save::MonitorCandidates(scope, file_, activity, folders.empty());
                        });
 }
 #endif

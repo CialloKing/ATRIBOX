@@ -28,5 +28,7 @@ struct FileActivity
 };
 
 void TraceWrites(FileActivity& activity);
-void WatchChanges(FileActivity& activity, const std::vector<std::filesystem::path>& folders);
+using ChangeFilter = std::function<bool(const std::filesystem::path&, const std::filesystem::path&)>;
+void WatchChanges(FileActivity& activity, const std::vector<std::filesystem::path>& folders,
+                  const ChangeFilter& include);
 } // namespace atri::win

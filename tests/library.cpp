@@ -387,7 +387,12 @@ void CheckSaveMonitor(const fs::path& root)
     if (fallback)
     {
         std::cerr << "ETW unavailable for this user. Testing directory notifications.\n";
-        result = saves.Monitor(installation, game.revision, {user}, stop.get_token(), ready);
+        result = saves.Monitor(installation, game.revision, {user}, stop.get_token(),
+                               [&]
+                               {
+                                   std::ofstream(user / "browser.log") << "unrelated";
+                                   ready();
+                               });
     }
     if (std::holds_alternative<Error>(result))
     {
@@ -399,7 +404,7 @@ void CheckSaveMonitor(const fs::path& root)
                 candidates.front().at("location") == Utf8(slot) &&
                 candidates.front().at("root").at("base") == "absolute" &&
                 Value(saves.Rules(installation)).at("rules").is_null(),
-            "external save monitor");
+            "external save monitor " + candidates.dump());
     stop.request_stop();
     Require(
         std::get<Error>(saves.Monitor(installation, game.revision, {user}, stop.get_token(), ready)).code ==

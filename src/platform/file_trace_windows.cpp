@@ -217,11 +217,11 @@ void WINAPI Consume(EVENT_RECORD* record) noexcept
 
 void TraceWrites(FileActivity& activity)
 {
+    activity.Attach();
     FileEvents events(activity);
     Session session;
     wchar_t name[] = L"ATRIBOX.SaveMonitor";
     session.Start(name);
-    activity.Attach();
     EVENT_TRACE_LOGFILEW stream{};
     stream.LoggerName = name;
     stream.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD;
@@ -241,7 +241,6 @@ void TraceWrites(FileActivity& activity)
     {
         throw Error(5, "FILE_TRACE_UNAVAILABLE", "无法启用 Windows 文件事件，请改用目录监听");
     }
-    activity.ready();
     // 先停止会话，让 ProcessTrace 处理完退出时的最后一批存档写入，再释放读取句柄。
     auto reader = session.reader;
     std::jthread controller(
@@ -257,6 +256,7 @@ void TraceWrites(FileActivity& activity)
                 session.Close();
             }
         });
+    activity.ready();
     const auto result = ProcessTrace(&reader, 1, nullptr, nullptr);
     controller.request_stop();
     controller.join();

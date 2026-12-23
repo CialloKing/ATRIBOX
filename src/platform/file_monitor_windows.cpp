@@ -38,12 +38,28 @@ class Folder
         GetOverlappedResult(directory_.get(), &read_, &bytes, TRUE);
     }
 
-    void Collect(FileActivity& activity)
+    void Collect(FileActivity& activity, const ChangeFilter& include, bool final)
     {
-        if (WaitForSingleObject(event_.get(), 0) != WAIT_OBJECT_0)
+        // 第一轮完成后到下一次提交读取前的变化还在内核缓冲区，退出时也要取完。
+        // 限制连续读取次数，防止繁忙目录阻塞停止或其他目录的通知。
+        for (int batch = 0; batch < 8; ++batch)
         {
-            return;
+            if (WaitForSingleObject(event_.get(), final ? 15 : 0) != WAIT_OBJECT_0)
+            {
+                return;
+            }
+            ReadBatch(activity, include);
+            Start();
         }
+        if (final)
+        {
+            activity.incomplete = true;
+        }
+    }
+
+  private:
+    void ReadBatch(FileActivity& activity, const ChangeFilter& include)
+    {
         DWORD bytes = 0;
         if (!GetOverlappedResult(directory_.get(), &read_, &bytes, FALSE))
         {
@@ -59,8 +75,12 @@ class Folder
             if (entry->Action == FILE_ACTION_ADDED || entry->Action == FILE_ACTION_MODIFIED ||
                 entry->Action == FILE_ACTION_RENAMED_NEW_NAME)
             {
-                activity.Record(path_ /
-                                std::wstring(entry->FileName, entry->FileNameLength / sizeof(wchar_t)));
+                const fs::path relative(
+                    std::wstring(entry->FileName, entry->FileNameLength / sizeof(wchar_t)));
+                if (include(path_, relative))
+                {
+                    activity.Record(path_ / relative);
+                }
             }
             if (!entry->NextEntryOffset)
             {
@@ -68,10 +88,8 @@ class Folder
             }
             offset += entry->NextEntryOffset;
         }
-        Start();
     }
 
-  private:
     void Start()
     {
         constexpr DWORD changes =
@@ -138,28 +156,34 @@ void FileActivity::Record(const fs::path& path)
     }
 }
 
-void WatchChanges(FileActivity& activity, const std::vector<fs::path>& folders)
+void WatchChanges(FileActivity& activity, const std::vector<fs::path>& folders, const ChangeFilter& include)
 {
     activity.Attach();
     std::list<Folder> watchers;
     for (const auto& path : folders)
     {
-        CheckPath(path);
         if (path == path.root_path() || path.native().starts_with(L"\\") ||
             GetDriveTypeW(path.root_path().c_str()) == DRIVE_REMOTE)
         {
             throw Error(11, "UNSAFE_SAVE_ROOT", "请选择本机的独立存档目录");
         }
+        CheckPath(path);
         watchers.emplace_back(path);
     }
     activity.ready();
-    do
+    for (;;)
     {
         Sleep(80);
+        // 先检查退出，再取这一轮通知，避免丢掉进程退出前的最后一次写入。
+        const bool active = activity.Active();
         for (auto& watcher : watchers)
         {
-            watcher.Collect(activity);
+            watcher.Collect(activity, include, !active);
         }
-    } while (activity.Active());
+        if (!active)
+        {
+            return;
+        }
+    }
 }
 } // namespace atri::win
