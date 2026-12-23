@@ -47,15 +47,18 @@ Windows 候选包以 `ATRIBOX-<版本>-windows-x64-` 开头，例如 `ATRIBOX-1.
 .\update.ps1 -Channel preview -SkipVersion 1.1.0
 ```
 
-先保存进度、结束任务、退出桌面并停止对应档案的后台。为自定义目录和其他用户的档案分别执行 `atribox-cli --data-dir $dir database backup --json`。另行离线保存完整档案和密钥。决定更新后才使用 `-Apply`。在线模式会重新查询频道。要固定已核对的文件，请从可信的校验清单取得对应摘要，使用本地模式。
+先保存进度、结束任务、退出桌面并停止对应档案的后台。为自定义目录和其他用户的档案分别执行 `atribox-cli --data-dir $dir database backup --json`。另行离线保存完整档案和密钥。决定更新后才使用 `-Apply`。在线确认时传入刚核对的版本与摘要。脚本重查频道，若候选消失、版本或摘要变化，停止下载并要求重新确认。使用本地包时应从可信的校验清单取得对应摘要。
 
 ```powershell
-.\update.ps1 -Channel stable -Apply
+$candidate = .\update.ps1 -Channel stable
+$candidate | Format-List
+# 核对版本、文件名、来源及摘要，决定更新后单独执行下一行
+.\update.ps1 -Channel stable -ExpectedVersion $candidate.Version -Sha256 $candidate.Digest -Apply
 # 或指定已下载的同类型包和预先核对的 SHA256
 .\update.ps1 -Package $packagePath -Sha256 $expectedHash -Apply
 ```
 
-安装版由安装向导执行，升级请选择原安装范围和目录。检测到旧程序和安装程序运行账户的默认数据库时，先调用随包 CLI 创建升级前备份。ZIP 更新默认保护当前档案，也可用 `-DataDir` 指定另一档案。校验通过后替换程序文件，保留便携标志和资料。替换或启动新 CLI 失败时尝试逐项回退，若文件被占用，按警告中给出的旧文件目录手动恢复。升级前备份失败时中止。旧库或缺失文件的处理见[恢复说明](16-error-recovery.md)。
+安装版由安装向导执行，升级请选择原安装范围和目录。检测到旧程序和安装程序运行账户的默认数据库时，先调用随包 CLI 创建升级前备份。ZIP 更新默认保护当前档案，也可用 `-DataDir` 指定另一档案。ZIP 更新先核对包类型、必要文件和版本，再由现有 CLI 备份数据库，使用新 CLI 对同一份副本预览恢复。结构不兼容或验证失败时保留旧程序和原库。替换后重新检查版本和副本，保留便携标志和资料。替换或复核失败时尝试逐项回退，核对回退文件摘要与旧版 CLI，若文件被占用，按警告中给出的旧文件目录手动恢复。升级前备份失败时中止。旧库或缺失文件的处理见[恢复说明](16-error-recovery.md)。
 
 ## 生成和验收候选包
 
