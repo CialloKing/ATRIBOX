@@ -12,6 +12,7 @@ struct ScanOptions
     int depth = 3;
     std::vector<std::string> ignore;
     bool steam = false;
+    bool all_steam_libraries = false;
 };
 
 struct Candidate

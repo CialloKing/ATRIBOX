@@ -124,7 +124,8 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
     {
         Deny();
     }
-    if (args.value("reveal", false) ||
+    // 清单可列出授权目录以外的库。只有本机所有者可主动扩大本次扫描范围。
+    if ((op == "library.scan" && args.value("all_steam_libraries", false)) || args.value("reveal", false) ||
         ((op == "stats.year" || op == "collection.list") && !game.empty() && !args.contains("game")))
     {
         Deny();

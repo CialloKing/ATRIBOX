@@ -155,6 +155,10 @@ Result<WatchedRoots> Watches(const Library& library)
 Result<std::string> Watch(const Library& library, const ScanOptions& options)
 {
     std::error_code error;
+    if (options.all_steam_libraries)
+    {
+        return Error(2, "INVALID_SCAN_ROOT", "每次只能监听一个 Steam 库，请逐个选择目录");
+    }
     if (options.depth < 0 || options.depth > 32 || !fs::is_directory(options.root, error))
     {
         return Error(2, "INVALID_SCAN_ROOT", "监听需要一个可用的目录，深度为 0 到 32");

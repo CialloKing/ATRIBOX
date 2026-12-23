@@ -70,6 +70,7 @@ add_library(atribox-core SHARED
     src/application/tasks.cpp
     src/application/grants.cpp
     src/application/discovery.cpp
+    src/application/steam_manifest.cpp
     src/application/recognition.cpp
     src/application/search.cpp
     src/application/library.cpp

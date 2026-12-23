@@ -152,6 +152,10 @@ Json Runtime::Visible() const
                 {
                     required.push_back("installation");
                 }
+                if (name == "library.scan")
+                {
+                    properties.erase("all_steam_libraries");
+                }
                 if (name == "game.add" && user.scope.value("root", "").empty())
                 {
                     properties.erase("executable");

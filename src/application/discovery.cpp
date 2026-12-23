@@ -1,14 +1,12 @@
 #include "application/discovery.hpp"
 #include "application/recognition.hpp"
+#include "application/steam_manifest.hpp"
 #include "application/store.hpp"
 #include "core/content.hpp"
 #include "core/path.hpp"
 
 #include <algorithm>
-#include <fstream>
-#include <iomanip>
 #include <set>
-#include <sstream>
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -23,18 +21,6 @@ namespace atri
 namespace
 {
 namespace fs = std::filesystem;
-
-std::string Fold(std::string text)
-{
-    for (auto& c : text)
-    {
-        if (c >= 'A' && c <= 'Z')
-        {
-            c = static_cast<char>(c + 'a' - 'A');
-        }
-    }
-    return text;
-}
 
 fs::path Shortcut(const fs::path& file)
 {
@@ -69,31 +55,6 @@ fs::path Shortcut(const fs::path& file)
     (void)file;
 #endif
     throw Error(11, "INVALID_SHORTCUT", "无法读取指向本地程序的 Windows 快捷方式");
-}
-
-// 只读取清单中发现所需的键值。附加库路径仅供展示，不能扩展扫描授权。
-std::multimap<std::string, std::string> Manifest(const fs::path& file)
-{
-    std::multimap<std::string, std::string> out;
-    if (Redirected(file) || !fs::is_regular_file(file) || fs::file_size(file) > 4 * 1024 * 1024)
-    {
-        return out;
-    }
-    std::ifstream input(file);
-    for (std::string line; std::getline(input, line);)
-    {
-        std::istringstream row(line);
-        std::string key, value;
-        if (row >> std::quoted(key) >> std::quoted(value))
-        {
-            key = Fold(key);
-            if (key == "path" || key == "name" || key == "appid" || key == "installdir")
-            {
-                out.emplace(key, value);
-            }
-        }
-    }
-    return out;
 }
 
 std::string Engine(const fs::path& path)
@@ -203,7 +164,7 @@ class Scanner
         }
         for (const auto& game : games)
         {
-            titles_[Fold(game.title)].push_back(game.id);
+            titles_[FoldAscii(game.title)].push_back(game.id);
             for (const auto& edition : game.editions)
             {
                 for (const auto& installed : edition.installations)
@@ -216,7 +177,20 @@ class Scanner
 
     ScanResult Run(bool single, const fs::path& program)
     {
-        const auto root = fs::canonical(options_.root);
+        auto selected = fs::absolute(options_.root);
+        if (options_.steam)
+        {
+            selected = selected.lexically_normal();
+            if (!selected.has_filename() && selected.has_relative_path())
+            {
+                selected = selected.parent_path();
+            }
+            if (!steam::LocalFolder(selected))
+            {
+                throw Error(3, "STEAM_LIBRARY_NOT_FOUND", "请选择本机 Steam 库目录");
+            }
+        }
+        const auto root = fs::canonical(selected);
         if (single && fs::is_directory(root))
         {
             gameFolder_ = root;
@@ -229,7 +203,7 @@ class Scanner
                 return !relative.empty() && *relative.begin() != "..";
             };
             // 先限定在原目录或扫描返回的规范目录内，避免探测无关路径。
-            if (gameFolder_.empty() || Fold(Utf8(program.extension())) != ".exe" ||
+            if (gameFolder_.empty() || FoldAscii(Utf8(program.extension())) != ".exe" ||
                 (!inside(program, root) && !inside(program, options_.root)))
             {
                 throw Error(2, "INVALID_SCAN_ROOT", "请选择目录内的启动程序");
@@ -245,7 +219,7 @@ class Scanner
         }
         else if (options_.steam)
         {
-            Steam(Fold(Utf8(root.filename())) == "steamapps" ? root : root / "steamapps");
+            Steam(FoldAscii(Utf8(root.filename())) == "steamapps" ? root : root / "steamapps");
         }
         else if (fs::is_directory(root))
         {
@@ -259,8 +233,8 @@ class Scanner
         }
         else
         {
-            const auto path = Fold(Utf8(root.extension())) == ".lnk" ? Shortcut(root) : root;
-            if (Fold(Utf8(path.extension())) != ".exe" || !fs::is_regular_file(path))
+            const auto path = FoldAscii(Utf8(root.extension())) == ".lnk" ? Shortcut(root) : root;
+            if (FoldAscii(Utf8(path.extension())) != ".exe" || !fs::is_regular_file(path))
             {
                 throw Error(2, "INVALID_SCAN_ROOT", "请选择目录、可执行程序或快捷方式");
             }
@@ -292,14 +266,14 @@ class Scanner
         }
         if (!gameFolder_.empty() && item.edition == "默认版")
         {
-            item.edition = EditionName(Fold(Utf8(gameFolder_.filename())));
+            item.edition = EditionName(FoldAscii(Utf8(gameFolder_.filename())));
         }
         Match(item);
     }
 
     void Match(Candidate& item)
     {
-        if (const auto found = titles_.find(Fold(item.title)); found != titles_.end())
+        if (const auto found = titles_.find(FoldAscii(item.title)); found != titles_.end())
         {
             item.matching_games = found->second;
         }
@@ -315,7 +289,7 @@ class Scanner
         }
         const auto name = Utf8(path.stem());
         const auto folder = Utf8(path.parent_path().filename());
-        const auto stem = Fold(name);
+        const auto stem = FoldAscii(name);
         const bool auxiliary = Auxiliary(stem);
         if (!gameFolder_.empty() && (auxiliary || installed_.contains(key)))
         {
@@ -324,7 +298,7 @@ class Scanner
         auto& item = result_.candidates.emplace_back();
         item.executable = Utf8(path);
         item.title = title.empty() ? name : title;
-        item.edition = app.empty() ? EditionName(Fold(folder + " " + name)) : "Steam";
+        item.edition = app.empty() ? EditionName(FoldAscii(folder + " " + name)) : "Steam";
         if (item.edition == "默认版" && (fs::exists(path.parent_path() / "steam_api.dll") ||
                                          fs::exists(path.parent_path() / "steam_api64.dll")))
         {
@@ -333,7 +307,7 @@ class Scanner
         }
         item.steam_app_id = app;
         item.engine = Engine(path);
-        const bool similar = stem == Fold(folder) || (!title.empty() && stem == Fold(title));
+        const bool similar = stem == FoldAscii(folder) || (!title.empty() && stem == FoldAscii(title));
         item.score = (auxiliary ? -100 : 0) + (similar ? 30 : 0) + (item.engine.empty() ? 0 : 20) +
                      (app.empty() ? 0 : 10);
         item.reason = auxiliary              ? "疑似维护工具"
@@ -366,11 +340,11 @@ class Scanner
         for (; !error && it != fs::directory_iterator(); it.increment(error))
         {
             const auto path = it->path();
-            const auto name = Fold(Utf8(path.filename()));
+            const auto name = FoldAscii(Utf8(path.filename()));
             if (std::ranges::any_of(options_.ignore,
                                     [&](const std::string& skip)
                                     {
-                                        return name == Fold(skip);
+                                        return name == FoldAscii(skip);
                                     }))
             {
                 continue;
@@ -405,45 +379,90 @@ class Scanner
         }
     }
 
-    void Steam(const fs::path& apps)
+    // 分库或单份清单不可用时保留其他候选。
+    template <class Read> void TrySteam(const std::string& item, Read read)
     {
-        if (Redirected(apps) || !fs::is_directory(apps))
+        try
         {
-            throw Error(3, "STEAM_LIBRARY_NOT_FOUND", "请选择包含 steamapps 的目录或 steamapps 本身");
-        }
-        for (const auto& [key, value] : Manifest(apps / "libraryfolders.vdf"))
-        {
-            if (key == "path")
+            if (read())
             {
-                result_.steam_libraries.push_back(value);
+                return;
             }
         }
-        for (const auto& file : fs::directory_iterator(apps))
+        catch (const fs::filesystem_error&)
         {
-            const auto name = Fold(Utf8(file.path().filename()));
+        }
+        catch (const Error&)
+        {
+        }
+        result_.skipped.push_back(item);
+    }
+
+    void ScanApps(const fs::path& apps)
+    {
+        std::error_code error;
+        fs::directory_iterator it(apps, error);
+        for (; !error && it != fs::directory_iterator(); it.increment(error))
+        {
+            const auto file = it->path();
+            const auto name = FoldAscii(Utf8(file.filename()));
             if (!name.starts_with("appmanifest_") || !name.ends_with(".acf"))
             {
                 continue;
             }
-            const auto info = Manifest(file.path());
-            const auto get = [&](const char* key) -> std::string
-            {
-                return info.contains(key) ? info.find(key)->second : "";
-            };
-            const auto app = get("appid");
-            const auto part = get("installdir");
-            const auto folder = FromUtf8(part);
-            // installdir 必须是一个目录名，不能借清单读取库外文件。
-            if (!ValidExternalId("steam", app) || name != "appmanifest_" + app + ".acf" || part.empty() ||
-                part == "." || part == ".." || part.find_first_of("/\\:") != std::string::npos ||
-                part.find('\0') != std::string::npos || part.ends_with(' ') || part.ends_with('.') ||
-                Redirected(apps / "common") || Redirected(apps / "common" / folder) ||
-                !fs::is_directory(apps / "common" / folder))
-            {
-                result_.skipped.push_back(Utf8(file.path()));
-                continue;
-            }
-            Walk(apps / "common" / folder, options_.depth, get("name"), app);
+            TrySteam(Utf8(file),
+                     [&]
+                     {
+                         const auto app = steam::ReadApp(file);
+                         if (app)
+                         {
+                             Walk(app->folder, options_.depth, app->title, app->id);
+                         }
+                         return app.has_value();
+                     });
+        }
+        if (error)
+        {
+            result_.skipped.push_back(Utf8(apps));
+        }
+    }
+
+    void Steam(const fs::path& apps)
+    {
+        if (!steam::LocalFolder(apps))
+        {
+            throw Error(3, "STEAM_LIBRARY_NOT_FOUND", "请选择包含 steamapps 的本机目录或 steamapps 本身");
+        }
+        ScanApps(apps);
+        TrySteam(Utf8(apps / "libraryfolders.vdf"),
+                 [&]
+                 {
+                     result_.steam_libraries = steam::LibraryFolders(apps);
+                     return true;
+                 });
+        if (!options_.all_steam_libraries)
+        {
+            return;
+        }
+        std::set<std::string> scanned;
+        scanned.insert(storage::PathKey(apps));
+        for (const auto& name : result_.steam_libraries)
+        {
+            TrySteam(name,
+                     [&]
+                     {
+                         const auto extra = FromUtf8(name) / "steamapps";
+                         if (!steam::LocalFolder(extra))
+                         {
+                             return false;
+                         }
+                         const auto folder = fs::canonical(extra);
+                         if (scanned.insert(storage::PathKey(folder)).second)
+                         {
+                             ScanApps(folder);
+                         }
+                         return true;
+                     });
         }
     }
 
@@ -458,6 +477,10 @@ class Scanner
 Result<ScanResult> Scan(const Library& library, const ScanOptions& options, bool single,
                         const fs::path& program)
 {
+    if (options.all_steam_libraries && !options.steam)
+    {
+        return Error(2, "INVALID_SCAN_ROOT", "扫描清单中的其他库需要启用 Steam 清单");
+    }
     if (options.root.empty() || options.depth < 0 || options.depth > 32)
     {
         return Error(2, "INVALID_SCAN_ROOT", "必须指定扫描位置，深度为 0 到 32");

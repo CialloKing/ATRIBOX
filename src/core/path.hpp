@@ -5,6 +5,18 @@
 
 namespace atri
 {
+inline std::string FoldAscii(std::string text)
+{
+    for (auto& c : text)
+    {
+        if (c >= 'A' && c <= 'Z')
+        {
+            c = static_cast<char>(c + 'a' - 'A');
+        }
+    }
+    return text;
+}
+
 inline std::filesystem::path FromUtf8(const std::string& text)
 {
     return std::u8string(text.begin(), text.end());

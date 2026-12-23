@@ -282,6 +282,8 @@ struct Options : std::enable_shared_from_this<Options>
         scan->add_option("--depth", options.depth, "递归层数，默认 3");
         scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
         scan->add_flag("--steam", options.steam, "只读 Steam 库清单");
+        scan->add_flag("--all-steam-libraries", options.all_steam_libraries,
+                       "与 --steam 同用，同时读取清单中的其他本机库（仅所有者）");
 #ifdef _WIN32
         auto* watch = catalog->add_subcommand("watch", "持续监听一个目录，变更只列入待确认清单");
         watch->add_option("--root", root)->required();

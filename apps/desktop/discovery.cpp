@@ -150,6 +150,10 @@ void LibraryWindow::Scan(const QString& root)
     depth.setRange(0, 32);
     depth.setValue(3);
     QCheckBox steam(Ui("读取 Steam 清单", "Steam manifests", "Steam 情報"));
+    QCheckBox otherLibraries(Ui("扫描清单中的其他库", "Scan other listed libraries", "他のライブラリも検索"));
+    otherLibraries.setVisible(false);
+    otherLibraries.setObjectName("otherSteamLibraries");
+    steam.setObjectName("steamManifests");
     QLineEdit ignore;
     ignore.setAcceptDrops(false);
     ignore.setPlaceholderText(Ui("忽略文件名或目录名，用分号分隔",
@@ -160,6 +164,7 @@ void LibraryWindow::Scan(const QString& root)
     options->addSpacing(12);
     options->addWidget(&ignore, 1);
     options->addWidget(&steam);
+    options->addWidget(&otherLibraries);
     layout->addLayout(options);
 
 #ifdef Q_OS_WIN
@@ -445,7 +450,17 @@ void LibraryWindow::Scan(const QString& root)
     connect(&path, &QLineEdit::textChanged, &dialog, invalidate);
     connect(&ignore, &QLineEdit::textChanged, &dialog, invalidate);
     connect(&depth, &QSpinBox::valueChanged, &dialog, invalidate);
-    connect(&steam, &QCheckBox::toggled, &dialog, invalidate);
+    connect(&steam, &QCheckBox::toggled, &dialog,
+            [&](bool checked)
+            {
+                otherLibraries.setChecked(false);
+                otherLibraries.setVisible(checked);
+                invalidate();
+            });
+    connect(&otherLibraries, &QCheckBox::toggled, &dialog, invalidate);
+#ifdef Q_OS_WIN
+    connect(&otherLibraries, &QCheckBox::toggled, &watch, &QPushButton::setDisabled);
+#endif
     const auto setControls = [&](bool enabled)
     {
         for (auto* control : dialog.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
@@ -456,6 +471,7 @@ void LibraryWindow::Scan(const QString& root)
             }
         }
 #ifdef Q_OS_WIN
+        watch.setEnabled(enabled && !otherLibraries.isChecked());
         unwatch.setEnabled(enabled && saved.currentIndex() >= 0);
 #endif
         updateAction();
@@ -466,6 +482,7 @@ void LibraryWindow::Scan(const QString& root)
         request.root = FilePath(path.text().trimmed());
         request.depth = depth.value();
         request.steam = steam.isChecked();
+        request.all_steam_libraries = otherLibraries.isChecked();
         for (const auto& name : ignore.text().split(';', Qt::SkipEmptyParts))
         {
             request.ignore.push_back(name.trimmed().toStdString());
@@ -504,6 +521,7 @@ void LibraryWindow::Scan(const QString& root)
                 path.setText(PathText(item.root));
                 depth.setValue(item.depth);
                 steam.setChecked(item.steam);
+                otherLibraries.setChecked(false);
                 QStringList excludes;
                 for (const auto& name : item.ignore)
                 {
