@@ -148,7 +148,7 @@ void LibraryWindow::UpdateSaveMonitor(const std::string& installation)
             Ui("未能监控存档 · 查看原因", "Save monitor unavailable · Details", "セーブ監視不可 · 詳細"));
         return;
     }
-    const auto count = report->at("candidates").size();
+    const auto count = report->at("directories").size() + report->at("candidates").size();
     if (!count)
     {
         saveMonitor_->setText(Ui("未发现存档 · 查看说明", "No save candidates · Details", "候補なし · 詳細"));
@@ -387,13 +387,30 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
         return indices;
     };
     QObject::connect(&list, &QListWidget::itemChanged, &dialog,
-                     [&]
+                     [&](QListWidgetItem* current)
                      {
-                         if (!matches.empty())
+                         if (matches.empty())
                          {
-                             const auto count = checked().size();
-                             action.setEnabled(count > 0 && count <= 64);
+                             return;
                          }
+                         const auto selected = checked();
+                         auto count = selected.size();
+                         if (current->checkState() == Qt::Checked)
+                         {
+                             // 以最后一次勾选为准，允许在整个目录和几个单独的槽位之间切换。
+                             const QSignalBlocker block(list);
+                             const auto& root = matches.at(list.row(current)).at("root");
+                             for (const int i : selected)
+                             {
+                                 if (list.item(i) != current &&
+                                     SaveRootsOverlap(root, matches.at(i).at("root")))
+                                 {
+                                     list.item(i)->setCheckState(Qt::Unchecked);
+                                     --count;
+                                 }
+                             }
+                         }
+                         action.setEnabled(count > 0 && count <= 64);
                      });
     const auto finished = [&](const Result<Json>& response)
     {
@@ -414,7 +431,10 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
             return;
         }
         const auto& report = std::get<Json>(response);
-        matches = report.at("candidates");
+        const auto& files = report.at("candidates");
+        matches = report.at("directories");
+        const auto folders = matches.size();
+        matches.insert(matches.end(), files.begin(), files.end());
         if (matches.empty())
         {
             setup();
@@ -440,10 +460,19 @@ Json MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& in
                 }
             }
             list.setCurrentRow(0);
-            status.setText(QString(Ui("发现 %1 个候选文件。请勾选要保护的存档，最多 64 项。",
-                                      "%1 candidates. Check the saves to protect (up to 64).",
-                                      "候補は %1 件です。保護するファイルを64件まで選択してください。"))
-                               .arg(matches.size()));
+            mode.hide();
+            explanation.setVisible(folders > 0);
+            explanation.setText(
+                Ui("勾选目录会包含子目录、未变动的文件和以后新增的槽位。只保护部分文件时，请单独勾选文件。",
+                   "Folders include subfolders, unchanged files and future slots. To protect only specific "
+                   "files, check them individually.",
+                   "フォルダーにはサブフォルダー、未変更のファイル、今後のスロットも含まれます。一部だけ保護"
+                   "する場合はファイルを選択してください。"));
+            status.setText(QString(Ui("候选目录 %1 个，文件 %2 个。最多勾选 64 项。",
+                                      "%1 folders and %2 files. Select up to 64 locations.",
+                                      "フォルダー %1 件、ファイル %2 件。64 件まで選択できます。"))
+                               .arg(folders)
+                               .arg(files.size()));
             action.setText(Ui("添加所选候选", "Add selected", "選択した候補を追加"));
             action.setEnabled(false);
         }

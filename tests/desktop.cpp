@@ -149,6 +149,12 @@ bool CheckLanguage(const QString& directory)
 #ifdef Q_OS_WIN
 bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& program)
 {
+    const auto folder = directory + "/Progress";
+    const auto slot = folder + "/slot.sav";
+    if (!QDir().mkpath(folder))
+    {
+        return false;
+    }
     // 临时程序等待标准输入，测试进程模拟同一时段内来源未知的目录变化。
     QProcess child;
     child.start(program, {"--data-dir", directory + "/fixture", "mcp", "serve"});
@@ -157,64 +163,75 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
         return false;
     }
     QTimer tick;
-    const auto slot = directory + "/slot.sav";
     bool reviewed = false;
     bool requested = false, watching = false;
-    QObject::connect(&tick, &QTimer::timeout, &rules,
-                     [&]
-                     {
-                         auto* dialog = QApplication::activeModalWidget();
-                         auto* mode = dialog->findChild<QComboBox*>("monitorMode");
-                         auto* action = dialog->findChild<QPushButton*>("primary");
-                         auto* list = dialog->findChild<QListWidget*>("monitorLocations");
-                         // 测试程序没有提权入口。失败后只应展示目录清单，不能自行开始监听。
-                         if (!requested)
-                         {
-                             requested = true;
-                             action->click();
-                         }
-                         else if (!watching && mode->currentIndex() == 1 && mode->isEnabled())
-                         {
-                             watching = true;
-                             for (int i = 0; i < list->count(); ++i)
-                             {
-                                 auto* item = list->item(i);
-                                 item->setCheckState(QFileInfo(item->text()) == QFileInfo(directory)
-                                                         ? Qt::Checked
-                                                         : Qt::Unchecked);
-                             }
-                             action->click();
-                         }
-                         else if (action->isEnabled() &&
-                                  action->text() == Ui("停止并查看", "Stop and review", "停止して確認"))
-                         {
-                             QFile file(slot);
-                             if (file.open(QIODevice::WriteOnly))
-                             {
-                                 file.write("save");
-                                 file.close();
-                             }
-                             action->click();
-                         }
-                         else if (mode->isEnabled())
-                         {
-                             dialog->close();
-                         }
-                         else if (list->isEnabled())
-                         {
-                             auto* path = dialog->findChild<QLineEdit*>();
-                             reviewed = list->count() == 1 && !action->isEnabled() &&
-                                        QFileInfo(path->text()) == QFileInfo(slot);
-                             list->item(0)->setCheckState(Qt::Checked);
-                             action->click();
-                         }
-                     });
+    QObject::connect(
+        &tick, &QTimer::timeout, &rules,
+        [&]
+        {
+            auto* dialog = QApplication::activeModalWidget();
+            auto* mode = dialog->findChild<QComboBox*>("monitorMode");
+            auto* action = dialog->findChild<QPushButton*>("primary");
+            auto* list = dialog->findChild<QListWidget*>("monitorLocations");
+            // 测试程序没有提权入口。失败后只应展示目录清单，不能自行开始监听。
+            if (!requested)
+            {
+                requested = true;
+                action->click();
+            }
+            else if (!watching && mode->currentIndex() == 1 && mode->isEnabled())
+            {
+                watching = true;
+                for (int i = 0; i < list->count(); ++i)
+                {
+                    auto* item = list->item(i);
+                    item->setCheckState(QFileInfo(item->text()) == QFileInfo(directory) ? Qt::Checked
+                                                                                        : Qt::Unchecked);
+                }
+                action->click();
+            }
+            else if (action->isEnabled() &&
+                     action->text() == Ui("停止并查看", "Stop and review", "停止して確認"))
+            {
+                QFile file(slot);
+                if (file.open(QIODevice::WriteOnly))
+                {
+                    file.write("save");
+                    file.close();
+                }
+                action->click();
+            }
+            else if (mode->isEnabled())
+            {
+                dialog->close();
+            }
+            else if (list->isEnabled())
+            {
+                auto* path = dialog->findChild<QLineEdit*>();
+                if (list->count() != 2 || action->isEnabled() || QFileInfo(path->text()) != QFileInfo(folder))
+                {
+                    dialog->close();
+                    return;
+                }
+                auto* group = list->item(0);
+                auto* file = list->item(1);
+                group->setCheckState(Qt::Checked);
+                file->setCheckState(Qt::Checked);
+                list->setCurrentRow(1);
+                reviewed = group->checkState() == Qt::Unchecked && action->isEnabled() &&
+                           QFileInfo(path->text()) == QFileInfo(slot);
+                group->setCheckState(Qt::Checked);
+                reviewed = reviewed && file->checkState() == Qt::Unchecked;
+                action->click();
+            }
+        });
     tick.start(40);
     rules.findChild<QPushButton*>("monitorSaves")->click();
     tick.stop();
     child.closeWriteChannel();
-    return child.waitForFinished(3000) && reviewed &&
-           rules.findChild<QListWidget*>("saveRoots")->count() == 2;
+    auto* roots = rules.findChild<QListWidget*>("saveRoots");
+    return child.waitForFinished(3000) && reviewed && roots->count() == 2 &&
+           roots->item(1)->text().endsWith("Progress");
 }
 #endif
 

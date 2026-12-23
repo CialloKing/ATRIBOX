@@ -14,6 +14,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QSet>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -37,7 +38,24 @@ QString Kind(const Json& root)
                               : Ui("目录", "Folder", "フォルダー");
 }
 
+QString RootKey(const Json& root)
+{
+    auto path = QDir::fromNativeSeparators(Text(root, "path"));
+#ifdef Q_OS_WIN
+    path = path.toCaseFolded();
+#endif
+    // 末尾分隔符让 saves 和 saves-old 保持独立。不同根变量的实际位置交给预览校验。
+    return Text(root, "base") + "/" + path + "/";
+}
+
 } // namespace
+
+bool SaveRootsOverlap(const Json& first, const Json& second)
+{
+    const auto a = RootKey(first);
+    const auto b = RootKey(second);
+    return a.startsWith(b) || b.startsWith(a);
+}
 
 QString SaveCandidateLabel(const Json& item)
 {
@@ -51,7 +69,18 @@ QString SaveCandidateLabel(const Json& item)
     const auto confidence =
         item.at("confidence") == "medium" ? Ui("中", "Medium", "中") : Ui("低", "Low", "低");
     auto reason = Text(item, "engine") + " · " + Text(item, "evidence");
-    if (item.at("source") == "common")
+    if (item.contains("changed_files"))
+    {
+        const auto count = item.at("changed_files").get<qulonglong>();
+        reason = QString(Ui("依据 %1 个变动文件", count == 1 ? "%1 changed file" : "%1 changed files",
+                            "変更ファイル %1 件から推定"))
+                     .arg(count);
+        if (item.at("source") == "directory")
+        {
+            reason += Ui(" · 写入进程未知", " · Writer unknown", " · 書き込み元不明");
+        }
+    }
+    else if (item.at("source") == "common")
     {
         reason = Ui("常用目录", "Common folder", "一般的なフォルダー");
     }
@@ -68,7 +97,9 @@ QString SaveCandidateLabel(const Json& item)
     {
         reason = Ui("写入进程未知", "Writer unknown", "書き込み元不明");
     }
-    return label + " · " + confidence + " · " + reason + "    " + Text(item.at("root"), "path");
+    const auto& root = item.at("root");
+    const auto prefix = category == "registry" ? label : Kind(root) + " · " + label;
+    return prefix + " · " + confidence + " · " + reason + "    " + Text(root, "path");
 }
 
 QString SaveLocations(const Saves::Json& preview)
@@ -246,16 +277,19 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     populate(info.at("rules").is_null() ? Json::object() : info.at("rules"));
     // 只将已确认规则填入待保存列表。检测结果和文件变化都必须由玩家逐项加入。
     Json choices = Json::array();
-    auto showChoices = [&](const Json& changes)
+    auto showChoices = [&](const Json& directories, const Json& changes)
     {
         candidates.clear();
         choices.clear();
-        for (const auto* group : {&info.at("candidates"), &changes})
+        QSet<QString> seen;
+        for (const auto* group : {&directories, &info.at("candidates"), &changes})
         {
             for (const auto& item : *group)
             {
-                if (item.at("source") != "confirmed")
+                const auto key = RootKey(item.at("root"));
+                if (item.at("source") != "confirmed" && !seen.contains(key))
                 {
+                    seen.insert(key);
                     candidates.addItem(SaveCandidateLabel(item));
                     candidates.setItemData(candidates.count() - 1, Text(item, "location").toHtmlEscaped(),
                                            Qt::ToolTipRole);
@@ -267,51 +301,70 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         candidates.setEnabled(!choices.empty());
         select.setEnabled(false);
     };
-    showChoices(Json::array());
+    showChoices(Json::array(), Json::array());
     QObject::connect(&candidates, &QComboBox::currentIndexChanged, &dialog,
                      [&](int index)
                      {
                          select.setEnabled(index >= 0);
                          candidates.setToolTip(candidates.currentData(Qt::ToolTipRole).toString());
                      });
-    const auto append = [&](const Json& choice)
+    const auto addChoices = [&](const Json& selected)
     {
-        if (!std::ranges::any_of(roots,
-                                 [&](const Json& root)
-                                 {
-                                     return root.at("base") == choice.at("base") &&
-                                            root.at("path") == choice.at("path");
-                                 }))
+        if (selected.empty())
         {
-            roots.push_back(choice);
+            return;
         }
-    };
-    const auto addMonitored = [&](const Json& selected)
-    {
-        if (!selected.empty())
+        bool overlap = false;
+        bool addedFolder = false;
+        for (const auto& choice : selected)
         {
-            for (const auto& choice : selected)
+            // 保留已有的根 ID 和排除项，不能为了添加目录而静默替换旧规则。
+            if (std::ranges::any_of(roots,
+                                    [&](const Json& root)
+                                    {
+                                        return SaveRootsOverlap(root, choice);
+                                    }))
             {
-                append(choice);
+                overlap = true;
+                continue;
             }
-            refresh();
-            hint.setText(Ui("请核对所选文件，预览并保存后生效。", "Review the files, then preview and save.",
-                            "ファイルを確認し、プレビューして保存してください。"));
+            roots.push_back(choice);
+            addedFolder |= choice.value("kind", "directory") == "directory";
+        }
+        refresh();
+        if (overlap)
+        {
+            hint.setText(
+                Ui("已跳过重叠位置。如需更换范围，请先移除重叠的规则。",
+                   "Overlapping locations skipped. Remove overlapping rules to change the scope.",
+                   "重複する場所を除外しました。範囲を変更するには、重複するルールを外してください。"));
+        }
+        else if (addedFolder)
+        {
+            hint.setText(
+                Ui("目录包含子目录和以后新增的文件。可设置排除项，再预览并保存。",
+                   "Folders include subfolders and future files. Review exclusions, then preview and save.",
+                   "サブフォルダーと今後のファイルも含みます。除外項目を設定し、確認して保存してください。"));
+        }
+        else
+        {
+            hint.setText(Ui("请核对所选位置，预览并保存后生效。",
+                            "Review the locations, then preview and save.",
+                            "場所を確認し、プレビューして保存してください。"));
         }
     };
-    addMonitored(selectedRoots);
+    addChoices(selectedRoots);
     QObject::connect(&select, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         append(choices.at(candidates.currentIndex()));
-                         refresh();
+                         addChoices(Json::array({choices.at(candidates.currentIndex())}));
                          candidates.setCurrentIndex(-1);
                      });
 #ifdef Q_OS_WIN
     QObject::connect(&monitor, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         addMonitored(MonitorSaveFiles(dialog, saves, installation, revision, launch));
+                         addChoices(MonitorSaveFiles(dialog, saves, installation, revision, launch));
                      });
 #endif
     Json baseline;
@@ -373,13 +426,14 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                         return;
                     }
                     const auto& changes = sample.at("candidates");
-                    showChoices(changes);
+                    showChoices(sample.at("directories"), changes);
                     baseline = nullptr;
                     observe.setText(start);
                     hint.setText(
-                        QString(Ui("发现 %1 个新增或修改的文件。请在候选中选择需要保护的文件。",
-                                   "%1 files created or modified. Select the files to protect.",
-                                   "新規・変更は %1 件。保護するファイルを候補から選択してください。"))
+                        QString(
+                            Ui("发现 %1 个变动文件。请从候选中选择存档目录或单个文件。",
+                               "%1 files changed. Select a save folder or an individual file.",
+                               "変更ファイルは %1 件。保存フォルダーまたは個別ファイルを選択してください。"))
                             .arg(changes.size()));
                 });
         });
@@ -416,8 +470,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             }
         }
         item["path"] = path.toStdString();
-        roots.push_back(item);
-        refresh();
+        addChoices(Json::array({item}));
     };
     QObject::connect(
         &folder, &QPushButton::clicked, &dialog,
