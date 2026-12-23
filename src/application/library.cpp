@@ -315,6 +315,17 @@ void CheckUnlink(Database& db, const Library& library, const std::string& editio
 }
 } // namespace
 
+void storage::Detach(Database& db, const std::string& game, const std::string& edition,
+                     const std::string& installation)
+{
+    // 外键只清理实例配置，会话解除安装提示，版本和快照仍可在重新登记后使用。
+    auto unlink = db.Prepare("DELETE FROM installations WHERE id=? AND edition_id=?");
+    unlink.Bind(1, installation);
+    unlink.Bind(2, edition);
+    unlink.Step();
+    Touch(db, game);
+}
+
 Result<UnlinkResult> Library::Unlink(const std::string& id, const std::string& installationId,
                                      std::int64_t expected_revision, bool preview, bool confirmed) const
 {
@@ -364,12 +375,7 @@ Result<UnlinkResult> Library::Unlink(const std::string& id, const std::string& i
                                           counts.Number(2), counts.Number(3));
                       if (!preview)
                       {
-                          // 外键只清理实例配置，会话解除安装提示，版本和快照仍可在重新登记后使用。
-                          auto unlink = db.Prepare("DELETE FROM installations WHERE id=? AND edition_id=?");
-                          unlink.Bind(1, installationId);
-                          unlink.Bind(2, editionId);
-                          unlink.Step();
-                          Touch(db, result.game.id);
+                          Detach(db, result.game.id, editionId, installationId);
                           result.game = Find(db, result.game.id);
                       }
                       transaction.Commit();

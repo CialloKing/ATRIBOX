@@ -154,7 +154,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     GameSources sources;
     if (request.pushGame)
     {
-        sources = SelectGameFiles(scope, profile, target, request, revision, result);
+        sources = SelectGameFiles(scope, profile, &target, request, revision, result);
     }
     const auto state = ReviewState(db, scope, target, request, revision);
     auto& edition = mapping.remoteEdition;

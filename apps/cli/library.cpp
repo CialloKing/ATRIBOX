@@ -1,6 +1,7 @@
 #include "application/library.hpp"
 #include "application/collections.hpp"
 #include "application/discovery.hpp"
+#include "application/installation.hpp"
 #include "application/launch.hpp"
 #include "application/presets.hpp"
 #include "application/worker.hpp"
@@ -143,6 +144,7 @@ struct Options : std::enable_shared_from_this<Options>
     LibraryView view;
 
     LaunchRequest request;
+    UninstallRequest uninstall;
     ScanOptions options;
     std::string root;
 
@@ -177,6 +179,17 @@ struct Options : std::enable_shared_from_this<Options>
         auto* relocate = AddOperation(game, "relocate");
         relocate->add_option("--executable", executable)->required();
         auto* unlink = AddOperation(game, "unlink");
+#ifdef _WIN32
+        auto* removeFiles =
+            game->add_subcommand("uninstall", "预览或确认卸载单个本机安装的本体，保留作品与存档");
+        removeFiles->add_option("--id", uninstall.game)->required();
+        removeFiles->add_option("--installation", uninstall.installation)->required();
+        removeFiles->add_option("--if-revision", uninstall.revision)->required()->check(CLI::PositiveNumber);
+        removeFiles->add_option("--exclude", uninstall.exclude, "保留相对路径或名称，可重复");
+        removeFiles->add_option("--plan", uninstall.plan, "预览返回的标识");
+        auto* previewFiles = removeFiles->add_flag("--dry-run", uninstall.preview);
+        removeFiles->add_flag("--yes", uninstall.confirmed)->excludes(previewFiles);
+#endif
         for (auto* operation : {relocate, unlink})
         {
             operation->add_option("--id", id)->required();
@@ -436,6 +449,10 @@ struct Options : std::enable_shared_from_this<Options>
                                                            *changes.expected_revision, preview, confirmed)));
             result["dry_run"] = preview;
             return result;
+        }
+        if (action == "uninstall")
+        {
+            return Unwrap(Uninstall(library, uninstall));
         }
         if (action == "unlink")
         {

@@ -35,9 +35,11 @@ bool Private(const fs::path& path)
     }
     return name.starts_with(".") || name == "save" || name == "savedata" || name == "saves" ||
            name == "screenshots" || name == "screenshot" || name == "userdata" || name == "config" ||
-           name == "settings" || name == "preferences" || name == "credentials" ||
-           name == "credentials.json" || name == "token.json" || name == "settings.json" ||
-           name == "config.json" || name.ends_with(".sav") || name.ends_with(".rpgsave") ||
+           name == "settings" || name == "preferences" || name == "credentials" || name == "captures" ||
+           name == "saved" || name == "user_data" || name.starts_with("settings.") ||
+           name.starts_with("preferences.") || name.starts_with("config.") ||
+           name.starts_with("screenshot_") || name.starts_with("screenshot-") || name == "credentials.json" ||
+           name == "token.json" || name.ends_with(".sav") || name.ends_with(".rpgsave") ||
            name.ends_with(".ini") || name.ends_with(".cfg") || name.ends_with(".db") ||
            name.ends_with(".db-wal") || name.ends_with(".db-shm") || name.ends_with(".sqlite") ||
            name.ends_with(".sqlite3") || name.ends_with(".key") || name.ends_with(".pem") ||
@@ -45,8 +47,25 @@ bool Private(const fs::path& path)
            name.ends_with(".url");
 }
 
+std::string Protection(const save::Scope& scope, const save::Root& rules, const std::string& name,
+                       const fs::path& path)
+{
+    for (const auto& root : scope.roots)
+    {
+        if (root.kind != "registry" && save::Contains(root.location, path))
+        {
+            return "save_root";
+        }
+    }
+    if (Private(path))
+    {
+        return "private";
+    }
+    return save::Excluded(rules, name) ? "pattern" : "";
+}
+
 std::uint64_t WalkFiles(const save::Scope& scope, const SyncRequest& request, Json& revision, Json& result,
-                        GameSources* sources)
+                        GameSources* sources, bool allowMissing = false)
 {
     const auto root = scope.executable.parent_path();
     save::Root rules;
@@ -64,18 +83,12 @@ std::uint64_t WalkFiles(const save::Scope& scope, const SyncRequest& request, Js
         CheckPath(path);
         const auto relative = path.lexically_relative(root).generic_u8string();
         const std::string name(relative.begin(), relative.end());
-        const bool saveRoot =
-            std::ranges::any_of(scope.roots,
-                                [&](const auto& entry)
-                                {
-                                    return entry.kind != "registry" && save::Contains(entry.location, path);
-                                });
-        const bool privateFile = Private(path);
-        if (saveRoot || privateFile || save::Excluded(rules, name))
+        const auto reason = Protection(scope, rules, name, path);
+        if (!reason.empty())
         {
             if (request.preview)
             {
-                result["excluded"][name] = saveRoot ? "save_root" : privateFile ? "private" : "pattern";
+                result["excluded"][name] = reason;
             }
             it.disable_recursion_pending();
             continue;
@@ -104,13 +117,30 @@ std::uint64_t WalkFiles(const save::Scope& scope, const SyncRequest& request, Js
             sources->emplace(name, path);
         }
     }
-    if (!found)
+    if (!found && !allowMissing)
     {
         throw Error(2, "EXECUTABLE_EXCLUDED", "请检查安装目录和排除规则，游戏程序未包含在内");
     }
     return size;
 }
 } // namespace
+
+std::string ProtectedFile(const save::Scope& scope, const save::Root& rules, const std::string& name)
+{
+    const auto root = scope.executable.parent_path();
+    auto path = Below(root, name);
+    // 目标清单可来自另一设备。不存在的子目录也要按本机每一级的保护规则核对。
+    while (path != root)
+    {
+        const auto reason = Protection(scope, rules, name, path);
+        if (!reason.empty())
+        {
+            return reason;
+        }
+        path = path.parent_path();
+    }
+    return "";
+}
 
 std::uint64_t GameSize(const save::Scope& scope, const fs::path& profile)
 {
@@ -119,12 +149,12 @@ std::uint64_t GameSize(const save::Scope& scope, const fs::path& profile)
     return WalkFiles(scope, SyncRequest(), revision, result, nullptr);
 }
 
-GameSources SelectGameFiles(const save::Scope& scope, const fs::path& profile, const Json& target,
-                            const SyncRequest& request, Json& revision, Json& result)
+GameSources SelectGameFiles(const save::Scope& scope, const fs::path& profile, const Json* target,
+                            const SyncRequest& request, Json& revision, Json& result, bool allowMissing)
 {
-    Separate(scope.executable.parent_path(), profile, &target);
+    Separate(scope.executable.parent_path(), profile, target);
     GameSources sources;
-    result["size"] = WalkFiles(scope, request, revision, result, &sources);
+    result["size"] = WalkFiles(scope, request, revision, result, &sources, allowMissing);
     result["files"] = sources.size();
     return sources;
 }

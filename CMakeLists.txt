@@ -77,6 +77,7 @@ add_library(atribox-core SHARED
     src/application/journal.cpp
     src/application/filter.cpp
     src/application/game_transfer.cpp
+    src/application/installation.cpp
     src/application/metadata.cpp
     src/application/profile.cpp
     src/application/privacy.cpp

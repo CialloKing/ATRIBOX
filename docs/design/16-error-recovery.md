@@ -46,3 +46,7 @@
 | REMOTE_AUTH_FAILED、CREDENTIAL_REQUIRED | 核对访问凭据和证书，修正后重查 |
 | KEY_FILE_FAILED、PASSWORD_REQUIRED、AUTHENTICATION_FAILED | 核对本机密钥文件、密码和加密范围。可通过独立恢复文件执行 [remote rekey](13-cli.md#标准存储与密钥)。所有解锁材料丢失后无法恢复加密数据。若原密钥正确仍认证失败，请保留原件并检查备份 |
 | REMOTE_UNAVAILABLE、GIT_REMOTE_UNAVAILABLE、GIT_TIMEOUT | 连接或挂载恢复后，按 retryable 重查该目标 |
+
+## 本体文件变更
+
+预览的文件、安装位置或存档规则变化时，重新预览并检查排除项。程序将原件改名至安装目录内独立的 `.atribox-work-<UUID>/old`，按原相对路径保存。未提交的变更遇到失败时反向还原。若出现 GAME_ROLLBACK_REQUIRED 或程序意外中断，不要启动游戏或直接删除暂存目录。先备份整个目录，核对 `plan.json`、原件和当前位置。目标已有其他文件时先另存这些文件，确认后再把原件放回相对位置。成功结果中的 `cleanup_pending` 表示变更已提交，指定暂存目录仍需核对清理。

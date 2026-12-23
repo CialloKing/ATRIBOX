@@ -73,4 +73,6 @@ void StoreSubject(Database& db, const std::string& game, const Subject& subject)
 void StoreField(Database& db, const std::string& game, const std::string& field, const std::string& source,
                 const std::string& value, bool locked);
 void Touch(Database& db, const std::string& id);
+void Detach(Database& db, const std::string& game, const std::string& edition,
+            const std::string& installation);
 } // namespace atri::storage
