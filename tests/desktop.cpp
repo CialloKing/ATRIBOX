@@ -41,6 +41,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QTreeWidget>
 #include <atomic>
 #include <memory>
 
@@ -159,7 +160,8 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
     }
     const auto folder = directory + "/Save_Data";
     const auto slot = folder + "/save01.dat";
-    if (!QDir().mkpath(folder))
+    const auto nested = folder + "/slot03";
+    if (!QDir().mkpath(nested))
     {
         return false;
     }
@@ -180,7 +182,7 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
             auto* dialog = QApplication::activeModalWidget();
             auto* mode = dialog->findChild<QComboBox*>("monitorMode");
             auto* action = dialog->findChild<QPushButton*>("primary");
-            auto* list = dialog->findChild<QListWidget*>("monitorLocations");
+            auto* tree = dialog->findChild<QTreeWidget*>("monitorLocations");
             // 测试程序没有提权入口。失败后只应展示目录清单，不能自行开始监听。
             if (!requested)
             {
@@ -190,6 +192,7 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
             else if (!watching && mode->currentIndex() == 1 && mode->isEnabled())
             {
                 watching = true;
+                auto* list = dialog->findChild<QListWidget*>("monitorFolders");
                 for (int i = 0; i < list->count(); ++i)
                 {
                     auto* item = list->item(i);
@@ -201,7 +204,7 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
             else if (action->isEnabled() &&
                      action->text() == Ui("停止并查看", "Stop and review", "停止して確認"))
             {
-                for (const auto& path : {slot, folder + "/save02.dat", folder + "/save03.dat"})
+                for (const auto& path : {slot, folder + "/save02.dat", nested + "/save03.dat"})
                 {
                     QFile file(path);
                     if (file.open(QIODevice::WriteOnly))
@@ -215,26 +218,44 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
             {
                 dialog->close();
             }
-            else if (list->isEnabled())
+            else if (tree->isVisible())
             {
                 auto* path = dialog->findChild<QLineEdit*>();
-                if (list->count() != 4 || action->isEnabled() || QFileInfo(path->text()) != QFileInfo(folder))
+                auto* group = tree->topLevelItem(0);
+                const auto find = [&](const QString& name)
+                {
+                    return tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive).value(0);
+                };
+                auto* file = find("save01.dat");
+                auto* subfolder = find("slot03");
+                auto* third = find("save03.dat");
+                if (tree->topLevelItemCount() != 1 || !group->isExpanded() || group->childCount() != 3 ||
+                    !file || !subfolder || !third || third->parent() != subfolder || action->isEnabled() ||
+                    QFileInfo(path->text()) != QFileInfo(folder))
                 {
                     dialog->close();
                     return;
                 }
-                auto* group = list->item(0);
-                auto* file = list->item(1);
-                group->setCheckState(Qt::Checked);
-                file->setCheckState(Qt::Checked);
-                list->setCurrentRow(1);
+                // 收起时勾选目录也要覆盖不可见的文件。
+                group->setExpanded(false);
+                group->setCheckState(0, Qt::Checked);
+                reviewed = tree->itemsExpandable() && tree->expandsOnDoubleClick() && !group->isExpanded();
+                group->setExpanded(true);
+                tree->setCurrentItem(file);
                 const auto high = Ui("置信度高", "High confidence", "信頼度 高");
-                reviewed = group->text().contains(high) && file->text().contains(high) &&
-                           group->text().contains(Ui("写入进程未知", "Writer unknown", "書き込み元不明")) &&
-                           group->checkState() == Qt::Unchecked && QFileInfo(path->text()) == QFileInfo(slot);
-                group->setCheckState(Qt::Checked);
+                reviewed = reviewed && group->text(1).contains(high) && file->text(1).contains(high) &&
+                           group->text(1).contains(Ui("写入进程未知", "Writer unknown", "書き込み元不明")) &&
+                           file->checkState(0) == Qt::Checked && third->checkState(0) == Qt::Checked &&
+                           QFileInfo(path->text()) == QFileInfo(slot);
+                file->setCheckState(0, Qt::Unchecked);
+                reviewed = reviewed && group->checkState(0) == Qt::PartiallyChecked && action->isEnabled();
+                file->setCheckState(0, Qt::Checked);
+                reviewed = reviewed && group->checkState(0) == Qt::PartiallyChecked;
+                group->setCheckState(0, Qt::Unchecked);
+                reviewed = reviewed && third->checkState(0) == Qt::Unchecked && !action->isEnabled();
+                (replace ? group : subfolder)->setCheckState(0, Qt::Checked);
                 auto* change = dialog->findChild<QCheckBox*>("replaceSaveLocation");
-                reviewed = reviewed && file->checkState() == Qt::Unchecked && change && change->isVisible() &&
+                reviewed = reviewed && third->checkState(0) == Qt::Checked && change && change->isVisible() &&
                            !change->isChecked() && action->isEnabled() == !replace;
                 if (reviewed && replace)
                 {
@@ -254,7 +275,7 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
     child.closeWriteChannel();
     auto* roots = rules.findChild<QListWidget*>("saveRoots");
     return child.waitForFinished(3000) && reviewed && roots->count() == 2 &&
-           roots->item(1)->text().endsWith("Save_Data");
+           roots->item(1)->text().endsWith(replace ? "Save_Data" : "slot03/save03.dat");
 }
 #endif
 

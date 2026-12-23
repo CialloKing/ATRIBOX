@@ -23,7 +23,7 @@ void EditBackupOptions(QWidget& parent, const atri::Library& library,
                        const std::vector<atri::EditTarget>& targets);
 #endif
 
-QString SaveCandidateLabel(const atri::Saves::Json& item);
+QString SaveCandidateDetails(const atri::Saves::Json& item);
 QString SaveRootLabel(const atri::Saves::Json& root);
 bool SaveRootsOverlap(const atri::Saves::Json& first, const atri::Saves::Json& second);
 QString SaveLocations(const atri::Saves::Json& preview);

@@ -73,7 +73,7 @@ QString SaveRootLabel(const Json& root)
     return label;
 }
 
-QString SaveCandidateLabel(const Json& item)
+QString SaveCandidateDetails(const Json& item)
 {
     const auto& category = item.at("category");
     const QString label = category == "save"         ? Ui("存档", "Save", "セーブ")
@@ -129,9 +129,7 @@ QString SaveCandidateLabel(const Json& item)
                              " · 同じセーブフォルダーで %1 件の名前が一致"))
                       .arg(matched);
     }
-    const auto& root = item.at("root");
-    const auto prefix = category == "registry" ? label : Kind(root) + " · " + label;
-    return prefix + " · " + confidence + " · " + reason + "    " + Text(root, "path");
+    return label + " · " + confidence + " · " + reason;
 }
 
 QString SaveLocations(const Saves::Json& preview)
@@ -323,7 +321,9 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                 if (item.at("source") != "confirmed" && !seen.contains(key))
                 {
                     seen.insert(key);
-                    candidates.addItem(SaveCandidateLabel(item));
+                    const auto& root = item.at("root");
+                    const auto prefix = item.at("category") == "registry" ? QString() : Kind(root) + " · ";
+                    candidates.addItem(prefix + SaveCandidateDetails(item) + "    " + Text(root, "path"));
                     const auto index = candidates.count() - 1;
                     const auto tip = candidates.itemText(index) + "\n" + Text(item, "location");
                     candidates.setItemData(index, tip.toHtmlEscaped(), Qt::ToolTipRole);

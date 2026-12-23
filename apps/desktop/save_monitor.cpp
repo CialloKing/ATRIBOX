@@ -7,13 +7,17 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QDir>
+#include <QHash>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -25,11 +29,120 @@ using Json = Saves::Json;
 
 namespace
 {
+constexpr int CandidateRole = Qt::UserRole;
+constexpr int LocationRole = Qt::UserRole + 1;
+
 // 等待进程不能占满负责启动游戏的线程池，尤其是只有一个可用线程时。
 QThreadPool& MonitorPool()
 {
     static QThreadPool pool;
     return pool;
+}
+
+void ShowCandidates(QTreeWidget& tree, const Json& matches)
+{
+    const QSignalBlocker block(tree);
+    // 置信度排序可能让子目录排在父目录前。先标记所有候选，只在候选目录之下补齐中间层。
+    QHash<QString, QTreeWidgetItem*> rows;
+    QStringList paths;
+    for (const auto& item : matches)
+    {
+        paths << QDir::fromNativeSeparators(QString::fromStdString(item.at("location").get<std::string>()));
+        rows.insert(paths.back().toCaseFolded(), nullptr);
+    }
+    const auto folder = tree.style()->standardIcon(QStyle::SP_DirIcon);
+    const auto file = tree.style()->standardIcon(QStyle::SP_FileIcon);
+    for (int i = 0; i < paths.size(); ++i)
+    {
+        auto* row = tree.invisibleRootItem();
+        const auto& location = paths.at(i);
+        QString path;
+        for (const auto& name : location.split('/'))
+        {
+            path += name;
+            const auto key = path.toCaseFolded();
+            if (row != tree.invisibleRootItem() || rows.contains(key))
+            {
+                auto*& child = rows[key];
+                if (!child)
+                {
+                    const auto fullPath = QDir::toNativeSeparators(path);
+                    child = new QTreeWidgetItem(row);
+                    child->setText(0, name);
+                    child->setCheckState(0, Qt::Unchecked);
+                    child->setData(0, LocationRole, fullPath);
+                    child->setToolTip(0, fullPath.toHtmlEscaped());
+                    if (path != location)
+                    {
+                        child->setIcon(0, folder);
+                        child->setText(
+                            1, Ui("仅选择下列候选", "Select listed items only", "以下の候補のみ選択"));
+                    }
+                }
+                row = child;
+            }
+            path += '/';
+        }
+        const auto& item = matches.at(i);
+        const auto& root = item.at("root");
+        if (!row->parent())
+        {
+            row->setText(
+                0, QDir::toNativeSeparators(QString::fromStdString(root.at("path").get<std::string>())));
+        }
+        row->setData(0, CandidateRole, i);
+        row->setIcon(0, root.at("kind") == "directory" ? folder : file);
+        row->setText(1, SaveCandidateDetails(item));
+        row->setToolTip(1, row->text(1).toHtmlEscaped());
+    }
+    tree.expandAll();
+}
+
+void CheckDescendants(QTreeWidgetItem& row, Qt::CheckState state)
+{
+    for (int i = 0; i < row.childCount(); ++i)
+    {
+        auto* child = row.child(i);
+        child->setCheckState(0, state);
+        CheckDescendants(*child, state);
+    }
+}
+
+void UpdateChecks(QTreeWidgetItem& row)
+{
+    const QSignalBlocker block(row.treeWidget());
+    CheckDescendants(row, row.checkState(0));
+    for (auto* parent = row.parent(); parent; parent = parent->parent())
+    {
+        // 手动选齐可见文件也不代表同意备份未变动和未来新增的文件。只有分组节点可自动全选。
+        bool all = !parent->data(0, CandidateRole).isValid();
+        bool any = false;
+        for (int i = 0; i < parent->childCount(); ++i)
+        {
+            const auto state = parent->child(i)->checkState(0);
+            all &= state == Qt::Checked;
+            any |= state != Qt::Unchecked;
+        }
+        parent->setCheckState(0, all ? Qt::Checked : any ? Qt::PartiallyChecked : Qt::Unchecked);
+    }
+}
+
+void CollectChecked(const QTreeWidgetItem& parent, std::vector<int>& selected)
+{
+    for (int i = 0; i < parent.childCount(); ++i)
+    {
+        const auto* row = parent.child(i);
+        const auto index = row->data(0, CandidateRole);
+        if (row->checkState(0) == Qt::Checked && index.isValid())
+        {
+            // 整个目录只占一条规则，不能再添加与它重叠的文件。
+            selected.push_back(index.toInt());
+        }
+        else if (row->checkState(0) != Qt::Unchecked)
+        {
+            CollectChecked(*row, selected);
+        }
+    }
 }
 } // namespace
 
@@ -281,11 +394,23 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
         label->setTextFormat(Qt::PlainText);
         layout->addWidget(label);
     }
-    QListWidget list;
-    list.setObjectName("monitorLocations");
-    list.setAlternatingRowColors(true);
-    list.setTextElideMode(Qt::ElideMiddle);
-    layout->addWidget(&list, 1);
+    QListWidget scopes;
+    scopes.setObjectName("monitorFolders");
+    scopes.setAlternatingRowColors(true);
+    scopes.setTextElideMode(Qt::ElideMiddle);
+    layout->addWidget(&scopes, 1);
+    QTreeWidget tree;
+    tree.setObjectName("monitorLocations");
+    tree.setHeaderLabels(QStringList()
+                         << Ui("目录和文件", "Folders and files", "フォルダーとファイル")
+                         << Ui("用途、置信度和依据", "Type, confidence and evidence", "用途・信頼度・根拠"));
+    tree.setColumnWidth(0, 290);
+    tree.setStyleSheet("QTreeWidget::item { padding: 4px 0; }");
+    tree.setUniformRowHeights(true);
+    tree.setAlternatingRowColors(true);
+    tree.setTextElideMode(Qt::ElideMiddle);
+    tree.hide();
+    layout->addWidget(&tree, 1);
     QLineEdit path;
     path.setReadOnly(true);
     path.hide();
@@ -309,6 +434,9 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
     play.setAutoDefault(false);
     action.setObjectName("primary");
     buttons->addWidget(&play);
+    QLabel selectionCount;
+    selectionCount.hide();
+    buttons->addWidget(&selectionCount);
     buttons->addStretch();
     buttons->addWidget(&cancel);
     buttons->addWidget(&action);
@@ -339,14 +467,14 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                           "monitoring each last up to 10 minutes.",
                           "実行中のゲームも対象です。「監視中」と表示されてからセーブしてください。待機と監視"
                           "は各10分までです。"));
-        list.setVisible(folders);
-        list.setEnabled(true);
+        scopes.setVisible(folders);
+        scopes.setEnabled(true);
         // 重试时保留用户缩小的监听范围，不能重新选中已排除的目录。
-        if (folders && !list.count())
+        if (folders && !scopes.count())
         {
             for (const auto& folder : plan.at("folders"))
             {
-                auto* row = new QListWidgetItem(QString::fromStdString(folder.get<std::string>()), &list);
+                auto* row = new QListWidgetItem(QString::fromStdString(folder.get<std::string>()), &scopes);
                 row->setCheckState(Qt::Checked);
             }
         }
@@ -379,31 +507,23 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                              action.setText(Ui("停止并查看", "Stop and review", "停止して確認"));
                          }
                      });
-    QObject::connect(&list, &QListWidget::currentRowChanged, &dialog,
-                     [&](int index)
+    QObject::connect(&tree, &QTreeWidget::currentItemChanged, &dialog,
+                     [&](const QTreeWidgetItem* row)
                      {
-                         if (index >= 0 && !matches.empty())
+                         if (row)
                          {
-                             path.setText(
-                                 QString::fromStdString(matches.at(index).at("location").get<std::string>()));
+                             path.setText(row->data(0, LocationRole).toString());
                              path.setCursorPosition(0);
                          }
                      });
-    const auto checked = [&]
-    {
-        std::vector<int> indices;
-        for (int i = 0; i < list.count(); ++i)
-        {
-            if (list.item(i)->checkState() == Qt::Checked)
-            {
-                indices.push_back(i);
-            }
-        }
-        return indices;
-    };
+    std::vector<int> selected;
     const auto updateSelectionAction = [&]
     {
-        const auto selected = checked();
+        selected.clear();
+        CollectChecked(*tree.invisibleRootItem(), selected);
+        selectionCount.setText(
+            QString(Ui("已选位置 %1 / 64", "Selected locations %1 / 64", "選択した場所 %1 / 64"))
+                .arg(selected.size()));
         // 新目录包含原文件时不能直接追加。留在结果页，让玩家确认替换，无需再运行一次游戏。
         const bool overlap =
             replacementTarget && !replace.isChecked() &&
@@ -419,27 +539,10 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                                              : Ui("添加所选候选", "Add selected", "選択した候補を追加"));
     };
     QObject::connect(&replace, &QCheckBox::toggled, &dialog, updateSelectionAction);
-    QObject::connect(&list, &QListWidget::itemChanged, &dialog,
-                     [&](QListWidgetItem* current)
+    QObject::connect(&tree, &QTreeWidget::itemChanged, &dialog,
+                     [&](QTreeWidgetItem* current)
                      {
-                         if (matches.empty())
-                         {
-                             return;
-                         }
-                         if (current->checkState() == Qt::Checked)
-                         {
-                             // 以最后一次勾选为准，允许在整个目录和几个单独的槽位之间切换。
-                             const QSignalBlocker block(list);
-                             const auto& root = matches.at(list.row(current)).at("root");
-                             for (const int i : checked())
-                             {
-                                 if (list.item(i) != current &&
-                                     SaveRootsOverlap(root, matches.at(i).at("root")))
-                                 {
-                                     list.item(i)->setCheckState(Qt::Unchecked);
-                                 }
-                             }
-                         }
+                         UpdateChecks(*current);
                          updateSelectionAction();
                      });
     const auto finished = [&](const Result<Json>& response)
@@ -475,33 +578,24 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
         }
         else
         {
-            list.clear();
-            list.setEnabled(true);
-            list.show();
+            scopes.hide();
+            ShowCandidates(tree, matches);
+            tree.show();
+            tree.setCurrentItem(tree.topLevelItem(0));
+            selectionCount.show();
             path.show();
             play.hide();
-            dialog.resize(dialog.width(), 450);
-            {
-                const QSignalBlocker block(list);
-                for (const auto& item : matches)
-                {
-                    auto* row = new QListWidgetItem(SaveCandidateLabel(item), &list);
-                    row->setToolTip(row->text().toHtmlEscaped());
-                    row->setCheckState(Qt::Unchecked);
-                }
-            }
-            list.setCurrentRow(0);
+            dialog.resize(std::max(dialog.width(), 880), 540);
             mode.hide();
             explanation.setVisible(folders > 0);
-            explanation.setText(
-                Ui("勾选目录会包含子目录、未变动的文件和以后新增的槽位。只保护部分文件时，请单独勾选文件。",
-                   "Folders include subfolders, unchanged files and future slots. To protect only specific "
-                   "files, check them individually.",
-                   "フォルダーにはサブフォルダー、未変更のファイル、今後のスロットも含まれます。一部だけ保護"
-                   "する場合はファイルを選択してください。"));
-            status.setText(QString(Ui("候选目录 %1 个，文件 %2 个。最多勾选 64 项。",
-                                      "%1 folders and %2 files. Select up to 64 locations.",
-                                      "フォルダー %1 件、ファイル %2 件。64 件まで選択できます。"))
+            explanation.setText(Ui(
+                "勾选候选目录会全选下方文件，并备份子目录、未变动和以后新增的文件。目录半选时只备份勾选项。",
+                "Checking a suggested folder selects all items below it and includes subfolders, unchanged "
+                "and future files. A partial check includes only checked items.",
+                "候補フォルダーを選ぶと配下をすべて選択し、未変更のファイルや今後の追加分も含めます。"
+                "一部選択のときはチェックした項目だけを保存します。"));
+            status.setText(QString(Ui("候选目录 %1 个，文件 %2 个。", "%1 suggested folders and %2 files.",
+                                      "候補フォルダー %1 件、ファイル %2 件。"))
                                .arg(folders)
                                .arg(files.size()));
             if (replacementTarget)
@@ -538,9 +632,12 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
             std::vector<std::filesystem::path> folders;
             if (mode.currentIndex() == 1)
             {
-                for (int i : checked())
+                for (int i = 0; i < scopes.count(); ++i)
                 {
-                    folders.push_back(FilePath(list.item(i)->text()));
+                    if (scopes.item(i)->checkState() == Qt::Checked)
+                    {
+                        folders.push_back(FilePath(scopes.item(i)->text()));
+                    }
                 }
                 if (folders.empty())
                 {
@@ -551,7 +648,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
             }
             running = true;
             mode.setEnabled(false);
-            list.setEnabled(false);
+            scopes.setEnabled(false);
             action.setText(Ui("停止等待", "Stop waiting", "待機を停止"));
             status.setText(
                 Ui("等待上方程序运行。请启动游戏，检测到进程后再存档。",
@@ -588,15 +685,15 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
         explanation.hide();
         finished(previous);
     }
-    SaveMonitorSelection selected;
+    SaveMonitorSelection selection;
     if (dialog.exec() == QDialog::Accepted)
     {
-        selected.replace = replace.isChecked();
-        for (int index : checked())
+        selection.replace = replace.isChecked();
+        for (int index : selected)
         {
-            selected.roots.push_back(matches.at(index).at("root"));
+            selection.roots.push_back(matches.at(index).at("root"));
         }
     }
     stop.request_stop();
-    return selected;
+    return selection;
 }
