@@ -127,6 +127,8 @@ QString ErrorText(const atri::Error& error)
         {"INVALID_DURATION", "Enter a nonnegative duration in seconds.", "秒数には 0 以上の値を入力してください。"},
         {"INVALID_ROUTE", "Check the status, date (YYYY-MM-DD) and rating (0–10).", "状態、日付（YYYY-MM-DD）、評価（0～10）を確認してください。"},
         {"ROUTE_EXISTS", "A route already has this name.", "同名のルートが既にあります。"},
+        {"SCREENSHOT_CHANGED", "Screenshot changed. The local file has been kept.", "画像が変更されています。ローカルファイルを保持しました。"},
+        {"INVALID_SCREENSHOT", "Check that the file is a complete PNG within the size limits.", "PNG が正常でサイズ制限内か確認してください。"},
         {"SPOILER_BACKGROUND", "A spoiler screenshot cannot be used as a background.", "ネタバレ画像は背景に設定できません。"},
         {"UNLOCK_FAILED", "Could not verify the passphrase.", "パスフレーズを確認できません。"},
         {"UNLOCK_REQUIRED", "Enter the local passphrase.", "この端末のパスフレーズを入力してください。"},

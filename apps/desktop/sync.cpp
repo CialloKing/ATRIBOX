@@ -74,7 +74,8 @@ QString EncryptionText(const QString& mode)
 {
     if (mode == "library" || mode.endsWith(",library"))
     {
-        const QString library = Ui("个人资料和封面", "Library and covers", "個人情報と表紙");
+        const QString library =
+            Ui("个人资料、封面和截图", "Library, covers and screenshots", "個人情報、表紙と画像");
         if (mode == "library")
         {
             return library;
@@ -110,8 +111,8 @@ QString EncryptionText(const QString& mode)
     {
         return Ui("存档和本体", "Saves and game", "セーブと本体");
     }
-    return Ui("全部（含个人资料和封面）", "All, including library and covers",
-              "すべて（個人情報と表紙を含む）");
+    return Ui("全部（含个人资料、封面和截图）", "All, including library, covers and screenshots",
+              "すべて（個人情報、表紙と画像を含む）");
 }
 
 struct PolicyFields
@@ -200,8 +201,9 @@ QString Add(QWidget& parent, const Sync& service)
     path->addWidget(&url);
     path->addWidget(&choose);
     QComboBox kind, encrypt;
-    QCheckBox protectLibrary(Ui("加密个人资料、笔记和封面", "Encrypt library data, notes and covers",
-                                "個人情報、メモと表紙を暗号化"));
+    QCheckBox protectLibrary(Ui("加密个人资料、笔记、封面和截图",
+                                "Encrypt library data, notes, covers and screenshots",
+                                "個人情報、メモ、表紙と画像を暗号化"));
     kind.addItem("Git", "git");
     kind.addItem(Ui("本地目录", "Local folder", "ローカル"), "local");
     kind.addItem(Ui("SMB 共享目录", "SMB share", "SMB 共有"), "smb");

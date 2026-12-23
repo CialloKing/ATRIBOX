@@ -42,6 +42,7 @@ struct LibrarySync
     bool metadata = false;
     bool personal = false;
     bool cover = false;
+    bool screenshots = false;
     bool preview = false;
     bool confirmed = false;
     std::string expectedState;

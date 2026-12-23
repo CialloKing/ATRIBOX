@@ -1,6 +1,6 @@
 #include "application/library_fields.hpp"
 #include "application/sync_internal.hpp"
-#include "sync/library_cover.hpp"
+#include "sync/library_images.hpp"
 
 #include <algorithm>
 
@@ -77,11 +77,14 @@ struct LibraryWork
 {
     LocalLibrary local;
     LibraryCover cover;
+    LibraryScreenshots screenshots;
+    Names missing;
     LibraryHistory history;
     LibraryPlan plan;
 
     LibraryWork(Database& db, const LibraryTarget& target, const LibrarySync& request)
-        : local(ReadLocal(db, request, target.remote)), cover(target.profile, request.game, request.cover)
+        : local(ReadLocal(db, request, target.remote)), cover(target.profile, request.game, request.cover),
+          screenshots(target.profile)
     {
         if (!local.revision && (!request.metadata || target.direction == "upload"))
         {
@@ -93,6 +96,7 @@ struct LibraryWork
             ValidateField(field, value);
             history.try_emplace(field);
         }
+        missing = screenshots.Missing(local.values);
     }
 
     void Merge(const LibrarySync& request, const std::string& direction)
@@ -118,6 +122,10 @@ struct LibraryWork
         if (!local.revision && !plan.download.contains("title") && !request.preview)
         {
             throw Error(7, "FIELD_CONFLICT", "首次导入前需要选择作品标题");
+        }
+        if (direction != "upload")
+        {
+            screenshots.Repair(plan, local.values, missing);
         }
         history.clear();
     }
@@ -218,6 +226,8 @@ void ApplyWork(Database& db, const LibraryTarget& target, TransferStore& store, 
         initialized = true;
     }
     work.cover.Prepare(store, plan, false, batch);
+    work.screenshots.Download(store, plan);
+    work.screenshots.Upload(store, plan, batch);
     std::string marker;
     if (!plan.upload.empty())
     {
@@ -226,6 +236,7 @@ void ApplyWork(Database& db, const LibraryTarget& target, TransferStore& store, 
     }
     Transaction tx(db);
     recheck();
+    CheckIdentities(db, game, plan.download);
     ApplyFields(db, game, !work.local.revision, plan.download);
     if (initialized)
     {
@@ -241,7 +252,7 @@ void ApplyWork(Database& db, const LibraryTarget& target, TransferStore& store, 
         save.Bind(3, Json(plan.heads).dump());
         save.Step();
     }
-    work.cover.Apply(tx);
+    work.screenshots.Apply(work.cover, tx);
 }
 
 Json NamesOf(const Records& fields)
@@ -266,14 +277,17 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
     state["metadata"] = request.metadata;
     state["personal"] = request.personal;
     state["cover"] = request.cover;
+    state["screenshots"] = request.screenshots;
     state["choices"] = request.choices;
     state["collection"] = request.collection;
     state["exclude"] = Names(request.exclude.begin(), request.exclude.end());
     for (const auto& [game, title] : games)
     {
         selected.game = game;
-        const auto& local = works.try_emplace(game, db, target, selected).first->second.local;
+        const auto& work = works.try_emplace(game, db, target, selected).first->second;
+        const auto& local = work.local;
         Json entry;
+        entry["missing"] = work.missing;
         entry["revision"] = local.revision;
         entry["local"] = local.values;
         entry["heads"] = local.heads;
@@ -305,6 +319,10 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
                              if (name == "cover")
                              {
                                  work.cover.Add(store, batch);
+                             }
+                             else if (name.starts_with("screenshot."))
+                             {
+                                 work.screenshots.Add(store, batch, name);
                              }
                              work.history[name].Add(name, event);
                          }
@@ -359,6 +377,7 @@ Json ExchangeLibrary(Database& db, const LibrarySync& request)
         {
             Json batch;
             work.cover.Prepare(store, work.plan, true, batch);
+            work.screenshots.Upload(store, work.plan, batch);
             continue;
         }
         selected.game = game;
@@ -423,7 +442,7 @@ Result<Sync::Json> Sync::LibraryItems(const std::string& name) const
 Result<Sync::Json> Sync::Exchange(const LibrarySync& request) const
 {
     const bool group = !request.collection.empty();
-    if ((!request.personal && !request.metadata && !request.cover) ||
+    if ((!request.personal && !request.metadata && !request.cover && !request.screenshots) ||
         (group && (!request.game.empty() || !request.choices.empty() ||
                    !std::ranges::all_of(request.exclude, sync::Identifier))) ||
         (!group && (!sync::Identifier(request.game) || !request.exclude.empty())))

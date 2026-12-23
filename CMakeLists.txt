@@ -125,7 +125,7 @@ add_library(atribox-core SHARED
     src/sync/transfer.cpp
     src/sync/catalog.cpp
     src/sync/library.cpp
-    src/sync/library_cover.cpp
+    src/sync/library_images.cpp
 )
 set_target_properties(atribox-core PROPERTIES
     CXX_VISIBILITY_PRESET hidden

@@ -166,6 +166,8 @@ void RegisterSync(CLI::App& app, Command& command)
     library->add_flag("--metadata", options->librarySync.metadata, "标题、状态、版本名、外部 ID 与资料字段");
     library->add_flag("--personal", options->librarySync.personal, "个人评分、笔记与标签");
     library->add_flag("--cover", options->librarySync.cover, "档案中的 PNG 封面，不含裁剪设置");
+    library->add_flag("--screenshots", options->librarySync.screenshots,
+                      "截图原图、剧透标记和快照关联，不含背景设置");
     library->add_option("--choose", options->choices, "冲突字段=local 或冲突字段=事件 ID，可重复");
     library->add_option("--sync-state", options->librarySync.expectedState,
                         "确认时指定预览返回的 sync_state");

@@ -45,6 +45,10 @@ QString Label(const std::string& name)
     {
         return Ui("封面", "Cover", "表紙");
     }
+    if (name.starts_with("screenshot."))
+    {
+        return Ui("截图 · ", "Screenshot · ", "画像 · ") + QString::fromStdString(name.substr(11, 8));
+    }
     if (name == "rating")
     {
         return Ui("个人评分", "My rating", "個人評価");
@@ -86,6 +90,19 @@ QString Value(const Json& value)
     }
     if (value.is_object())
     {
+        if (value.contains("digest") && value.contains("snapshot") && value.at("snapshot").is_string())
+        {
+            auto line = Text(value.at("created_at"));
+            if (value.at("spoiler").get<bool>())
+            {
+                line += Ui(" · 剧透", " · Spoiler", " · ネタバレ");
+            }
+            if (value.at("snapshot") != "")
+            {
+                line += Ui(" · 快照 ", " · Snapshot ", " · 保存 ") + Text(value.at("snapshot")).left(8);
+            }
+            return line;
+        }
         QStringList sources;
         for (const auto& [source, entry] : value.items())
         {
@@ -167,11 +184,18 @@ bool Review(QWidget& parent, const Json& plan, const QString& title, LibrarySync
                                    : Ui("资料未加密", "Unencrypted library", "暗号化なし")));
     layout.addWidget(&summary);
     QStringList lines;
-    if (preview && request.cover)
+    if (preview && (request.cover || request.screenshots))
     {
         lines << Ui("传输原始 PNG，可能包含图片附加信息。裁剪设置留在本机。",
                     "Original PNGs may include embedded metadata. Cropping stays local.",
                     "PNG 原本には追加情報が含まれる場合があります。切り抜き設定は送信しません。");
+    }
+    if (preview && request.screenshots)
+    {
+        lines << Ui(
+            "包含剧透截图、快照编号与剧透标记。不会传输存档或背景设置。",
+            "Includes spoilers, snapshot IDs and spoiler flags. Saves and background settings stay local.",
+            "ネタバレ画像・関連する保存 ID・ネタバレ設定を含みます。セーブと背景設定は送信しません。");
     }
     QTableWidget choices(0, 2);
     choices.setHorizontalHeaderLabels(
@@ -290,6 +314,7 @@ class LibraryDialog
     QCheckBox metadata_{Ui("作品资料", "Metadata", "作品情報")};
     QCheckBox personal_{Ui("评分、笔记与标签", "Rating, notes and tags", "評価、メモとタグ")};
     QCheckBox cover_{Ui("PNG 封面", "PNG cover", "PNG 表紙")};
+    QCheckBox screenshots_{Ui("截图与快照关联", "Screenshots and links", "画像と保存の関連")};
     QLabel status_;
     QPushButton preview_{Ui("预览同步", "Preview sync", "同期プレビュー")};
     std::filesystem::path file_;
@@ -331,8 +356,8 @@ class LibraryDialog
                 }
             }
         }
-        preview_.setEnabled(selected &&
-                            (metadata_.isChecked() || personal_.isChecked() || cover_.isChecked()));
+        preview_.setEnabled(selected && (metadata_.isChecked() || personal_.isChecked() ||
+                                         cover_.isChecked() || screenshots_.isChecked()));
     }
 
     void Add(const QString& title, const QString& id, bool group, bool current)
@@ -453,6 +478,7 @@ class LibraryDialog
         request.metadata = metadata_.isChecked();
         request.personal = personal_.isChecked();
         request.cover = cover_.isChecked();
+        request.screenshots = screenshots_.isChecked();
         request.preview = true;
         const auto scope = scope_.currentData().toString().toStdString();
         if (scope == "local" || scope == "remote")
@@ -486,7 +512,8 @@ class LibraryDialog
         layout->addWidget(&scope_);
         layout->addWidget(&games_, 1);
         auto* options = new QHBoxLayout;
-        for (auto* option : {&metadata_, &personal_, &cover_})
+        screenshots_.setObjectName("syncScreenshots");
+        for (auto* option : {&metadata_, &personal_, &cover_, &screenshots_})
         {
             options->addWidget(option);
             QObject::connect(option, &QCheckBox::toggled, &dialog_,

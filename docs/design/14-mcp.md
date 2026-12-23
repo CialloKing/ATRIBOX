@@ -44,7 +44,7 @@
 
 `metadata_bind` 可用 `also` 字符串数组追加已核实的条目，例如 `["vndb:v27448"]`。每个来源只能指定一次。审批涵盖 `candidates` 全部条目及 `merged` 合并预览。任一条目失败或外部 ID 冲突时整组不写入。`references` 只供核对，空字符串表示多个编号。档案级来源偏好由本机所有者在桌面或 CLI 调整，不开放给 MCP。
 
-P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授予对应的 route.list、screenshot.list 和 stats.year。限定作品的年度查询必须传匹配的 game。同时具备 `screenshot.list` 和 `save.list` 权限才能从任一列表取得关联 ID。快照列表不返回剧透截图。关联和解除关联仅由本机所有者执行。助手不能展开剧透、解锁、变更隐私、传输隐藏作品或向文件导出报告。读取范围在分页和计数之前生效。
+P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授予对应的 route.list、screenshot.list 和 stats.year。限定作品的年度查询必须传匹配的 game。同时具备 `screenshot.list` 和 `save.list` 权限才能从任一列表取得关联 ID。快照列表不返回剧透截图。关联和解除关联仅由本机所有者执行。MCP 不提供截图原图传输。助手不能展开剧透、解锁、变更隐私、传输隐藏作品或向文件导出报告。读取范围在分页和计数之前生效。
 
 `game_update` 需要对应作品的写入权限和 if_revision。传 `dry_run=true` 可核对 changes 中标题、游玩状态的 before 和 after，提交时沿用该修订并去掉 dry_run。响应的 object_id 和 retryable 可用于逐项核对。
 

@@ -18,6 +18,10 @@ bool Selected(const LibrarySync& request, const std::string& field)
     {
         return request.cover;
     }
+    if (field.starts_with("screenshot."))
+    {
+        return request.screenshots;
+    }
     return Personal(field) ? request.personal : request.metadata;
 }
 
@@ -45,6 +49,14 @@ void ValidateField(const std::string& field, const Json& value)
     if (field == "cover")
     {
         Require(ValidDigest(value));
+    }
+    else if (field.starts_with("screenshot."))
+    {
+        Require(Identifier(field.substr(11)) && value.is_object() && value.size() == 5 &&
+                ValidDigest(value.at("digest")) && Timestamp(value.at("created_at")) &&
+                value.at("spoiler").is_boolean() && value.at("bytes").is_number_integer() &&
+                value.at("bytes") > 0 && value.at("bytes") <= 128 * 1024 * 1024 &&
+                (value.at("snapshot") == "" || Identifier(value.at("snapshot"))));
     }
     else if (field == "title" || field == "note" || field.starts_with("edition."))
     {
@@ -124,6 +136,21 @@ LocalLibrary ReadLocal(Database& db, const LibrarySync& request, const std::stri
         local.heads = Json::parse(previous.Text(0)).get<FieldHeads>();
     }
     auto& values = local.values;
+    if (request.screenshots)
+    {
+        auto shots = db.Prepare(
+            "SELECT id,digest,bytes,created_at,spoiler,snapshot_id FROM screenshots WHERE game_id=?");
+        shots.Bind(1, game);
+        while (shots.Step())
+        {
+            auto& value = values["screenshot." + shots.Text(0)];
+            value["digest"] = shots.Text(1);
+            value["bytes"] = shots.Number(2);
+            value["created_at"] = shots.Text(3);
+            value["spoiler"] = shots.Number(4) != 0;
+            value["snapshot"] = shots.Text(5);
+        }
+    }
     if (request.metadata)
     {
         const auto work = storage::Find(db, game);
@@ -186,6 +213,24 @@ void CheckIdentities(Database& db, const std::string& game, const Records& chang
 {
     for (const auto& [field, value] : changes)
     {
+        if (field.starts_with("screenshot."))
+        {
+            // 允许先接收图片，不能用同名图片改写内容或引用本机其他作品的快照。
+            auto used = db.Prepare("SELECT 1 FROM screenshots WHERE id=?1 AND "
+                                   "(game_id<>?2 OR digest<>?3 OR bytes<>?4 OR created_at<>?5) "
+                                   "UNION ALL SELECT 1 FROM snapshots s JOIN editions e ON e.id=s.edition_id "
+                                   "WHERE s.id=?6 AND e.game_id<>?2");
+            used.Bind(1, field.substr(11));
+            used.Bind(2, game);
+            used.Bind(3, value.at("digest").get<std::string>());
+            used.Bind(4, value.at("bytes").get<std::int64_t>());
+            used.Bind(5, value.at("created_at").get<std::string>());
+            used.Bind(6, value.at("snapshot").get<std::string>());
+            if (used.Step())
+            {
+                throw Error(7, "IDENTITY_CONFLICT", "截图内容或所属作品不符，无法接收该关联");
+            }
+        }
         if (field.starts_with("external."))
         {
             const auto source = field.substr(9);
@@ -239,6 +284,23 @@ void ApplyFields(Database& db, const std::string& game, bool create, const Recor
             edit.Bind(1, value.get<std::string>());
             edit.Bind(2, game);
             edit.Step();
+        }
+        else if (field.starts_with("screenshot."))
+        {
+            // 背景是设备偏好。远端标记为剧透后必须取消现有背景。
+            auto image =
+                db.Prepare("INSERT INTO screenshots(id,game_id,digest,bytes,created_at,spoiler,snapshot_id) "
+                           "VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                           "spoiler=excluded.spoiler,snapshot_id=excluded.snapshot_id,"
+                           "background=CASE WHEN excluded.spoiler THEN 0 ELSE background END");
+            image.Bind(1, field.substr(11));
+            image.Bind(2, game);
+            image.Bind(3, value.at("digest").get<std::string>());
+            image.Bind(4, value.at("bytes").get<std::int64_t>());
+            image.Bind(5, value.at("created_at").get<std::string>());
+            image.Bind(6, value.at("spoiler").get<bool>());
+            image.Bind(7, value.at("snapshot").get<std::string>());
+            image.Step();
         }
         else if (field.starts_with("edition."))
         {
