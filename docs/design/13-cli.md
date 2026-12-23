@@ -149,7 +149,7 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
-查找程序目录外的存档时，可由玩家在 Windows 桌面使用“存档规则”中的“监控游戏进程”。CLI 的 `rule observe` 只比较程序目录内的两次采样。
+查找程序目录外的存档时，可由玩家在 Windows 桌面使用“存档规则”中的“监控游戏进程”。桌面自动监控开关不影响 CLI 启动游戏。CLI 不为存档监控申请管理员权限，`rule observe` 只比较程序目录内的两次采样。
 
 扫描返回 `candidates`、`skipped` 和 `steam_libraries`。普通扫描按程序所在目录分组，Steam 扫描按 `steam_app_id` 分组。`programs` 按评分列出一组程序路径，`executable` 是用于预览的建议程序，优先显示已登记的程序。`installation_id` 表示程序路径已登记，`matching_games` 只列同名作品 ID。Steam 候选另有按 AppID 匹配的 `steam_games`（商店资料或本机登记的作品 ID）和 `steam_installations`（安装实例 ID）。后者非空时保留原绑定，即使程序移动也不要重复登记，应先核对是否需要 `game relocate`。
 
