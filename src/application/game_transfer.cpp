@@ -6,18 +6,18 @@ namespace atri::sync
 namespace fs = std::filesystem;
 namespace
 {
-void Separate(const fs::path& root, const fs::path& profile, const Json& target)
+void Separate(const fs::path& root, const fs::path& profile, const Json* target = nullptr)
 {
     CheckPath(root);
     const auto overlap = [&](const fs::path& path)
     {
         return save::Contains(root, path) || save::Contains(path, root);
     };
-    const auto& options = target.at("options");
     if (root == root.root_path() || overlap(profile) ||
-        ((target.at("kind") == "local" || target.at("kind") == "smb") &&
-         overlap(FromUtf8(target.at("url")))) ||
-        (options.contains("key_file") && overlap(FromUtf8(options.at("key_file")))))
+        (target && (target->at("kind") == "local" || target->at("kind") == "smb") &&
+         overlap(FromUtf8(target->at("url")))) ||
+        (target && target->at("options").contains("key_file") &&
+         overlap(FromUtf8(target->at("options").at("key_file")))))
     {
         throw Error(11, "UNSAFE_PATH", "游戏目录与档案、密钥、同步目标或磁盘根重叠");
     }
@@ -44,13 +44,11 @@ bool Private(const fs::path& path)
            name.ends_with(".pfx") || name.ends_with(".p12") || name.ends_with(".lnk") ||
            name.ends_with(".url");
 }
-} // namespace
 
-GameSources SelectGameFiles(const save::Scope& scope, const fs::path& profile, const Json& target,
-                            const SyncRequest& request, Json& revision, Json& result)
+std::uint64_t WalkFiles(const save::Scope& scope, const SyncRequest& request, Json& revision, Json& result,
+                        GameSources* sources)
 {
     const auto root = scope.executable.parent_path();
-    Separate(root, profile, target);
     save::Root rules;
     rules.exclude = request.exclude;
     if (request.preview)
@@ -58,7 +56,7 @@ GameSources SelectGameFiles(const save::Scope& scope, const fs::path& profile, c
         result["excluded"] = Json::object();
     }
     // 整棵已确认存档根都留在本机，不能因存档规则内部的排除项反而上传私有设置。
-    GameSources sources;
+    bool found = false;
     std::uint64_t size = 0;
     for (auto it = fs::recursive_directory_iterator(root); it != fs::recursive_directory_iterator(); ++it)
     {
@@ -100,14 +98,34 @@ GameSources SelectGameFiles(const save::Scope& scope, const fs::path& profile, c
             item["size"] = bytes;
             item["modified"] = it->last_write_time().time_since_epoch().count();
         }
-        sources.emplace(name, path);
+        found |= path == scope.executable;
+        if (sources)
+        {
+            sources->emplace(name, path);
+        }
     }
-    if (!sources.contains(Utf8(scope.executable.filename())))
+    if (!found)
     {
         throw Error(2, "EXECUTABLE_EXCLUDED", "请检查安装目录和排除规则，游戏程序未包含在内");
     }
+    return size;
+}
+} // namespace
+
+std::uint64_t GameSize(const save::Scope& scope, const fs::path& profile)
+{
+    Separate(scope.executable.parent_path(), profile);
+    Json revision, result;
+    return WalkFiles(scope, SyncRequest(), revision, result, nullptr);
+}
+
+GameSources SelectGameFiles(const save::Scope& scope, const fs::path& profile, const Json& target,
+                            const SyncRequest& request, Json& revision, Json& result)
+{
+    Separate(scope.executable.parent_path(), profile, &target);
+    GameSources sources;
+    result["size"] = WalkFiles(scope, request, revision, result, &sources);
     result["files"] = sources.size();
-    result["size"] = size;
     return sources;
 }
 
@@ -121,7 +139,7 @@ Json ExportGame(TransferStore& store, const Catalog& catalog, const fs::path& pr
     const auto& batch = catalog.games.at(request.gameBatch);
     const auto& files = batch.at("files");
     const auto& output = request.output;
-    Separate(output, profile, target);
+    Separate(output, profile, &target);
     if (fs::exists(output) || !fs::is_directory(output.parent_path()))
     {
         throw Error(7, "DESTINATION_EXISTS", "请选择现有目录下尚不存在的新文件夹");

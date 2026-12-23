@@ -94,10 +94,15 @@ struct PrivateOptions
 struct ReportOptions
 {
     YearFilter filter;
+    bool scan = false;
     std::string format, output;
 
     Json Run(const Library& library, const std::string& action) const
     {
+        if (action == "storage")
+        {
+            return Unwrap(StorageReport(library, filter, scan));
+        }
         auto report = Unwrap(Statistics(library, filter));
         if (action == "year")
         {
@@ -178,16 +183,21 @@ void RegisterJournal(CLI::App& app, Command& command)
     ReviewCommands(app, command);
     JournalCommands(app.add_subcommand("route", "路线与笔记")->require_subcommand(1, 1), command, false);
     JournalCommands(app.add_subcommand("screenshot", "本地截图")->require_subcommand(1, 1), command, true);
-    auto* stats = app.add_subcommand("stats", "年度统计")->require_subcommand(1, 1);
+    auto* stats = app.add_subcommand("stats", "游玩与存储统计")->require_subcommand(1, 1);
     const auto options = std::make_shared<ReportOptions>();
     AddOperation(stats, "year");
+    auto* storage = AddOperation(stats, "storage");
+    storage->add_flag("--scan", options->scan, "仅本机所有者，扫描安装目录估算本体大小");
     auto* save = stats->add_subcommand("export", "导出已过滤的年度报告");
     save->add_option("--format", options->format, "json/csv/html")->required();
     save->add_option("--output", options->output)->required();
     for (auto* sub : stats->get_subcommands(nullptr))
     {
-        sub->add_option("--year", options->filter.year)->required();
-        sub->add_option("--offset-minutes", options->filter.offsetMinutes, "UTC 偏移分钟，默认 0");
+        if (sub != storage)
+        {
+            sub->add_option("--year", options->filter.year)->required();
+            sub->add_option("--offset-minutes", options->filter.offsetMinutes, "UTC 偏移分钟，默认 0");
+        }
         sub->add_option("--exclude", options->filter.exclude, "排除作品 ID，可重复");
         sub->add_option("--game", options->filter.game, "仅统计指定作品");
         BindCommand(sub, options, command);

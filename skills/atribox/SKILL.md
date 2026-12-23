@@ -31,6 +31,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。用 `game.update` 的 dry_run 核对标题和状态差异。CLI 批量修改先用 `batch run --stdin --dry-run --jsonl`，只提交确认的行。按 object_id 核对结果，遇到修订冲突，重新读取并展示变化。
 - 授权清单允许时，用 `route.list` 和 `screenshot.list` 读取作品进度，保留剧透占位。不要请求解锁口令、展开剧透或从旧回执推断隐藏作品。通关和隐私同步由玩家本人确认。
 - 用 `stats.year` 指定年份和 UTC 偏移分钟 `offset_minutes`，按需传 `exclude` 作品 ID 数组。限定单部作品的凭据必须传 `game`。区分年内有效时长和当前存储占用。导出文件由玩家在本机完成。
+- 用 `stats.storage` 查看本机存档和截图大小。按作品限制时传 `game`，合计读顶层字段。不要请求扫描安装目录，`game_bytes` 为 null 时报告未知。
 - 移出游戏库保留会话、快照、游戏文件和远端副本。会话或快照的本机移除与同步删除由本机所有者单独确认，不通过 MCP 执行。同步可能携带玩家已确认的删除。区分显式删除 deleted 和单目标淘汰 expired，不要许诺立即释放空间。
 - 备份前用 `rule.show` 核对位置和版本，用 `session.list` 检查运行状态。可用 `save.backup` 传 dry_run 预览各根的 included 和 excluded。如规则为空、范围不明确或游戏仍在写入，先告知用户。备份后报告快照 ID 和是否复用。仅 Windows 提供 `save.restore` 和 `save.recover`，先核对当前授权清单。恢复前用 `save.list`、`save.diff` 核对版本和路线。恢复后保留并报告 `previous_id`。
 - 同步 v2 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。

@@ -1,4 +1,5 @@
 #include "application/statistics.hpp"
+#include "async.hpp"
 #include "library_window.hpp"
 #include "report_image.hpp"
 #include "ui.hpp"
@@ -7,6 +8,7 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QFileDialog>
+#include <QHeaderView>
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
@@ -18,12 +20,42 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTextCharFormat>
 #include <QTextDocument>
 #include <QVBoxLayout>
 
 using namespace atri;
 using Json = nlohmann::json;
+
+namespace
+{
+void ShowStorage(QTableWidget& table, const Json& report)
+{
+    table.setRowCount(0);
+    auto add = [&](const QString& title, const Json& row)
+    {
+        const int index = table.rowCount();
+        table.insertRow(index);
+        table.setItem(index, 0, new QTableWidgetItem(title));
+        int column = 1;
+        for (const auto* key : {"game_bytes", "snapshot_bytes", "unique_bytes", "screenshot_bytes"})
+        {
+            const auto& bytes = row.at(key);
+            auto* cell =
+                new QTableWidgetItem(bytes.is_null() ? QString(Ui("未知", "Unknown", "不明"))
+                                                     : QLocale().formattedDataSize(bytes.get<qint64>()));
+            cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            table.setItem(index, column++, cell);
+        }
+    };
+    add(Ui("筛选合计", "Filtered total", "絞り込み合計"), report);
+    for (const auto& [id, row] : report.at("games").items())
+    {
+        add(QString::fromStdString(row.at("title")) + "  ·  " + QString::fromStdString(id).left(8), row);
+    }
+}
+} // namespace
 
 void LibraryWindow::ShowStatistics()
 {
@@ -102,6 +134,84 @@ void LibraryWindow::ShowStatistics()
     QPlainTextEdit details;
     details.setReadOnly(true);
     tabs.addTab(&details, Ui("分布与明细", "Breakdown", "内訳"));
+    QWidget storagePage;
+    auto* storageLayout = new QVBoxLayout(&storagePage);
+    QPushButton scan(Ui("扫描安装目录并统计本体", "Scan installed game files", "インストール先を集計"));
+    storageLayout->addWidget(&scan);
+    QTableWidget usage;
+    usage.setColumnCount(5);
+    usage.setHorizontalHeaderLabels(
+        QStringList() << Ui("当前作品", "Game", "作品") << Ui("本体", "Game files", "本体")
+                      << Ui("存档", "Saves", "セーブ") << Ui("存档去重", "Unique saves", "セーブ重複除外")
+                      << Ui("截图", "Screenshots", "スクリーンショット"));
+    usage.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    usage.verticalHeader()->hide();
+    usage.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    usage.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    storageLayout->addWidget(&usage);
+    auto* note = new QLabel(Ui("显示当前占用。扫描会跳过存档和私密设置，目录重叠或不可读时本体大小未知。",
+                               "Current sizes. Scans skip saves and private settings. Shared or unreadable "
+                               "folders have unknown size.",
+                               "現在の使用量です。セーブと個人設定はスキャン対象外です。共有または読めないフ"
+                               "ォルダーは不明と表示します。"));
+    note->setWordWrap(true);
+    storageLayout->addWidget(note);
+    tabs.addTab(&storagePage, Ui("本机存储", "Local storage", "ローカル容量"));
+    auto selection = [&]
+    {
+        YearFilter query;
+        query.year = year.value();
+        query.offsetMinutes = offset.value();
+        for (int i = 0; i < exclude.count(); ++i)
+        {
+            if (exclude.item(i)->checkState() == Qt::Checked)
+            {
+                query.exclude.push_back(exclude.item(i)->data(Qt::UserRole).toString().toStdString());
+            }
+        }
+        return query;
+    };
+    int generation = 0;
+    auto loadStorage = [&](bool measure)
+    {
+        const auto current = ++generation;
+        usage.setRowCount(0);
+        scan.setEnabled(false);
+        RunAsync(
+            storagePage,
+            [file = library_.File(), query = selection(), measure]
+            {
+                return StorageReport(Library(file), query, measure);
+            },
+            [&, current](const Result<Json>& result)
+            {
+                if (current != generation)
+                {
+                    return;
+                }
+                scan.setEnabled(true);
+                if (const auto* error = std::get_if<Error>(&result))
+                {
+                    Report(*error);
+                    return;
+                }
+                ShowStorage(usage, std::get<Json>(result));
+            });
+    };
+    connect(&scan, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                loadStorage(true);
+            });
+    auto refreshStorage = [&]
+    {
+        if (tabs.currentWidget() == &storagePage)
+        {
+            loadStorage(false);
+        }
+    };
+    connect(&tabs, &QTabWidget::currentChanged, &dialog, refreshStorage);
+    connect(&exclude, &QListWidget::itemChanged, &dialog, refreshStorage);
     auto render = [&](const QString& format = QString())
     {
         QString path;
@@ -114,16 +224,7 @@ void LibraryWindow::ShowStatistics()
                 return;
             }
         }
-        YearFilter query;
-        query.year = year.value();
-        query.offsetMinutes = offset.value();
-        for (int i = 0; i < exclude.count(); ++i)
-        {
-            if (exclude.item(i)->checkState() == Qt::Checked)
-            {
-                query.exclude.push_back(exclude.item(i)->data(Qt::UserRole).toString().toStdString());
-            }
-        }
+        const auto query = selection();
         // 文件选择期间可能有其他入口隐藏作品。导出前重新读取，所有格式使用同一次过滤。
         auto result = Statistics(library_, query);
         if (auto* error = std::get_if<Error>(&result))
@@ -209,6 +310,7 @@ void LibraryWindow::ShowStatistics()
     auto* reload = new QPushButton(Ui("刷新", "Refresh", "更新"));
     tools->addWidget(reload);
     connect(reload, &QPushButton::clicked, &dialog, refresh);
+    connect(reload, &QPushButton::clicked, &dialog, refreshStorage);
     const QStringList formats = QStringList() << "png" << "html" << "json" << "csv";
     for (const auto& format : formats)
     {

@@ -35,6 +35,7 @@ inline const Operation* FindOperation(std::string_view id)
         Operation("route.list", "按作品列出，默认隐藏剧透", "read"),
         Operation("screenshot.list", "按作品列出，默认隐藏剧透", "read"),
         Operation("stats.year", "年度统计和当前存储占用", "read"),
+        Operation("stats.storage", "按可见作品统计本机存储占用", "read"),
     };
     // clang-format on
     for (const auto& operation : operations)

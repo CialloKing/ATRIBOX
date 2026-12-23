@@ -1,4 +1,5 @@
 #include "application/statistics.hpp"
+#include "application/game_transfer.hpp"
 #include "application/store.hpp"
 #include "core/playtime.hpp"
 
@@ -98,23 +99,36 @@ struct SessionSpan
     }
 };
 
-struct Annual
+struct Stored
 {
-    Totals daily, weekly, monthly, devices, tags, developers;
-    std::int64_t total = 0, longest = 0, logical = 0, unique = 0, pictures = 0;
-    int count = 0, completed = 0, best = 0;
-    Json ranks = Json::array();
+    std::set<std::string> digests;
+    std::int64_t logical = 0, unique = 0, pictures = 0;
 
-    void Read(Database& db, const YearFilter& filter);
-    Json Report(const YearFilter& filter);
+    void File(const std::string& digest, std::int64_t bytes)
+    {
+        Add(logical, bytes);
+        if (digests.insert(digest).second)
+        {
+            Add(unique, bytes);
+        }
+    }
+
+    Json Report() const
+    {
+        Json row;
+        row["snapshot_bytes"] = logical;
+        row["unique_bytes"] = unique;
+        row["screenshot_bytes"] = pictures;
+        return row;
+    }
 };
 
-void Annual::Read(Database& db, const YearFilter& filter)
+using Selection = std::map<std::string, TotalsByGame>;
+
+Selection Select(Database& db, const GameSelection& filter)
 {
-    const sys_days begin(year(filter.year) / January / 1);
-    const sys_days end(year(filter.year + 1) / January / 1);
     const std::set<std::string> excluded(filter.exclude.begin(), filter.exclude.end());
-    std::map<std::string, TotalsByGame> selected;
+    Selection selected;
     auto games = db.Prepare("SELECT id,title,status FROM games WHERE hidden=0 AND deleted_at IS NULL "
                             "AND (?1='' OR id=?1)");
     games.Bind(1, filter.game);
@@ -129,6 +143,157 @@ void Annual::Read(Database& db, const YearFilter& filter)
             game.status = games.Text(2);
         }
     }
+    return selected;
+}
+
+Stored ReadStorage(Database& db, const Selection& selected, std::map<std::string, Stored>* details = nullptr)
+{
+    Stored total;
+    auto files = db.Prepare(
+        "SELECT e.game_id,json_extract(f.value,'$.digest'),json_extract(f.value,'$.size') "
+        "FROM snapshots s JOIN editions e ON e.id=s.edition_id, json_each(s.manifest,'$.entries') f");
+    while (files.Step())
+    {
+        const auto id = files.Text(0);
+        if (selected.contains(id))
+        {
+            total.File(files.Text(1), files.Number(2));
+            if (details)
+            {
+                (*details)[id].File(files.Text(1), files.Number(2));
+            }
+        }
+    }
+    auto shots = db.Prepare("SELECT game_id,bytes FROM screenshots");
+    while (shots.Step())
+    {
+        const auto id = shots.Text(0);
+        if (selected.contains(id))
+        {
+            Add(total.pictures, shots.Number(1));
+            if (details)
+            {
+                Add((*details)[id].pictures, shots.Number(1));
+            }
+        }
+    }
+    return total;
+}
+
+void MeasureInstallations(Database& db, Json& report)
+{
+    namespace fs = std::filesystem;
+    const auto profile = fs::canonical(db.File()).parent_path();
+    auto& games = report.at("games");
+    std::map<std::string, int> roots;
+    std::map<std::string, std::string> installations;
+    auto protect = [&](fs::path path)
+    {
+        path.make_preferred();
+        while (path.has_relative_path())
+        {
+            ++roots[storage::PathKey(path)];
+            path = path.parent_path();
+        }
+    };
+    {
+        // 只按已登记路径判断目录重叠，不访问未选作品、目标或密钥。
+        auto rows =
+            db.Prepare("SELECT e.game_id,i.id,i.executable FROM installations i "
+                       "JOIN editions e ON e.id=i.edition_id WHERE i.device_id=(SELECT id FROM devices)");
+        while (rows.Step())
+        {
+            protect(FromUtf8(rows.Text(2)).parent_path());
+            if (games.contains(rows.Text(0)))
+            {
+                installations.emplace(rows.Text(1), rows.Text(0));
+            }
+        }
+        auto paths = db.Prepare("SELECT location FROM remotes WHERE kind IN ('local','smb','git') "
+                                "UNION ALL SELECT json_extract(options,'$.key_file') FROM remotes "
+                                "WHERE json_type(options,'$.key_file')='text'");
+        while (paths.Step())
+        {
+            const auto path = FromUtf8(paths.Text(0));
+            if (path.is_absolute())
+            {
+                protect(path);
+            }
+        }
+    }
+    std::map<std::string, std::uint64_t> sizes;
+    std::set<std::string> unknown;
+    for (const auto& [installation, id] : installations)
+    {
+        try
+        {
+            auto scope = save::Load(db, db.File(), installation, false);
+            const auto root = scope.executable.parent_path().make_preferred();
+            if (scope.game != id || roots[storage::PathKey(root)] != 1)
+            {
+                unknown.insert(id);
+                continue;
+            }
+            if (scope.revision)
+            {
+                save::Resolve(scope, db.File());
+            }
+            sizes[id] += sync::GameSize(scope, profile);
+        }
+        catch (const Error&)
+        {
+            unknown.insert(id);
+        }
+        catch (const fs::filesystem_error&)
+        {
+            unknown.insert(id);
+        }
+    }
+    std::uint64_t total = 0;
+    for (auto& [id, row] : games.items())
+    {
+        if (!unknown.contains(id))
+        {
+            row["game_bytes"] = sizes[id];
+            total += sizes[id];
+        }
+    }
+    if (unknown.empty())
+    {
+        report["game_bytes"] = total;
+    }
+    // 扫描可能耗时，不能用长读事务挡住新的隐私设置。
+    if (storage::ContainsPrivateData(db, games.dump()))
+    {
+        throw Error(5, "PERMISSION_DENIED", "作品可见性已变化，请刷新统计");
+    }
+}
+
+Json EmptyStorage(bool scan)
+{
+    auto result = Stored().Report();
+    result["game_bytes"] = scan ? Json(0) : Json(nullptr);
+    result["games"] = Json::object();
+    return result;
+}
+
+struct Annual
+{
+    Totals daily, weekly, monthly, devices, tags, developers;
+    std::int64_t total = 0, longest = 0;
+    Stored stored;
+    int count = 0, completed = 0, best = 0;
+    Json ranks = Json::array();
+
+    void Read(Database& db, const YearFilter& filter);
+    Json Report(const YearFilter& filter);
+};
+
+void Annual::Read(Database& db, const YearFilter& filter)
+{
+    const sys_days begin(year(filter.year) / January / 1);
+    const sys_days end(year(filter.year + 1) / January / 1);
+    auto selected = Select(db, filter);
 
     auto sessions = db.Prepare(R"sql(
         SELECT e.game_id,device_id,round(unixepoch(started_at,'subsec')*1000),
@@ -216,29 +381,7 @@ void Annual::Read(Database& db, const YearFilter& filter)
                      {
                          return a.at("seconds") > b.at("seconds");
                      });
-    std::set<std::string> digests;
-    auto files = db.Prepare(
-        "SELECT e.game_id,json_extract(f.value,'$.digest'),json_extract(f.value,'$.size') "
-        "FROM snapshots s JOIN editions e ON e.id=s.edition_id, json_each(s.manifest,'$.entries') f");
-    while (files.Step())
-    {
-        if (selected.contains(files.Text(0)))
-        {
-            Add(logical, files.Number(2));
-            if (digests.insert(files.Text(1)).second)
-            {
-                Add(unique, files.Number(2));
-            }
-        }
-    }
-    auto shots = db.Prepare("SELECT game_id,bytes FROM screenshots");
-    while (shots.Step())
-    {
-        if (selected.contains(shots.Text(0)))
-        {
-            Add(pictures, shots.Number(1));
-        }
-    }
+    stored = ReadStorage(db, selected);
     int streak = 0;
     for (auto day = begin; day < end; day += days(1))
     {
@@ -265,9 +408,7 @@ Json Annual::Report(const YearFilter& filter)
     result["completed"] = completed;
     result["completion_percent"] = ranks.empty() ? 0 : 100.0 * completed / static_cast<double>(ranks.size());
     result["ranking"] = std::move(ranks);
-    result["storage"]["snapshot_bytes"] = logical;
-    result["storage"]["unique_bytes"] = unique;
-    result["storage"]["screenshot_bytes"] = pictures;
+    result["storage"] = stored.Report();
     return result;
 }
 
@@ -301,6 +442,40 @@ std::string Escape(const std::string& text, bool html)
     return result;
 }
 } // namespace
+
+Result<Json> StorageReport(const Library& library, const GameSelection& filter, bool scan)
+{
+    auto result = storage::Invoke(library.File(), Access::Read,
+                                  [&](Database& db)
+                                  {
+                                      Json report;
+                                      {
+                                          Transaction tx(db, Access::Read);
+                                          const auto selected = Select(db, filter);
+                                          std::map<std::string, Stored> details;
+                                          report = ReadStorage(db, selected, &details).Report();
+                                          report["game_bytes"] = nullptr;
+                                          auto& games = report["games"] = Json::object();
+                                          for (const auto& [id, item] : selected)
+                                          {
+                                              auto& row = games[id] = details[id].Report();
+                                              row["title"] = item.game.title;
+                                              row["game_bytes"] = nullptr;
+                                          }
+                                      }
+                                      if (scan)
+                                      {
+                                          MeasureInstallations(db, report);
+                                      }
+                                      return report;
+                                  });
+    if (const auto* error = std::get_if<Error>(&result);
+        error && error->code == "GAME_NOT_FOUND" && filter.game.empty())
+    {
+        return EmptyStorage(scan);
+    }
+    return result;
+}
 
 Result<nlohmann::json> Statistics(const Library& library, const YearFilter& filter)
 {

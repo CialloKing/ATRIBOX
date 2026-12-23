@@ -33,6 +33,7 @@ struct Scope
 };
 
 Scope Load(Database& db, const fs::path& file, const std::string& installation, bool required = true);
+void Resolve(Scope& scope, const fs::path& file);
 Json Describe(const Scope& scope);
 Json Candidates(Database& db, const Scope& scope);
 

@@ -192,6 +192,8 @@ void ReadCompatibility(Database& db, Scope& scope)
     }
 }
 
+} // namespace
+
 void Resolve(Scope& scope, const fs::path& file)
 {
     auto& rules = scope.definition;
@@ -325,7 +327,6 @@ void Resolve(Scope& scope, const fs::path& file)
         }
     }
 }
-} // namespace
 
 Scope Load(Database& db, const fs::path& file, const std::string& installation, bool required)
 {
