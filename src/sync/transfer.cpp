@@ -15,6 +15,22 @@ namespace fs = std::filesystem;
 namespace
 {
 constexpr std::size_t average = 1024 * 1024, minimum = average / 4, maximum = average * 4;
+const std::string rootPrefix = "a6-v" + std::to_string(sync_protocol_version) + "-root-";
+
+bool OtherProtocol(std::string_view name)
+{
+    if (name.starts_with("a6-root-"))
+    {
+        return true;
+    }
+    // 只有带数字版本的根标识才表示协议不兼容，普通外部文件仍按外来目录处理。
+    if (!name.starts_with("a6-v") || name.starts_with(rootPrefix))
+    {
+        return false;
+    }
+    const auto end = name.find_first_not_of("0123456789", 4);
+    return end != std::string_view::npos && end > 4 && name.substr(end).starts_with("-root-");
+}
 
 // 用固定种子生成 Gear 表，确保跨设备、编译器和版本的切点可复现。
 constexpr auto Gear()
@@ -102,14 +118,14 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
     fresh = names_.empty();
     for (const auto& name : names_)
     {
-        if (name.starts_with("a6-root-"))
+        if (OtherProtocol(name))
         {
-            throw Error(11, "UNSUPPORTED_SYNC_PROTOCOL", "仅支持同步协议 v2，请保留旧目录并登记新目标");
+            throw Error(11, "UNSUPPORTED_SYNC_PROTOCOL", "同步协议版本不兼容，请保留原目录并使用匹配的程序");
         }
-        if (name.starts_with("a6-v2-root-"))
+        if (name.starts_with(rootPrefix))
         {
-            Require(repository.empty() && name.size() == 11 + 36 + 1 + 64);
-            repository = name.substr(11, 36);
+            Require(repository.empty() && name.size() == rootPrefix.size() + 36 + 1 + 64);
+            repository = name.substr(rootPrefix.size(), 36);
             Require(Identifier(repository));
             if (name != Root())
             {
@@ -143,7 +159,7 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
 
 std::string TransferStore::Root() const
 {
-    return "a6-v2-root-" + repository + "-" + cipher_.Identity(repository);
+    return rootPrefix + repository + "-" + cipher_.Identity(repository);
 }
 
 void TransferStore::Initialize()
@@ -155,7 +171,7 @@ void TransferStore::Initialize()
         Require(entries.contains(Root()));
         for (const auto& name : entries)
         {
-            if (name.starts_with("a6-v2-root-") && name != Root())
+            if (name.starts_with(rootPrefix) && name != Root())
             {
                 throw Error(7, "REMOTE_CHANGED", "多个设备同时初始化了目标，请检查空目录");
             }
