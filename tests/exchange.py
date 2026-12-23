@@ -82,7 +82,9 @@ def receive(sample):
     path.write_bytes(b"receiver")
     game = invoke("game", "install", "--id", session["game_id"], "--edition", "原版", "--executable", path)
     item, = next(e["installations"] for e in game["editions"] if e["id"] == session["edition_id"])
-    assert Path(item["executable"]) == path and item["device_id"] != session["device_id"]
+    # Windows 临时目录可能使用短路径，登记时会展开为规范路径。
+    assert path.samefile(item["executable"])
+    assert item["device_id"] != session["device_id"]
     invoke("sync", "download", "--remote", "exchange", "--installation", item["id"],
            "--remote-edition", session["edition_id"], "--id", sample["snapshot"], "--yes")
     invoke("save", "export", "--id", sample["snapshot"], "--directory", root / "export")
