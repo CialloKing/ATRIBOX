@@ -27,6 +27,12 @@ bool HasSaveFolder(const std::string& path)
            path.find("/savegames/") != std::string::npos;
 }
 
+bool HasSaveExtension(const std::string& name)
+{
+    return name.ends_with(".sav") || name.ends_with(".save") || name.ends_with(".rpgsave") ||
+           name.ends_with(".rmmzsave");
+}
+
 std::string Category(std::string path)
 {
     path = FoldAscii(std::move(path));
@@ -48,8 +54,7 @@ std::string Category(std::string path)
     {
         return "settings";
     }
-    if (HasSaveFolder(name) || path.ends_with(".sav") || path.ends_with(".save") ||
-        path.ends_with(".rpgsave") || path.ends_with(".rmmzsave"))
+    if (HasSaveFolder(name) || HasSaveExtension(path))
     {
         return "save";
     }
@@ -161,8 +166,42 @@ std::set<std::string> DirectoryBoundaries(const Scope& scope, const fs::path& pr
     return boundaries;
 }
 
-Json DirectoryCandidates(const Scope& scope, const fs::path& profile, const Json& files,
-                         const Targets& programs, const std::vector<fs::path>& watched = {})
+struct SaveGroup
+{
+    Json directory;
+    std::size_t changes = 0;
+    std::vector<Json*> matches;
+};
+
+void RateGroup(SaveGroup& group)
+{
+    auto& directory = group.directory;
+    directory["changed_files"] = group.changes;
+    directory["confidence"] = "low";
+    const auto count = group.matches.size();
+    if (!count)
+    {
+        return;
+    }
+    directory["matched_save_files"] = count;
+    // 外部公共目录可能同时有其他游戏存档，文件名再相似也不能归给当前作品。
+    if (directory.at("source") == "directory" && directory.at("root").at("base") != "game")
+    {
+        return;
+    }
+    // 进程跟踪有明确的写入来源。只有时间上的关联时，要求更多不同文件相互印证。
+    const auto threshold = directory.at("source") == "process" ? 2u : 3u;
+    const auto confidence = count >= threshold ? "high" : "medium";
+    directory["confidence"] = confidence;
+    for (auto* file : group.matches)
+    {
+        (*file)["matched_save_files"] = count;
+        (*file)["confidence"] = confidence;
+    }
+}
+
+Json RankChanges(const Scope& scope, const fs::path& profile, Json& files, const Targets& programs,
+                 const std::vector<fs::path>& watched = {})
 {
     auto directories = Json::array();
     if (files.empty())
@@ -171,41 +210,68 @@ Json DirectoryCandidates(const Scope& scope, const fs::path& profile, const Json
     }
     const auto boundaries = DirectoryBoundaries(scope, profile, programs, watched);
     const auto game = scope.executable.parent_path();
-    std::map<std::string, std::size_t> groups;
-    for (const auto& file : files)
+    std::map<std::string, SaveGroup> groups;
+    for (auto& file : files)
     {
         // 只从已核对的文件向上查找，不枚举旁边的文件。多槽位优先归到最近的专用存档目录。
-        auto folder = FromUtf8(file.at("location").get<std::string>()).parent_path().make_preferred();
+        const auto path = FromUtf8(file.at("location").get<std::string>());
+        auto folder = path.parent_path().make_preferred();
         if (!folder.has_relative_path() || boundaries.contains(PathKey(folder)) ||
             Utf8(folder.filename()).starts_with('.'))
         {
             continue;
         }
+        bool dedicated = false;
         for (auto parent = folder; parent.has_relative_path() && !boundaries.contains(PathKey(parent));
              parent = parent.parent_path())
         {
             if (HasSaveFolder("/" + FoldAscii(Utf8(parent.filename())) + "/"))
             {
                 folder = parent;
+                dedicated = true;
                 break;
             }
         }
-        const auto [group, added] = groups.emplace(PathKey(folder), directories.size());
-        if (added)
+        auto& group = groups[PathKey(folder)];
+        auto& item = group.directory;
+        if (item.is_null())
         {
-            auto item = Candidate(folder, FileSelector(game, folder, "directory"), file.at("source"),
-                                  file.at("engine"), Category(Utf8(folder.filename())), "contains_changes");
-            // 写入证据只属于具体文件，不能据此声称整个目录都是游戏存档。
-            item["confidence"] = "low";
-            item["changed_files"] = 0;
-            directories.push_back(std::move(item));
+            item = Candidate(folder, FileSelector(game, folder, "directory"), file.at("source"),
+                             file.at("engine"), Category(Utf8(folder.filename())), "contains_changes");
         }
-        auto& item = directories.at(group->second);
-        item["changed_files"] = item.at("changed_files").get<std::size_t>() + 1;
+        ++group.changes;
         if (item.at("category") == "unknown" && file.at("category") == "save")
         {
             item["category"] = "save";
         }
+        // 只匹配文件名，不能把路径中的 savedata 重复算作文件名证据。
+        if (dedicated && file.at("category") == "save")
+        {
+            const auto name = FoldAscii(Utf8(path.filename()));
+            if (name.find("save") != std::string::npos || HasSaveExtension(name))
+            {
+                group.matches.push_back(&file);
+            }
+        }
+    }
+    for (auto& [key, group] : groups)
+    {
+        RateGroup(group);
+        directories.push_back(std::move(group.directory));
+    }
+    // 所有分组用完文件引用后再排序，保持同一档位内的原有顺序。
+    const auto rank = [](const Json& item)
+    {
+        const auto& confidence = item.at("confidence");
+        return confidence == "high" ? 0 : confidence == "medium" ? 1 : item.at("category") == "save" ? 2 : 3;
+    };
+    for (auto* items : {&directories, &files})
+    {
+        std::stable_sort(items->begin(), items->end(),
+                         [&](const Json& a, const Json& b)
+                         {
+                             return rank(a) < rank(b);
+                         });
     }
     return directories;
 }
@@ -302,12 +368,7 @@ Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::File
         {
         }
     }
-    std::stable_partition(candidates.begin(), candidates.end(),
-                          [](const Json& item)
-                          {
-                              return item.at("category") == "save";
-                          });
-    result["directories"] = DirectoryCandidates(scope, profile, candidates, activity.targets, folders);
+    result["directories"] = RankChanges(scope, profile, candidates, activity.targets, folders);
     return result;
 }
 
@@ -472,7 +533,7 @@ Json Observe(Database& db, const Scope& scope, const Json& before)
         }
     }
     result["directories"] =
-        DirectoryCandidates(scope, profile, changes, storage::ReadPrograms(db, scope.installation));
+        RankChanges(scope, profile, changes, storage::ReadPrograms(db, scope.installation));
     return result;
 }
 } // namespace save

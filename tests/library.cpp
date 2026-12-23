@@ -932,8 +932,32 @@ void CheckSaves(const fs::path& root)
     const auto& folders = changes.at("directories");
     Require(changes.at("candidates").size() == 2 && folders.size() == 1 &&
                 folders.front().at("root").at("base") == "game" &&
-                folders.front().at("root").at("path") == "saves",
+                folders.front().at("root").at("path") == "saves" && folders.front().at("confidence") == "low",
             "sampling did not separate the save directory from the game directory");
+    const auto folder = root / "savedata";
+    fs::create_directories(folder / "slot");
+    std::ofstream(folder / "Save.log") << "log";
+    std::ofstream(folder / "save01.png") << "preview";
+    std::ofstream(folder / "save.cfg") << "settings";
+    std::ofstream(folder / "slot" / "AutoSAVE.bin") << "auto";
+    const auto single = Value(saves.Observe(installation, baseline));
+    Require(single.at("directories").front().at("confidence") == "medium" &&
+                single.at("directories").front().at("matched_save_files") == 1,
+            "unrelated changes inflated save confidence");
+    std::ofstream(folder / "quickSave02.dat") << "quick";
+    std::ofstream(folder / "03.sav") << "manual";
+    const auto batch = Value(saves.Observe(installation, baseline));
+    const auto& top = batch.at("directories").front();
+    const auto& filesByConfidence = batch.at("candidates");
+    Require(top.at("root").at("path") == "savedata" && top.at("confidence") == "high" &&
+                top.at("matched_save_files") == 3 && top.at("changed_files") == 6 &&
+                filesByConfidence.front().at("confidence") == "high" &&
+                std::ranges::count_if(filesByConfidence,
+                                      [](const Json& item)
+                                      {
+                                          return item.at("confidence") == "high";
+                                      }) == 3,
+            "save names in one folder did not rank above unrelated changes");
     const auto rule = Saves::Json::parse(
         R"({"schema_version":1,"roots":[{"id":"slot","kind":"file","base":"game","path":"slot.bin"}]})");
     auto localRule = rule;
