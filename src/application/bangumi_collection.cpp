@@ -19,6 +19,66 @@ Link RequireLink(Database& db)
     return link;
 }
 
+bool CanUpload(const std::string& field, const Json& value)
+{
+    if (field == "status")
+    {
+        return value != "unplayed";
+    }
+    try
+    {
+        // 与个人游戏库传输共用本机路径保护，笔记本身从不参加收藏同步。
+        if (field == "comment")
+        {
+            sync::ValidateField("note", value);
+        }
+        if (field == "tags")
+        {
+            for (const auto& item : value)
+            {
+                const auto tag = item.get<std::string>();
+                if (tag.find_first_of(" \t\r\n") != tag.npos)
+                {
+                    return false;
+                }
+                sync::ValidateField("tag." + tag, true);
+            }
+        }
+    }
+    catch (const Error&)
+    {
+        return false;
+    }
+    return true;
+}
+
+const char* Direction(const std::string& field, const Json& local, const Json& remote, bool enabled,
+                      const Fields& baseline)
+{
+    if (local == remote)
+    {
+        return "equal";
+    }
+    if (!enabled)
+    {
+        return "download";
+    }
+    if (auto it = baseline.find(field); it != baseline.end())
+    {
+        if (it->second == Digest(local.dump()))
+        {
+            return "download";
+        }
+        return it->second == Digest(remote.dump()) ? "upload" : "conflict";
+    }
+    // 缺少共同基线时，双方各有内容就必须交给玩家选择。
+    const auto missing = [&](const Json& value)
+    {
+        return (field == "status" && value == "unplayed") || value == 0 || value == "" || value.empty();
+    };
+    return missing(local) ? "download" : missing(remote) ? "upload" : "conflict";
+}
+
 Json Compare(Database& db, const Link& link, const Entries& entries)
 {
     CheckLink(db, link);
@@ -33,6 +93,7 @@ Json Compare(Database& db, const Link& link, const Entries& entries)
                    "r.rating,r.comment FROM external_ids x JOIN games g ON g.id=x.game_id "
                    "LEFT JOIN reviews r ON r.game_id=g.id WHERE x.source='bangumi' AND x.external_id=?");
     auto tags = db.Prepare("SELECT tag FROM personal_tags WHERE game_id=? ORDER BY tag");
+    auto saved = db.Prepare("SELECT field,digest FROM bangumi_baselines WHERE game_id=? AND subject_id=?");
     for (const auto& [id, remote] : entries)
     {
         if (remote.at("private").get<bool>())
@@ -68,12 +129,22 @@ Json Compare(Database& db, const Link& link, const Entries& entries)
         {
             values.push_back(tags.Text(0));
         }
+        Fields baseline;
+        saved.Reset();
+        saved.Bind(1, game);
+        saved.Bind(2, id);
+        while (saved.Step())
+        {
+            baseline.emplace(saved.Text(0), saved.Text(1));
+        }
         for (const auto& [field, value] : remote.at("values").items())
         {
             auto& diff = item["fields"][field];
             diff["local"] = local.at(field);
             diff["remote"] = value;
-            diff["direction"] = local.at(field) == value ? "equal" : "download";
+            const bool enabled = link.fields.contains(field);
+            diff["direction"] = Direction(field, local.at(field), value, enabled, baseline);
+            diff["can_upload"] = enabled && local.at(field) != value && CanUpload(field, local.at(field));
         }
         matched.push_back(std::move(item));
     }

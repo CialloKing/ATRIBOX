@@ -143,3 +143,9 @@ Bangumi 的检索请求超时后，改用同站的[备用搜索接口](https://g
 `bangumi preview` 分页读取本账号的游戏收藏。仅按已绑定的 Bangumi 条目号匹配，不通过同名推断作品。隐藏和已移出库的作品、站点私密收藏均跳过。未匹配项只供核对，需先登记作品或通过资料页关联条目，再重新预览。预览不写入作品、基线或站点。
 
 确认时提供预览返回的 `plan`，例如 `bangumi apply --plan <plan> --download <作品UUID>:rating --download <作品UUID>:status --yes`。状态按想玩、玩过、在玩、搁置、抛弃映射为 wishlist、completed、playing、paused、dropped。0 分表示未评分。个人标签按集合整体替换，短评与作品笔记分开。纯导入只发出 GET 请求，重新核对账号、完整清单、可见性和修订后一次提交。网络中断或计划失效时保留原值。已相同的字段不增加作品修订。
+
+### 字段授权和冲突
+
+新关联默认只读。用 `bangumi authorize --user-id <账号编号> --field rating --field tags --yes` 仅允许写回评分和个人标签，以后每次设置整体替换授权范围。改用 `--read-only` 可离线撤销全部写回权限。权限变化后须重新预览。设置授权本身不会发送请求。
+
+已授权的字段与上次确认相同的值比较。预览中的 equal 表示一致，download 表示建议导入，upload 表示建议写回，conflict 表示两边都变了或首次核对时两边均有不同内容。未授权字段只允许导入。`can_upload` 为 false 时不能写回，包括本机未游玩状态、含空格的标签、疑似本机路径等情况。

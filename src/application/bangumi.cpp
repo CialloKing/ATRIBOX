@@ -200,6 +200,46 @@ Entries Fetch(Database& db, const Link& link, const Session& session, std::stop_
     return result;
 }
 
+Result<Json> Authorize(const std::filesystem::path& file, std::int64_t user,
+                       const std::vector<std::string>& fields, bool confirmed)
+{
+    if (!confirmed)
+    {
+        return Error(6, "CONFIRMATION_REQUIRED", "请确认允许写回的收藏字段");
+    }
+    std::set<std::string> allowed;
+    for (const auto& field : fields)
+    {
+        if ((field != "status" && field != "rating" && field != "tags" && field != "comment") ||
+            !allowed.insert(field).second)
+        {
+            return Error(2, "INVALID_FIELD", "请选择不重复的收藏字段");
+        }
+    }
+    return storage::Invoke(file, Access::Write,
+                           [&](Database& db)
+                           {
+                               Transaction tx(db);
+                               auto link = Current(db);
+                               if (!link.id || link.id != user)
+                               {
+                                   throw Error(5, "ACCOUNT_MISMATCH", "请先核对已关联的 Bangumi 账号编号");
+                               }
+                               if (link.fields != allowed)
+                               {
+                                   // 即使重新授予相同范围，撤权前生成的计划也不能恢复使用。
+                                   auto save =
+                                       db.Prepare("UPDATE bangumi_account SET generation=?,write_fields=?");
+                                   save.Bind(1, NewId());
+                                   save.Bind(2, Json(allowed).dump());
+                                   save.Step();
+                                   link.fields = std::move(allowed);
+                               }
+                               tx.Commit();
+                               return Describe(link, false);
+                           });
+}
+
 Result<Json> Account(const std::filesystem::path& file, const std::string& action, bool confirmed)
 {
     const bool read = action == "status" || action == "check";

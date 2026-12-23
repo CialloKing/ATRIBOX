@@ -13,6 +13,8 @@ using Json = nlohmann::json;
 
 ATRIBOX_API Result<Json> Account(const std::filesystem::path& file, const std::string& action,
                                  bool confirmed = false);
+ATRIBOX_API Result<Json> Authorize(const std::filesystem::path& file, std::int64_t user,
+                                   const std::vector<std::string>& fields, bool confirmed);
 
 struct Selection
 {

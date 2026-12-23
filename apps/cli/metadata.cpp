@@ -13,8 +13,19 @@ struct BangumiOptions
     bool confirmed = false;
     std::string plan;
     std::vector<std::string> download;
+    std::int64_t user = 0;
+    std::vector<std::string> fields;
+    bool readOnly = false;
     Json Run(const Library& library, const std::string& action) const
     {
+        if (action == "authorize")
+        {
+            if (fields.empty() && !readOnly)
+            {
+                throw Error(2, "INVALID_FIELD", "请按字段授权或明确指定 --read-only");
+            }
+            return Unwrap(bangumi::Authorize(library.File(), user, fields, confirmed));
+        }
         if (action == "preview")
         {
             return Unwrap(bangumi::Preview(library.File()));
@@ -46,6 +57,11 @@ void RegisterBangumi(CLI::App& app, Command& command)
     auto args = std::make_shared<BangumiOptions>();
     group->add_subcommand("status", "离线查看关联和写回授权");
     group->add_subcommand("check", "联网核对令牌和已关联账号");
+    auto* authorize = group->add_subcommand("authorize", "设置允许写回的收藏字段，不会发出网络请求");
+    authorize->add_option("--user-id", args->user, "已关联账号编号")->required()->check(CLI::PositiveNumber);
+    auto* fields = authorize->add_option("--field", args->fields, "status、rating、tags 或 comment，可重复");
+    authorize->add_flag("--read-only", args->readOnly, "撤销全部写回授权")->excludes(fields);
+    authorize->add_flag("--yes", args->confirmed);
     group->add_subcommand("preview", "只读预览游戏收藏与当前档案的差异");
     auto* apply = group->add_subcommand("apply", "按预览核对并导入指定作品的收藏字段");
     apply->add_option("--plan", args->plan, "预览返回的 plan")->required();
