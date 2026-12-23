@@ -1,7 +1,7 @@
+#include "application/accounts.hpp"
 #include "application/bangumi_internal.hpp"
 #include "application/sources/provider.hpp"
 #include "application/store.hpp"
-#include "platform/credential.hpp"
 
 #include <algorithm>
 
@@ -53,20 +53,8 @@ static Json Describe(const Link& link, bool verified)
 
 Session Verify(const Link& link)
 {
-    const auto token = ReadCredential("AtriBox/metadata/bangumi", "ATRIBOX_BANGUMI_TOKEN");
-    if (token.empty())
-    {
-        throw Error(5, "SOURCE_TOKEN_REQUIRED",
-                    "请为 Bangumi 配置通用凭据 AtriBox/metadata/bangumi 或进程环境 ATRIBOX_BANGUMI_TOKEN");
-    }
-    if (token.size() > 4096 ||
-        token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/=") !=
-            token.npos)
-    {
-        throw Error(5, "INVALID_CREDENTIAL", "请检查 Bangumi 访问令牌格式");
-    }
     Session session;
-    session.headers.push_back("Authorization: Bearer " + token);
+    session.headers.push_back(accounts::Authorization(accounts::Service::Bangumi));
     try
     {
         const auto me = sources::Request("https://api.bgm.tv/v0/me", nullptr, session.headers);

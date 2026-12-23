@@ -1,4 +1,4 @@
-#include "platform/credential.hpp"
+#include "application/accounts.hpp"
 #include "provider.hpp"
 
 #include <algorithm>
@@ -33,42 +33,10 @@ Subject TouchGal(const Json& game)
 }
 } // namespace
 
-static std::string TouchGalToken()
-{
-    const auto token = ReadCredential("AtriBox/metadata/touchgal", "ATRIBOX_TOUCHGAL_TOKEN");
-    if (token.empty())
-    {
-#ifdef _WIN32
-        throw Error(5, "SOURCE_TOKEN_REQUIRED",
-                    "请将 TouchGal API 令牌保存为 Windows 通用凭据 AtriBox/metadata/touchgal 的密码，"
-                    "或设置 ATRIBOX_TOUCHGAL_TOKEN");
-#else
-        throw Error(5, "SOURCE_TOKEN_REQUIRED", "缺少 TouchGal API 令牌，请配置 ATRIBOX_TOUCHGAL_TOKEN");
-#endif
-    }
-    if (!token.starts_with("tgal_live_") || token.size() > 4096 ||
-        token.find_first_of(" \r\n\t") != token.npos || token.find('\0') != token.npos)
-    {
-        throw Error(5, "INVALID_CREDENTIAL", "请检查 TouchGal API 令牌的格式");
-    }
-    return token;
-}
-
-bool HasTouchGalToken()
-{
-    try
-    {
-        return !TouchGalToken().empty();
-    }
-    catch (const Error&)
-    {
-        return false;
-    }
-}
-
 Subjects LookupTouchGal(const std::string& query, bool exact, MetadataLanguage)
 {
-    const auto token = TouchGalToken();
+    std::vector<std::string> headers;
+    headers.push_back(accounts::Authorization(accounts::Service::TouchGal));
     if (!exact)
     {
         // 接口限制按 Unicode 字符数计算，UTF-8 的续字节不另计。
@@ -82,8 +50,6 @@ Subjects LookupTouchGal(const std::string& query, bool exact, MetadataLanguage)
             throw Error(2, "INVALID_QUERY", "TouchGal 检索词需要 3 至 100 个字符");
         }
     }
-    std::vector<std::string> headers;
-    headers.push_back("Authorization: Bearer " + token);
     const auto path = exact ? query : "search?keyword=" + EncodeQuery(query) + "&page=1&limit=8";
     const auto reply = Request("https://developer.touchgal.com/api/v1/games/" + path, nullptr, headers);
     if (reply.at("success") != true || !reply.at("data").is_object())
@@ -106,3 +72,30 @@ Subjects LookupTouchGal(const std::string& query, bool exact, MetadataLanguage)
     return matches;
 }
 } // namespace atri::sources
+
+namespace atri::accounts
+{
+Result<bool> CheckTouchGal()
+{
+    try
+    {
+        std::vector<std::string> headers;
+        headers.push_back(Authorization(Service::TouchGal));
+        // 自检不需要作品名，只返回验证结论，不传出令牌前缀或应用信息。
+        const auto reply = sources::Request("https://developer.touchgal.com/api/v1/me", nullptr, headers);
+        const auto& id = reply.at("data").at("applicationId");
+        if (reply.at("success") == true && id.is_string() && !id.get_ref<const std::string&>().empty())
+        {
+            return true;
+        }
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+    catch (const sources::Json::exception&)
+    {
+    }
+    return Error(11, "INVALID_RESPONSE", "无法核对 TouchGal 返回的授权信息");
+}
+} // namespace atri::accounts

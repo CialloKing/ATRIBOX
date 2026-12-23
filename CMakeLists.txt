@@ -59,6 +59,7 @@ else()
 endif()
 
 add_library(atribox-core SHARED
+    src/application/accounts.cpp
     src/application/approval.cpp
     src/application/audit.cpp
     src/application/automation.cpp

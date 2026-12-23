@@ -33,6 +33,5 @@ Subjects LookupErogameScape(const std::string& query, bool exact, MetadataLangua
 Subjects LookupHikarinagi(const std::string& query, bool exact, MetadataLanguage language);
 Subjects LookupDlsite(const std::string& query, bool exact, MetadataLanguage language);
 Subjects LookupTwoDFan(const std::string& query, bool exact, MetadataLanguage language);
-bool HasTouchGalToken();
 Subjects LookupTouchGal(const std::string& query, bool exact, MetadataLanguage language);
 } // namespace atri::sources

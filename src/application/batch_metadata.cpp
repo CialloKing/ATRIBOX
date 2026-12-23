@@ -1,6 +1,6 @@
 #include "application/batch_metadata.hpp"
+#include "application/accounts.hpp"
 #include "application/sources.hpp"
-#include "application/sources/provider.hpp"
 
 #include <algorithm>
 
@@ -14,7 +14,7 @@ bool BatchSourceAvailable(const std::string& site)
     }
     if (site == "touchgal")
     {
-        return sources::HasTouchGalToken();
+        return accounts::Status(accounts::Service::TouchGal).valid;
     }
     return std::ranges::any_of(MetadataSources(),
                                [&](const auto& source)
