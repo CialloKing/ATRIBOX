@@ -35,7 +35,7 @@ foreach ($type in 'headless','portable') {
     Copy-Item -LiteralPath "$PSScriptRoot/update.ps1" -Destination $dir
     Copy-Item -LiteralPath "$root/docs/design/17-build-release.md" -Destination $dir
     if ($type -eq 'portable') {
-        foreach ($item in 'ATRIBOX.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll') {
+        foreach ($item in 'ATRIBOX.exe','atribox-monitor.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll') {
             if (!(Test-Path -LiteralPath "$dir/$item" -PathType Leaf)) { throw "Missing $item" }
         }
     }
@@ -58,7 +58,7 @@ foreach ($type in 'headless','portable') {
     $notices | Set-Content "$dir/DEPENDENCIES.txt" -Encoding utf8
     $files = Get-ChildItem -LiteralPath $dir -File -Recurse
     if ($files | Where-Object { $_.Name -match 'test.*\.exe$|\.(obj|lib|db|pdb)$|^portable.flag$' }) { throw 'Unexpected package files' }
-    if ($type -eq 'headless' -and ($files | Where-Object Name -Match '^Qt.*\.dll$|^ATRIBOX\.exe$')) { throw 'Qt in headless archive' }
+    if ($type -eq 'headless' -and ($files | Where-Object Name -Match '^Qt.*\.dll$|^ATRIBOX(-monitor)?\.exe$')) { throw 'Desktop files in headless archive' }
     if ($type -eq 'portable') {
         if (!$ZipOnly) {
             & $compiler /Q "/DStage=$dir" "/DVersion=$version" "/DDestination=$out" "$PSScriptRoot/ATRIBOX.iss"

@@ -410,6 +410,15 @@ void CheckSaveMonitor(const fs::path& root)
         std::get<Error>(saves.Monitor(installation, game.revision, {user}, stop.get_token(), ready)).code ==
             "CANCELLED",
         "monitor cancellation");
+    // 测试入口不允许申请 UAC。有规则的自动请求应在联系辅助程序之前直接跳过。
+    const auto request = saves.RequestMonitor(installation, game.revision, true);
+    Require(std::get<Error>(request).code == "FILE_TRACE_UNAVAILABLE", "monitor outside desktop");
+    Json rules;
+    rules["schema_version"] = 1;
+    rules["roots"] = Json::array({candidates.front().at("root")});
+    const auto configured = Value(saves.Configure(installation, rules, game.revision, false, true));
+    Require(!Value(saves.RequestMonitor(installation, configured.at("revision"), true)),
+            "unexpected elevation with confirmed save rules");
 }
 
 int Fixture(int argc, wchar_t** wideArgv)

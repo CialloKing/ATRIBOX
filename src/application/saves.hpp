@@ -34,6 +34,10 @@ class Saves
     ATRIBOX_API Result<Json> Observe(const std::string& installation, const Json& baseline = nullptr) const;
 #ifdef _WIN32
     ATRIBOX_API Result<Json> MonitorPlan(const std::string& installation, std::int64_t revision) const;
+    // 桌面在启动前申请一次授权，成功启动后才运行任务。已有规则时自动模式返回空任务。
+    using ProcessMonitor = std::function<Result<Json>(std::stop_token, const std::function<void()>&)>;
+    ATRIBOX_API Result<ProcessMonitor> RequestMonitor(const std::string& installation, std::int64_t revision,
+                                                      bool automatic) const;
     // 空目录列表要求进程写入证据。只有用户明确选定目录，才允许按运行时段收集目录变化。
     ATRIBOX_API Result<Json> Monitor(const std::string& installation, std::int64_t revision,
                                      const std::vector<std::filesystem::path>& folders, std::stop_token stop,

@@ -400,19 +400,22 @@ Result<Saves::Json> Saves::MonitorPlan(const std::string& installation, std::int
                        });
 }
 
-Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t revision,
-                                   const std::vector<std::filesystem::path>& folders, std::stop_token stop,
-                                   const std::function<void()>& ready) const
+namespace
+{
+Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::string& installation,
+                               std::int64_t revision, const std::vector<std::filesystem::path>& folders,
+                               std::stop_token stop, const std::function<void()>& ready, HANDLE pipe)
 {
     // 不在等待游戏期间持有数据库或事务。展示结果前再次校验可见性和修订。
     std::filesystem::path game;
-    auto programs = storage::Invoke(
-        file_, Access::Read,
-        [&](Database& db)
-        {
-            game = save::MonitorScope(db, file_, installation, revision).executable.parent_path();
-            return storage::ReadPrograms(db, installation);
-        });
+    auto programs =
+        storage::Invoke(file, Access::Read,
+                        [&](Database& db)
+                        {
+                            game =
+                                save::MonitorScope(db, file, installation, revision).executable.parent_path();
+                            return storage::ReadPrograms(db, installation);
+                        });
     if (const auto* error = std::get_if<Error>(&programs))
     {
         return *error;
@@ -422,7 +425,15 @@ Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t
     {
         if (folders.empty())
         {
-            win::TraceWrites(activity);
+            activity.Attach();
+            if (pipe)
+            {
+                win::ReceiveWrites(pipe, activity);
+            }
+            else
+            {
+                win::TraceWrites(activity);
+            }
         }
         else
         {
@@ -444,16 +455,58 @@ Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t
     {
         return error;
     }
-    return save::Apply(file_, Access::Read,
+    return save::Apply(file, Access::Read,
                        [&](Database& db)
                        {
-                           auto scope = save::MonitorScope(db, file_, installation, revision);
+                           auto scope = save::MonitorScope(db, file, installation, revision);
                            if (scope.revision)
                            {
-                               save::Resolve(scope, file_);
+                               save::Resolve(scope, file);
                            }
-                           return save::MonitorCandidates(scope, file_, activity, folders.empty());
+                           return save::MonitorCandidates(scope, file, activity, folders.empty());
                        });
+}
+} // namespace
+
+Result<Saves::ProcessMonitor> Saves::RequestMonitor(const std::string& installation, std::int64_t revision,
+                                                    bool automatic) const
+{
+    const auto needed = storage::Invoke(file_, Access::Read,
+                                        [&](Database& db)
+                                        {
+                                            const auto scope =
+                                                save::MonitorScope(db, file_, installation, revision);
+                                            return !automatic || !scope.revision;
+                                        });
+    if (const auto* error = std::get_if<Error>(&needed))
+    {
+        return *error;
+    }
+    if (!std::get<bool>(needed))
+    {
+        return ProcessMonitor();
+    }
+    try
+    {
+        auto pipe = std::shared_ptr<void>(win::RequestTrace());
+        return ProcessMonitor(
+            [file = file_, installation, revision, pipe](std::stop_token stop,
+                                                         const std::function<void()>& ready)
+            {
+                return RunMonitor(file, installation, revision, {}, stop, ready, pipe.get());
+            });
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+}
+
+Result<Saves::Json> Saves::Monitor(const std::string& installation, std::int64_t revision,
+                                   const std::vector<std::filesystem::path>& folders, std::stop_token stop,
+                                   const std::function<void()>& ready) const
+{
+    return RunMonitor(file_, installation, revision, folders, stop, ready, nullptr);
 }
 #endif
 

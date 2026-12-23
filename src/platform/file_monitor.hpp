@@ -9,6 +9,7 @@
 
 namespace atri::win
 {
+inline constexpr ULONGLONG monitorLimit = 10 * 60 * 1000;
 using GameProcesses = std::map<DWORD, Handle>;
 GameProcesses OpenGames(const Targets& targets);
 
@@ -21,6 +22,7 @@ struct FileActivity
     std::set<std::filesystem::path> paths;
     std::atomic_bool incomplete = false;
     ULONGLONG deadline = 0;
+    HANDLE control = nullptr;
 
     void Attach();
     bool Active();
@@ -28,6 +30,8 @@ struct FileActivity
 };
 
 void TraceWrites(FileActivity& activity);
+Handle RequestTrace();
+void ReceiveWrites(HANDLE pipe, FileActivity& activity);
 using ChangeFilter = std::function<bool(const std::filesystem::path&, const std::filesystem::path&)>;
 void WatchChanges(FileActivity& activity, const std::vector<std::filesystem::path>& folders,
                   const ChangeFilter& include);

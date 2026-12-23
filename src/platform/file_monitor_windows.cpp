@@ -11,8 +11,6 @@ namespace atri::win
 namespace fs = std::filesystem;
 namespace
 {
-constexpr ULONGLONG tenMinutes = 10 * 60 * 1000;
-
 // 每个监听的缓冲区和 OVERLAPPED 都要活到取消完成，不能随容器扩容搬迁。
 class Folder
 {
@@ -111,13 +109,13 @@ class Folder
 
 void FileActivity::Attach()
 {
-    const auto until = GetTickCount64() + tenMinutes;
+    const auto until = GetTickCount64() + monitorLimit;
     while (!stop.stop_requested() && GetTickCount64() < until)
     {
         processes = OpenGames(targets);
         if (!processes.empty())
         {
-            deadline = GetTickCount64() + tenMinutes;
+            deadline = GetTickCount64() + monitorLimit;
             return;
         }
         Sleep(200);
@@ -127,33 +125,6 @@ void FileActivity::Attach()
         throw Error(6, "CANCELLED", "已取消等待游戏进程");
     }
     throw Error(9, "MONITOR_TIMEOUT", "未检测到游戏，请检查安装实例和跟踪程序");
-}
-
-bool FileActivity::Active()
-{
-    if (GetTickCount64() >= deadline)
-    {
-        incomplete = true;
-        return false;
-    }
-    return !stop.stop_requested() &&
-           std::ranges::any_of(processes,
-                               [](const auto& process)
-                               {
-                                   return WaitForSingleObject(process.second.get(), 0) == WAIT_TIMEOUT;
-                               });
-}
-
-void FileActivity::Record(const fs::path& path)
-{
-    if (paths.size() < 4096)
-    {
-        paths.insert(path);
-    }
-    else
-    {
-        incomplete = true;
-    }
 }
 
 void WatchChanges(FileActivity& activity, const std::vector<fs::path>& folders, const ChangeFilter& include)

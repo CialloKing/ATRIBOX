@@ -4,6 +4,7 @@
 #include <evntrace.h>
 #include <tdh.h>
 
+#include <algorithm>
 #include <bit>
 #include <thread>
 
@@ -215,9 +216,41 @@ void WINAPI Consume(EVENT_RECORD* record) noexcept
 }
 } // namespace
 
+bool FileActivity::Active()
+{
+    if (GetTickCount64() >= deadline)
+    {
+        incomplete = true;
+        return false;
+    }
+    // 桌面发出停止信号或异常退出时，辅助程序也必须关闭跟踪会话。
+    DWORD pending = 0;
+    if (control && (!PeekNamedPipe(control, nullptr, 0, nullptr, &pending, nullptr) || pending))
+    {
+        return false;
+    }
+    return !stop.stop_requested() &&
+           std::ranges::any_of(processes,
+                               [](const auto& process)
+                               {
+                                   return WaitForSingleObject(process.second.get(), 0) == WAIT_TIMEOUT;
+                               });
+}
+
+void FileActivity::Record(const std::filesystem::path& path)
+{
+    if (paths.size() < 4096)
+    {
+        paths.insert(path);
+    }
+    else
+    {
+        incomplete = true;
+    }
+}
+
 void TraceWrites(FileActivity& activity)
 {
-    activity.Attach();
     FileEvents events(activity);
     Session session;
     wchar_t name[] = L"ATRIBOX.SaveMonitor";
