@@ -72,8 +72,7 @@ struct SyncRequest
     std::string expectedTarget;
     std::string expectedPolicy;
     // 后台在目标锁内复核队列，避免重放已由其他入口完成的任务。
-    std::int64_t automaticAttempt = 0;
-    bool delegated = false;
+    std::string automaticTicket;
     std::int64_t privateRevision = 0;
     std::vector<std::string> exclude;
     std::filesystem::path output;

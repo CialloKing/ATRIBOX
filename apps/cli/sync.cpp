@@ -125,7 +125,8 @@ void RegisterSync(CLI::App& app, Command& command)
         sub->add_option("--scope", settings.scope, "both、sessions 或 saves");
         sub->add_option("--direction", settings.direction, "both、upload、download 或 disabled");
         sub->add_option("--trigger", settings.trigger,
-                        "normal、manual（仅指名重试）或 retry（Windows 常驻后台重试已绑定版本）");
+                        "normal、manual（仅指名重试）、retry（后台重试）或 changes（Windows "
+                        "常驻后台同步已绑定版本的新会话与快照）");
     };
     policy(add, o);
     policy(configure, args->policy);

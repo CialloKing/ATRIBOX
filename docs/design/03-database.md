@@ -32,7 +32,7 @@ erDiagram
 
 ## 传输记录
 
-`transfers` 只保存尚待重试的普通同步。`automatic` 标记获准在常驻后台重试的队列项。修改同步策略、隐藏作品或切换设备会撤销相应授权。恢复数据库清空队列并关闭后台重试。`transfer_history` 在每次执行结束后保存同步目标 ID、完成时间（UTC 秒）、涉及的作品 ID、上下行字节、重试次数和错误码。多作品共用一次传输时只记一条。作品 ID 用于按当前权限过滤，不存路径、地址、凭据和错误正文。删除目标时级联移除其传输记录。系统 Git 无法计量的字节为 NULL。
+`transfers` 保存待传的普通同步。`automatic` 标记常驻后台可处理的队列项。首次排队时 `attempts` 为 0，`ticket` 在合并本机变更或重新退避时更新。只有传输开始时读到的票据仍有效，成功后才清除该项。修改同步策略、隐藏作品或切换设备会撤销相应授权。恢复数据库清空队列并关闭后台重试。`transfer_history` 在每次执行结束后保存同步目标 ID、完成时间（UTC 秒）、涉及的作品 ID、上下行字节、重试次数和错误码。多作品共用一次传输时只记一条。作品 ID 用于按当前权限过滤，不存路径、地址、凭据和错误正文。删除目标时级联移除其传输记录。系统 Git 无法计量的字节为 NULL。
 
 ## 开发期数据库
 
@@ -54,7 +54,7 @@ erDiagram
 | P4 | rule_catalog、save_rules、snapshots、save_heads、restore_journal | 规则绑定安装实例，自动备份按运行事件去重。快照清单记录版本、逻辑父快照和条目，恢复日志记录前后快照与每步进度 |
 | P5 | remotes、sync_bindings、snapshot_sync(snapshot_id, remote_id) | 首次同步后保存仓库身份和版本映射。会话保留原始设备 ID，外来设备不注册成本机设备。每个快照按目标记录最后确认的状态和 UTC 时间，本机删除快照或解除目标时相应记录随之删除 |
 | P5 | snapshot_removals(id, edition_id, parent_id, revision, deleted_by) | 独立保留已移除 ID 和父链。deleted_by 为空只阻止本机重新导入，设备 UUID 表示可随快照同步的删除。受本机引用保护的副本可以保留，snapshot_sync 区分 present、expired 和 deleted |
-| P6 | remotes.options、deliveries(remote_id, batch)、transfers(remote_id, installation_id) | 为各目标保存已确认批次、待重试版本、次数、到期时间和错误码。会话删除沿用修订记录，目标淘汰保存在远端批次，已验证块按档案和目标缓存在 transfers 目录 |
+| P6 | remotes.options、deliveries(remote_id, batch)、transfers(remote_id, installation_id) | 为各目标保存已确认批次、待传版本、票据、失败次数、到期时间和错误码。会话删除沿用修订记录，目标淘汰保存在远端批次，已验证块按档案和目标缓存在 transfers 目录 |
 | P6 | sessions、snapshots、snapshot_removals 的 source_remote | 空字符串标识本机创建。接收快照或新修订时记下来源目标的本机 ID。解除关联保留该值，防止旧副本被当成本机数据转发。此字段不写入传输清单 |
 | P6 | library_sync(remote_id, game_id, heads) | 按标准存储目标和作品保存逐字段确认过的事件 ID，用共同版本判断离线修改。未选字段不推进，解除目标时只删除本机关联 |
 | P7 | grants、approvals、receipts、audit、undo、tasks、task_items、events | 保存授权摘要与范围、一次性计划、按身份隔离的回执、脱敏审计、修订保护的撤销前值、逐项任务检查点和事件序号 |

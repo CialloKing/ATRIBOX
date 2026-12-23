@@ -1,3 +1,4 @@
+#include "application/automation_internal.hpp"
 #include "application/save_internal.hpp"
 #include "application/store.hpp"
 #include "application/sync.hpp"
@@ -9,6 +10,34 @@
 namespace atri
 {
 using namespace storage;
+
+void storage::QueueChange(Database& db, const std::string& edition, const std::string& domain)
+{
+    if (automation::Delegated())
+    {
+        return;
+    }
+    // 队列和本机变更一起提交。一个版本只选一个本机实例，导入的记录不会反向触发同步。
+    // 合并后续变化时保留已生效的退避和暂停状态，传输期间到达的新变化使用不同票据。
+    auto queue = db.Prepare(R"sql(
+        INSERT INTO transfers(remote_id,installation_id,remote_edition,retry_after,automatic,ticket)
+        SELECT r.id,min(i.id),b.remote_edition,unixepoch()+2,1,?3
+          FROM sync_bindings b JOIN remotes r ON r.id=b.remote_id
+          JOIN local_installations i ON i.edition_id=b.edition_id
+          JOIN editions e ON e.id=i.edition_id JOIN games g ON g.id=e.game_id
+         WHERE e.id=?1 AND g.hidden=0 AND g.deleted_at IS NULL AND r.kind<>'git'
+           AND json_extract(r.options,'$.trigger')='changes'
+           AND json_extract(r.options,'$.direction') IN ('both','upload')
+           AND json_extract(r.options,'$.scope') IN ('both',?2)
+         GROUP BY r.id,b.remote_edition
+        ON CONFLICT(remote_id,installation_id) DO UPDATE SET ticket=excluded.ticket
+    )sql");
+    queue.Bind(1, edition);
+    queue.Bind(2, domain);
+    queue.Bind(3, NewId());
+    queue.Step();
+}
+
 namespace sync
 {
 namespace
@@ -123,7 +152,7 @@ std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>
                                     const SyncRequest& request, bool automatic)
 {
     auto rows = db.Prepare(R"sql(
-        SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options,t.attempts
+        SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options,t.ticket
         FROM transfers t JOIN remotes r ON r.id=t.remote_id
         JOIN local_installations i ON i.id=t.installation_id
         JOIN editions e ON e.id=i.edition_id JOIN games g ON g.id=e.game_id
@@ -140,7 +169,8 @@ std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>
         }
         const auto options = Json::parse(rows.Text(5), nullptr, false);
         if (!options.is_object() || !options.contains("direction") || options.at("direction") == "disabled" ||
-            (automatic && (!options.contains("trigger") || options.at("trigger") != "retry")) ||
+            (automatic && (!options.contains("trigger") ||
+                           (options.at("trigger") != "retry" && options.at("trigger") != "changes"))) ||
             (names.empty() && options.contains("trigger") && options.at("trigger") == "manual"))
         {
             continue;
@@ -151,7 +181,10 @@ std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>
         next.remote = rows.Text(0);
         next.installation = rows.Text(1);
         next.remoteEdition = rows.Text(2);
-        next.automaticAttempt = automatic ? rows.Number(6) : 0;
+        if (automatic)
+        {
+            next.automaticTicket = rows.Text(6);
+        }
         pending.push_back(std::move(next));
     }
     return pending;

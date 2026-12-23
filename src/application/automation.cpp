@@ -6,6 +6,21 @@ namespace atri::automation
 {
 namespace
 {
+// 助手的本机写入不能隐式触发所有者的联网策略。嵌套执行只会收窄权限。
+thread_local bool delegated = false;
+struct CallerScope
+{
+    bool previous = delegated;
+    explicit CallerScope(const Identity& user)
+    {
+        delegated = delegated || !user.Owner();
+    }
+    ~CallerScope()
+    {
+        delegated = previous;
+    }
+};
+
 // 事务只负责认领，网络和文件操作不持有写锁。中断时宁可保留未知状态，也不重放副作用。
 Json Reserve(Database& db, const Identity& user, const Request& request)
 {
@@ -65,9 +80,15 @@ void Finish(Database& db, const Identity& user, const Request& request, bool cla
 }
 } // namespace
 
+bool Delegated()
+{
+    return delegated;
+}
+
 Json Execute(const Library& library, const Identity& user, const Json& spec, const Request& request,
              const Handler& handler)
 {
+    CallerScope caller(user);
     const auto& file = library.File();
     const auto& op = request.operation;
     const auto& args = request.arguments;

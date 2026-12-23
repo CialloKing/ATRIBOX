@@ -5,6 +5,7 @@
 
 namespace atri::automation
 {
+bool Delegated();
 [[noreturn]] void Deny();
 void CheckScope(const Library& library, const Identity& user, const Request& request);
 void Filter(const Identity& user, const std::string& op, Json& data);

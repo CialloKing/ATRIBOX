@@ -242,6 +242,10 @@ Result<Saves::Json> Saves::Backup(const std::string& installation, const std::st
                      checkEvent();
                      storage::Find(db, scope.game, scope.gameRevision);
                      auto result = Record(db, scope, files, automatic ? "automatic" : "manual", name);
+                     if (!result.at("unchanged"))
+                     {
+                         storage::QueueChange(db, scope.edition, "saves");
+                     }
                      tx.Commit();
                      return result;
                  });
@@ -331,6 +335,7 @@ Result<Saves::Json> Saves::Edit(const std::string& snapshot, std::int64_t revisi
                      {
                          throw Error(7, "REVISION_CONFLICT", "快照已变化，请刷新时间线");
                      }
+                     const bool newlyLocked = !item.at("locked") && changes.value("locked", false);
                      item.update(changes);
                      auto edit = db.Prepare(
                          "UPDATE snapshots SET name=?,note=?,locked=?,revision=revision+1 WHERE id=?");
@@ -339,6 +344,10 @@ Result<Saves::Json> Saves::Edit(const std::string& snapshot, std::int64_t revisi
                      edit.Bind(3, item.at("locked").get<bool>());
                      edit.Bind(4, snapshot);
                      edit.Step();
+                     if (newlyLocked)
+                     {
+                         storage::QueueChange(db, item.at("edition_id"), "saves");
+                     }
                      auto result = Snapshot(db, snapshot);
                      tx.Commit();
                      return result;
@@ -406,6 +415,10 @@ Result<Saves::Json> Saves::Remove(const std::string& snapshot, std::int64_t revi
                 auto remove = db.Prepare("DELETE FROM snapshots WHERE id=?");
                 remove.Bind(1, snapshot);
                 remove.Step();
+                if (request.propagate)
+                {
+                    storage::QueueChange(db, edition, "saves");
+                }
             }
             tx.Commit();
             return impact;

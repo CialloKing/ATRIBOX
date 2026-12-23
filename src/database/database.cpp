@@ -322,6 +322,7 @@ CREATE TABLE transfers (
     attempts INTEGER NOT NULL DEFAULT 0,
     retry_after INTEGER NOT NULL DEFAULT 0,
     automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
+    ticket TEXT NOT NULL,
     error TEXT NOT NULL DEFAULT '',
     PRIMARY KEY(remote_id,installation_id)
 ) STRICT;

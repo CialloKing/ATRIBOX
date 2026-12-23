@@ -250,9 +250,13 @@ $review.data | ConvertTo-Json -Depth 8
 
 `sync inspect` 的 `game_storage` 以合并归属后的远端作品 ID 为键。`logical_bytes`、`unique_bytes` 分别为保留存档的逻辑大小和去重对象大小。Git 的 `reachable_bytes` 按作品对各版本的根取并集。标准存储另列 `save_chunk_bytes`，以及全部本体批次的 `game_bytes`、`game_unique_bytes`、`game_chunk_bytes`（逻辑、整件去重、分块去重）。分块按对象 ID 去重，计明文长度。目标总量读取顶层字段，缓存为该目标本地缓存目录内的文件大小。远端物理占用无法确定时返回 null。
 
-普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。`remote list` 的 pending 列出本机安装实例、失败次数 attempts、错误码 error、到期时间 retry_after（Unix 秒）和后台重试资格 automatic。last_transfer 为最近一次可见传输的结果，没有记录时为 null。到期后可运行 `sync retry --yes`。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
+普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。`remote list` 的 pending 列出本机安装实例、失败次数 attempts、错误码 error、到期时间 retry_after（Unix 秒）和后台执行资格 automatic。attempts 为 0 表示刚排队，尚无失败。last_transfer 为最近一次可见传输的结果，没有记录时为 null。到期后可运行 `sync retry --yes`。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
 
-Windows 下，可用 `remote configure --name home --trigger retry --yes` 允许常驻后台重试已绑定版本的后续普通同步故障。用 `daemon start` 开启常驻后台，`daemon stop --yes` 停止接收新任务，已开始的单次传输可能继续到结束。随游戏启动的临时后台不执行重试。重试按最新本机记录与目标批次重新计算范围。明确指定远端作品、私密同步、助手审批及未绑定版本不在自动重试范围内。切回 `--trigger normal` 可关闭。队列遇到不可重试错误或授权变更后需手动处理。该模式不会主动发起新的同步。
+Windows 下，可用 `remote configure --name home --trigger retry --yes` 允许常驻后台重试已绑定版本的后续普通同步故障。此模式只处理已经尝试过的同步。
+
+用 `remote configure --name home --trigger changes --yes` 还可为已绑定版本自动排队。目标必须允许上传相应数据。本机会话结束或修正时长、新建快照、首次锁定或明确选择传播删除时排队，约两秒后可传输。快照内容未变、改名、备注、仅本机删除和助手直接写入都不触发排队。连续变更保留原退避时间，传输期间的新变更留到下一轮。每次按目标当前范围执行普通同步，双向目标也会下载。
+
+两种模式都需要用 `daemon start` 开启 Windows 常驻后台。`daemon stop --yes` 停止接收新任务，已开始的单次传输可能继续到结束。随游戏启动的临时后台只记录待办。后台逐项处理，长传输可能延后其他目标。重试按最新本机记录与目标批次重新计算范围。明确指定远端作品、私密同步、助手审批及未绑定版本不在自动重试范围内。切回 `--trigger normal` 可关闭。队列遇到不可重试错误或授权变更后需核对原因，手动同步成功后后续变更才会自动传输。
 
 `database_schema_version` 是当前结构摘要的短整数标识，仅供 `version`、`doctor run` 和 `database restore` 对照。它不是可排序的迁移版本。开库按完整结构摘要验证，不根据短标识接受或转换档案。恢复来源不兼容时返回 `UNSUPPORTED_SCHEMA` 并保留原件。响应外层的 `schema_version` 仍是 CLI JSON 协议版本。详见[开发期数据库](03-database.md#开发期数据库)。
 

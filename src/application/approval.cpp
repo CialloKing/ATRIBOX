@@ -462,7 +462,6 @@ Json Approved(const Library& library, const Identity& user, const Request& reque
         sync.tag = args.value("id", "");
         sync.expectedState = preview.at("sync_state").get<std::string>();
         sync.expectedTarget = user.scope.at("remote_id").get<std::string>();
-        sync.delegated = true;
         sync.confirmed = true;
         return Value(Sync(library.File()).Run(sync));
     }

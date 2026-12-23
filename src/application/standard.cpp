@@ -1,3 +1,4 @@
+#include "application/automation_internal.hpp"
 #include "application/game_transfer.hpp"
 #include "application/sync_internal.hpp"
 
@@ -358,35 +359,33 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
     const auto id = target.at("id").get<std::string>();
     const auto scope = save::Load(db, file, request.installation, false);
     const auto edition = Bind(scope, target, request).remoteEdition;
-    const bool automatic = target.at("options").at("trigger") == "retry" &&
-                           target.at("bindings").contains(scope.edition) && !request.delegated &&
+    const auto& trigger = target.at("options").at("trigger");
+    const bool automatic = (trigger == "retry" || trigger == "changes") &&
+                           target.at("bindings").contains(scope.edition) && !automation::Delegated() &&
                            !request.privateRevision && request.remoteGame.empty();
-    if (request.automaticAttempt)
+    std::string ticket;
     {
-        // 排队到执行之间可能已手动完成、撤权或重新退避。持有目标锁时再确认。
-        auto due =
-            db.Prepare("SELECT 1 FROM transfers WHERE remote_id=? AND installation_id=? "
-                       "AND remote_edition=? AND attempts=? AND automatic=1 AND retry_after<=unixepoch()");
-        due.Bind(1, id);
-        due.Bind(2, request.installation);
-        due.Bind(3, edition);
-        due.Bind(4, request.automaticAttempt);
-        if (!automatic || !due.Step())
+        // 其他入口可能已完成、撤权或重新退避。释放读取游标后才开始传输。
+        auto pending =
+            db.Prepare("SELECT ticket,attempts,automatic AND retry_after<=unixepoch(),remote_edition "
+                       "FROM transfers WHERE remote_id=? AND installation_id=?");
+        pending.Bind(1, id);
+        pending.Bind(2, request.installation);
+        const bool found = pending.Step();
+        if (found)
+        {
+            ticket = pending.Text(0);
+            activity.retries = pending.Number(1) > 0;
+        }
+        if (!request.automaticTicket.empty() && (!automatic || ticket != request.automaticTicket ||
+                                                 !pending.Number(2) || pending.Text(3) != edition))
         {
             throw Error(7, "PLAN_CHANGED", "待重试传输已变化");
         }
     }
-    for (const auto& pending : target.at("pending"))
-    {
-        if (pending.at("installation_id") == request.installation)
-        {
-            activity.retries = 1;
-            break;
-        }
-    }
     const auto pause = [&](const std::string& code)
     {
-        if (activity.retries && !request.delegated && !request.privateRevision)
+        if (!ticket.empty() && !automation::Delegated() && !request.privateRevision)
         {
             // 认证、内容或基线冲突需要人工处理，不能让后台持续访问故障目标。
             auto update = db.Prepare("UPDATE transfers SET automatic=0,error=?,attempts=attempts+1 "
@@ -400,29 +399,33 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
     try
     {
         auto result = Standard(db, file, target, request, false, diagnosis, activity);
-        auto done = db.Prepare("DELETE FROM transfers WHERE remote_id=? AND installation_id=?");
+        // 传输期间新建的快照或会话可能尚未发送，只能确认启动时读取的那一批。
+        auto done = db.Prepare("DELETE FROM transfers WHERE remote_id=? AND installation_id=? AND ticket=?");
         done.Bind(1, id);
         done.Bind(2, request.installation);
+        done.Bind(3, ticket);
         done.Step();
         return result;
     }
     catch (const Error& e)
     {
         // 助手审批和隐私授权只覆盖当次操作，不得转为所有者的待办。
-        if (e.retryable && request.remoteGame.empty() && !request.delegated && !request.privateRevision)
+        if (e.retryable && request.remoteGame.empty() && !automation::Delegated() && !request.privateRevision)
         {
             auto queue = db.Prepare(R"sql(
-                INSERT INTO transfers(remote_id,installation_id,remote_edition,attempts,retry_after,error,automatic)
-                VALUES(?,?,?,1,unixepoch()+5,?,?)
+                INSERT INTO transfers(remote_id,installation_id,remote_edition,attempts,retry_after,error,automatic,ticket)
+                VALUES(?,?,?,1,unixepoch()+5,?,?,?)
                 ON CONFLICT(remote_id,installation_id) DO UPDATE SET
                 remote_edition=excluded.remote_edition,error=excluded.error,attempts=attempts+1,
-                retry_after=unixepoch()+min(3600,5 << min(10,attempts)),automatic=excluded.automatic
+                retry_after=unixepoch()+min(3600,5 << min(10,attempts)),automatic=excluded.automatic,
+                ticket=excluded.ticket
             )sql");
             queue.Bind(1, id);
             queue.Bind(2, request.installation);
             queue.Bind(3, edition);
             queue.Bind(4, e.code);
             queue.Bind(5, automatic);
+            queue.Bind(6, NewId());
             queue.Step();
         }
         else if (!e.retryable)

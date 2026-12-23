@@ -72,6 +72,10 @@ QString PolicyText(const Json& options)
     {
         text += Ui(" · Windows 后台重试", " · Windows background retry", " · Windows 自動再試行");
     }
+    else if (options.at("trigger") == "changes")
+    {
+        text += Ui(" · Windows 变更后同步", " · Windows sync on change", " · Windows 変更時に同期");
+    }
     return text;
 }
 
@@ -90,11 +94,18 @@ QString TransferStatus(const Json& target)
                           last.at("ok") ? QString(Ui("已完成", "Completed", "完了")) : Text(last, "error"));
     }
     const auto& pending = target.at("pending");
-    lines << QString(Ui("待重试  %1", "Pending retries  %1", "再試行待ち  %1")).arg(pending.size());
+    lines << QString(Ui("待传输  %1", "Pending transfers  %1", "転送待ち  %1")).arg(pending.size());
     for (const auto& item : pending)
     {
         const auto mode = item.at("automatic") ? Ui("常驻后台", "Persistent worker", "常駐時に再試行")
                                                : Ui("手动处理", "Manual action", "手動で対応");
+        if (item.at("attempts") == 0)
+        {
+            lines << QString(Ui("安装实例 %1  ·  已排队  ·  %2", "Installation %1  ·  Queued  ·  %2",
+                                "インストール %1  ·  待機中  ·  %2"))
+                         .arg(Text(item, "installation_id"), mode);
+            continue;
+        }
         lines << QString(Ui("安装实例 %1  ·  失败 %2 次  ·  %3\n%4  ·  最早重试 %5",
                             "Installation %1  ·  %2 failed attempts  ·  %3\n%4  ·  Retry after %5",
                             "インストール %1  ·  失敗 %2 回  ·  %3\n%4  ·  再試行可能 %5"))
@@ -173,11 +184,15 @@ struct PolicyFields
         trigger.addItem(Ui("Windows 常驻后台重试已绑定版本", "Windows worker retries linked editions",
                            "Windows 常駐時に連携済みの版を再試行"),
                         "retry");
+        trigger.addItem(Ui("Windows 常驻后台同步已绑定版本的新会话和快照",
+                           "Windows worker syncs new sessions and saves for linked editions",
+                           "Windows 常駐時に連携済みの版の新しい履歴とセーブを同期"),
+                        "changes");
         form.addRow(Ui("每个版本保留的自动快照", "Auto snapshots per edition", "各版の自動保存の保持数"),
                     &keep);
         form.addRow(Ui("传输方向", "Direction", "方向"), &direction);
         form.addRow(Ui("常规同步", "Regular sync", "通常同期"), &scope);
-        form.addRow(Ui("离线重试", "Offline retry", "オフライン再試行"), &trigger);
+        form.addRow(Ui("同步时机", "When to sync", "同期のタイミング"), &trigger);
     }
 
     template <typename Settings> void Apply(Settings& settings) const
