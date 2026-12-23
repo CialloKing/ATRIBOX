@@ -4,6 +4,8 @@ A local-first visual novel manager. Each title can have several editions and dev
 
 [中文](README.md) · [Product specification](docs/spec.md) · [Roadmap](ROADMAP.md)
 
+**macOS**　Limited capacity on GitHub’s hosted macOS ARM64 runners has caused jobs to time out in the queue. We’ve temporarily paused macOS CI and official macOS binary releases. Apple Silicon users can still [build from source](README.md#linux-和-macos-桌面) with `macos-desktop` for the desktop app or `macos-release` for the headless edition.
+
 The desktop app and CLI share one offline catalog. Scan a selected folder or Steam library, review candidates, and register editions and installations. You can relocate programs without losing installation IDs. On Windows the background process tracks playtime, watches selected folders and backs up confirmed save locations on exit. Use `daemon start` to track games launched outside ATRIBOX. Review changes before restoring a snapshot. You can resume or roll back an interrupted restore.
 
 Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. If several programs are found, choose one by its relative path, even when the programs are in different subfolders.
@@ -56,9 +58,9 @@ When reusing an older static build directory, add `--fresh` to the first configu
 
 Each desktop preset can install both editions from one build. The `Headless` component contains the core, CLI, Windows background process, runtime libraries, documentation and Skill. The default install includes the `Desktop` component, which adds the Qt application and its runtime files. Files shared by the two editions are the same binaries. The headless installation contains no Qt. Linux and macOS development desktop installations still require the vcpkg installation tree.
 
-The daily CI builds one desktop preset per platform and checks both installations, reducing six preset builds to three. A separate weekly run checks all three headless presets without downloading or finding Qt. Manual runs can select `headless`. The default manual run also creates and verifies Windows candidate packages. All six local presets remain available.
+CI runs on Windows and Linux. Each push and pull request builds the desktop preset on both platforms and checks both installations. Weekly runs and manual runs with `headless` selected verify the Qt-free builds. The default manual run also creates and verifies Windows candidate packages.
 
-For Linux x64 and Apple Silicon, follow the [desktop build steps](README.md#linux-和-macos-桌面) with `linux-desktop` or `macos-desktop`. Launch `ATRIBOX` on Linux or `ATRIBOX.app` on macOS. Keep the vcpkg tree containing Qt 6.12.1 and its plugins in place after development installation. Both platforms support catalog management, play history, manual snapshots, export and sync. Scanning still targets Windows games. Shortcut resolution, game launching, monitoring, automatic backups, window capture, registry access and in-place save restoration require Windows.
+For Linux x64 and Apple Silicon, follow the [desktop build steps](README.md#linux-和-macos-桌面) with `linux-desktop` or `macos-desktop`. Launch `ATRIBOX` on Linux or `ATRIBOX.app` on macOS. Keep the vcpkg tree containing Qt 6.12.1 and its plugins in place after development installation. Both platforms support catalog management, play history, direct launch of registered local programs, manual snapshots, export and sync. Scanning still targets Windows games. Shortcut resolution, Steam launches, launch presets, monitoring, automatic backups, window capture, registry access and in-place save restoration require Windows.
 
 On Windows, the optional `windows-desktop` preset builds Qt 6.12.1 and Qt Image Formats from source through the vcpkg desktop feature. See the [desktop build steps](README.md#windows-桌面). Run `ATRIBOX.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
 

@@ -2,6 +2,8 @@
 
 C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用本机环境提供工具链位置，不提交绝对 SDK 路径。核心与 CLI 使用 SQLite3、CLI11、nlohmann/json、BLAKE3、Zstandard、libsodium 和 pugixml。封面同步通过 libpng 验证图片，无界面包包含它的运行库和许可证。libcurl 启用 SSH 特性，链接 libssh2 与 OpenSSL。Git 是可配置的系统程序。Windows 目标为 MSVC x64，Linux 为 GCC x64，macOS 为 Apple Clang ARM64。桌面特性使用同一 vcpkg 基线的 Qt 6.12.1 Widgets。引入新 Qt 系列前复核 Windows 10 兼容性。
 
+GitHub 托管的 macOS ARM64 运行器容量不足，任务排队可能超时，因此暂时停用 macOS CI，暂停发布官方 macOS 二进制包。Apple Silicon 用户可使用 `macos-desktop` 和 `macos-release` [自行编译](../../README.md#linux-和-macos-桌面)。
+
 ## 构建与质量
 
 [构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets 与 Concurrent。Windows 两种预设都带游戏监控后台。在加载工具链前按桌面选项启用 vcpkg 的 `desktop` 特性，构建 Qt Base 与 Qt Image Formats。
@@ -10,8 +12,8 @@ Linux 的 `ATRIBOX` 和 macOS 的 `ATRIBOX.app` 在开发安装时保留 SDK 库
 
 Windows 配置和增量构建使用同一控制台编码。输入、输出代码页不一致时，Ninja 可能无法识别本地化的 MSVC 头文件列表。若 `ninja -C build/windows-desktop -t deps` 对包含头文件的目标显示零依赖，可在开发者终端执行 `chcp.com 65001`，再用 `cmake --preset windows-desktop --fresh` 和 `cmake --build --preset windows-desktop --clean-first` 重建依赖。
 
-- 保留三个平台的六个 Release 预设。日常 push 和 PR 将六次预设构建减至三次，在 Windows Server 2022 x64、Ubuntu 24.04 x64 和 macOS 26 ARM64 各构建一次桌面预设，运行完整测试及 Qt 离屏交互测试。每个构建再分别安装 `Headless` 组件与完整桌面内容，检查无界面目录不含 Qt、测试程序不进包以及共用文件的字节一致性。
-- 每周一 03:17 UTC 和手动勾选 `headless` 时，三个平台改为只构建无界面预设，不下载 Qt、不安装 Qt 专用系统依赖，并用 `CMAKE_DISABLE_FIND_PACKAGE_Qt6=ON` 禁止查找 Qt。不勾选的手动运行保持桌面构建，并生成和验收 Windows 三种候选包。
+- 日常 push 和 PR 在 Windows Server 2022 x64 与 Ubuntu 24.04 x64 各构建一次桌面预设，运行完整测试及 Qt 离屏交互测试。每个构建再分别安装 `Headless` 组件与完整桌面内容，检查无界面目录不含 Qt、测试程序不进包以及共用文件的字节一致性。
+- 每周一 03:17 UTC 和手动勾选 `headless` 时，Windows 和 Linux 改为只构建无界面预设，不下载 Qt、不安装 Qt 专用系统依赖，并用 `CMAKE_DISABLE_FIND_PACKAGE_Qt6=ON` 禁止查找 Qt。不勾选的手动运行保持桌面构建，并生成和验收 Windows 三种候选包。
 - 每周与手动运行还会在 Windows 和 Linux 之间双向交换隔离样本。各端用自己的无界面安装目录运行 [exchange.py](../../tests/exchange.py)，传递模拟标准存储目录和预期结果，不复制活动档案或游戏目录。Linux 在新运行器读取对端样本时，仅在该步骤将动态库搜索路径指向解包目录，用于查找间接依赖。交换用构建产物保留三天。日常 push 和 PR 不增加交换任务。
 - Windows、Linux 和 macOS 使用动态 vcpkg 依赖。`atribox-core` 构建为共享库，由 CLI、Windows 后台和 Qt 桌面复用，减少重复链接。Windows Release 仍采用链接时优化与未使用代码消除。不使用 UPX。
 - 核心库只显式导出入口共用的接口，内部实现默认隐藏。可执行文件和共享库使用相同编译器、运行库和版本成套交付，更新时一并替换，不承诺独立的跨版本 C++ ABI。
