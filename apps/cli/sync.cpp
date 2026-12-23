@@ -91,6 +91,7 @@ struct SyncOptions
         operation.progress = action == "progress";
         operation.clean = action == "clean";
         operation.pushGame = action == "push-game";
+        operation.restoreGame = action == "restore-game";
         operation.importWork = action == "import";
         operation.output = FromUtf8(output);
         return Unwrap(service.Run(operation));
@@ -195,6 +196,11 @@ void RegisterSync(CLI::App& app, Command& command)
     pull->add_option("--directory", options->output)->required();
     auto* download = sync->add_subcommand("download", "从目标取回单份快照到本机时间线");
 #ifdef _WIN32
+    auto* restore = sync->add_subcommand("restore-game", "复核批次差异并原地恢复已关联的本体");
+    restore->add_option("--batch", request.gameBatch)->required();
+    restore->add_option("--exclude", request.exclude, "保留相对路径或名称，可重复");
+    restore->add_flag("--prune", request.pruneGame, "同时移除批次中没有的未保护文件");
+    restore->add_option("--sync-state", request.expectedState, "确认时核对预览标识");
     auto* progress = sync->add_subcommand("progress", "启动前比较已关联的存档，确认后备份并恢复选定路线");
     progress->add_option("--id", request.tag, "预览中可选择的快照 ID");
     progress->add_option("--sync-state", request.expectedState, "确认时必须指定本次预览返回的 sync_state");
@@ -217,7 +223,7 @@ void RegisterSync(CLI::App& app, Command& command)
                 sub != library)
             {
                 sub->add_option("--installation", request.installation)->required();
-                if (sub != batch && sub->get_name() != "progress")
+                if (sub != batch && sub->get_name() != "progress" && sub->get_name() != "restore-game")
                 {
                     sub->add_option("--remote-edition", request.remoteEdition, "另一设备创建的远端版本 ID");
                 }

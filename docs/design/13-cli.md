@@ -72,6 +72,7 @@
 | sync batch | --installation 与一个或多个 --remote，按给定顺序分别执行常规同步。使用 --dry-run 或 --yes |
 | sync retry | 使用 --dry-run 或 --yes 重算到期的标准目标传输。可重复传 --remote 限定目标，省略时跳过手动目标。停用目标始终跳过 |
 | sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included、excluded 和 transfer.upload_bytes，再用 --yes 上传本体，可附 --sync-state 复核预览 |
+| sync restore-game | Windows 本机所有者，--installation、--remote、--batch，可重复 --exclude 保护额外路径，默认保留本机独有文件，--prune 才移除。先 --dry-run，再用相同参数加 --sync-state 和 --yes 确认 |
 | sync pull-game | --remote、--batch、--directory。用 --dry-run 核对数量和大小，--yes 复核并导出到新目录 |
 | library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库。仅所有者可同时加 --all-steam-libraries 扫描清单中的其他本机库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
@@ -221,6 +222,16 @@ $plan.data.range
 ```
 
 本体按安装程序所在目录采集，需先确认存档规则。跳过规则中的整棵存档根、点号开头的名称、常见存档、设置和截图目录等。额外排除项匹配相对路径或名称，支持 `*` 和 `?`。自动识别无法覆盖所有私有文件，请务必核对预览。程序不经 Git 传输本体，也不会自动执行下载文件。上传返回的 batch 或检查结果 games 中的 batch 可用于导出。
+
+原地恢复仅使用该目标上已与安装实例关联的作品和版本。批次需包含本机登记的程序。执行前请退出游戏，逐项核对 `directory`、`add`、`replace`、`remove` 和 `protected`。排除项和存档根同时保护本机文件与远端同名路径。默认保留本机独有文件，只有指定 `--prune` 时才移除预览列出的额外文件。`staging_bytes` 是待写入的新文件总长度，另需为目标缓存预留空间。变更选项后重新预览。下载文件不会自动执行。
+
+```powershell
+$restore = @("sync", "restore-game", "--remote", "home", "--installation", $installation, "--batch", $batch, "--exclude", "my-options.xml")
+$review = & $cli @restore --dry-run --json | ConvertFrom-Json
+$review.data | ConvertTo-Json -Depth 8
+# 核对文件清单并决定恢复后再执行下一行
+& $cli @restore --sync-state $review.data.sync_state --yes --json
+```
 
 预览的 included 列出待传文件相对路径，excluded 按相对路径标记排除原因。save_root 表示已确认的存档范围，private 表示内置过滤，pattern 表示附加排除规则。跳过整个目录时只列目录本身。size 为所选文件的原始总字节数。transfer.upload_bytes 为去重、压缩和可选加密后仍需上传的块字节数，不含清单、回读与网络开销。
 

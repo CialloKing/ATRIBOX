@@ -44,7 +44,7 @@
 
 `metadata_bind` 可用 `also` 字符串数组追加已核实的条目，例如 `["vndb:v27448"]`。每个来源只能指定一次。审批涵盖 `candidates` 全部条目及 `merged` 合并预览。任一条目失败或外部 ID 冲突时整组不写入。`references` 只供核对，空字符串表示多个编号。档案级来源偏好由本机所有者在桌面或 CLI 调整，不开放给 MCP。
 
-本地卸载 `game uninstall` 仅限本机所有者。不会向助手提供删除本体文件的工具。
+本地卸载 `game uninstall` 与原地恢复 `sync restore-game` 仅限本机所有者。助手没有改写本体文件的工具。
 
 使用 `stats_transfers` 需要单独授予 `stats.transfers` 和指定同步目标。查询时传匹配的 remote 和 year。限定单部作品的凭据不能查看整批流量。
 

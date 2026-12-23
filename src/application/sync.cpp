@@ -591,6 +591,16 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         {
                             throw Error(5, "PERMISSION_DENIED", "目标包含隐藏作品，无法读取整库索引");
                         }
+                        if (request.restoreGame)
+                        {
+                            const auto scope = save::Load(db, file, request.installation);
+                            if (!target.at("bindings").contains(scope.edition) ||
+                                storage::ContainsPrivateData(db, scope.game))
+                            {
+                                throw Error(7, "BINDING_REQUIRED", "请先确认该安装的版本关联");
+                            }
+                            localGame = scope.game;
+                        }
                     }
                     else
                     {
@@ -696,6 +706,24 @@ Result<Sync::Json> Sync::Inspect(const std::string& name) const
 
 Result<Sync::Json> Sync::Run(const SyncRequest& request) const
 {
+    if (request.restoreGame)
+    {
+        if (request.installation.empty() || !ValidDigest(request.gameBatch) || !request.output.empty() ||
+            request.pushGame || request.importWork || request.clean || !request.mergeSource.empty() ||
+            !request.undoMerge.empty() || !request.tag.empty() || !request.remoteGame.empty() ||
+            !request.remoteEdition.empty() || request.privateRevision)
+        {
+            return Error(2, "INVALID_ARGUMENT", "恢复本体需选择已关联的本机安装和远端批次");
+        }
+        if (request.preview == request.confirmed || (!request.preview && request.expectedState.empty()))
+        {
+            return Error(6, "CONFIRMATION_REQUIRED", "请先核对本体差异，确认时提供预览标识");
+        }
+    }
+    else if (request.pruneGame)
+    {
+        return Error(2, "INVALID_ARGUMENT", "仅原地恢复本体时可选择移除多余文件");
+    }
     if (request.progress)
     {
         if (request.remote.empty() || request.installation.empty() || !request.remoteEdition.empty() ||

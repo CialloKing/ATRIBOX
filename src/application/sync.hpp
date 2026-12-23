@@ -61,6 +61,8 @@ struct SyncRequest
     bool preview = false;
     bool confirmed = false;
     bool pushGame = false;
+    bool restoreGame = false;
+    bool pruneGame = false;
     bool importWork = false;
     bool progress = false;
     bool clean = false;

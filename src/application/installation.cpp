@@ -98,10 +98,9 @@ Content ReadContent(const fs::path& path)
 
 struct Change
 {
-    fs::path path;
-    fs::path backup;
-    Content before;
-    bool saved = false;
+    fs::path path, backup, staged;
+    Content before, after;
+    bool saved = false, published = false;
 };
 
 class FilePlan
@@ -116,18 +115,21 @@ class FilePlan
         report["revision"] = scope.gameRevision;
         report["rule_revision"] = scope.revision;
         report["directory"] = Utf8(root_);
+        report["program"] = Utf8(scope.executable.filename());
         report["remove"] = Json::array();
         report["protected"] = Json::object();
         report["remove_bytes"] = 0;
     }
 
-    void Scan(const save::Scope& scope, const fs::path& profile, const std::vector<std::string>& exclude)
+    void Scan(const save::Scope& scope, const fs::path& profile, const std::vector<std::string>& exclude,
+              const Json* files = nullptr, bool prune = false)
     {
         SyncRequest selection;
         selection.preview = true;
         selection.exclude = exclude;
         Json revision, result;
-        const auto local = SelectGameFiles(scope, profile, nullptr, selection, revision, result);
+        const auto local =
+            SelectGameFiles(scope, profile, nullptr, selection, revision, result, files != nullptr);
         report["protected"] = result.at("excluded");
         for (const auto& [name, reason] : report.at("protected").items())
         {
@@ -140,22 +142,76 @@ class FilePlan
         state["executable"] = Utf8(scope.executable);
         state["rules"] = scope.definition;
         state["exclude"] = exclude;
-        std::uint64_t removed = 0;
+        std::uint64_t removed = 0, required = 0;
+        std::map<std::string, std::string> names;
         for (const auto& [name, path] : local)
         {
+            names.emplace(storage::PathKey(path), name);
+            if (files && !files->contains(name) && !prune)
+            {
+                report["protected"][name] = "local_only";
+                continue;
+            }
             auto& change = changes_[name];
             change.path = path;
             change.backup = Below(stage_, "old/" + name);
             change.before = ReadContent(path);
             state["current"][name] = change.before.digest;
-            report["remove"].push_back(name);
-            removed += change.before.size;
+            if (!files || !files->contains(name))
+            {
+                report["remove"].push_back(name);
+                removed += change.before.size;
+            }
+        }
+        if (files)
+        {
+            report["prune"] = prune;
+            report["add"] = Json::array();
+            report["replace"] = Json::array();
+            save::Root rules;
+            rules.exclude = exclude;
+            const auto program = Utf8(scope.executable.filename());
+            if (!files->contains(program) || !ProtectedFile(scope, rules, program).empty())
+            {
+                throw Error(7, "EXECUTABLE_EXCLUDED", "批次必须包含本机登记的程序，且不能排除该程序");
+            }
+            for (const auto& [name, file] : files->items())
+            {
+                const auto why = ProtectedFile(scope, rules, name);
+                if (!why.empty())
+                {
+                    report["protected"][name] = why;
+                    continue;
+                }
+                const auto path = Below(root_, name);
+                const auto key = storage::PathKey(path);
+                if ((names.contains(key) && names.at(key) != name) ||
+                    (fs::exists(path) && !local.contains(name)))
+                {
+                    throw Error(7, "DESTINATION_EXISTS", "批次与本机目录或文件名冲突，请改用新目录导出");
+                }
+                auto& change = changes_[name];
+                change.path = path;
+                change.after = Content(file.at("digest"), file.at("size"));
+                if (change.before == change.after)
+                {
+                    unchanged_.emplace(path, change.before);
+                    changes_.erase(name);
+                    continue;
+                }
+                change.staged = Below(stage_, "new/" + name);
+                report[change.backup.empty() ? "add" : "replace"].push_back(name);
+                Require(change.after.size <= UINT64_MAX - required);
+                required += change.after.size;
+            }
+            report["staging_bytes"] = required;
         }
         report["remove_bytes"] = removed;
         report["plan"] = Digest(report.dump() + state.dump());
     }
 
-    void Apply(Database& db, const save::Scope& scope)
+    void Apply(Database& db, const save::Scope& scope, TransferStore* store = nullptr,
+               const Json* files = nullptr)
     {
         // 原件先在安装卷上改名。数据库提交之前不删除任何原件，失败时按相反顺序复原。
         if (!fs::create_directory(stage_))
@@ -165,6 +221,30 @@ class FilePlan
         try
         {
             WriteNew(Below(stage_, "plan.json"), report.dump());
+            if (store)
+            {
+                if (fs::space(root_).available < report.at("staging_bytes").get<std::uint64_t>())
+                {
+                    throw Error(9, "NO_SPACE", "安装卷没有足够空间暂存本次变更");
+                }
+                for (const auto& [name, change] : changes_)
+                {
+                    if (!change.staged.empty())
+                    {
+                        CheckPath(change.staged);
+                        fs::create_directories(change.staged.parent_path());
+                        store->Download("game", files->at(name), change.staged);
+                    }
+                }
+            }
+            // 下载期间也可能发生本机更新，不能把旧版未改动文件与新下载的文件混装。
+            for (const auto& [path, content] : unchanged_)
+            {
+                if (ReadContent(path) != content)
+                {
+                    Changed();
+                }
+            }
             Transaction tx(db);
             const auto current = save::Load(db, db.File(), scope.installation);
             if (current.game != scope.game || current.edition != scope.edition ||
@@ -176,15 +256,36 @@ class FilePlan
             CheckInstallation(db, current);
             for (auto& [name, change] : changes_)
             {
-                fs::create_directories(change.backup.parent_path());
-                PublishNew(change.path, change.backup);
-                change.saved = true;
-                if (ReadContent(change.backup) != change.before)
+                if (!change.backup.empty())
                 {
-                    Changed();
+                    CheckPath(change.backup);
+                    fs::create_directories(change.backup.parent_path());
+                    PublishNew(change.path, change.backup);
+                    change.saved = true;
+                    if (ReadContent(change.backup) != change.before)
+                    {
+                        Changed();
+                    }
+                }
+                if (!change.staged.empty())
+                {
+                    PrepareParent(change.path.parent_path());
+                    PublishNew(change.staged, change.path);
+                    change.published = true;
+                    if (ReadContent(change.path) != change.after)
+                    {
+                        Changed();
+                    }
                 }
             }
-            storage::Detach(db, scope.game, scope.edition, scope.installation);
+            if (!store)
+            {
+                storage::Detach(db, scope.game, scope.edition, scope.installation);
+            }
+            else if (!changes_.empty())
+            {
+                storage::Touch(db, scope.game);
+            }
             tx.Commit();
         }
         catch (...)
@@ -200,6 +301,21 @@ class FilePlan
   private:
     fs::path root_, stage_;
     std::map<std::string, Change> changes_;
+    std::map<fs::path, Content> unchanged_;
+    std::vector<fs::path> created_;
+
+    void PrepareParent(const fs::path& path)
+    {
+        CheckPath(path);
+        if (path != root_ && !fs::exists(path))
+        {
+            PrepareParent(path.parent_path());
+            if (fs::create_directory(path))
+            {
+                created_.push_back(path);
+            }
+        }
+    }
 
     void Rollback()
     {
@@ -209,6 +325,14 @@ class FilePlan
             auto& change = it->second;
             try
             {
+                if (change.published)
+                {
+                    if (ReadContent(change.path) != change.after)
+                    {
+                        Changed();
+                    }
+                    PublishNew(change.path, change.staged);
+                }
                 if (change.saved)
                 {
                     PublishNew(change.backup, change.path);
@@ -217,6 +341,21 @@ class FilePlan
             catch (...)
             {
                 // 不能替换其他进程新建的同名文件，仍尽量还原其余文件。
+                failed = true;
+            }
+        }
+        for (auto it = created_.rbegin(); it != created_.rend(); ++it)
+        {
+            try
+            {
+                CheckPath(*it);
+                if (fs::is_directory(*it) && fs::is_empty(*it))
+                {
+                    fs::remove(*it);
+                }
+            }
+            catch (...)
+            {
                 failed = true;
             }
         }
@@ -239,6 +378,50 @@ class FilePlan
     }
 };
 } // namespace
+
+Json RestoreGame(Database& db, TransferStore& store, const Catalog& catalog, const Json& target,
+                 const SyncRequest& request)
+{
+    if (!catalog.games.contains(request.gameBatch))
+    {
+        throw Error(3, "BATCH_NOT_FOUND", "未找到所选本体批次");
+    }
+    const auto scope = save::Load(db, db.File(), request.installation);
+    const auto& batch = catalog.games.at(request.gameBatch);
+    const auto& files = batch.at("files");
+    auto binding = db.Prepare("SELECT 1 FROM sync_bindings WHERE remote_id=? AND edition_id=? "
+                              "AND remote_game=? AND remote_edition=?");
+    binding.Bind(1, target.at("id").get<std::string>());
+    binding.Bind(2, scope.edition);
+    binding.Bind(3, batch.at("game_id").get<std::string>());
+    binding.Bind(4, batch.at("edition_id").get<std::string>());
+    if (!binding.Step())
+    {
+        throw Error(7, "BINDING_CONFLICT", "该批次不属于本机安装关联的作品和版本");
+    }
+    binding.Reset();
+    save::ScopeLock lock(db.File(), scope.edition);
+    CheckInstallation(db, scope);
+    FilePlan change(scope);
+    auto& report = change.report;
+    report["batch"] = request.gameBatch;
+    report["remote_id"] = target.at("id");
+    report["policy_state"] = target.at("policy_state");
+    change.Scan(scope, fs::canonical(db.File()).parent_path(), request.exclude, &files, request.pruneGame);
+    report["sync_state"] = report.at("plan");
+    report.erase("plan");
+    if (!request.preview)
+    {
+        if (report.at("sync_state") != request.expectedState)
+        {
+            Changed();
+        }
+        change.Apply(db, scope, &store, &files);
+    }
+    report["dry_run"] = request.preview;
+    report["transfer"] = store.Counts();
+    return report;
+}
 
 Json UninstallFiles(Database& db, const UninstallRequest& request)
 {

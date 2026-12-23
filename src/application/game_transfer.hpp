@@ -11,4 +11,6 @@ GameSources SelectGameFiles(const save::Scope& scope, const std::filesystem::pat
                             bool allowMissing = false);
 Json ExportGame(TransferStore& store, const Catalog& catalog, const std::filesystem::path& profile,
                 const Json& target, const SyncRequest& request);
+Json RestoreGame(Database& db, TransferStore& store, const Catalog& catalog, const Json& target,
+                 const SyncRequest& request);
 } // namespace atri::sync

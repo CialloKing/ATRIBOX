@@ -129,6 +129,14 @@ std::string ProtectedFile(const save::Scope& scope, const save::Root& rules, con
 {
     const auto root = scope.executable.parent_path();
     auto path = Below(root, name);
+    for (const auto& entry : scope.roots)
+    {
+        // 不能用文件占据尚未创建的存档目录的上级位置。
+        if (entry.kind != "registry" && save::Contains(path, entry.location))
+        {
+            return "save_root";
+        }
+    }
     // 目标清单可来自另一设备。不存在的子目录也要按本机每一级的保护规则核对。
     while (path != root)
     {

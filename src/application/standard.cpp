@@ -125,6 +125,10 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         {
             throw Error(5, "PERMISSION_DENIED", "无法取回隐藏作品");
         }
+        if (request.restoreGame)
+        {
+            return RestoreGame(db, store, catalog, target, request);
+        }
         return ExportGame(store, catalog, profile, target, request);
     }
 
