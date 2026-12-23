@@ -165,3 +165,55 @@ jobs:
           name: ATRIBOX-windows-x64
           path: build/packages/
           if-no-files-found: error
+      - name: Write isolated exchange sample
+        if: runner.os != 'macOS' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $cli = if ($IsWindows) { 'atribox-cli.exe' } else { 'atribox-cli' }
+          $python = if ($IsWindows) { 'python' } else { 'python3' }
+          & $python tests/exchange.py "build/stage-headless/$cli" write build/sample
+          # 保留 Linux 的执行权限和动态库软链接。样本只包含模拟远端和预期结果。
+          tar -cf build/headless.tar -C build/stage-headless .
+      - uses: actions/upload-artifact@v7
+        if: runner.os != 'macOS' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        with:
+          name: exchange-${{ matrix.platform }}
+          path: |
+            build/headless.tar
+            build/sample/
+          retention-days: 3
+          if-no-files-found: error
+
+  exchange:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            local: windows
+            peer: linux
+          - os: ubuntu-24.04
+            local: linux
+            peer: windows
+    runs-on: ${{ matrix.os }}
+    name: CLI data / ${{ matrix.peer }} to ${{ matrix.local }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: exchange-*
+          path: build
+      - name: Read peer data and verify incompatible formats
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $cli = if ($IsWindows) { 'atribox-cli.exe' } else { 'atribox-cli' }
+          New-Item -ItemType Directory -Path build/client | Out-Null
+          tar -xf build/exchange-${{ matrix.local }}/headless.tar -C build/client
+          $python = if ($IsWindows) { 'python' } else { 'python3' }
+          & $python tests/exchange.py "build/client/$cli" read build/exchange-${{ matrix.peer }}/sample
