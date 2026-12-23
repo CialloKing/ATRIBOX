@@ -12,6 +12,7 @@
 #include <QScrollBar>
 #include <QSet>
 #include <QSettings>
+#include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
 #include <QWheelEvent>
@@ -256,18 +257,25 @@ void GameList::resizeEvent(QResizeEvent* event)
 
 void GameList::ResizeCells()
 {
-    const int width = viewport()->width();
     if (viewMode() == IconMode)
     {
+        // QListView 横向换行时会预留滚动条，并以最右像素为界。
+        // 按同一边界平分宽度，避免滚动条显隐反过来改变每行的作品数。
+        const auto area = maximumViewportSize();
+        const auto* bar = verticalScrollBar();
+        const int gutter = style()->pixelMetric(QStyle::PM_ScrollView_ScrollBarOverlap, nullptr, bar)
+                               ? 0
+                               : style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, bar);
+        const int width = std::max(1, area.width() - gutter - 1);
         // 窄窗口只剩一列时，不能为填满横向空白把标题挤到可视区以外。
-        const int visible = std::max(128, 24 + (viewport()->height() - 72) * 3 / 4);
+        const int visible = std::max(128, 24 + (area.height() - 72) * 3 / 4);
         const int columns = std::max(1, width / extent_);
         const int cell = std::min(visible, width / columns);
         setGridSize(QSize(cell, (cell - 24) * 4 / 3 + 72));
     }
     else
     {
-        setGridSize(QSize(width, Compact() ? 48 : extent_));
+        setGridSize(QSize(viewport()->width(), Compact() ? 48 : extent_));
     }
 }
 

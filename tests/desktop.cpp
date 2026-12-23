@@ -7,11 +7,13 @@
 #endif
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
+#include "game_list.hpp"
 #include "import.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
 #include "save_rules.hpp"
 #include "subject.hpp"
+#include "theme.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
@@ -31,6 +33,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSemaphore>
 #include <QSlider>
 #include <QTableWidget>
@@ -41,6 +44,28 @@
 
 namespace
 {
+bool CheckCoverGrid(const QString& directory)
+{
+    QSettings settings(directory + "/grid.ini", QSettings::IniFormat);
+    GameList list(directory, settings);
+    ApplyTheme(list, settings);
+    list.SetLayout("covers");
+    list.resize(826, 540);
+    list.SetGames(atri::Games(4), "");
+    list.show();
+    // 多走几轮事件循环，避免只检查到滚动条显隐交替时恰好排满的一帧。
+    for (int i = 0; i < 4; ++i)
+    {
+        QApplication::processEvents();
+        if (list.visualItemRect(list.item(3)).top() != list.visualItemRect(list.item(0)).top() ||
+            list.verticalScrollBar()->maximum() != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool CheckLanguage(const QString& directory)
 {
     const auto profile = directory + "/language";
@@ -579,6 +604,10 @@ int main(int argc, char** argv)
     if (!profile.isValid() || argc != 2)
     {
         return 1;
+    }
+    if (!CheckCoverGrid(profile.path()))
+    {
+        return 38;
     }
     if (!CheckBatch(profile.path()) || !CheckImport(profile.path()) || !CheckScan(profile.path()))
     {
