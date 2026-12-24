@@ -145,7 +145,6 @@ class OAuthPanel final : public QFrame
 {
     const oauth::Site site_;
     const QString name_;
-    QString client_;
     QLabel status_;
     QPushButton signIn_, check_, logout_;
 
@@ -153,8 +152,7 @@ class OAuthPanel final : public QFrame
     {
         const auto state = oauth::SignedInClient(site_);
         const auto* id = std::get_if<std::string>(&state);
-        client_ = id ? QString::fromStdString(*id) : QString();
-        const bool saved = !client_.isEmpty();
+        const bool saved = id && !id->empty();
         signIn_.setText(saved ? Ui("重新登录…", "Sign in again…", "再ログイン…")
                               : Ui("浏览器登录…", "Sign in with browser…", "ブラウザーでログイン…"));
         check_.setEnabled(saved);
@@ -269,7 +267,7 @@ class OAuthPanel final : public QFrame
         connect(&signIn_, &QPushButton::clicked, this,
                 [this]
                 {
-                    const bool completed = SignIn(*this, site_, client_);
+                    const bool completed = SignIn(*this, site_);
                     Reload();
                     if (completed)
                     {

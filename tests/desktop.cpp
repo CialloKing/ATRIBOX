@@ -124,41 +124,26 @@ bool CheckAccounts(QWidget& dialog)
                              opened = url;
                          });
         QDesktopServices::setUrlHandler("https", &browser, "anchorClicked");
-        bool ready = false;
         QTimer::singleShot(0, panel,
-                           [&]
+                           []
                            {
-                               auto* editor = QApplication::activeModalWidget();
-                               auto* client = editor->findChild<QLineEdit*>("oauthClient");
-                               auto* start = editor->findChild<QPushButton*>("openOAuth");
-                               auto* details = editor->findChild<QLabel*>("oauthDetails");
-                               if (!client && !details && start)
-                               {
-                                   QTimer::singleShot(0, editor, &QWidget::close);
-                                   return;
-                               }
-                               if (client && start && details && QString(site) == "hikarinagi")
-                               {
-                                   client->clear();
-                                   ready = !start->isEnabled() &&
-                                           details->text().contains(QString("/callback/") + site);
-                                   client->setText("test-client");
-                                   ready = ready && start->isEnabled();
-                               }
-                               editor->close();
+                               // 等登录窗口的自动授权事件执行后再取消。
+                               QTimer::singleShot(0, QApplication::activeModalWidget(), &QWidget::close);
                            });
         panel->findChild<QPushButton*>("signIn")->click();
         QDesktopServices::unsetUrlHandler("https");
-        if (!opened.isEmpty())
-        {
-            const QUrlQuery query(opened);
-            const QUrl callback(query.queryItemValue("redirect_uri", QUrl::FullyDecoded));
-            ready =
-                opened.host() == (QString(site) == "nextmoe" ? "account.nextmoe.com" : "id.hikarinagi.org") &&
-                !query.queryItemValue("client_id").isEmpty() && callback.host() == "127.0.0.1" &&
-                callback.path() == QString("/callback/") + site && callback.port() > 0;
-        }
-        if (!ready)
+        const bool next = QString(site) == "nextmoe";
+        const QUrlQuery query(opened);
+        const QUrl callback(query.queryItemValue("redirect_uri", QUrl::FullyDecoded));
+        if (opened.scheme() != "https" ||
+            opened.host() != (next ? "account.nextmoe.com" : "id.hikarinagi.org") ||
+            query.queryItemValue("client_id") !=
+                (next ? ATRIBOX_NEXTMOE_CLIENT_ID : ATRIBOX_HIKARINAGI_CLIENT_ID) ||
+            query.queryItemValue("scope", QUrl::FullyDecoded) !=
+                (next ? "openid profile catalog:read" : "openid user:read catalog:read offline_access") ||
+            callback.scheme() != "http" || callback.host() != "127.0.0.1" ||
+            callback.path() != QString("/callback/") + site ||
+            (next ? callback.port() <= 0 : callback.port() != 23481))
         {
             return false;
         }

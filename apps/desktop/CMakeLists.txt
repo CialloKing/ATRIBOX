@@ -14,19 +14,23 @@ if(WIN32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)
 target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent Qt6::Network PNG::PNG)
+# 仅内置公开应用 ID，分发包中不能放入密钥。旧构建目录中已缓存的空值也使用默认配置。
+set(default_NEXTMOE_CLIENT_ID "b452c73f31495dd054aab486331af838")
+set(default_HIKARINAGI_CLIENT_ID "hkn_0Y_Q_EA0sL9RdOfh")
 foreach(site IN ITEMS NEXTMOE HIKARINAGI)
     set(ATRIBOX_${site}_CLIENT_ID "" CACHE STRING "Override public OAuth client ID for ${site}")
-    if(NOT "${ATRIBOX_${site}_CLIENT_ID}" MATCHES "^[A-Za-z0-9._~-]*$" OR
-       "${ATRIBOX_${site}_CLIENT_ID}" MATCHES "^(nmk_|tgal_live_)")
+    set(client_id "${ATRIBOX_${site}_CLIENT_ID}")
+    if("${client_id}" STREQUAL "")
+        set(client_id "${default_${site}_CLIENT_ID}")
+    endif()
+    string(LENGTH "${client_id}" id_length)
+    if(id_length GREATER 256 OR NOT "${client_id}" MATCHES "^[A-Za-z0-9._~-]+$" OR
+       "${client_id}" MATCHES "^(nmk_|tgal_live_)")
         message(FATAL_ERROR "Invalid public OAuth client ID for ${site}")
     endif()
-    # 旧构建目录也可能已缓存空值。仅内置公开应用 ID，分发包中不能放入密钥。
-    if(site STREQUAL "NEXTMOE" AND "${ATRIBOX_NEXTMOE_CLIENT_ID}" STREQUAL "")
-        set(ATRIBOX_NEXTMOE_CLIENT_ID "b452c73f31495dd054aab486331af838")
-    endif()
-    set_property(SOURCE oauth.cpp APPEND PROPERTY COMPILE_DEFINITIONS
-        ATRIBOX_${site}_CLIENT_ID="${ATRIBOX_${site}_CLIENT_ID}")
+    list(APPEND oauth_definitions ATRIBOX_${site}_CLIENT_ID="${client_id}")
 endforeach()
+set_property(SOURCE oauth.cpp APPEND PROPERTY COMPILE_DEFINITIONS ${oauth_definitions})
 qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
 if(APPLE)
@@ -104,6 +108,7 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(atribox-desktop-test "${PROJECT_SOURCE_DIR}/tests/desktop.cpp")
+    target_compile_definitions(atribox-desktop-test PRIVATE ${oauth_definitions})
     target_link_libraries(atribox-desktop-test PRIVATE atribox-desktop)
     add_test(NAME desktop.library COMMAND atribox-desktop-test "$<TARGET_FILE:atribox-cli>")
     set_tests_properties(desktop.library PROPERTIES
