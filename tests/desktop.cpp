@@ -31,8 +31,10 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QProcess>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSemaphore>
@@ -42,6 +44,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QWheelEvent>
 #include <atomic>
 #include <memory>
 
@@ -443,6 +446,7 @@ bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& i
     QImage original(320, 180, QImage::Format_RGB32);
     original.fill(Qt::blue);
     original.setPixelColor(230, 90, Qt::red);
+    QPainter(&original).fillRect(140, 90, 40, 30, Qt::red);
     QFile file(CoverPath(directory, id));
     if (!SaveCover(directory, id, original) || !file.open(QIODevice::ReadOnly))
     {
@@ -476,21 +480,39 @@ bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& i
             return false;
         }
     }
-    // 滚动后控件坐标可能正确，但封面仍画在旧位置。检查蓝色封面是否随内容移入、移出视口顶部。
+    // 单色封面无法区分滚动和原地裁剪。用标题位移推算红蓝分界线，检查两侧的像素。
     auto* details = window.findChild<QScrollArea*>("gameDetails");
     details->setMaximumHeight(320);
     QApplication::processEvents();
-    const auto nearTop = [&]
+    auto* view = details->viewport();
+    auto* cover = view->findChild<QWidget*>("detailCover");
+    auto* title = view->findChild<QLabel*>("title");
+    const auto center = cover->mapTo(view, cover->rect().center());
+    const int top = title->mapTo(view, QPoint()).y();
+    const auto wheel = [&](int angle)
     {
-        const auto frame = details->viewport()->grab().toImage();
-        return frame.pixelColor(frame.width() / 2, qRound(24 * frame.devicePixelRatio()));
+        QWheelEvent event(center, view->mapToGlobal(center), QPoint(), QPoint(0, angle), Qt::NoButton,
+                          Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(view, &event);
+        QApplication::processEvents();
+        const int offset = top - title->mapTo(view, QPoint()).y();
+        const auto point = view->mapTo(&window, center - QPoint(0, offset));
+        auto strip = window.screen()->grabWindow(window.winId(), point.x(), point.y() - 6, 1, 13);
+        if (strip.isNull())
+        {
+            // 高缩放时离屏插件可能把窗口右侧裁掉，改从控件取同一段像素。
+            strip = window.grab(QRect(point.x(), point.y() - 6, 1, 13));
+        }
+        const auto pixels = strip.toImage();
+        const auto above = pixels.pixelColor(0, 0);
+        const auto below = pixels.pixelColor(0, pixels.height() - 1);
+        return offset == details->verticalScrollBar()->value() && above.blue() > above.red() &&
+               below.red() > below.blue();
     };
-    details->verticalScrollBar()->setValue(60);
-    const auto scrolled = nearTop();
-    details->verticalScrollBar()->setValue(0);
-    const auto restored = nearTop();
+    const auto scrolled = wheel(-120) && details->verticalScrollBar()->value() > 0;
+    const auto restored = wheel(120) && details->verticalScrollBar()->value() == 0;
     details->setMaximumHeight(QWIDGETSIZE_MAX);
-    return scrolled == Qt::blue && restored != Qt::blue && Cover(directory, id).size() == original.size() &&
+    return scrolled && restored && Cover(directory, id).size() == original.size() &&
            file.open(QIODevice::ReadOnly) && file.readAll() == bytes;
 }
 

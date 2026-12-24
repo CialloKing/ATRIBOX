@@ -179,7 +179,8 @@ class LibraryWindow : public QWidget
     QLabel* emptyMessage_;
     QPushButton* emptyAction_;
     QWidget* details_;
-    QLabel* art_;
+    class DetailCover;
+    DetailCover* art_;
     QLabel* title_;
     QLabel* subtitle_;
     QLabel* status_;

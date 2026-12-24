@@ -10,12 +10,11 @@
 #include "theme.hpp"
 #include "ui.hpp"
 #include <QApplication>
-#include <QGraphicsOpacityEffect>
 #include <QPixmapCache>
-#include <QPropertyAnimation>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTimer>
+#include <QVariantAnimation>
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -29,7 +28,6 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTextDocument>
@@ -96,6 +94,45 @@ class ToolRow : public QWidget
 };
 
 } // namespace
+
+// 滚动时只移动详情面板。淡入直接画在封面自身的坐标系里，避免图形效果缓存旧的视口位置。
+class LibraryWindow::DetailCover final : public QWidget
+{
+  public:
+    DetailCover()
+    {
+        fade_.setDuration(150);
+        fade_.setStartValue(0.35);
+        fade_.setEndValue(1.0);
+        connect(&fade_, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
+    }
+
+    void SetImage(const QPixmap& image, bool animate = false)
+    {
+        fade_.stop();
+        image_ = image;
+        if (animate)
+        {
+            fade_.start();
+        }
+        update();
+    }
+
+  protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        if (fade_.state() == QAbstractAnimation::Running)
+        {
+            painter.setOpacity(fade_.currentValue().toReal());
+        }
+        painter.drawPixmap(0, 0, image_);
+    }
+
+  private:
+    QPixmap image_;
+    QVariantAnimation fade_;
+};
 
 LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
     : library_(directory / "atri.db"), directory_(PathText(directory)),
@@ -632,15 +669,10 @@ QWidget* LibraryWindow::Details()
                     menu->popup(items_->viewport()->mapToGlobal(pos));
                 }
             });
-    art_ = new QLabel;
+    art_ = new DetailCover;
+    art_->setObjectName("detailCover");
     art_->setFixedSize(260, 156);
     layout->addWidget(art_, 0, Qt::AlignHCenter);
-    // 淡入效果会缓存封面在视口中的位置。滚动时立即结束淡入，让封面随详情一起重绘。
-    connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, art_,
-            [art = art_]
-            {
-                art->setGraphicsEffect(nullptr);
-            });
     title_ = Label("", "title");
     title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(title_);
@@ -950,7 +982,7 @@ void LibraryWindow::ShowDetails()
         title_->setToolTip(QString());
         subtitle_->clear();
         subtitle_->setToolTip(QString());
-        art_->clear();
+        art_->SetImage(QPixmap());
         programs_->clear();
         path_->clear();
         identity_->clear();
@@ -1056,20 +1088,9 @@ void LibraryWindow::ShowDetails()
     PaintCover(painter, art_->rect(), backdrop.isNull() ? Cover(directory_, Text(game->id)) : backdrop,
                !backdrop.isNull());
     painter.end();
-    art_->setPixmap(banner);
-    if (isVisible() && settings_.value("animation", true).toBool() &&
-        !settings_.value("performance", false).toBool())
-    {
-        auto* fade = new QGraphicsOpacityEffect(art_);
-        art_->setGraphicsEffect(fade);
-        auto* transition = new QPropertyAnimation(fade, "opacity", fade);
-        transition->setDuration(150);
-        transition->setStartValue(0.35);
-        transition->setEndValue(1.0);
-        // 动画是效果的子对象，结束后一起释放，避免静态封面继续使用效果缓存。
-        connect(transition, &QPropertyAnimation::finished, fade, &QObject::deleteLater);
-        transition->start();
-    }
+    const bool animate = isVisible() && settings_.value("animation", true).toBool() &&
+                         !settings_.value("performance", false).toBool();
+    art_->SetImage(banner, animate);
 
     {
         const QSignalBlocker block(programs_);
