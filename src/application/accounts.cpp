@@ -27,10 +27,31 @@ Provider Describe(Service service)
     {
         return Provider("TouchGal", "AtriBox/metadata/touchgal", "ATRIBOX_TOUCHGAL_TOKEN");
     }
+    if (service == Service::Vndb)
+    {
+        return Provider("VNDB", "AtriBox/metadata/vndb", "ATRIBOX_VNDB_TOKEN");
+    }
     return Provider("Bangumi", "AtriBox/metadata/bangumi", "ATRIBOX_BANGUMI_TOKEN");
 }
 
-bool Valid(Service service, const std::string& token)
+bool VndbToken(std::string_view token)
+{
+    // Kana 使用 32 个小写 z-base-32 字符，官网展示的分隔符可以省略。
+    constexpr std::string_view alphabet = "ybndrfg8ejkmcpqxot1uwisza345h769";
+    constexpr std::string_view pattern = "xxxx-xxxxx-xxxxx-xxxx-xxxxx-xxxxx-xxxx";
+    if (token.size() == 32)
+    {
+        return token.find_first_not_of(alphabet) == token.npos;
+    }
+    return std::ranges::equal(token, pattern,
+                              [alphabet](char c, char expected)
+                              {
+                                  return expected == '-' ? c == '-' : alphabet.find(c) != alphabet.npos;
+                              });
+}
+} // namespace
+
+bool ValidToken(Service service, const std::string& token)
 {
     if (token.empty() || token.size() > 4096)
     {
@@ -46,12 +67,18 @@ bool Valid(Service service, const std::string& token)
                                        return c > 32 && c < 127;
                                    });
     }
-    // TouchGal 令牌也符合 Bearer 字符集，避免粘贴到错误的输入框后发往另一站点。
-    return !token.starts_with(prefix) &&
+    if (service == Service::Vndb)
+    {
+        return VndbToken(token);
+    }
+    // 有明确特征的其他站点令牌也符合 Bearer 字符集，避免误发。
+    return !token.starts_with(prefix) && !(token.find('-') != token.npos && VndbToken(token)) &&
            token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/=") ==
                token.npos;
 }
 
+namespace
+{
 #ifndef _WIN32
 // 没有系统凭据写入支持时只保留在进程内，避免通过环境变量传给启动的游戏。
 std::mutex mutex;
@@ -95,7 +122,7 @@ TokenStatus Status(Service service)
         if (!token.empty())
         {
             status.source = Source::Environment;
-            status.valid = Valid(service, token);
+            status.valid = ValidToken(service, token);
             sodium_memzero(token.data(), token.size());
         }
     }
@@ -113,7 +140,7 @@ TokenStatus Status(Service service)
 
 Result<bool> Save(Service service, const std::string& token)
 {
-    if (!Valid(service, token))
+    if (!ValidToken(service, token))
     {
         return Invalid(service);
     }
@@ -155,12 +182,12 @@ std::string Authorization(Service service)
                     "请在设置的外部账号中配置 " + std::string(provider.name) + " 令牌，或设置 " +
                         provider.environment);
     }
-    if (!Valid(service, token))
+    if (!ValidToken(service, token))
     {
         sodium_memzero(token.data(), token.size());
         throw Invalid(service);
     }
-    auto header = "Authorization: Bearer " + token;
+    auto header = (service == Service::Vndb ? "Authorization: Token " : "Authorization: Bearer ") + token;
     sodium_memzero(token.data(), token.size());
     return header;
 }

@@ -164,7 +164,9 @@ Windows 下点击“启动游戏”、双击作品和按 Enter 都会直接启�
 - 选择“批评空间（经 NextMoe）”时，检索词或 ErogameScape ID 会发给 NextMoe。可在“评分”中查看该目录收录的批评空间分数。
 - [TouchGal](https://developer.touchgal.com/) 需要个人 API 令牌。在“设置 → 外部账号”中选择“设置令牌”，再点“检查授权”。Bangumi 公开检索无需登录。要同步[游戏收藏](docs/design/05-metadata.md#关联-bangumi-账号)，在同一页设置 Bangumi 令牌并选择“验证并关联账号”，初始权限为只读。
 
-Windows 将令牌保存在当前用户的凭据管理器中，所有档案共用。Linux 和 macOS 桌面输入的令牌仅本次运行有效。也可为相应进程设置 `ATRIBOX_TOUCHGAL_TOKEN` 或 `ATRIBOX_BANGUMI_TOKEN`。详见[外部账号](docs/design/12-gui.md#外部账号)。
+- 在“设置 → 外部账号 → VNDB Token”获取并填写个人令牌，点击“检查授权”查看账号和列表权限。公开查询无需此令牌。
+
+Windows 将令牌保存在当前用户的凭据管理器中，所有档案共用。Linux 和 macOS 桌面输入的令牌仅本次运行有效。也可为相应进程设置 `ATRIBOX_TOUCHGAL_TOKEN`、`ATRIBOX_BANGUMI_TOKEN` 或 `ATRIBOX_VNDB_TOKEN`。详见[外部账号](docs/design/12-gui.md#外部账号)。
 
 手工编辑并锁定的字段会在刷新时保留。解锁后恢复[默认优先级](docs/design/05-metadata.md#字段合并)。需要换封面时，选择“封面”字段并点击“下载并替换展示封面”。仅刷新资料不会更换本地图片。
 

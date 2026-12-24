@@ -1,4 +1,5 @@
 #include "application/library.hpp"
+#include "application/accounts.hpp"
 #include "application/automation.hpp"
 #include "application/backups.hpp"
 #include "application/batch_edit.hpp"
@@ -654,6 +655,12 @@ void CheckLibrary(const fs::path& root)
     Require(payload == "game-data", "program modified");
     Require(std::get<Error>(library.Install(second.id, "原版", program, 1)).exit_code == 7, "stale install");
     Require(Value(library.Install(second.id, "原版", program, 2)).editions.size() == 2, "new edition");
+    const std::string vndbToken = "ybnd-rfg8e-jkmcp-qxot-1uwis-za345-h769";
+    Require(accounts::ValidToken(accounts::Service::Vndb, vndbToken) &&
+                accounts::ValidToken(accounts::Service::Vndb, "ybndrfg8ejkmcpqxot1uwisza345h769") &&
+                !accounts::ValidToken(accounts::Service::Vndb, vndbToken + "\n") &&
+                !accounts::ValidToken(accounts::Service::Bangumi, vndbToken),
+            "VNDB token format and provider isolation");
     std::set<std::string> keys;
     keys.emplace("manual");
     keys.emplace("merged");

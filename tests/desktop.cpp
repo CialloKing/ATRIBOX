@@ -80,7 +80,7 @@ bool CheckAccounts(QWidget& dialog)
         return false;
     }
     tabs->setCurrentIndex(1);
-    for (const auto* site : {"touchgal", "bangumi"})
+    for (const auto* site : {"touchgal", "bangumi", "vndb"})
     {
         auto* panel = tabs->findChild<QFrame*>(site);
         if (!panel || !panel->isVisible() || !panel->findChild<QPushButton*>("verifyToken"))

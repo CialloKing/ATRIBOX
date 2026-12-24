@@ -90,6 +90,10 @@ bool EditToken(QWidget& parent, Service service, const QString& title)
     input.setEchoMode(QLineEdit::Password);
     input.setPlaceholderText(
         service == Service::TouchGal ? "tgal_live_…" : Ui("访问令牌", "Access token", "アクセストークン"));
+    if (service == Service::Vndb)
+    {
+        input.setPlaceholderText("xxxx-xxxxx-xxxxx-xxxx-xxxxx-xxxxx-xxxx");
+    }
     layout.addWidget(&input);
     QLabel error;
     error.setWordWrap(true);
@@ -119,7 +123,7 @@ bool EditToken(QWidget& parent, Service service, const QString& title)
     QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog,
                      [&]
                      {
-                         auto value = input.text().toStdString();
+                         auto value = input.text().trimmed().toStdString();
                          input.clear();
                          const auto result = accounts::Save(service, value);
                          std::fill(value.begin(), value.end(), '\0');
@@ -229,26 +233,55 @@ class AccountPanel final : public QFrame
         Notify(Ui("正在联网核对…", "Checking online…", "確認中…"));
         RunAsync(
             *this,
-            [service = service_, file = file_, link, stop = stop_.get_token()]() -> Result<bool>
+            [service = service_, file = file_, link,
+             stop = stop_.get_token()]() -> Result<accounts::AccountInfo>
             {
+                if (service == Service::Vndb)
+                {
+                    return accounts::CheckVndb();
+                }
                 if (service == Service::TouchGal)
                 {
-                    return accounts::CheckTouchGal();
+                    const auto result = accounts::CheckTouchGal();
+                    if (const auto* error = std::get_if<Error>(&result))
+                    {
+                        return *error;
+                    }
                 }
-                const auto result = bangumi::Account(file, link ? "link" : "check", true, stop);
-                if (const auto* error = std::get_if<Error>(&result))
+                else
                 {
-                    return *error;
+                    const auto result = bangumi::Account(file, link ? "link" : "check", true, stop);
+                    if (const auto* error = std::get_if<Error>(&result))
+                    {
+                        return *error;
+                    }
                 }
-                return true;
+                return accounts::AccountInfo();
             },
-            [this](const Result<bool>& result)
+            [this](const Result<accounts::AccountInfo>& result)
             {
                 setEnabled(true);
                 Reload();
-                const auto* error = std::get_if<Error>(&result);
-                Notify(error ? ErrorText(*error)
-                             : Ui("授权检查通过", "Token verified", "認証に成功しました"));
+                if (const auto* error = std::get_if<Error>(&result))
+                {
+                    Notify(ErrorText(*error));
+                    return;
+                }
+                const auto& info = std::get<accounts::AccountInfo>(result);
+                QString text = Ui("授权检查通过", "Token verified", "認証に成功しました");
+                if (service_ == Service::Vndb)
+                {
+                    text += " · " + QString::fromStdString(info.name + " (" + info.id + ")");
+                    if (info.listRead)
+                    {
+                        text += " · listread";
+                    }
+                    if (info.listWrite)
+                    {
+                        text += " · listwrite";
+                    }
+                }
+                Notify(text);
             });
     }
 
@@ -290,15 +323,14 @@ class AccountPanel final : public QFrame
     }
 
   public:
-    AccountPanel(Service service, const std::filesystem::path& file, const std::function<void()>& refresh)
-        : service_(service), file_(file), name_(service == Service::TouchGal ? "TouchGal" : "Bangumi")
+    AccountPanel(Service service, const QString& name, const QUrl& url, const std::filesystem::path& file,
+                 const std::function<void()>& refresh)
+        : service_(service), file_(file), name_(name)
     {
         setObjectName(name_.toLower());
         auto* portal = new QPushButton(Ui("获取令牌 ↗", "Get token ↗", "トークンを取得 ↗"));
         portal->setObjectName("link");
-        auto* layout = PanelLayout(*this, name_, portal);
-        const QUrl url(service == Service::TouchGal ? "https://developer.touchgal.com/"
-                                                    : "https://next.bgm.tv/demo/access-token");
+        auto* layout = PanelLayout(*this, service == Service::Vndb ? "VNDB Token" : name_, portal);
         portal->setToolTip(url.toString());
         connect(portal, &QPushButton::clicked, this,
                 [this, url]
@@ -354,6 +386,12 @@ class AccountPanel final : public QFrame
                         refresh();
                     });
         }
+        else if (service == Service::Vndb)
+        {
+            account_.setText(Ui("检查账号和令牌权限。公开资料查询无需登录。",
+                                "Verify account and token permissions. Public search needs no sign-in.",
+                                "アカウントと権限を確認します。公開情報の検索にログインは不要です。"));
+        }
         else
         {
             account_.setText(Ui("搜索作品、预览详情和批量补全资料",
@@ -382,8 +420,12 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
         Ui("打开此页不会联网。账号更改立即生效，底部的保存和取消仅用于常规设置。",
            "This page opens offline. Account changes apply immediately. Save and Cancel only affect General.",
            "表示時に通信しません。変更はすぐに反映され、保存とキャンセルは一般設定にのみ適用されます。")));
-    layout->addWidget(new AccountPanel(Service::TouchGal, file, refresh));
-    layout->addWidget(new AccountPanel(Service::Bangumi, file, refresh));
+    layout->addWidget(new AccountPanel(Service::TouchGal, "TouchGal", QUrl("https://developer.touchgal.com/"),
+                                       file, refresh));
+    layout->addWidget(new AccountPanel(Service::Bangumi, "Bangumi",
+                                       QUrl("https://next.bgm.tv/demo/access-token"), file, refresh));
+    layout->addWidget(
+        new AccountPanel(Service::Vndb, "VNDB", QUrl("https://vndb.org/u/tokens"), file, refresh));
     auto* sync = new QFrame;
     auto* manage = new QPushButton(Ui("管理同步目标…", "Manage sync targets…", "同期先を管理…"));
     manage->setObjectName("manageTargets");

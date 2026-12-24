@@ -1,3 +1,4 @@
+#include "application/accounts.hpp"
 #include "application/sources.hpp"
 #include "provider.hpp"
 
@@ -176,3 +177,33 @@ Subjects LookupVndbRelease(const std::string& query, bool exact, MetadataLanguag
     return Lookup(query, exact, true);
 }
 } // namespace atri::sources
+
+namespace atri::accounts
+{
+Result<AccountInfo> CheckVndb()
+{
+    try
+    {
+        // 公开作品和发行版查询不需要个人令牌，仅在用户主动检查账号时发送。
+        std::vector<std::string> headers;
+        headers.push_back(Authorization(Service::Vndb));
+        const auto reply = sources::Request("https://api.vndb.org/kana/authinfo", nullptr, headers);
+        const auto id = reply.at("id").get<std::string>();
+        const auto name = reply.at("username").get<std::string>();
+        const auto permissions = reply.at("permissions").get<std::set<std::string>>();
+        if (id.size() > 1 && id.front() == 'u' && id.find_first_not_of("0123456789", 1) == id.npos &&
+            !name.empty())
+        {
+            return AccountInfo(id, name, permissions.contains("listread"), permissions.contains("listwrite"));
+        }
+    }
+    catch (const Error& error)
+    {
+        return error;
+    }
+    catch (const sources::Json::exception&)
+    {
+    }
+    return Error(11, "INVALID_RESPONSE", "无法核对 VNDB 返回的账号或权限");
+}
+} // namespace atri::accounts
