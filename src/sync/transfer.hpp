@@ -16,7 +16,7 @@ class TransferStore
 {
   public:
     TransferStore(const std::filesystem::path& profile, const Json& target, bool preview,
-                  TransferActivity* activity = nullptr);
+                  TransferActivity* activity = nullptr, const std::string& modules = "all");
     void Initialize();
     Json Manifest(const std::string& marker);
     std::string Publish(const std::string& domain, Json document);
@@ -27,20 +27,21 @@ class TransferStore
     Json Counts() const;
 
     std::string repository;
-    Names markers;
+    Names markers; // 已确认的根标识与完成标志共同构成不可回退的基线。
     bool fresh = false;
 
   private:
     bool preview_;
     TransferActivity* activity_;
-    Cipher cipher_;
     std::unique_ptr<Storage> store_;
-    std::filesystem::path cache_;
     Names names_;
+    Cipher cipher_;
+    std::string policy_;
+    std::filesystem::path cache_;
     Index known_;
     std::uint64_t sent_ = 0, received_ = 0, reused_ = 0, uploaded_ = 0, downloaded_ = 0;
     std::uint64_t uploadBytes_ = 0;
-    std::string Root() const;
+    std::string Header() const;
     std::string Fetch(const std::string& name, const std::string& id, bool cache);
     std::string ReadPart(const std::string& domain, const Json& part, bool cache);
     void Put(const std::string& name, const std::string& bytes);

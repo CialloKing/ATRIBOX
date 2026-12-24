@@ -57,7 +57,8 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
         throw Error(5, "ROUTE_DENIED", "传输方向或数据类型未获此目标授权");
     }
     const auto profile = fs::canonical(file).parent_path();
-    TransferStore store(profile, target, inspect || request.preview, &activity);
+    const std::string modules = request.importWork ? "sessions" : single ? "saves" : "all";
+    TransferStore store(profile, target, inspect || request.preview, &activity, modules);
     if (diagnosis == Diagnosis::Identity)
     {
         Json result;
@@ -66,14 +67,19 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
     }
     const auto id = target.at("id").get<std::string>();
     Baseline(db, id, store.markers, false);
-    auto catalog = ReadCatalog(store, diagnosis, request.importWork ? "sessions" : "all");
+    auto catalog = ReadCatalog(store, diagnosis, modules);
     if (request.importWork)
     {
         if (!download || !sessions)
         {
             throw Error(5, "ROUTE_DENIED", "导入作品和会话需要允许下载会话");
         }
-        return ImportWork(db, target, catalog.main, request);
+        auto result = ImportWork(db, target, catalog.main, request);
+        if (!request.preview)
+        {
+            Baseline(db, id, store.markers, true);
+        }
+        return result;
     }
     if (inspect)
     {
@@ -88,7 +94,7 @@ Json StandardTarget(Database& db, const fs::path& file, const Json& target, cons
             result["cache_bytes"] = CacheBytes(Below(profile, "transfers/" + id));
             result["remote_physical_bytes"] = nullptr;
         }
-        result["batches"] = store.markers.size();
+        result["batches"] = store.markers.size() - (store.fresh ? 0 : 1);
         result["empty"] = store.fresh;
         if (store.fresh)
         {

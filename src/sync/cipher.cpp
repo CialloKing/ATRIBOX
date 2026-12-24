@@ -208,7 +208,7 @@ bool KeyMaterial(std::string_view bytes)
 Cipher::Cipher(const Json& options, const std::string& modules) : policy_(options.at("encrypt"))
 {
     Ready();
-    if ((modules == "sessions" && policy_ == "saves") || (modules == "saves" && policy_ == "sessions"))
+    if (!Encrypted(policy_, modules))
     {
         policy_ = "none";
     }
@@ -224,7 +224,19 @@ Cipher::~Cipher()
 
 bool Cipher::Enabled(const std::string& domain) const
 {
-    auto mode = std::string_view(policy_);
+    return Encrypted(policy_, domain);
+}
+
+bool Encrypted(std::string_view mode, std::string_view domain)
+{
+    if (domain == "all")
+    {
+        return mode != "none";
+    }
+    if (domain == "both")
+    {
+        return Encrypted(mode, "sessions") || Encrypted(mode, "saves");
+    }
     if (mode.ends_with(",library"))
     {
         if (domain == "library")

@@ -8,6 +8,7 @@ struct Catalog
 {
     Main main;
     Archive archive;
+    std::map<std::string, Names> published;
     Records files;
     Records games;
 };

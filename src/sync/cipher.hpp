@@ -3,12 +3,13 @@
 
 namespace atri::sync
 {
+bool Encrypted(std::string_view policy, std::string_view modules);
 bool KeyMaterial(std::string_view bytes);
 Error UnlockError(int status, const char* code, const char* reason);
 class Cipher
 {
   public:
-    explicit Cipher(const Json& options, const std::string& modules = "both");
+    explicit Cipher(const Json& options, const std::string& modules = "all");
     ~Cipher();
     Cipher(const Cipher&) = delete;
     Cipher& operator=(const Cipher&) = delete;

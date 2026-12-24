@@ -187,8 +187,10 @@ Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis, const std::string
     catalog.main.repository = store.repository;
     for (const auto& marker : store.markers)
     {
-        // 常规同步和受限凭据的检查无需读取个人资料。资料只在所有者单独选择后解析。
-        if (marker.starts_with("a6-d-library-"))
+        // 先按完成标志过滤，避免为时间同步读取存档清单、文件块或密钥。
+        if (!marker.starts_with("a6-d-") || marker.starts_with("a6-d-library-") ||
+            (modules != "all" && (marker.starts_with("a6-d-game-") ||
+                                  (modules != "both" && !marker.starts_with("a6-d-" + modules + "-")))))
         {
             continue;
         }
@@ -201,12 +203,7 @@ Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis, const std::string
                 release.at("game_id") == game && release.at("edition_id") == edition);
         AddIdentity(catalog.main, identity);
         AddIdentity(catalog.main, release);
-        // 标准存储把身份放在不可变批次头中，其他模块只取身份，不读取内容块或执行保留策略。
-        if (modules != "all" &&
-            (batch.at("type") == "game" || (modules != "both" && batch.at("type") != modules)))
-        {
-            continue;
-        }
+        catalog.published[batch.at("type").get<std::string>()].insert(edition);
         if (batch.at("type") == "sessions")
         {
             Require(batch.at("sessions").is_object());

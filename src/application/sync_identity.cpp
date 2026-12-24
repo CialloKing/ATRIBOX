@@ -234,11 +234,16 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
     {
         index = &localIndex.emplace(db, target, main);
     }
+    // 标准存储的每类清单独立携带身份。核对过根标识及历史批次后，首次发布其他模块时
+    // 可沿用本机已确认的绑定，任何已读到的版本归属仍必须一致。
+    const bool partial = (staged || request.progress || !request.tag.empty()) && target.at("kind") != "git" &&
+                         target.at("repository_id") != "";
     if (const auto links = index->links.find(scope.game); links != index->links.end())
     {
         for (const auto& [remoteEdition, owner] : links->second)
         {
-            if (Lookup(main.editions, remoteEdition) != owner)
+            if ((!partial || main.editions.contains(remoteEdition)) &&
+                Lookup(main.editions, remoteEdition) != owner)
             {
                 throw Error(7, "BINDING_CONFLICT", "已绑定的远端版本丢失或归属改变");
             }
@@ -255,7 +260,8 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
     {
         select(main.editions.at(edition), edition == scope.edition ? "uuid" : "confirmed_edition");
     }
-    else if (edition != scope.edition || target.at("bindings").contains(scope.edition))
+    else if (!(partial && target.at("bindings").contains(scope.edition)) &&
+             (edition != scope.edition || target.at("bindings").contains(scope.edition)))
     {
         throw Error(3, "REMOTE_EDITION_NOT_FOUND", "找不到指定的远端版本，请先检查目标");
     }
@@ -297,13 +303,14 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
         }
     }
     // 仅下载的目标可以取回同一作品的会话，不能把本机版本绑定到任一看似兼容的存档。
-    const bool sessionsOnly = !exists && !upload && !selected.empty() && request.tag.empty() &&
+    const bool sessionsOnly = staged && !exists && !upload && !selected.empty() && request.tag.empty() &&
+                              request.modules != "saves" &&
                               target.at("options").value("scope", "both") != "saves";
     if (!exists && !upload && !sessionsOnly)
     {
         throw Error(3, "REMOTE_EDITION_NOT_FOUND", "该版本尚未关联，请先检查目标并选择兼容版本");
     }
-    const auto old = selected.empty() ? Json() : main.identities.at(selected);
+    const auto old = main.identities.contains(selected) ? main.identities.at(selected) : Json();
     const auto previous = exists ? main.releases.at(edition) : Json();
     // 批量匹配先在作品级副本上校验，所有版本通过后再并入同一份远端索引。
     auto& out = staged ? *staged : main;

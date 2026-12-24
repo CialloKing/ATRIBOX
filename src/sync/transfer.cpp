@@ -106,11 +106,18 @@ void Cache(const fs::path& dest, const std::string& bytes)
 } // namespace
 
 TransferStore::TransferStore(const fs::path& profile, const Json& target, bool preview,
-                             TransferActivity* activity)
-    : preview_(preview), activity_(activity), cipher_(target.at("options")), store_(OpenStorage(target))
+                             TransferActivity* activity, const std::string& modules)
+    : preview_(preview), activity_(activity), store_(OpenStorage(target)),
+      names_(
+          [&]
+          {
+              store_->traffic = activity ? &activity->bytes : nullptr;
+              return store_->List();
+          }()),
+      // 首次建立目标要确认完整加密策略。已存在的明文模块不解锁其他模块的密钥。
+      cipher_(target.at("options"), names_.empty() ? "all" : modules),
+      policy_(target.at("options").at("encrypt"))
 {
-    store_->traffic = activity ? &activity->bytes : nullptr;
-    names_ = store_->List();
     fresh = names_.empty();
     for (const auto& name : names_)
     {
@@ -122,8 +129,19 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
         {
             Require(repository.empty() && name.size() == rootPrefix.size() + 36 + 1 + 64);
             repository = name.substr(rootPrefix.size(), 36);
-            Require(Identifier(repository));
-            if (name != Root())
+            Require(Identifier(repository) && name.at(rootPrefix.size() + 36) == '-');
+            const auto bytes = store_->Read(name);
+            Require(name.ends_with(Digest(bytes)));
+            received_ += bytes.size();
+            markers.insert(name);
+            const auto header = Json::parse(bytes);
+            const auto mode = header.at("encrypt").get<std::string>();
+            Require(header.size() == 3 && header.at("repository_id") == repository &&
+                    ValidEncryption(mode, false) && ValidDigest(header.at("check")));
+            // 未选模块的密码校验值只随根标识核对，已选加密模块仍要求完整策略和密钥一致。
+            const bool protectedData = Encrypted(mode, modules) || Encrypted(policy_, modules);
+            if ((policy_ != "none" && mode != policy_) ||
+                ((protectedData || mode == "none" || modules == "all") && bytes != Header()))
             {
                 throw UnlockError(11, "AUTHENTICATION_FAILED", "密钥或加密范围与目标不匹配。");
             }
@@ -153,21 +171,28 @@ TransferStore::TransferStore(const fs::path& profile, const Json& target, bool p
     cache_ = Below(profile, "transfers/" + target.at("id").get<std::string>() + "/" + repository);
 }
 
-std::string TransferStore::Root() const
+std::string TransferStore::Header() const
 {
-    return rootPrefix + repository + "-" + cipher_.Identity(repository);
+    Json header;
+    header["repository_id"] = repository;
+    header["encrypt"] = policy_;
+    header["check"] = cipher_.Identity(repository);
+    return header.dump();
 }
 
 void TransferStore::Initialize()
 {
     if (fresh && !preview_)
     {
-        Put(Root(), "");
+        const auto bytes = Header();
+        const auto root = rootPrefix + repository + "-" + Digest(bytes);
+        Put(root, bytes);
         const auto entries = store_->List();
-        Require(entries.contains(Root()));
+        Require(entries.contains(root));
+        markers.insert(root);
         for (const auto& name : entries)
         {
-            if (name.starts_with(rootPrefix) && name != Root())
+            if (name.starts_with(rootPrefix) && name != root)
             {
                 throw Error(7, "REMOTE_CHANGED", "多个设备同时初始化了目标，请检查空目录");
             }

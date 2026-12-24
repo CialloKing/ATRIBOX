@@ -43,6 +43,7 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
             {
                 SyncRequest selected;
                 selected.preview = request.preview;
+                selected.modules = item->Modules();
                 selected.privateRevision = request.privateRevision;
                 selected.remoteGame = request.remoteGame;
                 selected.remoteEdition = item->remoteEdition;
@@ -365,7 +366,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
     }
     else
     {
-        store.emplace(profile, target, request.preview, &activity);
+        store.emplace(profile, target, request.preview, &activity, modules);
         Baseline(db, id, store->markers, false);
         revision["repository"] = store->fresh ? "" : store->repository;
         revision["markers"] = store->markers;
@@ -473,7 +474,8 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
             {
                 sessionUpload = true;
                 MergeSessions(main.sessions, LocalSessions(db, mapping, &target), &delta);
-                if (store && (item.changed || !delta.empty()))
+                if (store &&
+                    (item.changed || !delta.empty() || !catalog.published["sessions"].contains(edition)))
                 {
                     Json batch;
                     batch["sessions"] = delta;
@@ -534,7 +536,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
                     counts["upload"] = delta.at("snapshots").size();
                     counts["expire"] = delta.at("expired").size();
                     if (!deleted.empty() || counts.at("upload") != 0 || counts.at("expire") != 0 ||
-                        (item.changed && !item.sessions))
+                        item.changed || !catalog.published["saves"].contains(edition))
                     {
                         if (!deleted.empty())
                         {
