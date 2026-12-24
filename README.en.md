@@ -38,7 +38,7 @@ In any view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+A f
 
 If a game has multiple installations, select one in the details panel first. Click **Play**, double-click the game or press Enter to start it without a second prompt. ATRIBOX blocks repeated requests for the same installation while it starts. Once running, choose **Switch to game** to bring its window to the foreground if Windows allows it.
 
-In Metadata, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. **Profile source priority…** lets you preview, reorder or reset field priorities offline.
+In **Metadata → Local data**, edits stay in the window when you switch fields or tabs. **Save and lock** saves only the selected field. Use **Cover** to compare images. In **Link sources**, search by title or enter an external ID, then preview the entry before linking it. You can link several [sources](docs/design/05-metadata.md) to one game, compare values and lock individual fields. Refreshing metadata preserves locked values and the local cover. **Profile source priority…** lets you preview, reorder or reset field priorities offline.
 
 Choose a source under **Cover preview** to compare its image with the current cover. Switching to a linked site previews its saved cover URL when available. For a new entry, click **Preview** first. **Use this cover** replaces the local image and resets cropping while keeping field locks and source priorities.
 

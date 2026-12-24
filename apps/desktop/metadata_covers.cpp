@@ -21,8 +21,8 @@ MetadataCovers::MetadataCovers(const Library& library, const Metadata& info, con
     : library_(library), info_(info), sources_(sources), related_(related),
       directory_(PathText(library.File().parent_path())), id_(QString::fromStdString(info.game_id)), cache_(6)
 {
-    auto* column = new QVBoxLayout(this);
-    column->setContentsMargins(0, 0, 0, 0);
+    auto* row = new QHBoxLayout(this);
+    auto* column = new QVBoxLayout;
     for (auto* image : {&current_, &preview_})
     {
         image->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
@@ -33,10 +33,13 @@ MetadataCovers::MetadataCovers(const Library& library, const Metadata& info, con
     current_.setObjectName("metadataCover");
     if (!related_)
     {
-        column->addWidget(new QLabel(Ui("当前展示封面", "Current cover", "現在の表紙")));
-        column->addWidget(&current_, 2);
+        auto* local = new QVBoxLayout;
+        local->addWidget(new QLabel(Ui("当前展示封面", "Current cover", "現在の表紙")));
+        local->addWidget(&current_, 1);
+        row->addLayout(local, 1);
         ShowLocal();
     }
+    row->addLayout(column, 1);
     column->addWidget(new QLabel(Ui("封面预览", "Cover preview", "表紙プレビュー")));
     choices_.setObjectName("metadataCoverSource");
     choices_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);

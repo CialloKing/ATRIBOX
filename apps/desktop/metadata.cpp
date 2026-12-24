@@ -18,10 +18,12 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 using namespace atri;
@@ -32,6 +34,37 @@ QString Text(const std::string& value)
 {
     return QString::fromStdString(value);
 }
+
+class MetadataDialog final : public QDialog
+{
+  public:
+    MetadataDialog(QWidget* parent, const Library& library, const std::string& game)
+        : QDialog(parent), library_(library), game_(game)
+    {
+    }
+
+    // 每个窗口只编辑一部作品。联网预览和字段切换都不能把草稿当成已保存的资料。
+    std::map<std::string, QString> drafts;
+
+    void reject() override
+    {
+        // 作品已隐藏时必须立即退出，不能让放弃提示继续展示私人内容。
+        if (!drafts.empty() && std::holds_alternative<Game>(library_.Show(game_)) &&
+            QMessageBox::question(this, windowTitle(),
+                                  Ui("放弃所有未保存的资料草稿？", "Discard all unsaved metadata edits?",
+                                     "未保存の下書きをすべて破棄しますか？"),
+                                  QMessageBox::Discard | QMessageBox::Cancel,
+                                  QMessageBox::Cancel) != QMessageBox::Discard)
+        {
+            return;
+        }
+        QDialog::reject();
+    }
+
+  private:
+    const Library& library_;
+    const std::string game_;
+};
 
 QVBoxLayout* RelatedGames(QDialog& dialog, const QString& title, const Games& found, const std::string& id,
                           std::string& openId)
@@ -260,20 +293,21 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
         return related ? LocalSubject(Metadata(), initialQuery.toStdString())
                        : LocalSubject(info, initialQuery.toStdString());
     };
-    QDialog dialog(parent);
+    MetadataDialog dialog(parent, library, id);
     std::stop_source requests;
     dialog.setWindowTitle(Ui("资料与来源 · ", "Metadata · ", "作品情報 · ") + initialQuery);
-    dialog.resize(QSize(1040, 624).boundedTo(dialog.screen()->availableGeometry().size() - QSize(48, 88)));
+    dialog.resize(QSize(related ? 1040 : 760, 624)
+                      .boundedTo(dialog.screen()->availableGeometry().size() - QSize(48, 88)));
     auto* layout = new QHBoxLayout(&dialog);
     layout->setContentsMargins(22, 22, 22, 22);
     layout->setSpacing(22);
-    QWidget localPage;
+    QTabWidget pages;
+    pages.setObjectName("metadataPages");
+    QWidget localPage, remotePage;
     auto* local = new QVBoxLayout(&localPage);
-    local->setContentsMargins(0, 0, 0, 0);
-    auto* remote = new QVBoxLayout;
+    auto* remote = new QVBoxLayout(&remotePage);
     remote->setSpacing(6);
-    layout->addWidget(&localPage, 4);
-    localPage.setVisible(!related);
+    MetadataCovers covers(library, info, sources, related);
     std::string openId;
     if (related)
     {
@@ -289,11 +323,16 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
             return {};
         }
         layout->addLayout(RelatedGames(dialog, initialQuery, std::get<Games>(found), id, openId), 4);
+        layout->addWidget(&remotePage, 5);
+        layout->addWidget(&covers, 3);
     }
-    layout->addLayout(remote, 5);
-    MetadataCovers covers(library, info, sources, related);
-    layout->addWidget(&covers, 3);
-    local->addWidget(new QLabel(Ui("本地资料", "Local data", "ローカル情報")));
+    else
+    {
+        layout->addWidget(&pages);
+        pages.addTab(&localPage, Ui("本地资料", "Local data", "ローカル情報"));
+        pages.addTab(&remotePage, Ui("关联来源", "Link sources", "情報源の連携"));
+        pages.addTab(&covers, Ui("展示封面", "Cover", "表紙"));
+    }
     QComboBox field;
     field.setObjectName("metadataField");
     for (const auto& name : MetadataFields())
@@ -303,8 +342,14 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     field.setCurrentIndex(field.findData("description"));
     local->addWidget(&field);
     QLabel origin;
-    local->addWidget(&origin);
+    auto* fieldStatus = new QHBoxLayout;
+    fieldStatus->addWidget(&origin);
+    fieldStatus->addStretch();
+    QLabel unsaved(Ui("未保存", "Unsaved", "未保存"));
+    fieldStatus->addWidget(&unsaved);
+    local->addLayout(fieldStatus);
     QPlainTextEdit editor;
+    editor.setObjectName("metadataEditor");
     editor.setPlaceholderText(Ui("填写内容并锁定后，刷新将保留你的修改。",
                                  "Lock a field to keep your edits when refreshing.",
                                  "更新時に変更を保持するには項目をロックします。"));
@@ -320,7 +365,10 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     alternatives.setPlaceholderText(Ui("关联后可在这里比较各站资料。", "Link a source to compare its data.",
                                        "連携するとデータを比較できます。"));
     auto* compare = new QHBoxLayout;
-    compare->addWidget(new QLabel(Ui("各来源的内容", "Source values", "取得元別の情報")));
+    QCheckBox compareSources(Ui("比较各来源", "Compare sources", "取得元を比較"));
+    compare->addWidget(&compareSources);
+    alternatives.hide();
+    QObject::connect(&compareSources, &QCheckBox::toggled, &alternatives, &QWidget::setVisible);
     QComboBox copy;
     copy.setObjectName("metadataCopy");
     copy.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
@@ -368,9 +416,20 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     row->addWidget(&external, 1);
     row->addWidget(&fetch);
     remote->addLayout(row);
-    QCheckBox single;
+    QCheckBox single(Ui("仅刷新所选字段", "Only refresh this field", "選択項目のみ更新"));
     single.setObjectName("refreshOneField");
-    remote->addWidget(&single);
+    // 两个页签共用字段选择，单项刷新时无需返回编辑页切换。
+    QComboBox refreshField;
+    refreshField.setModel(field.model());
+    refreshField.setCurrentIndex(field.currentIndex());
+    QObject::connect(&field, &QComboBox::currentIndexChanged, &refreshField, &QComboBox::setCurrentIndex);
+    QObject::connect(&refreshField, &QComboBox::currentIndexChanged, &field, &QComboBox::setCurrentIndex);
+    refreshField.hide();
+    QObject::connect(&single, &QCheckBox::toggled, &refreshField, &QWidget::setVisible);
+    auto* scope = new QHBoxLayout;
+    scope->addWidget(&single);
+    scope->addWidget(&refreshField, 1);
+    remote->addLayout(scope);
     QTabWidget tabs;
     QPlainTextEdit preview, effective;
     preview.setPlaceholderText(
@@ -395,13 +454,39 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     QObject::connect(&query, &QLineEdit::returnPressed, &search, &QPushButton::click);
     QObject::connect(&external, &QLineEdit::returnPressed, &fetch, &QPushButton::click);
     std::optional<Subject> candidate;
+    const auto fieldKey = [&]
+    {
+        return field.currentData().toString().toStdString();
+    };
+    const auto markDrafts = [&]
+    {
+        unsaved.setVisible(dialog.drafts.contains(fieldKey()));
+        pages.setTabText(0, QString(Ui("本地资料", "Local data", "ローカル情報")) +
+                                (dialog.drafts.empty() ? "" : " *"));
+    };
+    QObject::connect(&editor, &QPlainTextEdit::textChanged, &dialog,
+                     [&]
+                     {
+                         const auto key = fieldKey();
+                         const auto value = editor.toPlainText();
+                         const auto saved = info.fields.find(key);
+                         if (value == (saved == info.fields.end() ? QString() : Text(saved->second.value)))
+                         {
+                             dialog.drafts.erase(key);
+                         }
+                         else
+                         {
+                             dialog.drafts[key] = value;
+                         }
+                         markDrafts();
+                     });
     const auto showField = [&]
     {
-        single.setText(
-            QString(Ui("仅刷新“%1”", "Refresh only %1", "「%1」のみ更新")).arg(field.currentText()));
-        const auto key = field.currentData().toString().toStdString();
+        const auto key = fieldKey();
         const auto current = info.fields.contains(key) ? info.fields.at(key) : MetadataValue();
-        editor.setPlainText(Text(current.value));
+        const QSignalBlocker block(editor);
+        editor.setPlainText(dialog.drafts.contains(key) ? dialog.drafts.at(key) : Text(current.value));
+        markDrafts();
         origin.setText(current.locked           ? Ui("手工锁定", "Locked", "ロック中")
                        : current.source.empty() ? Ui("未填写", "Empty", "未入力")
                                                 : Ui("当前来源 · ", "Current source · ", "取得元 · ") +
@@ -449,12 +534,16 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
         external.setText(!related && info.external_ids.contains(key) ? Text(info.external_ids.at(key))
                                                                      : QString());
     };
-    const auto apply = [&](Result<Metadata> result)
+    const auto apply = [&](Result<Metadata> result, bool saved = false)
     {
         if (const auto* error = std::get_if<Error>(&result))
         {
             QMessageBox::warning(&dialog, Text(error->code), ErrorText(*error));
             return false;
+        }
+        if (saved)
+        {
+            dialog.drafts.erase(fieldKey());
         }
         info = std::get<Metadata>(std::move(result));
         showField();
@@ -518,17 +607,16 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
                              apply(library.GetMetadata(id));
                          }
                      });
-    QObject::connect(&save, &QPushButton::clicked, &dialog,
-                     [&]
-                     {
-                         apply(library.EditField(id, field.currentData().toString().toStdString(),
-                                                 editor.toPlainText().toStdString(), info.revision));
-                     });
+    QObject::connect(
+        &save, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            apply(library.EditField(id, fieldKey(), editor.toPlainText().toStdString(), info.revision), true);
+        });
     QObject::connect(&unlock, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         apply(library.EditField(id, field.currentData().toString().toStdString(),
-                                                 std::nullopt, info.revision));
+                         apply(library.EditField(id, fieldKey(), std::nullopt, info.revision));
                      });
     QObject::connect(
         &search, &QPushButton::clicked, &dialog,
@@ -604,8 +692,7 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
             clearPreview();
             busy(true);
             preview.setPlainText(Ui("正在读取…", "Loading…", "読み込み中…"));
-            const auto selected =
-                single.isChecked() ? field.currentData().toString().toStdString() : std::string();
+            const auto selected = single.isChecked() ? fieldKey() : std::string();
             RunAsync(dialog,
                      ForVisibleGame(library, info, requests.get_token(),
                                     [lookup = sources.fetch, language, selected,

@@ -36,6 +36,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
 #include <QScreen>
@@ -867,6 +868,23 @@ bool CheckMetadataCovers(const QString& directory)
             if (!step && !use->isEnabled() && !calls->load() && local.pixelColor(0, 0) == Qt::blue)
             {
                 ++step;
+                auto* pages = dialog->findChild<QTabWidget*>("metadataPages");
+                auto* field = dialog->findChild<QComboBox*>("metadataField");
+                auto* editor = dialog->findChild<QPlainTextEdit*>("metadataEditor");
+                const auto original = editor->toPlainText();
+                editor->setPlainText("未保存的简介");
+                field->setCurrentIndex(field->findData("cover"));
+                pages->setCurrentIndex(1);
+                pages->setCurrentIndex(0);
+                field->setCurrentIndex(field->findData("description"));
+                if (editor->toPlainText() != "未保存的简介")
+                {
+                    step = -1;
+                    dialog->close();
+                    return;
+                }
+                editor->setPlainText(original);
+                pages->setCurrentIndex(2);
                 auto* site = dialog->findChild<QComboBox*>("metadataSource");
                 site->setCurrentIndex(site->findData("vndb"));
             }
