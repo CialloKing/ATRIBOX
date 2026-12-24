@@ -545,7 +545,13 @@ std::string Repository::Publish(const Index& old, const Index& changes) const
         }
         throw Error(8, "GIT_PUSH_REJECTED", "远端未接受更新，请检查写入权限和分支保护");
     };
-    if (push(changes, true))
+    // 每条快照引用都需要传递独立的旧值和新值。为进程命令行中的仓库路径等参数留出空间。
+#ifdef _WIN32
+    constexpr std::size_t maxRefs = 96;
+#else
+    constexpr std::size_t maxRefs = 512;
+#endif
+    if (changes.size() <= maxRefs && push(changes, true))
     {
         return "atomic";
     }
@@ -555,19 +561,31 @@ std::string Repository::Publish(const Index& old, const Index& changes) const
         auto& batch = ref == mainRef ? main : ref == savesRef ? aggregate : id.empty() ? remove : create;
         batch.emplace(ref, id);
     }
-    push(main, false);
-    push(create, false);
-    push(aggregate, false);
-    // 汇总未确认时不得删除标签，且始终只删除旧值已知的受管引用。
-    if (!remove.empty())
+    const auto tags = [&](Index& pending, bool deleting)
     {
-        const auto expected = aggregate.empty() ? Lookup(old, savesRef) : aggregate.at(savesRef);
-        if (expected.empty() || Lookup(Refs(), savesRef) != expected)
+        while (!pending.empty())
         {
-            Changed();
+            // 每批删除都重新确认汇总，不能让另一设备更新后的标签失去保护。
+            if (deleting)
+            {
+                const auto expected = aggregate.empty() ? Lookup(old, savesRef) : aggregate.at(savesRef);
+                if (expected.empty() || Lookup(Refs(), savesRef) != expected)
+                {
+                    Changed();
+                }
+            }
+            Index batch;
+            while (!pending.empty() && batch.size() < maxRefs)
+            {
+                batch.insert(pending.extract(pending.begin()));
+            }
+            push(batch, false);
         }
-    }
-    push(remove, false);
+    };
+    push(main, false);
+    tags(create, false);
+    push(aggregate, false);
+    tags(remove, true);
     return "staged";
 }
 } // namespace atri::sync
