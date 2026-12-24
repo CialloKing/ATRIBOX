@@ -80,9 +80,11 @@ Bangumi 的检索请求超时后，改用同站的[备用搜索接口](https://g
 
 ## 查询范围与凭据
 
-- 鲲 Galgame 和 NextMoe 共用 `nextmoe`，沿用原来的绑定。关联作品只显示标题，不会自动关联其他作品。
+- 鲲 Galgame 和 NextMoe 共用 `nextmoe`，沿用原来的绑定。关联作品只显示标题，不会自动关联其他作品。可在[外部账号](12-gui.md#浏览器登录)通过浏览器授权。未登录时使用匿名目录额度，登录后该站及经 NextMoe 的批评空间查询使用用户额度。
 - 选择批评空间时，检索词或批评空间 ID 发送到 `api.nextmoe.dev`。通过 `refs` 复核 ID，只接收带有唯一批评空间编号和有效批评空间评分的游戏。标题来自 NextMoe，评分来自其中标记为 `erogamescape` 的记录。收录范围和更新时间取决于目录。此操作不访问批评空间主站，也不绑定 NextMoe。
-- Hikarinagi、DLsite 和 2DFan 读取公开页面。2DFan 使用[官方公布](https://github.com/2dfan/domains)的 `acgfan.top`，仅对登记的 2DFan 图片请求附加该站首页作为来源。页面结构变化或访问验证可能导致查询失败。未请求付费内容、资源链接或补丁。
+- Hikarinagi 未登录时读取公开页面，登录后使用[开放 API v4](https://www.hikarinagi.org/developers/api/v4)。目录查询采用 `catalog:read`，可见作品受[权限范围](https://www.hikarinagi.org/developers/guide/scopes)限制。两站账号失效时可重新登录或退出后再查。
+- VNDB 的个人令牌仅在“检查授权”时用于核对账号及列表权限。公开作品和发行版查询均不携带个人令牌。
+- DLsite 和 2DFan 读取公开页面。2DFan 使用[官方公布](https://github.com/2dfan/domains)的 `acgfan.top`，仅对登记的 2DFan 图片请求附加该站首页作为来源。页面结构变化或访问验证可能导致查询失败。未请求付费内容、资源链接或补丁。
 - [TouchGal 搜索](https://developer.touchgal.com/docs/api/games-search)要求 3 至 100 个字符，使用默认的全年龄筛选。搜索返回名称和八位 ID，预览再读取[详情](https://developer.touchgal.com/docs/api/game-detail)。在开发者门户申请并创建令牌后，在[外部账号](12-gui.md#外部账号)或按[命令行凭据说明](13-cli.md)配置。“检查授权”仅请求[令牌自检接口](https://developer.touchgal.com/docs/api/token-self-check)，不发送作品信息。令牌只放在该站 API 的请求头中，不写入作品库、命令参数或 MCP 工具结果。
 
 ## 字段合并

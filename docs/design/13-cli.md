@@ -137,6 +137,8 @@
 
 Windows 桌面“设置 → 外部账号”保存的 TouchGal 和 Bangumi 凭据也供同一用户的 CLI 使用。Linux 和 macOS 桌面临时令牌不传给 CLI。Bangumi 可用通用凭据 `AtriBox/metadata/bangumi` 或进程环境变量 `ATRIBOX_BANGUMI_TOKEN`。CLI 不接收明文令牌参数。
 
+同一 Windows 用户可在桌面“设置 → 外部账号”登录后，通过 CLI 使用 `nextmoe`、`erogamescape`（经 NextMoe）和 `hikarinagi` 的授权查询。未登录时仍走公开查询。CLI 不提供浏览器登录或令牌管理命令。VNDB 的作品与发行版查询始终使用公开接口。
+
 检索词和外部 ID 只发送到上表中所选来源对应的服务。同一作品可逐站关联，刷新只读取所选来源已绑定的 ID。站点评分分别位于 alternatives.rating 下，有站点评分时，`ratings` 按站点列出 `source`、原始字符串 `value` 和 `maximum`，未知满分为 `null`。`ratings.steam.source` 为 `metacritic`，表示商店提供的媒体评分。标签逐行存储。字段名包括 name_cn、original、english、aliases、description、developer、released、edition、cover、background、tags、characters、cast、related、rating 和 portraits。VNDB 的 `portraits` 每行以制表符分隔角色名和图片地址。查询不会下载角色图片。
 
 桌面详情面板可点击 `related` 字段中的作品标题，在本地查找完整标题或别名。该入口仅在主动查询时联网预览，不提供关联操作。CLI 仍需显式调用 `metadata search`，再审阅并确认 `metadata bind`。

@@ -14,10 +14,24 @@ Linux x64、macOS ARM64 和 Windows x64 共用 Qt 界面。三平台支持预览
 
 - TouchGal 用于资料检索与补全。点“获取令牌”打开开发者门户，再用“设置令牌”输入个人令牌。点击“检查授权”联网验证。
 - Bangumi 公开查询无需令牌。要同步收藏，请先“验证并关联账号”，再打开“游戏收藏与权限”预览或调整允许写回的字段。详见[关联 Bangumi 账号](05-metadata.md#关联-bangumi-账号)。
+- 鲲 Galgame 论坛（NextMoe）和 Hikarinagi OAuth 支持[浏览器登录](#浏览器登录)、检查账号、重新登录与退出登录。授权仅用于读取账号和作品资料，不会同步收藏或写回评分。
 - VNDB Token 可在[应用设置](https://vndb.org/u/tokens)生成。粘贴令牌本身，可保留或去掉分隔线。点击“检查授权”会请求 [authinfo](https://api.vndb.org/kana#authinfo)，显示用户名、账号编号和已授予的列表权限。公开作品与发行版查询不发送令牌，此处不读写个人列表。
 - “管理同步目标”打开已有的目标管理窗口。Git 沿用系统 Git 登录，WebDAV、S3、SFTP 在添加目标时指定凭据名。
 
-Windows 将令牌保存在当前用户的凭据管理器中，替换或移除会影响共用它的其他档案。Linux 和 macOS 仅在当前桌面进程内临时使用。输入框始终留空，不会回显保存的值。“移除令牌”后会回退到进程环境变量，环境变量需在启动环境中修改。移除令牌、解除档案关联和在站点撤销授权是三个独立操作。
+Windows 将令牌保存在当前用户的凭据管理器中，替换或移除会影响共用它的其他档案。Linux 和 macOS 仅在当前桌面进程内临时使用。令牌输入框始终留空，不会回显保存的值。“移除令牌”后会回退到进程环境变量，环境变量需在启动环境中修改。移除令牌、解除档案关联和在站点撤销授权是三个独立操作。
+
+### 浏览器登录
+
+选择“浏览器登录”，确认公开 Client ID 后点“打开浏览器授权”。只在站点页面登录。完成授权后返回 ATRIBOX，核对用户名与编号。等待超过 5 分钟需重试。关闭授权窗口可取消等待。
+
+Client ID 为空时，需先在相应平台登记公共客户端。可从窗口复制回调地址与权限，或点击“查看应用配置说明”。不要填写 Client Secret、个人令牌或应用密钥。
+
+| 站点 | 登记的回调地址 | 授权范围 |
+|---|---|---|
+| [鲲 Galgame 论坛 / NextMoe](https://developer.nextmoe.dev/docs/native-app) | `http://127.0.0.1/callback/nextmoe`，运行时自动分配端口 | `openid profile catalog:read` |
+| [Hikarinagi](https://www.hikarinagi.org/developers/guide/user-flow) | `http://127.0.0.1:23481/callback/hikarinagi`，端口和路径须完全一致 | `openid user:read catalog:read offline_access` |
+
+“已保存授权”只反映本机状态。点击“检查账号”可联网核对。授权失效后选择“重新登录”。“退出登录”清除本机所有档案共用的该站凭据，恢复公开查询。要撤销应用授权，另在站点账号设置中操作。
 
 ## 封面与取景
 

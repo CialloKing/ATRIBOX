@@ -27,7 +27,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 查资料先用 `metadata.show`。获得授权且用户需要联网检索时，从 `metadata.search` 的输入 Schema 中读取 `properties.source.enum`，只查询选定来源。`erogamescape` 经 NextMoe 查询批评空间评分。`touchgal` 需要宿主配置个人令牌，不要通过聊天或工具参数传递令牌。用 `metadata.bind` 或 `metadata.refresh` 的 `dry_run` 核对作品、外部 ID、候选字段与手工锁定，再走敏感操作审批。单项缺失或重试时用 `metadata.refresh` 的 `field` 限定更新范围，`SOURCE_FIELD_MISSING` 表示已保留旧值。不要按同名自动关联其他站点。展示站点评分时使用 `ratings` 的来源、原值与满分。未知量表不要换算，不能代替个人评分。按 `cast` 的显式关系核对角色与声优，不按行号推断。`portraits` 是图片地址，查询不下载图片。
 - 查找关联作品可先用 `game.search` 并传 `exact_title=true`，只查完整标题、译名和别名。同名候选由用户核对。桌面关联作品窗口先查本地库，只在玩家主动查询时联网预览，不创建作品、安装实例或绑定。CLI 与 MCP 自动化继续用 `metadata.search`、`metadata.bind`，不得替玩家自动关联。
 - 换机由玩家本人选择设备。切换后须重新授权，重新读取作品的安装实例，不能沿用先前的路径、实例、审批或任务。其他设备仍有安装时不得移出整个作品。
-- 外部账号令牌由玩家本人在“设置 → 外部账号”或宿主环境中配置。不要读取、接收或修改令牌。Bangumi 账号和收藏仅限玩家本人操作，不代替玩家关联、解除、导入或写回。公开条目查询无需登录。
+- 由玩家本人在“设置 → 外部账号”管理凭据。鲲 Galgame 论坛和 Hikarinagi 可选用浏览器登录。VNDB 公开检索不用令牌。不要代为登录，也不要读取、接收或修改令牌或授权码。Bangumi 账号和收藏仅限玩家本人操作，不代替玩家关联、解除、导入或写回。公开条目查询无需登录。
 - Bangumi 的检索词可用作品链接或数字条目 ID，纯数字作品名以 `title:` 开头。只传所需的编号，省略链接里的查询参数和片段。按作品名、别名找到多个条目时，先核对来源、厂商、发售日和版本。不要把条目链接发给其他来源。
 - 区分 `vndb` 作品号、`vndb-release` 发行号和 `steam` 商店 AppID。不要根据发行资料更改本机程序和启动方式。同一作品要关联多个已确认的来源时，在 `metadata.bind` 的 `also` 数组中逐项提供额外的 `来源:ID`。核对 `candidates` 和 `merged` 后再审批。`references` 仅是线索，存在多个编号、版本差异或证据冲突时让玩家核对。出现 `BINDING_CONFLICT` 时停止，不改绑。单部作品可从 `alternatives` 核对可用值，手工锁定须经用户确认。档案级字段来源顺序由本机所有者调整。
 - 修改标题、状态或手工字段前先读当前修订，传 `if_revision`。手工设置资料会锁定字段。用 `game.update` 的 dry_run 核对标题和状态差异。CLI 批量修改先用 `batch run --stdin --dry-run --jsonl`，只提交确认的行。按 object_id 核对结果，遇到修订冲突，重新读取并展示变化。
