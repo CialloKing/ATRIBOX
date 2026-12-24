@@ -372,7 +372,7 @@ Result<UnlinkResult> Library::Unlink(const std::string& id, const std::string& i
                       counts.Bind(1, installationId);
                       counts.Step();
                       UnlinkResult result(std::move(game), editionId, counts.Number(0), counts.Number(1),
-                                          counts.Number(2), 0);
+                                          counts.Number(2));
                       if (!preview)
                       {
                           Detach(db, result.game.id, editionId, installationId);

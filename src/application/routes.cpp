@@ -98,7 +98,7 @@ void StoreLimits(Database& db, const std::string& remote, const Json& item)
     write.Bind(4, limits.at("scope").get<std::string>());
     write.Bind(5, limits.at("trigger").get<std::string>());
     write.Step();
-    // 撤销此作品所有安装实例的自动任务，避免放宽设置后重放原先的传输。
+    // 暂停此作品所有版本的自动任务，避免放宽设置后重放原先的传输。
     auto pause = db.Prepare(R"sql(
         UPDATE transfers SET automatic=0 WHERE remote_id=? AND edition_id IN
         (SELECT id FROM editions WHERE game_id=?)

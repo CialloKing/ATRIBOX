@@ -94,7 +94,6 @@ struct UnlinkResult
     std::int64_t presets;
     std::int64_t tracked_programs;
     std::int64_t rule_revision;
-    std::int64_t pending_transfers;
 };
 
 using Games = std::vector<Game>;

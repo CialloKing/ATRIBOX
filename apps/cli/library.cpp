@@ -509,7 +509,6 @@ struct Options : std::enable_shared_from_this<Options>
             impact["presets"] = change.presets;
             impact["tracked_programs"] = change.tracked_programs;
             impact["rule_revision"] = change.rule_revision;
-            impact["pending_transfers"] = change.pending_transfers;
             return result;
         }
         if (action == "developers")
