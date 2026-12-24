@@ -250,9 +250,9 @@ bool Encrypted(std::string_view mode, std::string_view domain)
            (mode == "files" && (domain == "saves" || domain == "game"));
 }
 
-std::string Cipher::Identity(const std::string& repository) const
+std::string Cipher::Identity(const std::string& repository, const std::string& scope) const
 {
-    const auto text = "atribox/" + std::to_string(sync_protocol_version) + "/" + repository + "/" + policy_;
+    const auto text = "atribox/" + std::to_string(sync_protocol_version) + "/" + repository + "/" + scope;
     if (key_.empty())
     {
         return Digest(text);

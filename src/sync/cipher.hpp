@@ -15,7 +15,7 @@ class Cipher
     Cipher& operator=(const Cipher&) = delete;
 
     bool Enabled(const std::string& domain) const;
-    std::string Identity(const std::string& repository) const;
+    std::string Identity(const std::string& repository, const std::string& scope) const;
     std::string Encode(const std::string& domain, const std::string& context, const std::string& data) const;
     std::string Decode(const std::string& domain, const std::string& context, const std::string& data) const;
 

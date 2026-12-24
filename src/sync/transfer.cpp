@@ -176,7 +176,7 @@ std::string TransferStore::Header() const
     Json header;
     header["repository_id"] = repository;
     header["encrypt"] = policy_;
-    header["check"] = cipher_.Identity(repository);
+    header["check"] = cipher_.Identity(repository, policy_);
     return header.dump();
 }
 

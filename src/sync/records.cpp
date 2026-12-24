@@ -40,7 +40,7 @@ std::string SessionPath(const Cipher& cipher, const std::string& repository, con
         return "sessions/" + month + ".jsonl";
     }
     // 仍按设备和月份增量写入，避免在路径上直接暴露设备和游玩月份。
-    return "sessions/" + cipher.Identity("git/" + repository + "/sessions/" + month) + ".bin";
+    return "sessions/" + cipher.Identity("git/" + repository + "/sessions/" + month, "sessions") + ".bin";
 }
 
 Json Header(const Main& main, const Cipher& cipher, const std::string& modules)
@@ -61,8 +61,7 @@ Json Header(const Main& main, const Cipher& cipher, const std::string& modules)
         identity[flag] = true;
         if (cipher.Enabled(domain))
         {
-            identity[domain + "_key"] =
-                cipher.Identity("git/" + main.repository + (domain == "saves" ? "" : "/sessions"));
+            identity[domain + "_key"] = cipher.Identity("git/" + main.repository, domain);
         }
     }
     return identity;
