@@ -164,7 +164,7 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
     qApp->installEventFilter(this);
     setAcceptDrops(true);
     setMinimumSize(832, 536);
-    resize(1160, 756);
+    resize(1280, 800);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     connect(qApp->styleHints(), &QStyleHints::colorSchemeChanged, this,
@@ -366,127 +366,6 @@ void LibraryWindow::Rebuild()
     RegisterCapture();
 #endif
     Refresh();
-}
-
-QWidget* LibraryWindow::Header()
-{
-    auto* header = new QWidget;
-    header->setObjectName("header");
-    auto* row = new QHBoxLayout(header);
-    row->setContentsMargins(16, 17, 16, 17);
-    row->setSpacing(8);
-    auto* icon = new QLabel;
-    icon->setPixmap(BrandIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
-    row->addWidget(icon);
-    row->addWidget(Label(brandName, "brand"));
-    search_ = new QLineEdit;
-    search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",
-                                   "Titles, pinyin, aliases or tags    Ctrl+F",
-                                   "タイトル・ピンイン・別名・タグ    Ctrl+F"));
-    search_->setAcceptDrops(false);
-    search_->setClearButtonEnabled(true);
-    search_->setMaximumWidth(400);
-    search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
-    search_->setToolTip(search_->placeholderText());
-    row->addWidget(search_, 2);
-    row->addStretch(1);
-    auto* commands = Button(Ui("命令", "Commands", "コマンド"), "commands");
-    // 按钮快捷键会延迟模拟点击。立即接管输入，避免紧接的回车传给游戏列表。
-    auto* palette = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_K), header);
-    palette->setAutoRepeat(false);
-    connect(palette, &QShortcut::activated, commands, &QPushButton::click);
-    commands->setToolTip(Ui("命令面板", "Command palette", "コマンドパレット") + QString("  ") +
-                         palette->key().toString(QKeySequence::NativeText));
-    row->addWidget(commands);
-    connect(commands, &QPushButton::clicked, this, &LibraryWindow::ShowCommands);
-    auto* add = Button(Ui("＋ 添加", "＋ Add", "＋ 追加"), "primary");
-    auto* create = new QMenu(add);
-    add->setMenu(create);
-    auto* game = create->addAction(Ui("添加作品", "Add game", "作品追加"), this,
-                                   [this]
-                                   {
-                                       AddGame();
-                                   });
-    game->setObjectName("game.add");
-    game->setShortcut(QKeySequence::New);
-    create
-        ->addAction(Ui("扫描游戏库…", "Scan library…", "ライブラリをスキャン…"), this,
-                    [this]
-                    {
-                        Scan(QString());
-                    })
-        ->setObjectName("library.scan");
-    row->addWidget(add);
-    auto* more = Button(Ui("更多", "More", "その他"));
-    auto* options = new QMenu(more);
-    more->setMenu(options);
-    auto* reload = options->addAction(Ui("刷新", "Refresh", "更新"), this,
-                                      [this]
-                                      {
-                                          Refresh();
-                                      });
-    reload->setObjectName("ui.refresh");
-    reload->setShortcut(QKeySequence::Refresh);
-    options->addAction(Ui("统计", "Stats", "統計"), this, &LibraryWindow::ShowStatistics)
-        ->setObjectName("stats.year");
-    options->addAction(Ui("设置", "Settings", "設定"), this, &LibraryWindow::Preferences)
-        ->setObjectName("ui.settings");
-    row->addWidget(more);
-    // 菜单关闭时也保留快捷键，并向命令面板提供相同的操作。
-    content_->addActions(create->actions());
-    content_->addActions(options->actions());
-    connect(new QShortcut(QKeySequence::Find, header), &QShortcut::activated, search_,
-            [this]()
-            {
-                search_->setFocus();
-                search_->selectAll();
-            });
-    connect(search_, &QLineEdit::returnPressed, this,
-            [this]
-            {
-                if (items_->isVisible())
-                {
-                    items_->setFocus(Qt::ShortcutFocusReason);
-                }
-            });
-    auto* back = new QShortcut(QKeySequence(Qt::Key_Escape), header);
-    back->setAutoRepeat(false);
-    connect(back, &QShortcut::activated, this,
-            [this]
-            {
-                if (!pageGame_.empty())
-                {
-                    pageButton_->click();
-                }
-                else if (items_->selectedItems().size() > 1)
-                {
-                    items_->setCurrentRow(qMax(0, items_->currentRow()), QItemSelectionModel::ClearAndSelect);
-                    items_->setFocus(Qt::ShortcutFocusReason);
-                }
-                else if (Filtered() || !collection_.empty() || homeButton_->isChecked())
-                {
-                    libraryButton_->click();
-                }
-                else if (items_->isVisible() && !items_->hasFocus())
-                {
-                    items_->setFocus(Qt::ShortcutFocusReason);
-                }
-                else
-                {
-                    homeButton_->click();
-                }
-            });
-    connect(search_, &QLineEdit::textChanged, this,
-            [this]()
-            {
-                pageGame_.clear();
-                if (homeButton_->isChecked())
-                {
-                    libraryButton_->setChecked(true);
-                }
-                Refresh();
-            });
-    return header;
 }
 
 QWidget* LibraryWindow::Browser()
@@ -1155,6 +1034,7 @@ void LibraryWindow::ShowDetails()
     description_->clear();
     description_->hide();
     const auto selected = items_->selectedItems().size();
+    fillSelected_->setEnabled(selected > 0);
     batch_->setVisible(selected > 1);
     if (selected > 1)
     {

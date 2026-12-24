@@ -2,19 +2,12 @@
 
 #include "application/sessions.hpp"
 #include "artwork.hpp"
-#include "batch_metadata.hpp"
-#include "game_list.hpp"
-#include "subject.hpp"
-#include "sync.hpp"
 #include "ui.hpp"
 
-#include <QButtonGroup>
 #include <QComboBox>
 #include <QDateTime>
 #include <QFileInfo>
 #include <QLabel>
-#include <QLineEdit>
-#include <QMenu>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QScrollArea>
@@ -38,111 +31,6 @@ QLabel* Heading(const QString& text)
     return label;
 }
 } // namespace
-
-QWidget* LibraryWindow::Navigation()
-{
-    auto* sidebar = new QWidget;
-    sidebar->setFixedWidth(156);
-    auto* column = new QVBoxLayout(sidebar);
-    column->setContentsMargins(12, 18, 8, 12);
-    auto* pages = new QButtonGroup(sidebar);
-    homeButton_ = new QPushButton(Ui("首页", "Home", "ホーム"));
-    homeButton_->setObjectName("openHome");
-    libraryButton_ = new QPushButton(Ui("全部作品", "All games", "すべての作品"));
-    libraryButton_->setObjectName("openLibrary");
-    homeButton_->setProperty("command", "ui.home");
-    libraryButton_->setProperty("command", "game.list");
-    homeButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
-    libraryButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_2));
-    QList<QPushButton*> buttons;
-    buttons << homeButton_ << libraryButton_;
-    for (auto* button : buttons)
-    {
-        pages->addButton(button);
-        button->setCheckable(true);
-        column->addWidget(button);
-        connect(button, &QPushButton::clicked, this,
-                [this]
-                {
-                    collection_.clear();
-                    developer_.clear();
-                    ClearFilters();
-                    Refresh();
-                    if (homeButton_->isChecked())
-                    {
-                        homeButton_->setFocus(Qt::ShortcutFocusReason);
-                    }
-                    else
-                    {
-                        (items_->isVisible() ? static_cast<QWidget*>(items_) : search_)
-                            ->setFocus(Qt::ShortcutFocusReason);
-                    }
-                });
-    }
-    libraryButton_->setChecked(true);
-    auto* center = new QPushButton(Ui("同步中心", "Sync center", "同期センター"));
-    center->setObjectName("openSyncCenter");
-    column->addWidget(center);
-    metadataProgress_ = new QLabel;
-    metadataProgress_->setObjectName("small");
-    metadataProgress_->setWordWrap(true);
-    metadataProgress_->hide();
-    column->addWidget(metadataProgress_);
-    connect(center, &QPushButton::clicked, this,
-            [this]
-            {
-                SyncCenter(*this, library_.File());
-                Refresh("", true);
-            });
-    column->addSpacing(14);
-    auto* fill = new QPushButton(Ui("补全资料", "Fill metadata", "資料補完"));
-    auto* scope = new QMenu(fill);
-    fill->setMenu(scope);
-    column->addWidget(fill);
-    auto* selection = scope->addAction(Ui("所选作品…", "Selected games…", "選択作品…"));
-    scope->addAction(Ui("全部可见作品…", "All visible games…", "表示可能な全作品…"));
-    connect(scope, &QMenu::aboutToShow, this,
-            [this, selection]
-            {
-                selection->setEnabled(!items_->selectedItems().empty());
-            });
-    connect(scope, &QMenu::triggered, this,
-            [this, selection](QAction* action)
-            {
-                std::vector<BatchItem> targets;
-                if (action == selection)
-                {
-                    for (const auto& item : items_->Selection())
-                    {
-                        auto& target = targets.emplace_back();
-                        target.game = item.id;
-                        target.context = QString::fromStdString(item.id);
-                    }
-                }
-                else
-                {
-                    const auto games = library_.List();
-                    if (const auto* error = std::get_if<Error>(&games))
-                    {
-                        Report(*error);
-                        return;
-                    }
-                    for (const auto& game : std::get<Games>(games))
-                    {
-                        auto& target = targets.emplace_back();
-                        target.game = game.id;
-                        target.context = QString::fromStdString(game.id);
-                    }
-                }
-                if (!targets.empty())
-                {
-                    ReviewBatch(this, library_, targets, true, ImportSources(PreferredLanguage(settings_)));
-                    Refresh();
-                }
-            });
-    column->addWidget(CollectionPanel(), 1);
-    return sidebar;
-}
 
 void LibraryWindow::ShowHome()
 {

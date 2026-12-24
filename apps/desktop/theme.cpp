@@ -19,6 +19,20 @@ const auto libraryStyle = R"qss(
     QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: @text; }
     #window, QListWidget, QScrollArea { background: @window; border: none; }
     #header { background: @base; border-bottom: 1px solid @border; }
+    #sidebar { background: @base; border-right: 1px solid @border; }
+    #sidebar QListWidget { background: transparent; }
+    QPushButton[navigation="true"], #toggleCollections {
+        text-align: left; border-color: transparent; background: transparent; min-height: 36px;
+    }
+    QPushButton[navigation="true"]:hover, QPushButton[navigation="true"]:checked,
+    QPushButton[navigation="true"]:pressed, #toggleCollections:hover { background: @tint; }
+    QPushButton[navigation="true"][keyboardFocus="true"]:focus { border: 2px solid @accent; min-height: 34px; }
+    #toggleCollections:checked { background: transparent; border-color: transparent; }
+    #addGame { background: @accent; color: @onAccent; border: none; border-radius: 7px;
+               padding: 0 26px 0 12px; min-height: 36px; font-weight: bold; }
+    #addGame:hover { background: @hover; }
+    #addGame:focus { outline: 2px solid @text; }
+    #addGame::menu-button { width: 23px; border-left: 1px solid @tint; }
     QSplitter::handle { background: @border; }
     QSplitter::handle:hover { background: @accent; }
     #panel { background: @base; border-left: 1px solid @border; }

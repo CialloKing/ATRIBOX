@@ -1352,7 +1352,8 @@ int main(int argc, char** argv)
                            reviewAvailable = selected && selected->data(Qt::UserRole) == "review.show";
                            panel->close();
                        });
-    window.findChild<QPushButton*>("commands")->click();
+    QKeyEvent paletteKey(QEvent::KeyPress, Qt::Key_K, Qt::ControlModifier);
+    QApplication::sendEvent(&window, &paletteKey);
     auto* details = window.findChild<QScrollArea*>("gameDetails");
     auto* play = details->findChild<QPushButton*>("primary");
     if (!reviewAvailable || !play || !play->isVisible() ||
@@ -1478,15 +1479,18 @@ int main(int argc, char** argv)
     {
         return 5;
     }
+    window.findChild<QPushButton*>("toggleNavigation")->click();
     auto* sort = window.findChild<QComboBox*>("librarySort");
     sort->setCurrentIndex(sort->findData("last_played"));
     window.findChild<QPushButton*>("sortDirection")->click();
     LibraryWindow reopened(directory);
-    if (reopened.findChild<QComboBox*>("librarySort")->currentData() != "last_played" ||
+    if (!reopened.findChild<QPushButton*>("toggleCollections")->isHidden() ||
+        reopened.findChild<QComboBox*>("librarySort")->currentData() != "last_played" ||
         !reopened.findChild<QPushButton*>("sortDirection")->isChecked())
     {
         return 10;
     }
+    window.findChild<QPushButton*>("toggleNavigation")->click();
     window.findChild<QPushButton*>("openHome")->click();
     app.processEvents();
     auto* random = window.findChild<QPushButton*>("randomGame");
@@ -1565,7 +1569,7 @@ int main(int argc, char** argv)
                                     actions->currentItem()->data(Qt::UserRole) == "ui.batch";
                            panel->reject();
                        });
-    window.findChild<QPushButton*>("commands")->click();
+    window.findChild<QAction*>("commands")->trigger();
     if (!scoped || items->selectedItems().size() != 2)
     {
         return 26;

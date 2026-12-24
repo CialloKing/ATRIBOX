@@ -1,0 +1,400 @@
+#include "library_window.hpp"
+
+#include "artwork.hpp"
+#include "batch_metadata.hpp"
+#include "game_list.hpp"
+#include "subject.hpp"
+#include "sync.hpp"
+#include "ui.hpp"
+
+#include <QButtonGroup>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPainter>
+#include <QPushButton>
+#include <QShortcut>
+#include <QStyleOptionButton>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+namespace
+{
+using namespace atri;
+
+enum class Icon
+{
+    Toggle,
+    Home,
+    Library,
+    Stats,
+    Collections,
+    Sync,
+    Settings
+};
+
+// 由主题提供前景色，图标按逻辑像素绘制，缩放和切换主题时无需重新生成位图。
+class NavigationButton final : public QPushButton
+{
+  public:
+    NavigationButton(Icon icon, const QString& text, const QString& name) : QPushButton(text), icon_(icon)
+    {
+        setObjectName(name);
+        setProperty("navigation", true);
+        setAccessibleName(text);
+        setToolTip(text);
+        setCursor(Qt::PointingHandCursor);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    }
+
+  protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QStyleOptionButton option;
+        initStyleOption(&option);
+        option.text.clear();
+        QPainter painter(this);
+        style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
+        const auto color = palette().color(isChecked() || underMouse() ? QPalette::Accent : QPalette::Text);
+        painter.setPen(color);
+        const bool compact = width() < 64;
+        if (!compact)
+        {
+            painter.drawText(rect().adjusted(43, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, text());
+        }
+        painter.translate(compact ? (width() - 20) / 2 : 12, (height() - 20) / 2);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        switch (icon_)
+        {
+        case Icon::Toggle:
+            painter.drawRoundedRect(QRectF(2, 3, 16, 14), 2, 2);
+            painter.drawLine(8, 3, 8, 17);
+            break;
+        case Icon::Home:
+            painter.drawPolyline(QPolygon() << QPoint(2, 9) << QPoint(10, 2) << QPoint(18, 9));
+            painter.drawPolyline(QPolygon()
+                                 << QPoint(4, 8) << QPoint(4, 17) << QPoint(8, 17) << QPoint(8, 12)
+                                 << QPoint(12, 12) << QPoint(12, 17) << QPoint(16, 17) << QPoint(16, 8));
+            break;
+        case Icon::Library:
+            for (int x : {3, 11})
+            {
+                for (int y : {3, 11})
+                {
+                    painter.drawRoundedRect(QRectF(x, y, 6, 6), 1, 1);
+                }
+            }
+            break;
+        case Icon::Stats:
+            painter.drawLine(4, 16, 4, 11);
+            painter.drawLine(10, 16, 10, 4);
+            painter.drawLine(16, 16, 16, 7);
+            break;
+        case Icon::Sync:
+            painter.drawPolyline(QPolygon() << QPoint(3, 6) << QPoint(17, 6) << QPoint(13, 2));
+            painter.drawPolyline(QPolygon() << QPoint(17, 14) << QPoint(3, 14) << QPoint(7, 18));
+            break;
+        case Icon::Collections:
+            if (!isChecked())
+            {
+                painter.translate(10, 10);
+                painter.rotate(-90);
+                painter.translate(-10, -10);
+            }
+            painter.drawPolyline(QPolygon() << QPoint(5, 8) << QPoint(10, 13) << QPoint(15, 8));
+            break;
+        case Icon::Settings:
+            painter.drawEllipse(QPoint(10, 10), 6, 6);
+            painter.drawEllipse(QPoint(10, 10), 2, 2);
+            painter.translate(10, 10);
+            for (int i = 0; i < 8; ++i)
+            {
+                painter.drawLine(0, 6, 0, 8);
+                painter.rotate(45);
+            }
+        }
+    }
+
+  private:
+    Icon icon_;
+};
+} // namespace
+
+QWidget* LibraryWindow::Header()
+{
+    auto* header = new QWidget;
+    header->setObjectName("header");
+    auto* row = new QHBoxLayout(header);
+    row->setContentsMargins(16, 10, 16, 10);
+    row->setSpacing(8);
+    auto* icon = new QLabel;
+    icon->setPixmap(BrandIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
+    row->addWidget(icon);
+    auto* brand = new QLabel(brandName);
+    brand->setObjectName("brand");
+    row->addWidget(brand);
+    search_ = new QLineEdit;
+    search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",
+                                   "Titles, pinyin, aliases or tags    Ctrl+F",
+                                   "タイトル・ピンイン・別名・タグ    Ctrl+F"));
+    search_->setAcceptDrops(false);
+    search_->setClearButtonEnabled(true);
+    search_->setMaximumWidth(400);
+    search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
+    search_->setToolTip(search_->placeholderText());
+    row->addWidget(search_, 2);
+    row->addStretch(1);
+    metadataProgress_ = new QLabel;
+    metadataProgress_->setObjectName("caption");
+    metadataProgress_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    metadataProgress_->hide();
+    row->addWidget(metadataProgress_, 1);
+    auto* add = new QToolButton;
+    add->setObjectName("addGame");
+    add->setPopupMode(QToolButton::MenuButtonPopup);
+    auto* create = new QMenu(add);
+    add->setMenu(create);
+    auto* game = create->addAction(Ui("添加作品", "Add game", "作品追加"), this,
+                                   [this]
+                                   {
+                                       AddGame();
+                                   });
+    game->setObjectName("game.add");
+    game->setShortcut(QKeySequence::New);
+    add->setDefaultAction(game);
+    add->setToolTip(Ui("添加作品，展开菜单可扫描游戏库", "Add a game or open the menu to scan",
+                       "作品を追加、メニューからスキャン"));
+    create
+        ->addAction(Ui("扫描游戏库…", "Scan library…", "ライブラリをスキャン…"), this,
+                    [this]
+                    {
+                        Scan(QString());
+                    })
+        ->setObjectName("library.scan");
+    row->addWidget(add);
+    auto* more = new QPushButton(Ui("更多", "More", "その他"));
+    auto* options = new QMenu(more);
+    more->setMenu(options);
+    auto* commands = options->addAction(Ui("命令面板", "Command palette", "コマンドパレット"), this,
+                                        &LibraryWindow::ShowCommands);
+    commands->setObjectName("commands");
+    commands->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+    commands->setAutoRepeat(false);
+    auto* reload = options->addAction(Ui("刷新", "Refresh", "更新"), this,
+                                      [this]
+                                      {
+                                          Refresh();
+                                      });
+    reload->setObjectName("ui.refresh");
+    reload->setShortcut(QKeySequence::Refresh);
+    auto* fill = options->addMenu(Ui("补全资料", "Fill metadata", "資料補完"));
+    fillSelected_ = fill->addAction(Ui("所选作品…", "Selected games…", "選択作品…"), this,
+                                    [this]
+                                    {
+                                        FillMetadata(true);
+                                    });
+    fill->addAction(Ui("全部可见作品…", "All visible games…", "表示可能な全作品…"), this,
+                    [this]
+                    {
+                        FillMetadata(false);
+                    });
+    row->addWidget(more);
+    // 菜单关闭时也保留快捷键，并向命令面板提供相同的操作。
+    content_->addActions(create->actions());
+    content_->addActions(options->actions());
+    connect(new QShortcut(QKeySequence::Find, header), &QShortcut::activated, search_,
+            [this]()
+            {
+                search_->setFocus();
+                search_->selectAll();
+            });
+    connect(search_, &QLineEdit::returnPressed, this,
+            [this]
+            {
+                if (items_->isVisible())
+                {
+                    items_->setFocus(Qt::ShortcutFocusReason);
+                }
+            });
+    auto* back = new QShortcut(QKeySequence(Qt::Key_Escape), header);
+    back->setAutoRepeat(false);
+    connect(back, &QShortcut::activated, this,
+            [this]
+            {
+                if (!pageGame_.empty())
+                {
+                    pageButton_->click();
+                }
+                else if (items_->selectedItems().size() > 1)
+                {
+                    items_->setCurrentRow(qMax(0, items_->currentRow()), QItemSelectionModel::ClearAndSelect);
+                    items_->setFocus(Qt::ShortcutFocusReason);
+                }
+                else if (Filtered() || !collection_.empty() || homeButton_->isChecked())
+                {
+                    libraryButton_->click();
+                }
+                else if (items_->isVisible() && !items_->hasFocus())
+                {
+                    items_->setFocus(Qt::ShortcutFocusReason);
+                }
+                else
+                {
+                    homeButton_->click();
+                }
+            });
+    connect(search_, &QLineEdit::textChanged, this,
+            [this]()
+            {
+                pageGame_.clear();
+                if (homeButton_->isChecked())
+                {
+                    libraryButton_->setChecked(true);
+                }
+                Refresh();
+            });
+    return header;
+}
+
+QWidget* LibraryWindow::Navigation()
+{
+    auto* sidebar = new QWidget;
+    sidebar->setObjectName("sidebar");
+    auto* column = new QVBoxLayout(sidebar);
+    column->setContentsMargins(10, 12, 10, 12);
+    column->setSpacing(5);
+    auto* toggle = new NavigationButton(Icon::Toggle, QString(), "toggleNavigation");
+    column->addWidget(toggle);
+    auto* pages = new QButtonGroup(sidebar);
+    homeButton_ = new NavigationButton(Icon::Home, Ui("首页", "Home", "ホーム"), "openHome");
+    libraryButton_ =
+        new NavigationButton(Icon::Library, Ui("全部作品", "All games", "すべての作品"), "openLibrary");
+    homeButton_->setProperty("command", "ui.home");
+    libraryButton_->setProperty("command", "game.list");
+    homeButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
+    libraryButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_2));
+    QList<QPushButton*> buttons;
+    buttons << homeButton_ << libraryButton_;
+    for (auto* button : buttons)
+    {
+        pages->addButton(button);
+        button->setCheckable(true);
+        column->addWidget(button);
+        connect(button, &QPushButton::clicked, this,
+                [this]
+                {
+                    collection_.clear();
+                    developer_.clear();
+                    ClearFilters();
+                    Refresh();
+                    if (homeButton_->isChecked())
+                    {
+                        homeButton_->setFocus(Qt::ShortcutFocusReason);
+                    }
+                    else
+                    {
+                        (items_->isVisible() ? static_cast<QWidget*>(items_) : search_)
+                            ->setFocus(Qt::ShortcutFocusReason);
+                    }
+                });
+    }
+    libraryButton_->setChecked(true);
+    const auto actionButton =
+        [&](Icon icon, const QString& text, const QString& id, const QString& name, auto fn)
+    {
+        auto* action = new QAction(text, sidebar);
+        action->setObjectName(id);
+        content_->addAction(action);
+        auto* button = new NavigationButton(icon, text, name);
+        column->addWidget(button);
+        connect(button, &QPushButton::clicked, action, &QAction::trigger);
+        connect(action, &QAction::triggered, this, fn);
+    };
+    actionButton(Icon::Stats, Ui("统计", "Stats", "統計"), "stats.year", "openStats",
+                 &LibraryWindow::ShowStatistics);
+    auto* center =
+        new NavigationButton(Icon::Sync, Ui("同步中心", "Sync center", "同期センター"), "openSyncCenter");
+    center->setProperty("command", "ui.sync");
+    column->addWidget(center);
+    connect(center, &QPushButton::clicked, this,
+            [this]
+            {
+                SyncCenter(*this, library_.File());
+                Refresh("", true);
+            });
+    column->addSpacing(8);
+    auto* groups =
+        new NavigationButton(Icon::Collections, Ui("分类", "Collections", "分類"), "toggleCollections");
+    groups->setCheckable(true);
+    groups->setChecked(settings_.value("navigation/collections", true).toBool());
+    column->addWidget(groups);
+    auto* collections = CollectionPanel();
+    column->addWidget(collections, 1);
+    const int spacer = column->count();
+    column->addStretch();
+    actionButton(Icon::Settings, Ui("设置", "Settings", "設定"), "ui.settings", "openSettings",
+                 &LibraryWindow::Preferences);
+    const auto arrange = [=](bool compact)
+    {
+        sidebar->setFixedWidth(compact ? 64 : 184);
+        const auto label = compact ? Ui("展开侧栏", "Expand sidebar", "サイドバーを展開")
+                                   : Ui("收起侧栏", "Collapse sidebar", "サイドバーを折りたたむ");
+        toggle->setText(label);
+        toggle->setToolTip(label);
+        toggle->setAccessibleName(label);
+        groups->setVisible(!compact);
+        const bool visible = !compact && groups->isChecked();
+        collections->setVisible(visible);
+        column->setStretch(spacer, visible ? 0 : 1);
+    };
+    connect(toggle, &QPushButton::clicked, this,
+            [this, arrange]
+            {
+                const bool compact = !settings_.value("navigation/compact", false).toBool();
+                settings_.setValue("navigation/compact", compact);
+                arrange(compact);
+            });
+    connect(groups, &QPushButton::toggled, this,
+            [this, arrange](bool show)
+            {
+                settings_.setValue("navigation/collections", show);
+                arrange(false);
+            });
+    arrange(settings_.value("navigation/compact", false).toBool());
+    return sidebar;
+}
+
+void LibraryWindow::FillMetadata(bool selection)
+{
+    std::vector<BatchItem> targets;
+    if (selection)
+    {
+        for (const auto& item : items_->Selection())
+        {
+            auto& target = targets.emplace_back();
+            target.game = item.id;
+            target.context = QString::fromStdString(item.id);
+        }
+    }
+    else
+    {
+        const auto games = library_.List();
+        if (const auto* error = std::get_if<Error>(&games))
+        {
+            Report(*error);
+            return;
+        }
+        for (const auto& game : std::get<Games>(games))
+        {
+            auto& target = targets.emplace_back();
+            target.game = game.id;
+            target.context = QString::fromStdString(game.id);
+        }
+    }
+    if (!targets.empty())
+    {
+        ReviewBatch(this, library_, targets, true, ImportSources(PreferredLanguage(settings_)));
+        Refresh("", true);
+    }
+}

@@ -10,7 +10,7 @@ The desktop app and CLI share one offline catalog. Scan a selected folder or Ste
 
 Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. If several programs are found, choose one by its relative path, even when the programs are in different subfolders.
 
-Use **Add** to add a game or scan a library. **More** contains Refresh, Stats and Settings. Ctrl+N opens **Add game** directly.
+Click **Add game** or press Ctrl+N. Open the adjacent menu to scan a library. The collapsible sidebar includes Stats, Sync center and Settings. Open **More** for commands, refresh or metadata updates.
 
 To import a library, open **Add → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Each folder containing executables gets one row. If a row has several programs, choose one in **Game executable** before matching or importing.
 
@@ -32,7 +32,7 @@ Choose a developer in the sidebar to browse its games offline. The groups follow
 
 Choose **Cover…** in Details to import a local PNG, JPEG or WebP. Preview the aspect ratio, zoom and position, then save. **Reset crop** brings back the whole image. Cropping updates the profile’s `desktop.ini` and leaves the source image and display copy intact.
 
-Press Ctrl+1 for Home and Ctrl+2 for All games. Ctrl+K opens **Commands**. Filter by action name or ID, choose with the arrow keys and press Enter. In the game list, Space previews the cover and Esc returns. On Windows, Enter launches the selected installation or switches to the running game.
+Press Ctrl+1 for Home and Ctrl+2 for All games. Ctrl+K opens the **Command palette**. Filter by action name or ID, choose with the arrow keys and press Enter. In the game list, Space previews the cover and Esc returns. On Windows, Enter launches the selected installation or switches to the running game.
 
 In any view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+A for all current results. Select multiple games to change their status, favorites, collection membership or personal tags. Preview the changes before applying them. If some edits fail, select those rows to review and retry them.
 

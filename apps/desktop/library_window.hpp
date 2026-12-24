@@ -73,6 +73,8 @@ class LibraryWindow : public QWidget
     QWidget* Header();
     QWidget* Browser();
     QWidget* Navigation();
+    void FillMetadata(bool selection);
+    QAction* fillSelected_;
     QWidget* CollectionPanel();
     void EditCollection(const std::string& id = "");
     void Membership();
