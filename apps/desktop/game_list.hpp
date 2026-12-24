@@ -55,6 +55,7 @@ class GameList : public OrderedList
     void ExtendSelection(const QModelIndex& index, bool append);
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
     void ResizeCells();
 
     QPersistentModelIndex anchor_;

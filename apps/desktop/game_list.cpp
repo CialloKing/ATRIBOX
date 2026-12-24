@@ -8,6 +8,7 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QHelpEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -17,6 +18,7 @@
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
+#include <QToolTip>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -329,6 +331,37 @@ void GameList::wheelEvent(QWheelEvent* event)
     event->accept();
 }
 
+bool GameList::viewportEvent(QEvent* event)
+{
+    if (event->type() == QEvent::ToolTip)
+    {
+        const auto* help = static_cast<QHelpEvent*>(event);
+        const auto* hovered = itemAt(help->pos());
+        if (hovered && hovered->data(SyncState).isValid())
+        {
+            // 仅在悬停时读取当前作品的各目标、各版本明细，不在每次搜索时拼接整库提示。
+            const auto states = atri::Sync(file_).Status("", hovered->data(GameId).toString().toStdString());
+            if (const auto* rows = std::get_if<atri::Sync::Json>(&states))
+            {
+                QStringList lines{hovered->text()};
+                for (const auto& row : *rows)
+                {
+                    lines << QString(Ui("%1 · %2   时间 %3   存档 %4", "%1 · %2   Time %3   Saves %4",
+                                        "%1 · %2   時間 %3   セーブ %4"))
+                                 .arg(QString::fromStdString(row.at("remote")),
+                                      QString::fromStdString(row.at("edition")),
+                                      SyncLabel(row.at("sessions").at("state")),
+                                      SyncLabel(row.at("saves").at("state")));
+                }
+                QToolTip::showText(help->globalPos(), Qt::convertFromPlainText(lines.join("\n")), viewport(),
+                                   visualItemRect(hovered));
+                return true;
+            }
+        }
+    }
+    return QListWidget::viewportEvent(event);
+}
+
 void GameList::SetGames(atri::Games games, const std::string& selectId, bool preserveSelection)
 {
     QSet<QString> ids;
@@ -346,38 +379,14 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
     clear();
     games_ = std::move(games);
     opacities_.assign(games_.size(), 0.0);
-    // 列表只读取本机索引，多个目标取最需要处理的状态，悬停可核对各版本。
-    struct Summary
+    std::vector<std::string> matches;
+    matches.reserve(games_.size());
+    for (const auto& game : games_)
     {
-        std::string sessions, saves;
-        QStringList details;
-    };
-    std::map<std::string, Summary> summaries;
-    const auto states = atri::Sync(file_).Status();
-    if (const auto* rows = std::get_if<atri::Sync::Json>(&states))
-    {
-        const std::vector<std::string> priority = {"",         "disabled",         "synced",
-                                                   "unlinked", "pending_download", "pending_upload",
-                                                   "fork",     "failed",           "identity_conflict"};
-        for (const auto& row : *rows)
-        {
-            auto& summary = summaries[row.at("game_id").get<std::string>()];
-            const auto update = [&](const char* module, std::string& current)
-            {
-                const auto value = row.at(module).at("state").get<std::string>();
-                if (std::ranges::find(priority, value) > std::ranges::find(priority, current))
-                {
-                    current = value;
-                }
-                return SyncLabel(value);
-            };
-            summary.details << QString(Ui("%1 · %2   时间 %3   存档 %4", "%1 · %2   Time %3   Saves %4",
-                                          "%1 · %2   時間 %3   セーブ %4"))
-                                   .arg(QString::fromStdString(row.at("remote")),
-                                        QString::fromStdString(row.at("edition")),
-                                        update("sessions", summary.sessions), update("saves", summary.saves));
-        }
+        matches.push_back(game.id);
     }
+    const auto states = atri::Sync(file_).Summaries(matches);
+    const auto* summaries = std::get_if<atri::SyncSummaries>(&states);
     int selected = -1;
     for (const auto& game : games_)
     {
@@ -388,14 +397,12 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
         }
         auto* item = new QListWidgetItem(
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title), this);
-        item->setToolTip(Qt::convertFromPlainText(
-            QString::fromStdString(game.display_title.empty() ? game.title : game.display_title)));
-        if (const auto it = summaries.find(game.id); it != summaries.end())
+        item->setToolTip(Qt::convertFromPlainText(item->text()));
+        if (summaries && summaries->contains(game.id))
         {
-            const auto& summary = it->second;
+            const auto& summary = summaries->at(game.id);
             item->setData(SyncState, QString(Ui("时 %1 · 档 %2", "Time %1 · Saves %2", "時間 %1 · 保存 %2"))
                                          .arg(SyncLabel(summary.sessions), SyncLabel(summary.saves)));
-            item->setToolTip(Qt::convertFromPlainText(item->text() + "\n" + summary.details.join("\n")));
         }
         item->setData(GameId, id);
         item->setData(PlayStatus, QString::fromStdString(game.status));

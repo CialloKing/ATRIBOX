@@ -113,6 +113,7 @@ add_library(atribox-core SHARED
     src/application/sync_metadata.cpp
     src/application/sync_records.cpp
     src/application/sync_selection.cpp
+    src/application/sync_status.cpp
     src/application/progress.cpp
     src/application/standard.cpp
     src/application/library_sync.cpp

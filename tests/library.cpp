@@ -962,7 +962,42 @@ void CheckSyncedMetadata(const fs::path& root)
             "restored cover did not retry the synced sources in profile order");
     Value(sender.Remove(game.id, std::nullopt, false, true));
     Value(upload.Run(run));
-    Require(Value(sender.List()).empty(), "upload-only sync restored a removed game");
+    Require(Value(sender.List()).empty() && Value(upload.Summaries({game.id})).empty(),
+            "removed game reappeared in the library or sync summary");
+
+    // 复用双版本的查看端。第二个目标未检查待下载，跨目标汇总仍应分别保留时间冲突和存档故障。
+    const auto other = Value(viewer.Add("其他作品"));
+    const auto target = root / "second-target";
+    fs::create_directory(target);
+    options.scope = "both";
+    Value(download.Add("second", Utf8(target), 3, true, options));
+    {
+        Database db(viewer.File(), Access::Write);
+        db.Execute(R"sql(
+            INSERT INTO transfers(remote_id,edition_id,module,error)
+            SELECT r.id,e.id,'sessions','IDENTITY_CONFLICT' FROM remotes r,editions e
+            WHERE r.name='second' AND e.name='新版';
+            INSERT INTO transfers(remote_id,edition_id,module,error)
+            SELECT r.id,e.id,'saves','TRANSFER_FAILED' FROM remotes r,editions e
+            WHERE r.name='second' AND e.name='初版';
+        )sql");
+    }
+    const auto summary = Value(download.Summaries({game.id}));
+    const auto rows = Value(download.Status("", game.id));
+    Require(Value(download.Status()).size() == 6 && rows.size() == 4 &&
+                rows.front().at("sessions").at("download").is_null() &&
+                rows.back().at("saves").at("state") == "disabled" && summary.size() == 1 &&
+                summary.at(game.id).sessions == "identity_conflict" &&
+                summary.at(game.id).saves == "failed" && Value(download.Summaries({})).empty(),
+            "scoped sync status or priority");
+    PrivacyRequest hide;
+    hide.action = "hide";
+    hide.game = other.id;
+    hide.revision = other.revision;
+    hide.confirmed = true;
+    Value(Privacy(viewer.File(), hide, "test-only"));
+    Require(Value(download.Summaries({other.id})).empty() && Value(download.Status("", other.id)).empty(),
+            "hidden game leaked through scoped sync status");
 }
 
 void CheckMetadata(const fs::path& root)

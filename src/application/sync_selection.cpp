@@ -2,17 +2,10 @@
 #include "application/automation_internal.hpp"
 #include <algorithm>
 
-namespace atri
-{
-namespace sync
+namespace atri::sync
 {
 namespace
 {
-bool Includes(const std::string& scope, const std::string& module)
-{
-    return scope.empty() || scope == "both" || scope == module;
-}
-
 Json Sources(Database& db, const std::string& remote, const SelectionList& items)
 {
     // 来源只依赖本机绑定和当前授权。按版本筛选，不能把另一目标禁用的数据转发出去。
@@ -414,70 +407,4 @@ void Finish(Database& db, const Json& target, const SelectionList& items, const 
         }
     }
 }
-} // namespace sync
-
-Result<Sync::Json> Sync::Status(const std::string& remote) const
-{
-    if (!std::filesystem::exists(file_))
-    {
-        return Json::array();
-    }
-    return storage::Invoke(
-        file_, Access::Read,
-        [&](Database& db)
-        {
-            auto result = Json::array();
-            auto rows = db.Prepare(R"sql(
-            SELECT r.name,r.id,r.options,g.id,g.title,e.id,e.name,b.remote_game,b.remote_edition
-            FROM remotes r CROSS JOIN editions e JOIN games g ON g.id=e.game_id
-            LEFT JOIN sync_bindings b ON b.edition_id=e.id AND b.remote_id=r.id
-            WHERE (?1='' OR r.name=?1) AND g.deleted_at IS NULL AND g.hidden=0 ORDER BY r.name,g.title,e.name
-        )sql");
-            rows.Bind(1, remote);
-            while (rows.Step())
-            {
-                auto& item = result.emplace_back();
-                item["remote"] = rows.Text(0);
-                item["game_id"] = rows.Text(3);
-                item["title"] = rows.Text(4);
-                item["edition_id"] = rows.Text(5);
-                item["edition"] = rows.Text(6);
-                item["remote_game"] = rows.Text(7);
-                item["remote_edition"] = rows.Text(8);
-                const auto policy =
-                    sync::RoutePolicy(db, rows.Text(1), rows.Text(3), Json::parse(rows.Text(2)));
-                for (const std::string module : {"sessions", "saves"})
-                {
-                    auto& info = item[module];
-                    auto state = db.Prepare("SELECT synced_at,error,(SELECT count(*) FROM "
-                                            "json_each(dirty)),incoming,fork,retry_after,automatic "
-                                            "FROM transfers WHERE remote_id=? AND edition_id=? AND module=?");
-                    state.Bind(1, rows.Text(1));
-                    state.Bind(2, rows.Text(5));
-                    state.Bind(3, module);
-                    const bool found = state.Step();
-                    const auto error = found ? state.Text(1) : "";
-                    const bool enabled =
-                        policy.at("direction") != "disabled" && sync::Includes(policy.at("scope"), module);
-                    info["last_sync"] = found && state.Number(0) ? Json(state.Number(0)) : Json(nullptr);
-                    info["error"] = error;
-                    info["error_message"] = sync::SyncHint(error);
-                    info["upload"] = found && policy.at("direction") != "download" ? state.Number(2) : 0;
-                    info["download"] =
-                        found && !state.Text(3).empty() ? Json(state.Number(3)) : Json(nullptr);
-                    info["automatic"] = found && state.Number(6) != 0;
-                    info["state"] = !enabled ? "disabled"
-                                    : error.starts_with("IDENTITY_") || error == "BINDING_CONFLICT"
-                                        ? "identity_conflict"
-                                    : !error.empty()               ? "failed"
-                                    : found && state.Number(4)     ? "fork"
-                                    : info.at("upload") != 0       ? "pending_upload"
-                                    : found && state.Number(3) > 0 ? "pending_download"
-                                    : found && state.Number(0)     ? "synced"
-                                                                   : "unlinked";
-                }
-            }
-            return result;
-        });
-}
-} // namespace atri
+} // namespace atri::sync

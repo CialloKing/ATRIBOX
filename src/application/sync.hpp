@@ -106,6 +106,12 @@ struct SyncRequest
     std::filesystem::path output;
 };
 
+struct SyncSummary
+{
+    std::string sessions, saves;
+};
+using SyncSummaries = std::map<std::string, SyncSummary>;
+
 class Sync
 {
   public:
@@ -119,6 +125,9 @@ class Sync
     ATRIBOX_API Result<Json> List() const;
     ATRIBOX_API Result<bool> Schedule(const std::string& event) const;
     ATRIBOX_API Result<Json> Status(const std::string& remote = "") const;
+    ATRIBOX_API Result<Json> Status(const std::string& remote, const std::string& game) const;
+    // 列表传入当前命中的作品。空集合不表示请求整个游戏库。
+    ATRIBOX_API Result<SyncSummaries> Summaries(const std::vector<std::string>& games) const;
     ATRIBOX_API Result<Json> ProgressTargets(const std::string& installation) const;
     ATRIBOX_API Result<Json> Configure(const std::string& name, const RemotePolicy& policy,
                                        bool confirmed) const;

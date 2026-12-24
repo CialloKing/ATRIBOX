@@ -3,6 +3,11 @@
 
 namespace atri::sync
 {
+inline bool Includes(const std::string& scope, const std::string& module)
+{
+    return scope.empty() || scope == "both" || scope == module;
+}
+
 struct Selection
 {
     save::Scope scope;
