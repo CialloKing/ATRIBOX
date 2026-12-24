@@ -255,7 +255,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const C
             },
             mapping, local, archive, target.at("keep"));
         WriteMain(git, refs, main, cipher, changes);
-        WriteArchive(saves, refs, main, archive, mapping.remoteEdition, changes);
+        WriteArchive(saves, refs, main, archive, Names{mapping.remoteEdition}, changes);
     }
     result["changes"] = Json::array();
     for (const auto& [ref, id] : changes)
@@ -399,7 +399,7 @@ Json CleanHistory(Database& db, const GitSaves& saves, const Json& target, const
     }
     Trim(archive, edition, keep, locked);
     Index changes;
-    WriteArchive(saves, refs, main, archive, edition, changes);
+    WriteArchive(saves, refs, main, archive, Names{edition}, changes);
     auto after = refs;
     Json result;
     result["remote"] = request.remote;
@@ -528,7 +528,7 @@ Json GitTarget(Database& db, const fs::path& file, const Json& target, const Syn
         }
         if (diagnosis != Diagnosis::None)
         {
-            if (!main.repository.empty() && !refs.contains(savesRef))
+            if (main.header.value("saves_initialized", false) && !refs.contains(savesRef))
             {
                 auto& item = result["anomalies"].emplace_back();
                 item["reason"] = "SAVES_INDEX_MISSING";

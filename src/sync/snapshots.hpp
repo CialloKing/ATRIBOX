@@ -35,7 +35,7 @@ void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& 
                     const Records& local, Archive& archive, int keep);
 void Trim(Archive& archive, const std::string& edition, int keep, const std::set<std::string>& locked = {});
 void WriteArchive(const GitSaves& saves, const Index& refs, const Main& main, const Archive& archive,
-                  const std::string& edition, Index& changes);
+                  const Names& editions, Index& changes);
 void Download(GitSaves& saves, const save::Objects& objects, const Mapping& mapping, const Archive& archive,
               const std::string& tag);
 void SaveSnapshots(Database& db, const Mapping& mapping, const Archive& archive, const std::string& tag,

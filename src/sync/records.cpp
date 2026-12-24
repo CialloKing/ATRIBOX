@@ -2,6 +2,7 @@
 #include "sync/cipher.hpp"
 #include "sync/identity.hpp"
 
+#include "core/content.hpp"
 #include "core/formats.hpp"
 #include "core/playtime.hpp"
 #include "core/result.hpp"
@@ -42,19 +43,27 @@ std::string SessionPath(const Cipher& cipher, const std::string& repository, con
     return "sessions/" + cipher.Identity("git/" + repository + "/sessions/" + month) + ".bin";
 }
 
-Json Header(const std::string& repository, const Cipher& cipher)
+Json Header(const Main& main, const Cipher& cipher, const std::string& modules)
 {
-    Json identity;
+    auto identity = main.header;
     identity["format"] = "atribox/git";
     identity["protocol_version"] = sync_protocol_version;
-    identity["repository_id"] = repository;
-    if (cipher.Enabled("saves"))
+    identity["repository_id"] = main.repository;
+    // 尚未发布的模块不预设加密策略。另一个模块的密钥指纹必须原样保留。
+    for (const std::string domain : {"saves", "sessions"})
     {
-        identity["saves_key"] = cipher.Identity("git/" + repository);
-    }
-    if (cipher.Enabled("sessions"))
-    {
-        identity["sessions_key"] = cipher.Identity("git/" + repository + "/sessions");
+        const auto flag = domain + "_initialized";
+        if (modules != "both" && modules != domain)
+        {
+            identity[flag] = identity.value(flag, false);
+            continue;
+        }
+        identity[flag] = true;
+        if (cipher.Enabled(domain))
+        {
+            identity[domain + "_key"] =
+                cipher.Identity("git/" + main.repository + (domain == "saves" ? "" : "/sessions"));
+        }
     }
     return identity;
 }
@@ -122,7 +131,7 @@ Json Version(Statement& row, int column)
 }
 } // namespace
 
-Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
+Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher, const std::string& modules)
 {
     Main main;
     if (!refs.contains(mainRef))
@@ -139,18 +148,33 @@ Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
     Require(identity.at("format") == "atribox/git" && Identifier(identity.at("repository_id")));
     CheckProtocol(identity);
     main.repository = identity.at("repository_id");
-    const auto expected = Header(main.repository, cipher);
-    for (const auto* key : {"saves_key", "sessions_key"})
+    const auto expected = Header(main, cipher, modules);
+    Require(identity.size() == 5 + identity.count("saves_key") + identity.count("sessions_key"));
+    for (const std::string domain : {"saves", "sessions"})
     {
-        if (identity.contains(key) != expected.contains(key) ||
-            (expected.contains(key) && expected.at(key) != identity.at(key)))
+        const auto key = domain + "_key";
+        const auto initialized = identity.at(domain + "_initialized").get<bool>();
+        Require(!identity.contains(key) || (initialized && ValidDigest(identity.at(key))));
+        if (initialized && (modules == "both" || modules == domain) &&
+            (identity.contains(key) != expected.contains(key) ||
+             (expected.contains(key) && expected.at(key) != identity.at(key))))
         {
             throw UnlockError(11, "AUTHENTICATION_FAILED", "Git 目标的加密范围或密钥不匹配。");
         }
     }
-    Require(identity.size() == expected.size());
+    main.header = identity;
     main.original["atribox.json"] = identity.dump();
     files.erase("atribox.json");
+    std::erase_if(files,
+                  [&](const auto& item)
+                  {
+                      if (item.first.starts_with("sessions/"))
+                      {
+                          Require(identity.at("sessions_initialized") == true);
+                          return modules == "saves";
+                      }
+                      return modules == "sessions" && item.first.starts_with("deletions/");
+                  });
     main.original.merge(git.ReadBlobs(files));
     for (const auto& [path, bytes] : main.original)
     {
@@ -214,7 +238,7 @@ Main ReadMain(const Repository& git, const Index& refs, const Cipher& cipher)
 }
 
 void WriteMain(const Repository& git, const Index& refs, const Main& main, const Cipher& cipher,
-               Index& changes)
+               Index& changes, const std::string& modules)
 {
     Index edits;
     auto put = [&](const std::string& path, const std::string& bytes)
@@ -223,16 +247,15 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, const
         {
             if (path.starts_with("sessions/") && cipher.Enabled("sessions"))
             {
-                edits[path] =
-                    git.Blob(cipher.Encode("sessions", "git/" + main.repository + "/" + path, bytes));
+                edits[path] = cipher.Encode("sessions", "git/" + main.repository + "/" + path, bytes);
             }
             else
             {
-                edits[path] = git.Blob(bytes);
+                edits[path] = bytes;
             }
         }
     };
-    put("atribox.json", Header(main.repository, cipher).dump());
+    put("atribox.json", Header(main, cipher, modules).dump());
     const auto write = [&](const Records& documents)
     {
         for (const auto& [id, document] : documents)
@@ -259,10 +282,9 @@ void WriteMain(const Repository& git, const Index& refs, const Main& main, const
     {
         put(name, bytes);
     }
-    const auto root = git.UpdateTree(main.root, edits);
-    if (root != main.root)
+    if (!edits.empty())
     {
-        changes[mainRef] = git.Commit(root, Lookup(refs, mainRef));
+        changes[mainRef] = git.CommitFiles(edits, Lookup(refs, mainRef));
     }
 }
 

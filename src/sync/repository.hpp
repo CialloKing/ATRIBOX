@@ -24,6 +24,7 @@ class Repository
   public:
     Repository(const std::filesystem::path& directory, const std::string& location);
     Index Fetch(const std::string& tag = "", bool mainOnly = false) const;
+    std::string CommitFiles(const Index& edits, const std::string& parent) const;
     std::string Blob(std::string_view bytes) const;
     std::string Read(const std::string& oid) const;
     Index ReadBlobs(const Index& files) const;

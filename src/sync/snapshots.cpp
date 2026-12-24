@@ -527,7 +527,7 @@ void MergeSnapshots(const std::function<void(const std::string&, const Json&)>& 
 }
 
 void WriteArchive(const GitSaves& saves, const Index& refs, const Main& main, const Archive& archive,
-                  const std::string& edition, Index& changes)
+                  const Names& editions, Index& changes)
 {
     const auto& git = saves.git;
     for (const auto& issue : archive.anomalies)
@@ -539,11 +539,11 @@ void WriteArchive(const GitSaves& saves, const Index& refs, const Main& main, co
     }
     for (const auto& [id, meta] : archive.retained.items())
     {
-        if (meta.at("edition_id") != edition)
+        if (!editions.contains(meta.at("edition_id").get<std::string>()))
         {
             continue;
         }
-        const auto tag = Tag(edition, id);
+        const auto tag = Tag(meta.at("edition_id"), id);
         const auto& tree = archive.trees.at(id);
         if (!refs.contains(tag))
         {
@@ -557,7 +557,7 @@ void WriteArchive(const GitSaves& saves, const Index& refs, const Main& main, co
     for (const auto& [id, meta] : archive.expired.items())
     {
         const auto tag = Tag(meta.at("edition_id"), id);
-        if (meta.at("edition_id") == edition && refs.contains(tag))
+        if (editions.contains(meta.at("edition_id").get<std::string>()) && refs.contains(tag))
         {
             Require(meta.at("tree") == git.Root(refs.at(tag)));
             changes[tag] = "";

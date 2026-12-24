@@ -276,6 +276,32 @@ Index Repository::Fetch(const std::string& tag, bool mainOnly) const
     return refs;
 }
 
+std::string Repository::CommitFiles(const Index& edits, const std::string& parent) const
+{
+    // 一条本地对象流构造所有变更和子树，避免每个作品启动多次 Git。临时引用不参与发布。
+    Require(!edits.empty() && (parent.empty() || Oid(parent)));
+    std::string stream = "commit refs/cache/plan\nmark :1\ncommitter AtriBox <local@atribox.invalid> now\n"
+                         "data 8\nAtriBox\n";
+    if (!parent.empty())
+    {
+        stream += "from " + parent + "\n";
+    }
+    else
+    {
+        stream += "deleteall\n";
+    }
+    for (const auto& [path, data] : edits)
+    {
+        Require(!path.empty() &&
+                path.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-./") == path.npos);
+        stream += "M 100644 inline " + path + "\ndata " + std::to_string(data.size()) + "\n";
+        stream += data;
+        stream += '\n';
+    }
+    stream += "\nget-mark :1\nreset refs/cache/plan\n\ndone\n";
+    return Object(Checked(ArgsOf("fast-import", "--quiet", "--date-format=now", "--done"), stream));
+}
+
 std::string Repository::Blob(std::string_view bytes) const
 {
     return Object(Checked(ArgsOf("hash-object", "--no-filters", "-w", "--stdin"), bytes));
