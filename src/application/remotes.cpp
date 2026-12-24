@@ -93,20 +93,22 @@ bool HasSchedule(const ScheduleOptions& settings)
 
 void SchedulePolicy(Json& options, const ScheduleOptions& schedule)
 {
-    const auto set = [&](const char* key, const std::string& value, const std::string& fallback = "off")
+    const auto set =
+        [&](const char* key, const char* event, const std::string& value, const std::string& fallback = "off")
     {
         const auto mode = value.empty() ? options.value(key, fallback) : value;
         if (mode != "off" && mode != "sessions" && mode != "saves" && mode != "both")
         {
-            throw Error(2, "INVALID_REMOTE", "自动同步模块请选择 off、sessions、saves 或 both");
+            throw Error(2, "INVALID_REMOTE",
+                        std::string(event) + "的同步模块请选择 off、sessions、saves 或 both。");
         }
         options[key] = mode;
     };
-    set("changes", schedule.changes, "both");
-    set("game_exit", schedule.gameExit);
-    set("startup", schedule.startup);
-    set("shutdown", schedule.shutdown);
-    set("interval", schedule.interval);
+    set("changes", "数据变化时", schedule.changes, "both");
+    set("game_exit", "游戏退出时", schedule.gameExit);
+    set("startup", "ATRIBOX 启动时", schedule.startup);
+    set("shutdown", "ATRIBOX 退出时", schedule.shutdown);
+    set("interval", "定时任务", schedule.interval);
     const auto minutes = schedule.minutes == -1 ? options.value("minutes", 60) : schedule.minutes;
     if (minutes < 1 || minutes > 10080)
     {
@@ -346,7 +348,11 @@ Result<Sync::Json> Sync::Add(const std::string& name, const std::string& url, in
                       insert.Step();
                       if (!db.Changes())
                       {
-                          throw Error(7, "REMOTE_EXISTS", "同步目标名称或地址重复");
+                          auto existing = db.Prepare("SELECT 1 FROM remotes WHERE name=?");
+                          existing.Bind(1, title);
+                          throw Error(7, "REMOTE_EXISTS",
+                                      existing.Step() ? "已有同名同步目标，请换一个目标名称。"
+                                                      : "该地址已经登记，请选择已有同步目标或使用其他仓库。");
                       }
                       auto result = sync::Target(db, title);
                       tx.Commit();

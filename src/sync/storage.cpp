@@ -23,9 +23,9 @@ namespace atri::sync
 namespace fs = std::filesystem;
 namespace
 {
-[[noreturn]] void Invalid()
+[[noreturn]] void Invalid(const char* reason)
 {
-    throw Error(2, "INVALID_REMOTE", "请检查后端、独立目录、无凭据地址、主机指纹及加密配置");
+    throw Error(2, "INVALID_REMOTE", reason);
 }
 
 bool Token(const std::string& text)
@@ -38,33 +38,56 @@ bool Token(const std::string& text)
 std::string NetworkLocation(std::string url, const RemoteOptions& options)
 {
     const bool ssh = options.kind == "sftp";
-    if ((!ssh && options.kind != "webdav" && options.kind != "s3") ||
-        !url.starts_with(ssh ? "sftp://" : "https://") || url.size() > 4096 ||
-        url.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/_.-~[]") !=
-            std::string::npos)
+    if (!ssh && options.kind != "webdav" && options.kind != "s3")
     {
-        Invalid();
+        Invalid("不支持该同步目标类型，请检查 --kind。");
+    }
+    if (!url.starts_with(ssh ? "sftp://" : "https://"))
+    {
+        Invalid(ssh ? "SFTP 地址应以 sftp:// 开头。" : "WebDAV 和 S3 地址应以 https:// 开头。");
+    }
+    if (url.size() > 4096)
+    {
+        Invalid("网络地址超过 4096 字节，请缩短地址。");
+    }
+    if (url.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/_.-~[]") !=
+        std::string::npos)
+    {
+        Invalid("请使用 ASCII 网络地址，移除账号、密码、查询参数和片段。");
     }
     const auto start = url.find("//") + 2;
     const auto slash = url.find('/', start);
-    if (slash == start || url.find("//", start) != std::string::npos || url.ends_with("://") ||
+    if (slash == start || url.ends_with("://"))
+    {
+        Invalid("网络地址缺少服务器主机名。");
+    }
+    if (url.find("//", start) != std::string::npos ||
         (slash != std::string::npos && url.find(':', slash) != std::string::npos))
     {
-        Invalid();
+        Invalid("目标目录路径中不能包含重复斜杠或冒号。");
     }
     if (!url.ends_with('/'))
     {
         url += '/';
     }
-    if ((options.kind == "s3" && url.find('/', start) + 1 >= url.size()) ||
-        url.find("/../") != std::string::npos || url.find("/./") != std::string::npos ||
-        (ssh &&
-         ((options.hostKey.size() != 43 && options.hostKey.size() != 44) ||
-          options.hostKey.find_first_not_of(
-              "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=") != std::string::npos)) ||
-        (!ssh && !options.hostKey.empty()) || !Token(options.region))
+    if (options.kind == "s3" && url.find('/', start) + 1 >= url.size())
     {
-        Invalid();
+        Invalid("S3 地址需要在主机名后指定存储桶。");
+    }
+    if (url.find("/../") != std::string::npos || url.find("/./") != std::string::npos)
+    {
+        Invalid("目标路径不能包含 . 或 .. 目录。");
+    }
+    if (ssh &&
+        ((options.hostKey.size() != 43 && options.hostKey.size() != 44) ||
+         options.hostKey.find_first_not_of(
+             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=") != std::string::npos))
+    {
+        Invalid("请填写 SFTP 主机 SHA256 指纹的 Base64 部分，长度为 43 或 44 个字符。");
+    }
+    if (!Token(options.region))
+    {
+        Invalid("区域名称应为 1 至 80 个英文字母、数字、下划线或短横线。");
     }
     return url;
 }
@@ -213,12 +236,17 @@ class Folder final : public Storage
 
 void CheckPolicy(const std::string& direction, const std::string& scope, const std::string& trigger)
 {
-    if ((direction != "both" && direction != "upload" && direction != "download" &&
-         direction != "disabled") ||
-        (scope != "sessions" && scope != "saves" && scope != "both") ||
-        (trigger != "normal" && trigger != "manual" && trigger != "retry" && trigger != "changes"))
+    if (direction != "both" && direction != "upload" && direction != "download" && direction != "disabled")
     {
-        throw Error(2, "INVALID_REMOTE", "请检查传输方向、常规同步范围和触发方式");
+        Invalid("传输方向请选择 both、upload、download 或 disabled。");
+    }
+    if (scope != "sessions" && scope != "saves" && scope != "both")
+    {
+        Invalid("常规同步范围请选择 sessions、saves 或 both。");
+    }
+    if (trigger != "normal" && trigger != "manual" && trigger != "retry" && trigger != "changes")
+    {
+        Invalid("同步时机请选择 normal、manual、retry 或 changes。");
     }
 }
 
@@ -246,7 +274,7 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
         {
             if (!parts.emplace(part.begin(), part.end()).second)
             {
-                Invalid();
+                Invalid("加密范围包含重复项目，请每种数据只指定一次。");
             }
         }
         mode.clear();
@@ -263,13 +291,36 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
         }
         if (!parts.empty())
         {
-            Invalid();
+            Invalid("加密范围中含有未知的数据类型，请检查 --encrypt。");
         }
     }
-    if ((!o.credential.empty() && !Token(o.credential)) || o.limitKiB < 0 ||
-        (o.keyFile.empty() != (mode == "none")) || !ValidEncryption(mode, o.kind == "git"))
+    if (!o.credential.empty() && !Token(o.credential))
     {
-        Invalid();
+        Invalid("凭据名应为 1 至 80 个英文字母、数字、下划线或短横线，请勿填写密码。");
+    }
+    if (o.limitKiB < 0)
+    {
+        Invalid("传输限速不能为负数，0 表示不限速。");
+    }
+    if (!ValidEncryption(mode, o.kind == "git"))
+    {
+        Invalid(o.kind == "git" ? "Git 仅支持 none、sessions、saves 或 sessions,saves 加密范围。"
+                                : "当前目标不支持所选加密范围组合，请核对 --encrypt。");
+    }
+    if (o.keyFile.empty() != (mode == "none"))
+    {
+        Invalid(o.keyFile.empty() ? "已启用加密，请选择本机密钥文件。"
+                                  : "未启用加密，请移除密钥文件或选择加密范围。");
+    }
+    if (o.kind != "sftp" && !o.hostKey.empty())
+    {
+        Invalid("主机指纹选项仅适用于 SFTP 目标。");
+    }
+    const bool folder = o.kind == "local" || o.kind == "smb";
+    if ((folder || o.kind == "git") && !o.credential.empty() && o.keyFile.empty())
+    {
+        Invalid(o.kind == "git" ? "Git 凭据名仅用于解锁加密密钥。仓库登录请使用 GitHub CLI 或系统 Git。"
+                                : "本地和共享目录的凭据名仅用于解锁加密密钥。");
     }
     settings["direction"] = o.direction;
     settings["scope"] = o.scope;
@@ -291,18 +342,21 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     if (o.kind == "git")
     {
         const auto location = GitLocation(url);
-        if ((!o.credential.empty() && o.keyFile.empty()) || !o.hostKey.empty() || o.limitKiB ||
-            (!o.keyFile.empty() && FromUtf8(location).is_absolute() &&
-             save::Contains(FromUtf8(location), FromUtf8(o.keyFile))))
+        if (o.limitKiB)
         {
-            Invalid();
+            Invalid("Git 目标不支持应用内限速，请移除限速设置。");
+        }
+        if (!o.keyFile.empty() && FromUtf8(location).is_absolute() &&
+            save::Contains(FromUtf8(location), FromUtf8(o.keyFile)))
+        {
+            Invalid("本机密钥不能放在 Git 裸仓库内，请选择仓库之外的文件。");
         }
         return location;
     }
     settings["region"] = o.region;
     settings["host_key"] = o.hostKey;
     settings["limit_kib"] = o.limitKiB;
-    if (o.kind == "local" || o.kind == "smb")
+    if (folder)
     {
         auto path = FromUtf8(url);
         if (path.filename().empty())
@@ -312,11 +366,17 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
         CheckPath(path);
         path.make_preferred();
         const auto profile = fs::canonical(database).parent_path();
-        if (path == path.root_path() || save::Contains(path, profile) || save::Contains(profile, path) ||
-            !o.hostKey.empty() || (!o.credential.empty() && o.keyFile.empty()) ||
-            (!o.keyFile.empty() && save::Contains(path, FromUtf8(o.keyFile))))
+        if (path == path.root_path())
         {
-            Invalid();
+            Invalid("不能使用磁盘根目录，请选择独立的同步子目录。");
+        }
+        if (save::Contains(path, profile) || save::Contains(profile, path))
+        {
+            Invalid("同步目录与本机档案目录不能相同或互相包含。");
+        }
+        if (!o.keyFile.empty() && save::Contains(path, FromUtf8(o.keyFile)))
+        {
+            Invalid("本机密钥不能位于同步目录内，请选择独立位置。");
         }
         return Utf8(path);
     }

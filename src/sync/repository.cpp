@@ -99,28 +99,59 @@ std::string Lookup(const Index& index, const std::string& key)
 
 std::string GitLocation(const std::string& location)
 {
-    if (location.empty() || location.size() > 4096 || location.front() == '-' ||
-        std::ranges::any_of(location,
+    if (location.empty())
+    {
+        throw Error(2, "INVALID_REMOTE", "请填写 Git 仓库地址或本地裸仓库的绝对路径。");
+    }
+    if (location.size() > 4096)
+    {
+        throw Error(2, "INVALID_REMOTE", "Git 仓库地址超过 4096 字节，请缩短地址。");
+    }
+    if (location.front() == '-')
+    {
+        throw Error(2, "INVALID_REMOTE", "Git 地址不能以短横线开头，请检查复制的地址。");
+    }
+    if (std::ranges::any_of(location,
                             [](unsigned char c)
                             {
                                 return c < 32 || c == 127;
                             }))
     {
-        throw Error(2, "INVALID_REMOTE", "请指定独立的裸仓库或 HTTPS、SSH 地址");
+        throw Error(2, "INVALID_REMOTE", "Git 地址中含有换行或控制字符，请重新粘贴单行地址。");
     }
     if (location.starts_with("https://") || location.starts_with("ssh://"))
     {
         const auto start = location.find("//") + 2;
         const auto slash = location.find('/', start);
         const auto host = location.substr(start, slash - start);
-        if (slash == std::string::npos || slash + 1 >= location.size() || host.empty() ||
-            host.front() == '-' ||
-            (host.find('@') != std::string::npos &&
-             (!location.starts_with("ssh://") || !host.starts_with("git@") ||
-              host.find('@', 4) != std::string::npos || host.size() == 4 || host[4] == '-')) ||
-            location.find_first_of("?# \\") != std::string::npos)
+        if (host.empty() || host.front() == '-')
         {
-            throw Error(2, "INVALID_REMOTE", "请使用不含凭据的 HTTPS 或 ssh://git@主机/仓库 地址");
+            throw Error(2, "INVALID_REMOTE", "Git 服务器主机名缺失或无效。请检查协议后的域名。");
+        }
+        if (slash == std::string::npos || slash + 1 >= location.size())
+        {
+            throw Error(2, "INVALID_REMOTE", "缺少仓库路径。请复制仓库的完整克隆地址。");
+        }
+        if (host.find('@') != std::string::npos)
+        {
+            if (location.starts_with("https://"))
+            {
+                throw Error(2, "INVALID_REMOTE",
+                            "请从 HTTPS 地址中移除用户名、密码或令牌，使用本机凭据登录。");
+            }
+            if (!host.starts_with("git@") || host.find('@', 4) != std::string::npos)
+            {
+                throw Error(2, "INVALID_REMOTE",
+                            "SSH 用户仅支持 git，请使用 ssh://git@主机/所有者/仓库.git。");
+            }
+            if (host.size() == 4 || host[4] == '-')
+            {
+                throw Error(2, "INVALID_REMOTE", "请在 git@ 后填写有效的 SSH 主机名。");
+            }
+        }
+        if (location.find_first_of("?# \\") != std::string::npos)
+        {
+            throw Error(2, "INVALID_REMOTE", "克隆地址不能包含查询参数、片段、空格或反斜杠。");
         }
         // 只规范化 GitHub 的标准 HTTPS 端点，其他主机、端口和 SSH 保持用户的设置。
         if (location.starts_with("https://") &&
@@ -130,11 +161,29 @@ std::string GitLocation(const std::string& location)
         }
         return location;
     }
-    auto path = FromUtf8(location);
-    if (!path.is_absolute() || !fs::is_directory(path) || !fs::is_regular_file(path / "HEAD") ||
-        !fs::is_directory(path / "objects") || !fs::is_directory(path / "refs"))
+    if (location.starts_with("git@"))
     {
-        throw Error(2, "NOT_BARE_REPOSITORY", "本地目标必须是已初始化的独立 Git 裸仓库绝对路径");
+        throw Error(2, "INVALID_REMOTE", "请把 SSH 简写改为 ssh://git@主机/所有者/仓库.git。");
+    }
+    auto path = FromUtf8(location);
+    if (!path.is_absolute())
+    {
+        if (location.find("://") != std::string::npos)
+        {
+            throw Error(2, "INVALID_REMOTE", "Git 网络地址仅支持 https:// 或 ssh:// 协议。");
+        }
+        throw Error(2, "NOT_BARE_REPOSITORY",
+                    "本地仓库需要绝对路径。GitHub 请填写 https://github.com/所有者/仓库.git。");
+    }
+    if (!fs::is_directory(path))
+    {
+        throw Error(2, "NOT_BARE_REPOSITORY", "找不到本地 Git 仓库目录，请检查路径和磁盘挂载。");
+    }
+    if (!fs::is_regular_file(path / "HEAD") || !fs::is_directory(path / "objects") ||
+        !fs::is_directory(path / "refs"))
+    {
+        throw Error(2, "NOT_BARE_REPOSITORY",
+                    "该目录缺少裸仓库结构。请在独立的空目录中使用 git init --bare。");
     }
     return Utf8(fs::canonical(path));
 }
