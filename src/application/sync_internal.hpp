@@ -23,11 +23,17 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
                         const SyncRequest& request, const Json& remote);
 Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request);
 bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const save::Scope& scope,
-           const SyncRequest& request, bool upload, Json& result);
+           const SyncRequest& request, bool upload, Json& result, Main* staged = nullptr);
 using Editions = std::vector<Mapping>;
-Editions SessionEditions(Database& db, const Json& target, const Mapping& mapping, const Main& main);
 Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRequest& request);
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main);
+using SessionIndex = std::map<std::string, Records>;
+void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main,
+                    SessionIndex& records);
+void ImportIdentity(Database& db, const Json& target, const Json& work, bool preview);
+Json SyncRecords(Database& db, const std::filesystem::path& file, Json& target, const SyncRequest& request,
+                 TransferActivity& activity);
+std::size_t IncomingSnapshots(Database& db, const Json& snapshots);
 void SessionSummary(const Main& main, const Mapping& mapping, Json& result, bool include);
 void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& main);
 void PinRepository(Database& db, const std::string& id, const std::string& repository);

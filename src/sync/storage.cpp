@@ -271,6 +271,9 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     {
         Invalid();
     }
+    settings["direction"] = o.direction;
+    settings["scope"] = o.scope;
+    settings["trigger"] = o.trigger;
     settings["credential"] = o.credential;
     settings["encrypt"] = mode;
     if (!o.keyFile.empty())
@@ -289,7 +292,6 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     {
         const auto location = GitLocation(url);
         if ((!o.credential.empty() && o.keyFile.empty()) || !o.hostKey.empty() || o.limitKiB ||
-            o.direction != "both" || o.scope != "both" || o.trigger != "normal" ||
             (!o.keyFile.empty() && FromUtf8(location).is_absolute() &&
              save::Contains(FromUtf8(location), FromUtf8(o.keyFile))))
         {
@@ -299,9 +301,6 @@ std::string Location(const fs::path& database, const std::string& url, const Rem
     }
     settings["region"] = o.region;
     settings["host_key"] = o.hostKey;
-    settings["direction"] = o.direction;
-    settings["scope"] = o.scope;
-    settings["trigger"] = o.trigger;
     settings["limit_kib"] = o.limitKiB;
     if (o.kind == "local" || o.kind == "smb")
     {

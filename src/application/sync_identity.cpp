@@ -71,6 +71,10 @@ Json Release(Database& db, const save::Scope& scope, const Mapping& mapping)
         release["external_ids"]["steam_appid"] = scope.steam;
     }
     auto& fingerprints = release["fingerprints"] = Json::array();
+    if (scope.executable.empty())
+    {
+        return release;
+    }
     // 摘要只用于提示。程序缺失或不可读时仍允许备份，绝不向远端写入路径或文件名。
     try
     {
@@ -177,7 +181,7 @@ Json Candidates(Database& db, const Main& main, const Json& work, const Json& re
 } // namespace
 
 bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const save::Scope& scope,
-           const SyncRequest& request, bool upload, Json& result)
+           const SyncRequest& request, bool upload, Json& result, Main* staged)
 {
     auto work = Work(db, scope);
     if (!request.remoteGame.empty() && request.remoteGame != "new" && !Identifier(request.remoteGame))
@@ -261,7 +265,7 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
     if (selected.empty() && request.remoteGame.empty())
     {
         result["candidates"] = Candidates(db, main, work, release);
-        if (!result.at("candidates").empty() && !request.preview && !request.pushGame && upload)
+        if (!result.at("candidates").empty() && (!request.preview || staged) && !request.pushGame && upload)
         {
             throw Error(6, "IDENTITY_CONFIRMATION_REQUIRED",
                         "发现相似作品，请预览后指定 --remote-game 作品 ID 或 new");
@@ -276,71 +280,46 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
     }
     const auto old = selected.empty() ? Json() : main.identities.at(selected);
     const auto previous = exists ? main.releases.at(edition) : Json();
-    // 先在本次拉取的副本上核对所有来源，冲突不得产生任何远端写入。
-    AddIdentity(main, work);
+    // 批量匹配先在作品级副本上校验，所有版本通过后再并入同一份远端索引。
+    auto& out = staged ? *staged : main;
+    if (staged && !old.is_null())
+    {
+        AddIdentity(out, old);
+        if (exists)
+        {
+            AddIdentity(out, previous);
+        }
+    }
+    AddIdentity(out, work);
     if (!sessionsOnly)
     {
-        AddIdentity(main, release);
+        AddIdentity(out, release);
     }
-    ValidateIdentities(main);
+    if (!staged)
+    {
+        ValidateIdentities(out);
+    }
     result["remote_game"] = mapping.remoteGame;
-    result["remote_title"] = main.identities.at(mapping.remoteGame).at("title");
+    result["remote_title"] = out.identities.at(mapping.remoteGame).at("title");
     result["identity_match"] = selected.empty() ? "new" : reason;
-    return upload && (old != main.identities.at(mapping.remoteGame) || previous != main.releases.at(edition));
-}
-
-Editions SessionEditions(Database& db, const Json& target, const Mapping& mapping, const Main& main)
-{
-    Editions result;
-    const bool selected = main.editions.contains(mapping.remoteEdition);
-    if (selected)
-    {
-        result.push_back(mapping);
-    }
-    Index bound;
-    for (const auto& [local, remote] : target.at("bindings").items())
-    {
-        bound.emplace(remote.get<std::string>(), local);
-    }
-    std::set<std::string> active;
-    for (const auto& [id, session] : main.sessions)
-    {
-        active.insert(session.at("edition_id").get<std::string>());
-    }
-    for (const auto& [edition, game] : main.editions)
-    {
-        if (game != mapping.remoteGame || edition == mapping.remoteEdition ||
-            (selected && !active.contains(edition) && !bound.contains(edition)))
-        {
-            continue;
-        }
-        // 本机已有版本只认明确的绑定或相同 UUID，不能按显示名把外来会话放进本机版本。
-        const auto local = bound.contains(edition) ? bound.at(edition) : edition;
-        auto owner = db.Prepare("SELECT game_id FROM editions WHERE id=?");
-        owner.Bind(1, local);
-        if (mapping.edition == local || (owner.Step() && owner.Text(0) != mapping.game) ||
-            target.at("bindings").value(local, edition) != edition)
-        {
-            Conflict();
-        }
-        result.emplace_back(mapping.game, local, game, edition);
-    }
-    return result;
+    return upload && (old != out.identities.at(mapping.remoteGame) || previous != out.releases.at(edition));
 }
 
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main)
 {
     Require(!editions.empty());
-    bool added = false;
-    std::map<std::string, Records> records;
+    SessionIndex records;
     for (const auto& [id, row] : main.sessions)
     {
-        const auto remote = row.at("edition_id").get<std::string>();
-        if (main.editions.at(remote) == editions.front().remoteGame)
-        {
-            records[remote].emplace(id, row);
-        }
+        records[row.at("edition_id").get<std::string>()].emplace(id, row);
     }
+    ImportSessions(db, target, editions, main, records);
+}
+
+void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main,
+                    SessionIndex& records)
+{
+    bool added = false;
     for (const auto& mapping : editions)
     {
         auto exists = db.Prepare("SELECT game_id FROM editions WHERE id=?");
@@ -379,6 +358,48 @@ void ImportSessions(Database& db, const Json& target, const Editions& editions, 
     if (added)
     {
         storage::Touch(db, editions.front().game);
+    }
+}
+
+void ImportIdentity(Database& db, const Json& target, const Json& work, bool preview)
+{
+    const auto id = work.at("game_id").get<std::string>();
+    // 从远端新建档案条目时复用原始 UUID。已存在的作品走常规同步，避免重复导入。
+    auto existing = db.Prepare("SELECT 1 FROM games WHERE id=?1 UNION ALL "
+                               "SELECT 1 FROM sync_bindings WHERE remote_game=?1 AND remote_id=?2");
+    existing.Bind(1, id);
+    existing.Bind(2, target.at("id").get<std::string>());
+    if (existing.Step())
+    {
+        Conflict();
+    }
+    std::vector<Subject> subjects;
+    for (const auto& [provider, values] : work.at("external_ids").items())
+    {
+        const std::string source = provider == "kungal" ? "nextmoe" : provider;
+        const auto external = values.front().get<std::string>();
+        auto used = db.Prepare("SELECT 1 FROM external_ids WHERE source=?1 AND external_id=?2 "
+                               "UNION ALL SELECT 1 FROM steam_apps WHERE ?1='steam' AND app_id=?2");
+        used.Bind(1, source);
+        used.Bind(2, external);
+        if (used.Step())
+        {
+            Conflict();
+        }
+        subjects.emplace_back(source, external);
+    }
+    if (preview)
+    {
+        return;
+    }
+    auto add = db.Prepare("INSERT INTO games(id,title,created_at) VALUES(?,?,?)");
+    add.Bind(1, id);
+    add.Bind(2, work.at("title").get<std::string>());
+    add.Bind(3, work.at("created_at").get<std::string>());
+    add.Step();
+    for (const auto& subject : subjects)
+    {
+        storage::StoreSubject(db, id, subject);
     }
 }
 
@@ -422,30 +443,7 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
     {
         throw Error(5, "PERMISSION_DENIED", "无法导入隐藏作品");
     }
-    // 从远端新建档案条目时复用原始 UUID。已存在的作品走常规同步，避免重复导入。
-    auto existing = db.Prepare("SELECT 1 FROM games WHERE id=?1 UNION ALL "
-                               "SELECT 1 FROM sync_bindings WHERE remote_game=?1 AND remote_id=?2");
-    existing.Bind(1, id);
-    existing.Bind(2, target.at("id").get<std::string>());
-    if (existing.Step())
-    {
-        Conflict();
-    }
-    std::vector<Subject> subjects;
-    for (const auto& [provider, values] : work.at("external_ids").items())
-    {
-        const std::string source = provider == "kungal" ? "nextmoe" : provider;
-        const auto external = values.front().get<std::string>();
-        auto used = db.Prepare("SELECT 1 FROM external_ids WHERE source=?1 AND external_id=?2 "
-                               "UNION ALL SELECT 1 FROM steam_apps WHERE ?1='steam' AND app_id=?2");
-        used.Bind(1, source);
-        used.Bind(2, external);
-        if (used.Step())
-        {
-            Conflict();
-        }
-        subjects.emplace_back(source, external);
-    }
+    ImportIdentity(db, target, work, request.preview);
     Json result;
     result["game_id"] = id;
     result["title"] = work.at("title");
@@ -457,15 +455,6 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
     {
         result["sync_state"] = digest;
         return result;
-    }
-    auto add = db.Prepare("INSERT INTO games(id,title,created_at) VALUES(?,?,?)");
-    add.Bind(1, id);
-    add.Bind(2, work.at("title").get<std::string>());
-    add.Bind(3, work.at("created_at").get<std::string>());
-    add.Step();
-    for (const auto& subject : subjects)
-    {
-        storage::StoreSubject(db, id, subject);
     }
     ImportSessions(db, target, editions, main);
     tx.Commit();

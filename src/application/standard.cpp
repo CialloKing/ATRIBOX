@@ -1,4 +1,3 @@
-#include "application/automation_internal.hpp"
 #include "application/game_transfer.hpp"
 #include "application/sync_internal.hpp"
 
@@ -31,27 +30,6 @@ void Baseline(Database& db, const std::string& id, const Names& markers, bool sa
     }
 }
 
-namespace
-{
-std::size_t IncomingSessions(Database& db, const Main& main, const Mapping& mapping)
-{
-    auto row = db.Prepare("SELECT revision,state='deleted' AND deleted_by IS NULL FROM sessions WHERE id=?");
-    std::size_t incoming = 0;
-    for (const auto& [id, session] : main.sessions)
-    {
-        if (main.editions.at(session.at("edition_id").get<std::string>()) == mapping.remoteGame)
-        {
-            row.Bind(1, id);
-            if (!row.Step() || (!row.Number(1) && row.Number(0) < session.at("revision").get<std::int64_t>()))
-            {
-                ++incoming;
-            }
-            row.Reset();
-        }
-    }
-    return incoming;
-}
-
 std::size_t IncomingSnapshots(Database& db, const Json& snapshots)
 {
     // 保留策略可能在本轮淘汰部分记录。按筛选后的清单统计会进入本机时间线的新快照。
@@ -63,15 +41,15 @@ std::size_t IncomingSnapshots(Database& db, const Json& snapshots)
     return static_cast<std::size_t>(count.Number(0));
 }
 
-Json Standard(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
-              bool inspect, Diagnosis diagnosis, TransferActivity& activity)
+Json StandardTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
+                    bool inspect, Diagnosis diagnosis, TransferActivity& activity)
 {
     const auto& options = target.at("options");
     const auto& direction = options.at("direction");
     const bool single = !request.tag.empty() || request.progress;
     const bool upload = direction != "download" && !single && request.gameBatch.empty();
     const bool download = direction != "upload" && !request.pushGame;
-    const bool sessions = options.at("scope") != "saves" && !single && !request.pushGame;
+    const bool sessions = request.importWork && options.at("scope") != "saves";
     const bool saves = options.at("scope") != "sessions" && !request.pushGame;
     if (direction == "disabled" || (single && (!download || !saves)) || (request.pushGame && !upload) ||
         (!request.gameBatch.empty() && !download))
@@ -88,7 +66,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     }
     const auto id = target.at("id").get<std::string>();
     Baseline(db, id, store.markers, false);
-    auto catalog = ReadCatalog(store, diagnosis);
+    auto catalog = ReadCatalog(store, diagnosis, request.importWork ? "sessions" : "all");
     if (request.importWork)
     {
         if (!download || !sessions)
@@ -145,9 +123,11 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
     auto& main = catalog.main;
     auto& archive = catalog.archive;
     Json result;
-    const bool changed = Match(db, target, mapping, main, scope, request, upload, result);
-    auto deleted =
-        saves ? MergeRemovals(db, mapping, archive, upload ? &target : nullptr, request.tag) : Json::object();
+    Match(db, target, mapping, main, scope, request, upload, result);
+    if (saves)
+    {
+        MergeRemovals(db, mapping, archive, nullptr, request.tag);
+    }
     if (request.progress)
     {
         return Progress(db, scope, target, request, mapping, archive, revision,
@@ -199,28 +179,13 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         Require(device.Step());
         origin = device.Text(0);
     }
-    const auto editions = sessions ? SessionEditions(db, target, mapping, main) : Editions();
     auto& range = result["range"] = Json::object();
-    if (sessions)
-    {
-        auto& records = range["sessions"];
-        for (const auto& item : editions)
-        {
-            records["editions"].push_back(item.remoteEdition);
-        }
-        records["download"] = download ? IncomingSessions(db, main, mapping) : 0;
-        records["upload"] = 0;
-    }
     if (syncSaves)
     {
         auto& snapshots = range["saves"];
         snapshots["edition_id"] = edition;
         snapshots["upload"] = 0;
         snapshots["expire"] = 0;
-        if (!deleted.empty())
-        {
-            snapshots["delete"] = deleted.size();
-        }
     }
     auto publish = [&](const Mapping& item, const std::string& domain, Json batch)
     {
@@ -273,35 +238,6 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
                 publish(mapping, "game", std::move(batch));
             }
         }
-        for (const auto& item : editions)
-        {
-            Records delta;
-            MergeSessions(main.sessions, LocalSessions(db, item, &target), &delta);
-            auto& count = range.at("sessions").at("upload");
-            count = count.get<std::size_t>() + delta.size();
-            if ((item.remoteEdition == edition && changed) || !delta.empty())
-            {
-                Json batch;
-                batch["sessions"] = delta;
-                publish(item, "sessions", std::move(batch));
-            }
-        }
-        if (saves)
-        {
-            const auto local = LocalSnapshots(db, mapping, target);
-            auto delta = MergeSaves(store, catalog, mapping, objects, local, target.at("keep"));
-            range.at("saves")["upload"] = delta.at("snapshots").size();
-            range.at("saves")["expire"] = delta.at("expired").size();
-            if (!deleted.empty() || !delta.at("snapshots").empty() || !delta.at("expired").empty() ||
-                (changed && !sessions))
-            {
-                if (!deleted.empty())
-                {
-                    delta["deleted"] = std::move(deleted);
-                }
-                publish(mapping, "saves", std::move(delta));
-            }
-        }
     }
     result["transfer"] = store.Counts();
     result["archive"] = syncSaves ? Statistics(archive, edition, request.tag) : Statistics(Archive());
@@ -316,14 +252,7 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         Transaction tx(db);
         storage::Find(db, scope.game, scope.gameRevision);
         save::Guard(db, scope.edition);
-        if (download && sessions)
-        {
-            ImportSessions(db, target, editions, main);
-        }
-        else
-        {
-            Pin(db, target, mapping, main);
-        }
+        Pin(db, target, mapping, main);
         if (download && syncSaves)
         {
             SaveSnapshots(db, mapping, archive, request.tag, id);
@@ -336,105 +265,5 @@ Json Standard(Database& db, const fs::path& file, const Json& target, const Sync
         tx.Commit();
     }
     return result;
-}
-} // namespace
-
-Json StandardTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
-                    bool inspect, Diagnosis diagnosis, TransferActivity& activity)
-{
-    if (inspect || request.preview || request.progress || request.importWork || request.pushGame ||
-        !request.gameBatch.empty() || !request.tag.empty())
-    {
-        return Standard(db, file, target, request, inspect, diagnosis, activity);
-    }
-    // 仅普通同步允许离线排队。本体和单次取回始终需要用户重新选择。
-    const auto id = target.at("id").get<std::string>();
-    const auto scope = save::Load(db, file, request.installation, false);
-    const auto edition = Bind(scope, target, request).remoteEdition;
-    const auto& trigger = target.at("options").at("trigger");
-    const bool automatic = (trigger == "retry" || trigger == "changes") &&
-                           target.at("bindings").contains(scope.edition) && !automation::Delegated() &&
-                           !request.privateRevision && request.remoteGame.empty();
-    std::string ticket;
-    {
-        // 其他入口可能已完成、撤权或重新退避。释放读取游标后才开始传输。
-        auto pending =
-            db.Prepare("SELECT ticket,attempts,automatic AND retry_after<=unixepoch(),remote_edition "
-                       "FROM transfers WHERE remote_id=? AND installation_id=?");
-        pending.Bind(1, id);
-        pending.Bind(2, request.installation);
-        const bool found = pending.Step();
-        if (found)
-        {
-            ticket = pending.Text(0);
-            activity.retries = pending.Number(1) > 0;
-        }
-        if (!request.automaticTicket.empty() && (!automatic || ticket != request.automaticTicket ||
-                                                 !pending.Number(2) || pending.Text(3) != edition))
-        {
-            throw Error(7, "PLAN_CHANGED", "待重试传输已变化");
-        }
-    }
-    const auto pause = [&](const std::string& code)
-    {
-        if (!ticket.empty() && !automation::Delegated() && !request.privateRevision)
-        {
-            // 认证、内容或基线冲突需要人工处理，不能让后台持续访问故障目标。
-            auto update = db.Prepare("UPDATE transfers SET automatic=0,error=?,attempts=attempts+1 "
-                                     "WHERE remote_id=? AND installation_id=?");
-            update.Bind(1, code);
-            update.Bind(2, id);
-            update.Bind(3, request.installation);
-            update.Step();
-        }
-    };
-    try
-    {
-        auto result = Standard(db, file, target, request, false, diagnosis, activity);
-        // 传输期间新建的快照或会话可能尚未发送，只能确认启动时读取的那一批。
-        auto done = db.Prepare("DELETE FROM transfers WHERE remote_id=? AND installation_id=? AND ticket=?");
-        done.Bind(1, id);
-        done.Bind(2, request.installation);
-        done.Bind(3, ticket);
-        done.Step();
-        return result;
-    }
-    catch (const Error& e)
-    {
-        // 助手审批和隐私授权只覆盖当次操作，不得转为所有者的待办。
-        if (e.retryable && request.remoteGame.empty() && !automation::Delegated() && !request.privateRevision)
-        {
-            auto queue = db.Prepare(R"sql(
-                INSERT INTO transfers(remote_id,installation_id,remote_edition,attempts,retry_after,error,automatic,ticket)
-                VALUES(?,?,?,1,unixepoch()+5,?,?,?)
-                ON CONFLICT(remote_id,installation_id) DO UPDATE SET
-                remote_edition=excluded.remote_edition,error=excluded.error,attempts=attempts+1,
-                retry_after=unixepoch()+min(3600,5 << min(10,attempts)),automatic=excluded.automatic,
-                ticket=excluded.ticket
-            )sql");
-            queue.Bind(1, id);
-            queue.Bind(2, request.installation);
-            queue.Bind(3, edition);
-            queue.Bind(4, e.code);
-            queue.Bind(5, automatic);
-            queue.Bind(6, NewId());
-            queue.Step();
-        }
-        else if (!e.retryable)
-        {
-            pause(e.code);
-        }
-        throw;
-    }
-    catch (const Json::exception&)
-    {
-        pause("INVALID_REPOSITORY");
-        throw;
-    }
-    catch (const fs::filesystem_error&)
-    {
-        pause("FILE_ACCESS_FAILED");
-        throw;
-    }
 }
 } // namespace atri::sync

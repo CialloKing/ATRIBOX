@@ -183,7 +183,7 @@ Json Catalog(const CLI::App& app)
             item["read_only"] = item.at("permission") == "read" || name == "privacy.list" ||
                                 name == "database.list" || name == "daemon.status" || name == "rule.export" ||
                                 name == "library.watched" || name == "sync.library-list" ||
-                                name == "agent.plans" || name == "agent.grants" ||
+                                name == "sync.status" || name == "agent.plans" || name == "agent.grants" ||
                                 name == "events.subscribe" || name == "bangumi.status" ||
                                 name == "bangumi.check" || name == "bangumi.preview" || name == "device.list";
             item["preview"] = item.at("input_schema").at("properties").contains("dry_run");

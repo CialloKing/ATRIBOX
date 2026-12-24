@@ -257,11 +257,8 @@ Result<Sync::Json> Sync::ProgressTargets(const std::string& installation) const
                            while (rows.Step())
                            {
                                const auto target = sync::Target(db, rows.Text(0));
-                               auto options = target.at("options");
-                               if (target.at("kind") != "git")
-                               {
-                                   options = sync::RoutePolicy(db, target.at("id"), scope.game, options);
-                               }
+                               const auto options =
+                                   sync::RoutePolicy(db, target.at("id"), scope.game, target.at("options"));
                                const auto direction = options.value("direction", "both");
                                if (direction == "disabled" || direction == "upload" ||
                                    options.value("scope", "both") == "sessions")

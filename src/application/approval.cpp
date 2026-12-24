@@ -172,7 +172,8 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
             }
         }
     }
-    if (op == "game.launch" && !args.contains("installation"))
+    // 已有助手授权和审批仅覆盖单个安装实例，不得扩大到整个档案。
+    if ((op == "game.launch" || op == "sync.run") && !args.contains("installation"))
     {
         Deny();
     }
@@ -280,6 +281,12 @@ void Filter(const Identity& user, const std::string& op, Json& data)
     if (!game.empty() && (op == "sync.run" || op == "sync.download"))
     {
         data.erase("candidates");
+        data.erase("items");
+        data.erase("conflicts");
+        if (!data.contains("archive"))
+        {
+            data["archive"]["snapshots"] = Json::array();
+        }
         auto& archive = data.at("archive");
         auto& list = archive.at("snapshots");
         list.erase(std::remove_if(list.begin(), list.end(),
@@ -457,6 +464,7 @@ Json Approved(const Library& library, const Identity& user, const Request& reque
         SyncRequest sync;
         sync.remote = args.at("remote").get<std::string>();
         sync.installation = args.at("installation").get<std::string>();
+        sync.modules = args.value("modules", "");
         sync.remoteEdition = args.value("remote_edition", "");
         sync.remoteGame = args.value("remote_game", "");
         sync.tag = args.value("id", "");

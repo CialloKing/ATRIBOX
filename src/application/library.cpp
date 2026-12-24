@@ -367,13 +367,12 @@ Result<UnlinkResult> Library::Unlink(const std::string& id, const std::string& i
                       auto counts = db.Prepare(R"sql(
             SELECT (SELECT count(*) FROM launch_presets WHERE installation_id=?1),
                    (SELECT count(*) FROM tracked_programs WHERE installation_id=?1),
-                   (SELECT revision FROM save_rules WHERE installation_id=?1),
-                   (SELECT count(*) FROM transfers WHERE installation_id=?1)
+                   (SELECT revision FROM save_rules WHERE installation_id=?1)
         )sql");
                       counts.Bind(1, installationId);
                       counts.Step();
                       UnlinkResult result(std::move(game), editionId, counts.Number(0), counts.Number(1),
-                                          counts.Number(2), counts.Number(3));
+                                          counts.Number(2), 0);
                       if (!preview)
                       {
                           Detach(db, result.game.id, editionId, installationId);

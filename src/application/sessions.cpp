@@ -128,7 +128,7 @@ void Checkpoint(Database& db, ProcessGroups pending, const Observation& sample, 
         }
         else
         {
-            QueueChange(db, current.edition, "sessions");
+            QueueChange(db, current.edition, "sessions", current.id);
         }
     }
     for (const auto& [edition, processes] : pending)
@@ -288,7 +288,7 @@ Result<Session> ChangeSession(const fs::path& file, const std::string& id, std::
                           edit.Step();
                           if (!remove || remove->propagate)
                           {
-                              QueueChange(db, current.edition_id, "sessions");
+                              QueueChange(db, current.edition_id, "sessions", id);
                           }
                       }
                       auto result = ReadSessions(db, "", id).front();

@@ -328,15 +328,21 @@ CREATE TABLE library_sync (
 ) STRICT;
 CREATE TABLE transfers (
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
-    installation_id TEXT NOT NULL REFERENCES installations(id) ON DELETE CASCADE,
-    remote_edition TEXT NOT NULL,
+    edition_id TEXT NOT NULL REFERENCES editions(id) ON DELETE CASCADE,
+    module TEXT NOT NULL CHECK(module IN ('sessions','saves')),
+    remote_edition TEXT NOT NULL DEFAULT '',
     attempts INTEGER NOT NULL DEFAULT 0,
     retry_after INTEGER NOT NULL DEFAULT 0,
     automatic INTEGER NOT NULL DEFAULT 0 CHECK(automatic IN (0,1)),
-    ticket TEXT NOT NULL,
+    ticket TEXT NOT NULL DEFAULT '',
     error TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY(remote_id,installation_id)
+    dirty TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(dirty)),
+    synced_at INTEGER,
+    incoming INTEGER,
+    fork INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(remote_id,edition_id,module)
 ) STRICT;
+CREATE INDEX transfer_due ON transfers(retry_after) WHERE retry_after>0;
 
 CREATE TABLE transfer_history (
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,

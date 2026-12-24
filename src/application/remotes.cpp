@@ -11,33 +11,37 @@ namespace atri
 {
 using namespace storage;
 
-void storage::QueueChange(Database& db, const std::string& edition, const std::string& domain)
+void storage::QueueChange(Database& db, const std::string& edition, const std::string& domain,
+                          const std::string& record)
 {
     if (automation::Delegated())
     {
         return;
     }
-    // 队列和本机变更一起提交。一个版本只选一个本机实例，导入的记录不会反向触发同步。
-    // 合并后续变化时保留已生效的退避和暂停状态，传输期间到达的新变化使用不同票据。
+    // 待办随记录一起提交。新票据避免清除传输期间的修改，同一条记录反复修改只计一次。
     auto queue = db.Prepare(R"sql(
-        INSERT INTO transfers(remote_id,installation_id,remote_edition,retry_after,automatic,ticket)
-        SELECT r.id,min(i.id),b.remote_edition,unixepoch()+2,1,?3
+        INSERT INTO transfers(remote_id,edition_id,module,remote_edition,retry_after,automatic,ticket,dirty)
+        SELECT r.id,e.id,?2,b.remote_edition,
+               CASE WHEN json_extract(r.options,'$.trigger')='changes' AND coalesce(l.trigger,'inherit')='inherit'
+                    THEN unixepoch()+3 ELSE 0 END,
+               json_extract(r.options,'$.trigger')='changes' AND coalesce(l.trigger,'inherit')='inherit',
+               ?3,json_object(?4,1)
           FROM sync_bindings b JOIN remotes r ON r.id=b.remote_id
-          JOIN local_installations i ON i.edition_id=b.edition_id
-          JOIN editions e ON e.id=i.edition_id JOIN games g ON g.id=e.game_id
+          JOIN editions e ON e.id=b.edition_id JOIN games g ON g.id=e.game_id
           LEFT JOIN sync_routes l ON l.remote_id=r.id AND l.game_id=g.id
-         WHERE e.id=?1 AND g.hidden=0 AND g.deleted_at IS NULL AND r.kind<>'git'
-           AND (l.remote_id IS NULL OR (l.direction IN ('both','upload')
-                AND l.scope IN ('both',?2) AND l.trigger='inherit'))
-           AND json_extract(r.options,'$.trigger')='changes'
+         WHERE e.id=?1 AND g.hidden=0 AND g.deleted_at IS NULL
+           AND (l.remote_id IS NULL OR (l.direction IN ('both','upload') AND l.scope IN ('both',?2)))
            AND json_extract(r.options,'$.direction') IN ('both','upload')
            AND json_extract(r.options,'$.scope') IN ('both',?2)
-         GROUP BY r.id,b.remote_edition
-        ON CONFLICT(remote_id,installation_id) DO UPDATE SET ticket=excluded.ticket
+        ON CONFLICT(remote_id,edition_id,module) DO UPDATE SET ticket=excluded.ticket,
+          dirty=json_patch(dirty,excluded.dirty),
+          automatic=CASE WHEN error='' THEN excluded.automatic ELSE automatic END,
+          retry_after=CASE WHEN error='' THEN excluded.retry_after ELSE retry_after END
     )sql");
     queue.Bind(1, edition);
     queue.Bind(2, domain);
     queue.Bind(3, NewId());
+    queue.Bind(4, record);
     queue.Step();
 }
 
@@ -100,11 +104,6 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     result["options"] = Sync::Json::parse(row.Text(5));
     auto& options = result.at("options");
     const bool git = row.Text(1) == "git";
-    // 既有明文 Git 目标的配置是空对象。其他目标缺失加密设置时不得自动回退到明文。
-    if (git && options.is_object() && options.empty())
-    {
-        options["encrypt"] = "none";
-    }
     const bool hasKey = options.contains("key_file");
     if (!options.contains("encrypt") || !options.at("encrypt").is_string() ||
         !ValidEncryption(options.at("encrypt"), git) || hasKey != (options.at("encrypt") != "none") ||
@@ -113,11 +112,7 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     {
         throw Error(11, "INVALID_REMOTE", "目标加密设置无效");
     }
-    if (!git)
-    {
-        options["trigger"] = options.value("trigger", "normal");
-        CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
-    }
+    CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
     result["policy_state"] = PolicyState(row.Text(0), row.Number(4), options);
     if (!internal)
     {
@@ -125,14 +120,18 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
         result["options"].erase("credential");
     }
     result["pending"] = Sync::Json::array();
-    auto queued = db.Prepare(
-        "SELECT installation_id,attempts,retry_after,error,automatic FROM transfers WHERE remote_id=? "
-        "AND installation_id IN (SELECT id FROM local_installations) AND installation_id NOT IN private_ids");
+    auto queued = db.Prepare(R"sql(
+        SELECT t.edition_id,attempts,retry_after,error,automatic,module,g.id
+        FROM transfers t JOIN editions e ON e.id=t.edition_id JOIN games g ON g.id=e.game_id
+        WHERE t.remote_id=? AND t.retry_after>0 AND g.hidden=0 AND g.deleted_at IS NULL
+    )sql");
     queued.Bind(1, row.Text(0));
     while (queued.Step())
     {
         Sync::Json item;
-        item["installation_id"] = queued.Text(0);
+        item["edition_id"] = queued.Text(0);
+        item["module"] = queued.Text(5);
+        item["game_id"] = queued.Text(6);
         item["attempts"] = queued.Number(1);
         item["retry_after"] = queued.Number(2);
         item["error"] = queued.Text(3);
@@ -155,12 +154,11 @@ std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>
                                     const SyncRequest& request, bool automatic)
 {
     auto rows = db.Prepare(R"sql(
-        SELECT r.name,t.installation_id,t.remote_edition,r.id,r.keep,r.options,t.ticket,g.id
+        SELECT r.name,t.edition_id,t.module,r.id,r.keep,r.options,t.ticket,g.id,t.remote_edition
         FROM transfers t JOIN remotes r ON r.id=t.remote_id
-        JOIN local_installations i ON i.id=t.installation_id
-        JOIN editions e ON e.id=i.edition_id JOIN games g ON g.id=e.game_id
-        WHERE t.retry_after<=unixepoch() AND (NOT ? OR t.automatic=1)
-          AND g.hidden=0 AND g.deleted_at IS NULL ORDER BY t.retry_after
+        JOIN editions e ON e.id=t.edition_id JOIN games g ON g.id=e.game_id
+        WHERE t.retry_after>0 AND t.retry_after<=unixepoch() AND (NOT ? OR t.automatic=1)
+          AND g.hidden=0 AND g.deleted_at IS NULL ORDER BY r.name,t.retry_after
     )sql");
     rows.Bind(1, automatic);
     std::vector<SyncRequest> pending;
@@ -170,31 +168,24 @@ std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>
         {
             continue;
         }
-        const auto options = Json::parse(rows.Text(5), nullptr, false);
-        if (!options.is_object() || !options.contains("direction") || !options.contains("scope") ||
-            !options.contains("trigger"))
-        {
-            continue;
-        }
+        const auto options = Json::parse(rows.Text(5));
         const auto route = RoutePolicy(db, rows.Text(3), rows.Text(7), options);
         if (route.at("direction") == "disabled" ||
+            (route.at("scope") != "both" && route.at("scope") != rows.Text(2)) ||
             (automatic && (route.at("trigger") != "retry" && route.at("trigger") != "changes")) ||
             (names.empty() && route.at("trigger") == "manual"))
         {
             continue;
         }
-        auto next = request;
-        next.expectedTarget = rows.Text(3);
-        next.expectedRoute = route.dump();
-        next.expectedPolicy = PolicyState(next.expectedTarget, rows.Number(4), options);
-        next.remote = rows.Text(0);
-        next.installation = rows.Text(1);
-        next.remoteEdition = rows.Text(2);
-        if (automatic)
+        if (pending.empty() || pending.back().remote != rows.Text(0))
         {
-            next.automaticTicket = rows.Text(6);
+            auto& next = pending.emplace_back(request);
+            next.expectedTarget = rows.Text(3);
+            next.expectedPolicy = PolicyState(next.expectedTarget, rows.Number(4), options);
+            next.remote = rows.Text(0);
+            next.automatic = automatic;
         }
-        pending.push_back(std::move(next));
+        pending.back().tickets.emplace(rows.Text(1) + "/" + rows.Text(2), rows.Text(6));
     }
     return pending;
 }
@@ -279,10 +270,6 @@ Result<Sync::Json> Sync::Configure(const std::string& name, const RemotePolicy& 
         {
             Transaction tx(db);
             const auto target = sync::Target(db, name, true);
-            if (target.at("kind") == "git")
-            {
-                throw Error(2, "UNSUPPORTED_OPERATION", "此策略仅适用于标准存储目标");
-            }
             const auto id = target.at("id").get<std::string>();
             save::ScopeLock lock(file_, "remote-" + id);
             if (!policy.expectedPolicy.empty() && target.at("policy_state") != policy.expectedPolicy)

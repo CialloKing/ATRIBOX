@@ -65,6 +65,14 @@ struct SyncRequest
 {
     std::string remote;
     std::string installation;
+    std::string modules;
+    std::string selection;
+    std::vector<std::string> games;
+    std::string collection;
+    std::string edition;
+    std::string event;
+    std::map<std::string, std::string> tickets;
+    bool automatic = false;
     std::string remoteEdition;
     std::string remoteGame;
     std::string mergeSource;
@@ -84,8 +92,6 @@ struct SyncRequest
     std::string expectedTarget;
     std::string expectedPolicy;
     // 后台在目标锁内复核队列，避免重放已由其他入口完成的任务。
-    std::string automaticTicket;
-    std::string expectedRoute;
     std::int64_t privateRevision = 0;
     std::vector<std::string> exclude;
     std::filesystem::path output;
@@ -102,6 +108,7 @@ class Sync
                                         const std::filesystem::path& recovery,
                                         const std::filesystem::path& source, bool confirmed);
     ATRIBOX_API Result<Json> List() const;
+    ATRIBOX_API Result<Json> Status(const std::string& remote = "") const;
     ATRIBOX_API Result<Json> ProgressTargets(const std::string& installation) const;
     ATRIBOX_API Result<Json> Configure(const std::string& name, const RemotePolicy& policy,
                                        bool confirmed) const;

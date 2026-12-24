@@ -205,9 +205,13 @@ bool KeyMaterial(std::string_view bytes)
     return bytes.starts_with(envelope) || bytes.starts_with(rescue);
 }
 
-Cipher::Cipher(const Json& options) : policy_(options.at("encrypt"))
+Cipher::Cipher(const Json& options, const std::string& modules) : policy_(options.at("encrypt"))
 {
     Ready();
+    if ((modules == "sessions" && policy_ == "saves") || (modules == "saves" && policy_ == "sessions"))
+    {
+        policy_ = "none";
+    }
     if (policy_ != "none")
     {
         key_ = Unlock(FromUtf8(options.at("key_file")), options.at("credential"));

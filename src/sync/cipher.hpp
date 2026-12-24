@@ -8,7 +8,7 @@ Error UnlockError(int status, const char* code, const char* reason);
 class Cipher
 {
   public:
-    explicit Cipher(const Json& options);
+    explicit Cipher(const Json& options, const std::string& modules = "both");
     ~Cipher();
     Cipher(const Cipher&) = delete;
     Cipher& operator=(const Cipher&) = delete;

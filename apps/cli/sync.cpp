@@ -55,6 +55,10 @@ struct SyncOptions
     Json Run(const Library& library, const std::string& action) const
     {
         const Sync service(library.File());
+        if (action == "status")
+        {
+            return Unwrap(service.Status(request.remote));
+        }
         if (action == "inspect")
         {
             return Unwrap(service.Inspect(request.remote));
@@ -114,8 +118,8 @@ void RegisterSync(CLI::App& app, Command& command)
     auto& o = args->options;
     auto* list = group->add_subcommand("list", "列出本地同步目标、版本关联及待重试传输");
     auto* add = group->add_subcommand("add", "登记独立的私人同步目标");
-    auto* configure = group->add_subcommand("configure", "调整标准存储目标的同步策略，保留版本关联");
-    auto* route = group->add_subcommand("route", "按作品或分类预览并限制标准目标的会话和存档同步");
+    auto* configure = group->add_subcommand("configure", "调整同步目标的同步策略，保留版本关联");
+    auto* route = group->add_subcommand("route", "按作品或分类预览并限制目标的会话和存档同步");
     route->add_option("--game", args->route.games, "本机作品 ID，可重复");
     route->add_option("--collection", args->route.collection, "本机分类 ID 或 favorites，按确认时的成员设置");
     route->add_option("--exclude", args->route.exclude, "此次跳过的作品 ID，可重复");
@@ -195,7 +199,8 @@ void RegisterSync(CLI::App& app, Command& command)
     clean->add_option("--remote-edition", request.remoteEdition, "远端版本 ID")->required();
     clean->add_option("--keep", request.keep, "仅本次调整自动快照保留数")->check(CLI::Range(1, 10000));
     clean->add_option("--sync-state", request.expectedState, "确认清理时必须指定本次预览返回的 sync_state");
-    auto* run = sync->add_subcommand("run", "按作品同步会话，按版本同步快照");
+    auto* status = sync->add_subcommand("status", "离线查看各目标的游戏时间、存档及身份关联状态");
+    auto* run = sync->add_subcommand("run", "按目标批量同步游戏时间或存档");
     run->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
     auto* load = sync->add_subcommand("import", "将远端作品、版本和会话导入本机，不下载程序或存档");
@@ -206,6 +211,15 @@ void RegisterSync(CLI::App& app, Command& command)
     auto* undo = sync->add_subcommand("unmerge", "撤销指定的 Git 作品合并记录");
     undo->add_option("--merge-id", request.undoMerge)->required();
     auto* batch = sync->add_subcommand("batch", "依次同步指定目标，失败互不影响");
+    for (auto* sub : {run, batch})
+    {
+        sub->add_option("--modules,--scope", request.modules,
+                        "sessions 游戏时间、saves 存档或 both，默认采用目标策略");
+        sub->add_option("--selection", request.selection, "all 全部、unlinked 未同步或 changed 已修改");
+        sub->add_option("--game", request.games, "指定作品 ID，可重复");
+        sub->add_option("--collection", request.collection, "本机分类 ID 或 favorites");
+        sub->add_option("--edition", request.edition, "指定本机版本 ID");
+    }
     auto* retry = sync->add_subcommand("retry", "重试已到期的普通同步任务");
     auto* push = sync->add_subcommand("push-game", "上传已确认存档规则的安装目录，不适用于 Git");
     push->add_option("--exclude", request.exclude, "附加排除规则，可重复");
@@ -234,14 +248,15 @@ void RegisterSync(CLI::App& app, Command& command)
         }
         else
         {
-            sub->add_option("--remote", request.remote, "目标名称")->required(sub->get_name() != "progress");
+            sub->add_option("--remote", request.remote, "目标名称")
+                ->required(sub != status && sub->get_name() != "progress");
         }
-        if (sub != inspect && sub != libraryList)
+        if (sub != status && sub != inspect && sub != libraryList)
         {
             if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load && sub != clean &&
                 sub != library)
             {
-                sub->add_option("--installation", request.installation)->required();
+                sub->add_option("--installation", request.installation)->required(sub != run && sub != batch);
                 if (sub != batch && sub->get_name() != "progress" && sub->get_name() != "restore-game")
                 {
                     sub->add_option("--remote-edition", request.remoteEdition, "另一设备创建的远端版本 ID");

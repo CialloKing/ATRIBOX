@@ -100,8 +100,8 @@ void StoreLimits(Database& db, const std::string& remote, const Json& item)
     write.Step();
     // 撤销此作品所有安装实例的自动任务，避免放宽设置后重放原先的传输。
     auto pause = db.Prepare(R"sql(
-        UPDATE transfers SET automatic=0 WHERE remote_id=? AND installation_id IN
-        (SELECT i.id FROM installations i JOIN editions e ON i.edition_id=e.id WHERE e.game_id=?)
+        UPDATE transfers SET automatic=0 WHERE remote_id=? AND edition_id IN
+        (SELECT id FROM editions WHERE game_id=?)
     )sql");
     pause.Bind(1, remote);
     pause.Bind(2, game);
@@ -137,10 +137,6 @@ Result<Sync::Json> Sync::Route(const RouteChange& request) const
                                        request.scope.empty() ? "both" : request.scope, "normal");
                            Transaction tx(db, mode);
                            const auto target = Target(db, request.remote);
-                           if (target.at("kind") == "git")
-                           {
-                               throw Error(2, "UNSUPPORTED_OPERATION", "作品同步策略仅适用于标准存储目标");
-                           }
                            const auto id = target.at("id").get<std::string>();
                            const auto& options = target.at("options");
                            Json result;

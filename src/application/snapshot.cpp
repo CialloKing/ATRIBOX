@@ -244,7 +244,7 @@ Result<Saves::Json> Saves::Backup(const std::string& installation, const std::st
                      auto result = Record(db, scope, files, automatic ? "automatic" : "manual", name);
                      if (!result.at("unchanged"))
                      {
-                         storage::QueueChange(db, scope.edition, "saves");
+                         storage::QueueChange(db, scope.edition, "saves", result.at("id"));
                      }
                      tx.Commit();
                      return result;
@@ -346,7 +346,7 @@ Result<Saves::Json> Saves::Edit(const std::string& snapshot, std::int64_t revisi
                      edit.Step();
                      if (newlyLocked)
                      {
-                         storage::QueueChange(db, item.at("edition_id"), "saves");
+                         storage::QueueChange(db, item.at("edition_id"), "saves", snapshot);
                      }
                      auto result = Snapshot(db, snapshot);
                      tx.Commit();
@@ -417,7 +417,7 @@ Result<Saves::Json> Saves::Remove(const std::string& snapshot, std::int64_t revi
                 remove.Step();
                 if (request.propagate)
                 {
-                    storage::QueueChange(db, edition, "saves");
+                    storage::QueueChange(db, edition, "saves", snapshot);
                 }
             }
             tx.Commit();

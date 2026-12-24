@@ -110,6 +110,8 @@ add_library(atribox-core SHARED
     src/application/sources/hikarinagi.cpp
     src/application/store.cpp
     src/application/sync.cpp
+    src/application/sync_records.cpp
+    src/application/sync_selection.cpp
     src/application/progress.cpp
     src/application/standard.cpp
     src/application/library_sync.cpp

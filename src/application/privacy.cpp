@@ -170,7 +170,7 @@ Result<Sync::Json> Privacy(const std::filesystem::path& file, const PrivacyReque
                 if (hide)
                 {
                     db.Execute("UPDATE privacy SET generation=generation+1");
-                    db.Execute("UPDATE transfers SET automatic=0 WHERE installation_id IN private_ids");
+                    db.Execute("UPDATE transfers SET automatic=0 WHERE edition_id IN private_ids");
                     auto revoke =
                         db.Prepare("UPDATE grants SET revoked=1 WHERE json_extract(scope,'$.game')=?");
                     revoke.Bind(1, game.id);

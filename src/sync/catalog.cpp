@@ -180,7 +180,7 @@ void ReadGame(TransferStore& store, Catalog& catalog, const std::string& marker,
 }
 } // namespace
 
-Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis)
+Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis, const std::string& modules)
 {
     Catalog catalog;
     Index failures;
@@ -201,6 +201,12 @@ Catalog ReadCatalog(TransferStore& store, Diagnosis diagnosis)
                 release.at("game_id") == game && release.at("edition_id") == edition);
         AddIdentity(catalog.main, identity);
         AddIdentity(catalog.main, release);
+        // 标准存储把身份放在不可变批次头中，其他模块只取身份，不读取内容块或执行保留策略。
+        if (modules != "all" &&
+            (batch.at("type") == "game" || (modules != "both" && batch.at("type") != modules)))
+        {
+            continue;
+        }
         if (batch.at("type") == "sessions")
         {
             Require(batch.at("sessions").is_object());

@@ -163,16 +163,6 @@ void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& m
 namespace
 {
 using namespace sync;
-Main ReadGitMain(const Repository& git, const Index& refs, const Cipher& cipher, TransferActivity& activity)
-{
-    auto main = ReadMain(git, refs, cipher);
-    for (const auto& [id, identity] : main.identities)
-    {
-        activity.games.insert(id);
-    }
-    return main;
-}
-
 Json Transfer(Database& db, const fs::path& file, const Repository& git, const Cipher& cipher,
               const Json& target, const SyncRequest& request, TransferActivity& activity)
 {
@@ -182,9 +172,12 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const C
     const auto tag = request.tag.empty() || request.progress ? "" : Tag(mapping.remoteEdition, request.tag);
     const auto refs = git.Fetch(tag);
     const auto state = request.progress ? "" : ReviewState(db, scope, target, request, refs);
-    auto main = ReadGitMain(git, refs, cipher, activity);
+    auto main = ReadMain(git, refs, cipher, "saves");
+    activity.games.insert(mapping.game);
     const auto pinned = target.at("repository_id").get<std::string>();
-    if (!pinned.empty() && (main.repository != pinned || (tag.empty() && !refs.contains(savesRef))))
+    if (!pinned.empty() &&
+        (main.repository != pinned ||
+         (tag.empty() && main.header.value("saves_initialized", false) && !refs.contains(savesRef))))
     {
         throw Error(7, "REPOSITORY_CHANGED", "目标身份变化或数据分支丢失，已停止同步");
     }
@@ -194,10 +187,8 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const C
     }
     GitSaves saves(git, cipher, main.repository, Index());
     Json result;
-    Match(db, target, mapping, main, scope, request, tag.empty() && !request.progress, result);
-    Editions editions;
+    Match(db, target, mapping, main, scope, request, false, result);
     Archive archive;
-    Index changes;
     const save::Objects objects(file);
     if (request.progress)
     {
@@ -232,39 +223,7 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const C
         entry["locked"] = true;
         entry["conflict"] = false;
     }
-    else
-    {
-        archive = ReadArchive(saves, refs, main);
-        Records local;
-        {
-            Transaction read(db, Access::Read);
-            editions = SessionEditions(db, target, mapping, main);
-            for (const auto& item : editions)
-            {
-                MergeSessions(main.sessions, LocalSessions(db, item, &target));
-            }
-            MergeRemovals(db, mapping, archive, &target, "");
-            main.deleted = archive.deleted;
-            local = LocalSnapshots(db, mapping, target);
-            read.Commit();
-        }
-        MergeSnapshots(
-            [&](const std::string& id, const Json& item)
-            {
-                AddTree(archive, saves, id, StoreTree(saves, objects, item));
-            },
-            mapping, local, archive, target.at("keep"));
-        WriteMain(git, refs, main, cipher, changes);
-        WriteArchive(saves, refs, main, archive, Names{mapping.remoteEdition}, changes);
-    }
     result["changes"] = Json::array();
-    for (const auto& [ref, id] : changes)
-    {
-        Json entry;
-        entry["ref"] = ref;
-        entry["action"] = id.empty() ? "remove" : refs.contains(ref) ? "update" : "create";
-        result["changes"].push_back(entry);
-    }
     result["archive"] = VisibleArchive(db, Statistics(archive), mapping.remoteEdition);
     SessionSummary(main, mapping, result, tag.empty());
     if (request.preview)
@@ -274,19 +233,11 @@ Json Transfer(Database& db, const fs::path& file, const Repository& git, const C
     }
     Download(saves, objects, mapping, archive, request.tag);
     storage::Find(db, scope.game, scope.gameRevision);
-    result["publication"] = tag.empty() ? git.Publish(refs, changes) : "download";
-    // 网络操作期间不占用写事务。提交时再次合并本机新修订，不能覆盖刚刚修正的会话。
+    result["publication"] = "download";
     Transaction tx(db);
     storage::Find(db, scope.game, scope.gameRevision);
     save::Guard(db, scope.edition);
-    if (tag.empty())
-    {
-        ImportSessions(db, target, editions, main);
-    }
-    else
-    {
-        Pin(db, target, mapping, main);
-    }
+    Pin(db, target, mapping, main);
     SaveSnapshots(db, mapping, archive, request.tag, target.at("id"));
     RecordSnapshotSync(db, target.at("id"), mapping.remoteEdition, archive, request.tag);
     tx.Commit();
@@ -445,45 +396,6 @@ Json CleanHistory(Database& db, const GitSaves& saves, const Json& target, const
     return result;
 }
 
-Json ForwardSources(Database& db, const save::Scope& scope, const Json& target)
-{
-    // 只读取本机已有绑定的来源策略，不联系其他目标，也不向目的地传递这些本机标识。
-    auto rows = db.Prepare(R"sql(
-        SELECT b.edition_id,r.id,r.kind,r.options
-          FROM sync_bindings b JOIN remotes r ON b.remote_id=r.id
-          JOIN editions e ON b.edition_id=e.id JOIN games g ON e.game_id=g.id
-         WHERE g.id=?1 AND r.id<>?2 AND (r.kind='git' OR json_extract(r.options,'$.direction') IN ('both','download'))
-           AND (g.hidden=0 OR EXISTS(SELECT 1 FROM private_sync WHERE game_id=g.id AND remote_id=r.id))
-           AND ((?3 AND (r.kind='git' OR json_extract(r.options,'$.scope') IN ('both','sessions'))
-                 AND EXISTS(SELECT 1 FROM sessions WHERE edition_id=b.edition_id AND source_remote=r.id))
-             OR (?4 AND (r.kind='git' OR json_extract(r.options,'$.scope') IN ('both','saves'))
-                 AND b.edition_id=?5 AND (
-                    EXISTS(SELECT 1 FROM snapshots WHERE edition_id=b.edition_id AND source_remote=r.id)
-                 OR EXISTS(SELECT 1 FROM snapshot_removals WHERE edition_id=b.edition_id AND source_remote=r.id))))
-    )sql");
-    const auto types = target.at("options").value("scope", "both");
-    rows.Bind(1, scope.game);
-    rows.Bind(2, target.at("id").get<std::string>());
-    rows.Bind(3, types != "saves");
-    rows.Bind(4, types != "sessions");
-    rows.Bind(5, scope.edition);
-    auto result = Json::object();
-    while (rows.Step())
-    {
-        if (rows.Text(2) == "git")
-        {
-            result[rows.Text(0)][rows.Text(1)] = "both";
-            continue;
-        }
-        const auto policy = RoutePolicy(db, rows.Text(1), scope.game, Json::parse(rows.Text(3)));
-        if (policy.at("direction") == "download" || policy.at("direction") == "both")
-        {
-            result[rows.Text(0)][rows.Text(1)] = policy.at("scope");
-        }
-    }
-    return result;
-}
-
 Json GitTarget(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
                bool inspect, bool merge, Diagnosis diagnosis, TransferActivity& activity)
 {
@@ -493,12 +405,28 @@ Json GitTarget(Database& db, const fs::path& file, const Json& target, const Syn
         throw Error(2, "UNSUPPORTED_OPERATION", "该目标不支持此操作");
     }
     const auto cache = Below(fs::canonical(file).parent_path(), "git/" + id);
-    const Cipher cipher(target.at("options"));
+    const auto& options = target.at("options");
+    const bool readOnly = options.at("direction") == "download";
+    if (options.at("direction") == "disabled" || ((merge || request.clean) && readOnly) ||
+        ((!request.tag.empty() || request.progress || request.importWork) &&
+         options.at("direction") == "upload") ||
+        ((request.clean || !request.tag.empty() || request.progress) && options.at("scope") == "sessions") ||
+        (request.importWork && options.at("scope") == "saves"))
+    {
+        throw Error(5, "ROUTE_DENIED", "目标策略不允许此次操作");
+    }
+    const bool timeOnly = request.importWork || (inspect && options.at("scope") == "sessions");
+    const std::string modules = timeOnly ? "sessions" : inspect || merge || request.clean ? "both" : "saves";
+    const Cipher cipher(options, modules);
     Repository git(cache, target.at("url"));
     if (inspect || merge || request.importWork || request.clean)
     {
-        const auto refs = git.Fetch("", merge || request.importWork || diagnosis == Diagnosis::Identity);
-        auto main = ReadGitMain(git, refs, cipher, activity);
+        const auto refs = git.Fetch("", merge || timeOnly || diagnosis == Diagnosis::Identity);
+        auto main = ReadMain(git, refs, cipher, modules);
+        for (const auto& [game, identity] : main.identities)
+        {
+            activity.games.insert(game);
+        }
         GitSaves saves(git, cipher, main.repository, Index());
         if (target.at("repository_id") != "" && target.at("repository_id") != main.repository)
         {
@@ -518,7 +446,7 @@ Json GitTarget(Database& db, const fs::path& file, const Json& target, const Syn
         {
             return ImportWork(db, target, main, request);
         }
-        auto archive = ReadArchive(saves, refs, main, diagnosis);
+        auto archive = timeOnly ? Archive() : ReadArchive(saves, refs, main, diagnosis);
         auto result = Statistics(archive);
         result["repository_id"] = main.repository;
         DescribeIdentities(main, result);
@@ -528,15 +456,24 @@ Json GitTarget(Database& db, const fs::path& file, const Json& target, const Syn
         }
         if (diagnosis != Diagnosis::None)
         {
-            if (main.header.value("saves_initialized", false) && !refs.contains(savesRef))
+            if (!timeOnly && main.header.value("saves_initialized", false) && !refs.contains(savesRef))
             {
                 auto& item = result["anomalies"].emplace_back();
                 item["reason"] = "SAVES_INDEX_MISSING";
             }
             return result;
         }
-        result["reachable_bytes"] = git.Reachable(refs);
-        result["scopes"] = GitScopes(git, refs, main, archive, &result["game_storage"]);
+        auto visible = refs;
+        if (timeOnly)
+        {
+            std::erase_if(visible,
+                          [](const auto& entry)
+                          {
+                              return entry.first != mainRef;
+                          });
+        }
+        result["reachable_bytes"] = git.Reachable(visible);
+        result["scopes"] = GitScopes(git, visible, main, archive, &result["game_storage"]);
         result["cache_bytes"] = CacheBytes(cache);
         result["remote_physical_bytes"] = nullptr;
         if (request.clean)
@@ -590,7 +527,16 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                 {
                     throw Error(7, "REMOTE_CHANGED", "目标配置已变化，请重试", true);
                 }
-                std::optional<save::Scope> outbound;
+                if (!inspect && !merge && !request.clean && !request.importWork &&
+                    request.gameBatch.empty() && !request.pushGame && request.tag.empty() &&
+                    !request.progress)
+                {
+                    return TrackTransfer(db, target, !request.preview,
+                                         [&](TransferActivity& activity)
+                                         {
+                                             return SyncRecords(db, file, target, request, activity);
+                                         });
+                }
                 std::string localGame;
                 // 在任何远端访问前复核安装实例和授权。混合目标的全库检查会暴露历史快照。
                 {
@@ -633,14 +579,10 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                         {
                             throw Error(5, "PERMISSION_DENIED", "隐私同步需要独立授权");
                         }
-                        if (!request.pushGame && target.at("kind") != "git")
+                        if (!request.pushGame)
                         {
                             // 目标锁同时保护作品的授权。单份取回、启动前检查和后台重试都走此处。
                             const auto route = RoutePolicy(db, id, scope.game, target.at("options"));
-                            if (!request.expectedRoute.empty() && request.expectedRoute != route.dump())
-                            {
-                                throw Error(7, "PLAN_CHANGED", "作品同步策略已变化，请重新预览");
-                            }
                             if (route.at("direction") == "disabled")
                             {
                                 throw Error(5, "ROUTE_DENIED", "此作品的同步范围与目标授权没有交集或已停用");
@@ -658,34 +600,6 @@ Result<Json> AccessTarget(const fs::path& file, const SyncRequest& request, bool
                             {
                                 throw Error(7, "BINDING_REQUIRED", "请先在同步目标中确认版本关联");
                             }
-                        }
-                        else if (request.tag.empty() && !request.pushGame)
-                        {
-                            const auto direction = target.at("options").value("direction", "both");
-                            if (direction == "both" || direction == "upload")
-                            {
-                                outbound = scope;
-                            }
-                        }
-                    }
-                }
-                std::map<std::string, save::ScopeLock> sourceLocks;
-                if (outbound)
-                {
-                    const auto& sources = target["sources"] = ForwardSources(db, *outbound, target);
-                    if (!request.preview && !sources.empty())
-                    {
-                        // 锁定后重新读取，避免配置变更或解绑与发布交错。来源锁不等待其他目标。
-                        for (const auto& edition : sources)
-                        {
-                            for (const auto& [source, type] : edition.items())
-                            {
-                                sourceLocks.try_emplace(source, file, "remote-" + source);
-                            }
-                        }
-                        if (ForwardSources(db, *outbound, target) != sources)
-                        {
-                            throw Error(7, "PLAN_CHANGED", "转发来源或授权已变化，请重新预览");
                         }
                     }
                 }
