@@ -128,7 +128,8 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
     }
     // 已匹配作品可以补登记远端的其他版本，版本精确操作和队列永远不扩展。
     Names extra;
-    if (request.edition.empty() && request.tickets.empty() && request.selection != "changed")
+    if (!request.checkOnly && request.installation.empty() && request.edition.empty() &&
+        request.tickets.empty() && request.selection != "changed")
     {
         for (const auto& item : items)
         {
@@ -217,6 +218,12 @@ void Apply(Database& db, const Json& target, const SyncRequest& request, const S
     const auto id = target.at("id").get<std::string>();
     Transaction tx(db);
     CheckLocal(db, items);
+    if (request.checkOnly)
+    {
+        Finish(db, target, items, request);
+        tx.Commit();
+        return;
+    }
     Names created;
     for (const auto& item : items)
     {
@@ -264,9 +271,10 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
     const auto id = target.at("id").get<std::string>();
     const auto& options = target.at("options");
     const auto profile = fs::canonical(file).parent_path();
-    const bool discover =
-        request.selection == "all" && (request.event.empty() || request.event == "startup") &&
-        request.modules != "saves" && options.at("scope") != "saves" && options.at("direction") != "upload";
+    const bool discover = !request.checkOnly && request.selection == "all" &&
+                          (request.event.empty() || request.event == "startup") &&
+                          request.modules != "saves" && options.at("scope") != "saves" &&
+                          options.at("direction") != "upload";
     bool sessions = discover, saves = false;
     for (const auto& item : items)
     {
@@ -357,6 +365,16 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         Require(row.Step());
         device = row.Text(0);
     }
+    for (auto conflict : result.at("conflicts"))
+    {
+        const auto code = conflict.at("error");
+        conflict["ok"] = false;
+        conflict["error"] = Json::object();
+        conflict["error"]["code"] = code;
+        conflict["error"]["exit_code"] = 7;
+        conflict["error"]["retryable"] = false;
+        result["items"].push_back(std::move(conflict));
+    }
     Names saveUploads, failed;
     bool sessionUpload = false, initialized = false;
     for (auto& item : items)
@@ -370,6 +388,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         info["scope"] = item.Modules();
         info["trigger"] = item.trigger;
         info["direction"] = item.upload ? item.download ? "both" : "upload" : "download";
+        info["ok"] = item.error.empty();
         if (!item.error.empty())
         {
             info["error"] = item.error;
@@ -377,6 +396,10 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
             {
                 result["conflicts"].push_back(info);
             }
+            info["error"] = Json::object();
+            info["error"]["code"] = item.error;
+            info["error"]["retryable"] = false;
+            info["error"]["exit_code"] = item.error == "IDENTITY_CONFIRMATION_REQUIRED" ? 6 : 7;
             continue;
         }
         activity.games.insert(mapping.game);
@@ -432,7 +455,12 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
             }
             counts["upload"] = delta.size();
             counts["download"] = incoming.size();
-            info["sessions"] = records[edition].size() + delta.size();
+            info["sessions"] = records[edition].size() +
+                               std::ranges::count_if(delta,
+                                                     [&](const auto& change)
+                                                     {
+                                                         return !records[edition].contains(change.first);
+                                                     });
         }
         if (item.saves)
         {
@@ -441,7 +469,8 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
             counts["expire"] = 0;
             counts["upload"] = 0;
             auto deleted = MergeRemovals(db, mapping, archive, item.upload ? &target : nullptr, "");
-            if (item.download && request.event != "startup" && !request.preview && store)
+            if (item.download && !request.checkOnly && request.event != "startup" && !request.preview &&
+                store)
             {
                 ImportFiles(*store, catalog, mapping, *objects, "");
             }
@@ -488,7 +517,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
                     }
                 }
             }
-            if (item.download && request.event != "startup" && !request.preview && git)
+            if (item.download && !request.checkOnly && request.event != "startup" && !request.preview && git)
             {
                 Download(*gitSaves, *objects, mapping, archive, "");
             }
@@ -501,7 +530,15 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
                                                });
         }
     }
-    result["failed"] = result.at("conflicts").size();
+    // 预览成功列出待核对项，执行结果再按通用批量协议报告部分成功。
+    if (!request.preview)
+    {
+        result["failed"] = result.at("items").size() + std::ranges::count_if(items,
+                                                                             [](const Selection& item)
+                                                                             {
+                                                                                 return !item.error.empty();
+                                                                             });
+    }
     if (git && (sessionUpload || !saveUploads.empty()))
     {
         if (!saveUploads.empty())

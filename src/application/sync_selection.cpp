@@ -161,6 +161,14 @@ SelectionList Select(Database& db, Json& target, const SyncRequest& request,
         item.upload = route.at("direction") == "both" || route.at("direction") == "upload";
         item.download = route.at("direction") == "both" || route.at("direction") == "download";
         item.trigger = route.at("trigger");
+        if (request.checkOnly)
+        {
+            if (!target.at("bindings").contains(edition))
+            {
+                continue;
+            }
+            item.upload = false;
+        }
         if (!request.event.empty())
         {
             if (item.trigger != "changes" || !target.at("bindings").contains(edition))
@@ -331,20 +339,32 @@ void Finish(Database& db, const Json& target, const SelectionList& items, const 
         for (const auto& [module, ticket] : item.tickets)
         {
             const auto code = item.error.empty() && failure ? failure->code : item.error;
-            if (request.event == "startup" && module == "saves" && code.empty())
+            if ((request.checkOnly || (request.event == "startup" && module == "saves")) && code.empty())
             {
-                if (item.result.contains("range") && item.result.at("range").contains("saves"))
+                if (item.result.contains("range") && item.result.at("range").contains(module))
                 {
                     auto pending =
                         db.Prepare("INSERT INTO transfers(remote_id,edition_id,module,incoming,fork) "
-                                   "VALUES(?,?,'saves',?,?) ON CONFLICT(remote_id,edition_id,module) "
+                                   "VALUES(?,?,?,?,?) ON CONFLICT(remote_id,edition_id,module) "
                                    "DO UPDATE SET incoming=excluded.incoming,fork=excluded.fork");
                     pending.Bind(1, target.at("id").get<std::string>());
                     pending.Bind(2, item.scope.edition);
-                    pending.Bind(3, item.result.at("range").at("saves").at("download").get<std::int64_t>());
-                    pending.Bind(4, item.result.value("fork", false));
+                    pending.Bind(3, module);
+                    pending.Bind(4, item.result.at("range").at(module).at("download").get<std::int64_t>());
+                    pending.Bind(5, module == "saves" && item.result.value("fork", false));
                     pending.Step();
                 }
+                continue;
+            }
+            if (request.checkOnly)
+            {
+                auto error = db.Prepare("UPDATE transfers SET error=? WHERE remote_id=? AND edition_id=? AND "
+                                        "module=? AND retry_after=0");
+                error.Bind(1, code);
+                error.Bind(2, target.at("id").get<std::string>());
+                error.Bind(3, item.scope.edition);
+                error.Bind(4, module);
+                error.Step();
                 continue;
             }
             // 启动检查不能消费原有待上传票据。事件本身由后台单独退避。

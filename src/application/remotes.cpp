@@ -502,8 +502,15 @@ Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const Sync
         }
         else
         {
-            row["ok"] = true;
             row["data"] = std::get<Json>(std::move(response));
+            row["ok"] = row.at("data").value("failed", 0) == 0;
+            if (row.at("ok") == false)
+            {
+                ++failed;
+                row["error"]["code"] = "PARTIAL_SUCCESS";
+                row["error"]["exit_code"] = 12;
+                row["error"]["retryable"] = false;
+            }
         }
         items.push_back(std::move(row));
     }

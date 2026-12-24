@@ -101,6 +101,12 @@ struct SyncOptions
         }
         auto operation = request;
         operation.progress = action == "progress";
+        operation.checkOnly = action == "check";
+        if (operation.checkOnly)
+        {
+            operation.confirmed = true;
+            operation.selection = "all";
+        }
         operation.clean = action == "clean";
         operation.pushGame = action == "push-game";
         operation.restoreGame = action == "restore-game";
@@ -209,6 +215,8 @@ void RegisterSync(CLI::App& app, Command& command)
     clean->add_option("--keep", request.keep, "仅本次调整自动快照保留数")->check(CLI::Range(1, 10000));
     clean->add_option("--sync-state", request.expectedState, "确认清理时必须指定本次预览返回的 sync_state");
     auto* status = sync->add_subcommand("status", "离线查看各目标的游戏时间、存档及身份关联状态");
+    auto* check = sync->add_subcommand("check", "核对已关联版本的待下载记录，仅更新本机同步状态");
+    check->add_option("--modules", request.modules, "sessions、saves 或 both");
     auto* run = sync->add_subcommand("run", "按目标批量同步游戏时间或存档");
     run->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
@@ -260,7 +268,7 @@ void RegisterSync(CLI::App& app, Command& command)
             sub->add_option("--remote", request.remote, "目标名称")
                 ->required(sub != status && sub->get_name() != "progress");
         }
-        if (sub != status && sub != inspect && sub != libraryList)
+        if (sub != status && sub != check && sub != inspect && sub != libraryList)
         {
             if (sub != retry && sub != pull && sub != merge && sub != undo && sub != load && sub != clean &&
                 sub != library)

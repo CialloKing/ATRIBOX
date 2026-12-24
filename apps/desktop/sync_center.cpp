@@ -113,7 +113,7 @@ QString Preview(const Json& plan)
         .arg(downloaded)
         .arg(expired)
         .arg(removed)
-        .arg(plan.at("failed").get<int>());
+        .arg(plan.at("conflicts").size());
 }
 } // namespace
 
@@ -152,6 +152,8 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
     QPushButton refresh(Ui("刷新状态", "Refresh", "更新"));
     filters.addWidget(&search, 1);
     filters.addWidget(&refresh);
+    QPushButton check(Ui("检查待下载", "Check incoming", "受信を確認"));
+    filters.addWidget(&check);
     layout.addLayout(&filters);
     QTableWidget table;
     table.setObjectName("syncStateTable");
@@ -292,6 +294,8 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         table.setRowCount(0);
         rows = Json::array();
         const auto index = target.currentIndex();
+        check.setEnabled(index >= 0 && targets.at(index).at("options").at("direction") != "disabled" &&
+                         targets.at(index).at("options").at("direction") != "upload");
         configure.setEnabled(index >= 0);
         unlink.setEnabled(index >= 0);
         if (index < 0)
@@ -358,6 +362,33 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         display();
     };
     QObject::connect(&close, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(&check, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         SyncRequest request;
+                         request.remote = name();
+                         request.expectedTarget = targets.at(target.currentIndex()).at("id");
+                         request.modules = modules.currentData().toString().toStdString();
+                         request.selection = "all";
+                         request.checkOnly = true;
+                         request.confirmed = true;
+                         dialog.setEnabled(false);
+                         RunAsync(
+                             dialog,
+                             [service, request]
+                             {
+                                 return service.Run(request);
+                             },
+                             [&](Result<Json> response)
+                             {
+                                 dialog.setEnabled(true);
+                                 reload(target.currentText());
+                                 if (const auto* error = std::get_if<Error>(&response))
+                                 {
+                                     status.setText(ErrorText(*error));
+                                 }
+                             });
+                     });
     QObject::connect(&refresh, &QPushButton::clicked, &dialog,
                      [&]
                      {

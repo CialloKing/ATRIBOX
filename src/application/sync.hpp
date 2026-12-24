@@ -82,6 +82,7 @@ struct SyncRequest
     std::string event, eventTicket;
     std::map<std::string, std::string> tickets;
     bool automatic = false;
+    bool checkOnly = false;
     std::string remoteEdition;
     std::string remoteGame;
     std::string mergeSource;
