@@ -25,6 +25,39 @@
 #include "login.hpp"
 #endif
 
+namespace
+{
+QString CloseAction(const QSettings& settings)
+{
+    // 旧版保存任意设置都会写入 tray=false，只有启用托盘才代表用户选过关闭行为。
+    return settings.value("closeAction", settings.value("tray").toBool() ? "tray" : "ask").toString();
+}
+
+const char* MinimizeLabel()
+{
+    return Ui("最小化到任务栏", "Minimize to taskbar", "タスクバーに最小化");
+}
+
+const char* QuitLabel()
+{
+    return Ui("退出程序", "Quit ATRIBOX", "ATRIBOX を終了");
+}
+
+bool SaveSettings(QWidget* parent, QSettings& settings, const QString& closeAction)
+{
+    settings.setValue("closeAction", closeAction);
+    settings.remove("tray");
+    settings.sync();
+    if (settings.status() == QSettings::NoError)
+    {
+        return true;
+    }
+    QMessageBox::warning(parent, brandName,
+                         Ui("设置保存失败", "Could not save settings", "設定を保存できません"));
+    return false;
+}
+} // namespace
+
 void LibraryWindow::Preferences()
 {
     QDialog dialog(this);
@@ -163,7 +196,14 @@ void LibraryWindow::Preferences()
     form->addRow(&login);
 #endif
     option("startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
-    option("tray", Ui("关闭窗口时保留在托盘", "Close to tray", "閉じるとトレイに格納"));
+    QComboBox closeAction;
+    closeAction.setObjectName("closeAction");
+    closeAction.addItem(Ui("每次询问", "Ask every time", "毎回確認する"), "ask");
+    closeAction.addItem(MinimizeLabel(), "minimize");
+    closeAction.addItem(Ui("隐藏到系统托盘", "Hide in system tray", "システムトレイに格納"), "tray");
+    closeAction.addItem(QuitLabel(), "quit");
+    closeAction.setCurrentIndex(qMax(0, closeAction.findData(CloseAction(settings_))));
+    form->addRow(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"), &closeAction);
 #ifdef Q_OS_WIN
     option("hideOnLaunch", Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
                               "プレイ中に隠し、終了後に再表示"));
@@ -239,15 +279,11 @@ void LibraryWindow::Preferences()
 #endif
             settings_.setValue(check->objectName(), check->isChecked());
         }
-        settings_.sync();
-        if (settings_.status() != QSettings::NoError)
-        {
-            QMessageBox::warning(this, brandName,
-                                 Ui("设置保存失败", "Could not save settings", "設定を保存できません"));
-        }
+        [[maybe_unused]] const bool saved =
+            SaveSettings(this, settings_, closeAction.currentData().toString());
 #ifdef Q_OS_WIN
-        else if (login.isEnabled() && login.isChecked() != (state == LoginState::On) &&
-                 !shortcut.SetEnabled(login.isChecked()))
+        if (saved && login.isEnabled() && login.isChecked() != (state == LoginState::On) &&
+            !shortcut.SetEnabled(login.isChecked()))
         {
             QMessageBox::warning(
                 this, brandName,
@@ -271,7 +307,7 @@ void LibraryWindow::UpdateTray()
     tray_.setContextMenu(nullptr);
     delete old;
     disconnect(&tray_, nullptr, this, nullptr);
-    if (!settings_.value("tray").toBool() && !settings_.value("startInTray").toBool() &&
+    if (CloseAction(settings_) != "tray" && !settings_.value("startInTray").toBool() &&
         !settings_.value("hideOnLaunch").toBool())
     {
         return;
@@ -323,9 +359,9 @@ void LibraryWindow::UpdateTray()
     menu->addAction(Ui("退出", "Quit", "終了"), this,
                     [this]
                     {
-                        // 显式退出时不要让 closeEvent 再次将窗口隐藏到托盘。
+                        // 托盘菜单已明确要求退出，跳过主窗口关闭按钮的询问和最小化逻辑。
                         tray_.hide();
-                        qApp->quit();
+                        QCoreApplication::exit();
                     });
     tray_.setIcon(BrandIcon());
     tray_.setToolTip(brandName);
@@ -346,14 +382,55 @@ void LibraryWindow::UpdateTray()
 
 void LibraryWindow::closeEvent(QCloseEvent* event)
 {
-    if (tray_.isVisible() && QSystemTrayIcon::isSystemTrayAvailable() && settings_.value("tray").toBool())
+    if (qApp->isSavingSession())
+    {
+        QWidget::closeEvent(event);
+        return;
+    }
+    auto action = CloseAction(settings_);
+    if (action != "minimize" && action != "tray" && action != "quit")
+    {
+        QMessageBox prompt(QMessageBox::Question, brandName,
+                           Ui("关闭窗口时要怎么做？", "What should ATRIBOX do when you close the window?",
+                              "ウィンドウを閉じるときの動作を選んでください。"),
+                           QMessageBox::NoButton, this);
+        prompt.setInformativeText(Ui("可在“设置 → 常规”中修改。",
+                                     "You can change this in Settings → General.",
+                                     "「設定 → 一般」で変更できます。"));
+        auto* remember = new QCheckBox(Ui("记住我的选择", "Remember my choice", "選択を記憶する"));
+        remember->setChecked(!settings_.contains("closeAction"));
+        prompt.setCheckBox(remember);
+        auto* minimize = prompt.addButton(MinimizeLabel(), QMessageBox::AcceptRole);
+        auto* quit = prompt.addButton(QuitLabel(), QMessageBox::DestructiveRole);
+        auto* cancel = prompt.addButton(Ui("取消", "Cancel", "キャンセル"), QMessageBox::RejectRole);
+        prompt.setDefaultButton(minimize);
+        prompt.setEscapeButton(cancel);
+        prompt.exec();
+        if (prompt.clickedButton() != minimize && prompt.clickedButton() != quit)
+        {
+            event->ignore();
+            return;
+        }
+        action = prompt.clickedButton() == minimize ? "minimize" : "quit";
+        if (remember->isChecked())
+        {
+            SaveSettings(this, settings_, action);
+        }
+    }
+    if (action == "quit")
+    {
+        QWidget::closeEvent(event);
+        return;
+    }
+    event->ignore();
+    if (action == "tray" && tray_.isVisible() && QSystemTrayIcon::isSystemTrayAvailable())
     {
         hide();
         QPixmapCache::clear();
-        event->ignore();
         return;
     }
-    QWidget::closeEvent(event);
+    // 托盘不可用时也要保留可恢复的窗口。
+    showMinimized();
 }
 
 #ifdef Q_OS_WIN

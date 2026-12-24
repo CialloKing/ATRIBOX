@@ -108,6 +108,47 @@ bool CheckAccounts(QWidget& dialog)
            tabs->findChild<QPushButton*>("bangumiCollection");
 }
 
+bool CheckCloseAction(const QString& directory)
+{
+    const auto profile = directory + "/close";
+    QSettings settings(profile + "/desktop.ini", QSettings::IniFormat);
+    settings.setValue("tray", false);
+    LibraryWindow window(FilePath(profile));
+    window.show();
+    const auto choose = [&](QMessageBox::ButtonRole role, bool remember)
+    {
+        QTimer::singleShot(0, &window,
+                           [role, remember]
+                           {
+                               auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                               prompt->checkBox()->setChecked(remember);
+                               for (auto* button : prompt->buttons())
+                               {
+                                   if (prompt->buttonRole(button) == role)
+                                   {
+                                       button->click();
+                                       return;
+                                   }
+                               }
+                               prompt->reject();
+                           });
+        return window.close();
+    };
+    if (choose(QMessageBox::RejectRole, true) || !window.isVisible() || window.isMinimized() ||
+        choose(QMessageBox::AcceptRole, false) || !window.isMinimized() || settings.contains("closeAction"))
+    {
+        return false;
+    }
+    window.showNormal();
+    if (!choose(QMessageBox::DestructiveRole, true) || settings.value("closeAction") != "quit")
+    {
+        return false;
+    }
+    LibraryWindow reopened(FilePath(profile));
+    reopened.show();
+    return reopened.close();
+}
+
 bool CheckLanguage(const QString& directory)
 {
     const auto profile = directory + "/language";
@@ -121,10 +162,12 @@ bool CheckLanguage(const QString& directory)
                            {
                                auto* dialog = QApplication::activeModalWidget();
                                auto* language = dialog->findChild<QComboBox*>("language");
+                               auto* choice = dialog->findChild<QComboBox*>("closeAction");
                                auto* buttons = dialog->findChild<QDialogButtonBox*>();
                                auto* save = buttons->button(QDialogButtonBox::Save);
                                auto* cancel = buttons->button(QDialogButtonBox::Cancel);
                                translated = language->currentText() == (step == 0 ? "简体中文" : "English") &&
+                                            choice->currentData() == (step == 0 ? "ask" : "minimize") &&
                                             save->text() == (step == 0 ? "保存" : "Save") &&
                                             cancel->text() == (step == 0 ? "取消" : "Cancel") &&
                                             CheckAccounts(*dialog);
@@ -137,6 +180,7 @@ bool CheckLanguage(const QString& directory)
                                }
 #endif
                                language->setCurrentText(step == 0 ? "English" : "简体中文");
+                               choice->setCurrentIndex(choice->findData(step == 0 ? "minimize" : "quit"));
                                (step == 0 ? save : cancel)->click();
                            });
         window.findChild<QPushButton*>("preferences")->click();
@@ -148,7 +192,7 @@ bool CheckLanguage(const QString& directory)
             return false;
         }
     }
-    return true;
+    return !window.close() && window.isMinimized();
 }
 
 #ifdef Q_OS_WIN
@@ -864,6 +908,10 @@ int main(int argc, char** argv)
     if (!CheckBatch(profile.path()) || !CheckImport(profile.path()) || !CheckScan(profile.path()))
     {
         return 19;
+    }
+    if (!CheckCloseAction(profile.path()))
+    {
+        return 39;
     }
     if (!CheckLanguage(profile.path()))
     {
