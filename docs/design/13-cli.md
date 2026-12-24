@@ -67,7 +67,7 @@
 | sync status | 仅所有者，可选 --remote，离线列出各目标、作品和版本的时间、存档与身份关联状态 |
 | sync check | 仅所有者，--remote，可选 --modules。联网核对已关联版本的待下载数量，仅更新本机状态，不发布或导入数据 |
 | sync run | --remote，选择一种[作品范围](#按模块和范围同步)，可选 --modules。--dry-run 预览，--yes 执行，可附 --sync-state。--remote-game 确认作品归属，--remote-edition 单独确认兼容版本 |
-| sync import | 仅所有者，--remote、--remote-game 作品 ID，--dry-run 预览或 --yes 导入标题、外部 ID、版本和会话。不创建安装实例或下载存档，拒绝重复导入。标准目标须允许下载会话 |
+| sync import | 仅所有者，--remote、--remote-game 远端作品 ID，--dry-run 预览，--yes 导入作品或恢复已移出的作品，可加 --sync-state 复核预览。目标须允许下载会话。已在库的作品拒绝重复导入 |
 | sync merge | 仅所有者，--remote、--source-game、--target-game。以 --dry-run 预览 Git 目标的统计归属，--yes 追加合并记录，返回 event.merge_id |
 | sync unmerge | 仅所有者，--remote、--merge-id。以 --dry-run 预览，--yes 追加撤销记录。保留原版存档和本机档案 |
 | sync download | --remote、--installation、--id 快照 ID，可选 --remote-edition、--dry-run 或 --yes。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
@@ -232,6 +232,8 @@ $preview.data.items
 ```
 
 作品和版本身份是两个模块的共同依赖。只传时间时无需安装游戏、存档规则或存档密钥，不扫描存档、不创建或淘汰快照，也不下载存档对象。仍核对目标、授权和会话加密设置。仅同步存档时交换已有快照及相应删除标记，不上传会话。隐私作品走独立授权入口。首次接收的陌生作品只登记身份、版本和时间，存档按版本另行选择。
+
+对 Git 和标准存储，`sync run --modules sessions --selection all` 接收游戏时间或 `sync import` 单独导入时，`identity_match=restore` 表示恢复已移出游戏库的作品。即使没有新会话，也会按原绑定或一致的 UUID 恢复本机作品、补全版本和来源并合并会话。保留本机标题与历史，不重新登记程序或下载存档。开启启动时接收游戏时间后也会按作品授权恢复。仅上传、仅存档、检查、预览和后台变更队列不会恢复作品。身份冲突需先核对。
 
 所有者预览接收游戏时间或 `sync import` 时，可选字段 `metadata_sources` 列出远端身份所含的资料来源标识。确认后会在本机为缺失的资料或封面排队。由桌面应用[按原条目 ID 联网补全](05-metadata.md#接收同步作品后补全资料)，CLI 不等待资料站响应。Git 和标准存储的普通同步均不传输封面文件。
 
