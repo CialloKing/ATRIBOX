@@ -177,7 +177,7 @@ void LibraryWindow::UnlinkProgram()
     Refresh(game.id);
 }
 
-void LibraryWindow::EditGame(Action action)
+void LibraryWindow::EditGame(Action action, const QString& initialPath)
 {
     if (!Current())
     {
@@ -219,6 +219,7 @@ void LibraryWindow::EditGame(Action action)
         edition.setCurrentIndex(qMax(0, edition.findData(programs_->currentData(editionRole))));
         form->addRow(Ui("版本", "Edition", "バージョン"), &edition);
         program.setObjectName("linkProgram");
+        program.setText(QDir::toNativeSeparators(initialPath));
         program.setPlaceholderText(Ui("选择或拖入游戏程序", "Choose or drop a game executable",
                                       "ゲームプログラムを選択またはドロップ"));
         auto* choose = new QPushButton(Ui("浏览…", "Browse…", "参照…"));

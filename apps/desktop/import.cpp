@@ -43,8 +43,7 @@ class ImportDialog : public QDialog
   public:
     ImportDialog(QWidget* parent, const Library& library, QSettings& settings, const ImportSources& sources);
     void Select(const QString& path, const QString& program = {});
-    std::string savedId;
-    QImage savedCover;
+    ImportResult outcome;
 
   private:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -74,7 +73,8 @@ class ImportDialog : public QDialog
     QMap<QString, QString> progressBySite_;
     QSet<QString> available_;
     LinkReview* review_ = nullptr;
-    QMenu sites_;
+    QMenu sites_, existing_;
+    QPushButton associate_;
     QLabel progress_;
     unsigned request_ = 0;
     bool autoSearch_ = false;
@@ -221,8 +221,18 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     fields->addWidget(&edition_, 1);
     page->addWidget(&fields_);
     fields_.hide();
-    page->addWidget(&warning_);
+    auto* duplicates = new QHBoxLayout;
+    warning_.setText(Ui("库中有同名作品。直接添加会新建独立作品。",
+                        "A game has this title. Adding creates a separate game.",
+                        "同名作品があります。追加すると別作品になります。"));
+    associate_.setObjectName("linkExisting");
+    associate_.setText(Ui("关联已有作品…", "Link to existing game…", "既存作品に登録…"));
+    associate_.setMenu(&existing_);
+    duplicates->addWidget(&warning_, 1);
+    duplicates->addWidget(&associate_);
+    page->addLayout(duplicates);
     warning_.hide();
+    associate_.hide();
     auto* actions = new QHBoxLayout;
     auto* cancel = new QPushButton(Ui("取消", "Cancel", "キャンセル"));
     local_.hide();
@@ -377,6 +387,8 @@ void ImportDialog::Select(const QString& path, const QString& program)
     ShowPath(path);
     fields_.hide();
     warning_.hide();
+    associate_.hide();
+    existing_.clear();
     ResetSearch();
     status_.setText(scanning ? Ui("正在扫描游戏文件夹…", "Scanning game folder…", "フォルダーを検索中…")
                              : Ui("正在识别程序…", "Reading program information…", "プログラムを確認中…"));
@@ -521,12 +533,36 @@ void ImportDialog::ShowProgram(const Candidate& item)
             query_.setEditText(localTitle_);
         }
     }
+    existing_.clear();
+    if (!item.matching_games.empty() && CanLinkProgram(QFileInfo(program_)))
+    {
+        for (const auto& id : item.matching_games)
+        {
+            const auto result = library_.Show(id);
+            const auto* game = std::get_if<Game>(&result);
+            if (!game)
+            {
+                continue;
+            }
+            QStringList editions;
+            for (const auto& edition : game->editions)
+            {
+                editions << Text(edition.name);
+            }
+            const auto label = Text(game->title) + "  ·  " + editions.join(" / ");
+            auto display = fontMetrics().elidedText(label.simplified(), Qt::ElideRight, 440);
+            existing_.addAction(display.replace("&", "&&") + "  ·  " + Text(id).left(8), this,
+                                [this, id]
+                                {
+                                    // 只带入程序路径。当前候选的联网资料和封面尚未获准写入已有作品。
+                                    outcome.existingId = id;
+                                    outcome.program = program_;
+                                    accept();
+                                });
+        }
+    }
     warning_.setVisible(!item.matching_games.empty());
-    warning_.setText(Ui("库中有同名作品。这里会新建作品，追加安装请在已有作品中选择“关联程序”。",
-                        "A game has this title. This creates a separate game. Use Link program on the "
-                        "existing game to add an installation.",
-                        "同名作品があります。別作品として追加します。インストールの追加には既存作品の「プログ"
-                        "ラム登録」を使ってください。"));
+    associate_.setVisible(!existing_.isEmpty());
     if (!autoSearch_)
     {
         ResetSearch();
@@ -934,8 +970,8 @@ void ImportDialog::Save(bool link)
         status_.show();
         return;
     }
-    savedId = std::get<Game>(result).id;
-    savedCover = cover;
+    outcome.id = std::get<Game>(result).id;
+    outcome.cover = cover;
     accept();
 }
 } // namespace
@@ -948,19 +984,23 @@ ImportResult ImportGame(QWidget* parent, const Library& library, QSettings& sett
     {
         dialog.Select(path);
     }
-    ImportResult result;
-    if (dialog.exec() == QDialog::Accepted)
-    {
-        result.id = dialog.savedId;
-        result.cover = dialog.savedCover;
-    }
-    return result;
+    return dialog.exec() == QDialog::Accepted ? dialog.outcome : ImportResult();
 }
 
 void LibraryWindow::AddGame(const QString& path)
 {
     const auto result =
         ImportGame(this, library_, settings_, path, ImportSources(PreferredLanguage(settings_)));
+    if (!result.existingId.empty())
+    {
+        OpenGame(result.existingId);
+        // 隐私或库发生变化时，刷新可能自动选中另一部作品。
+        if (Current() && Current()->id == result.existingId)
+        {
+            EditGame(Action::Install, result.program);
+        }
+        return;
+    }
     if (result.id.empty())
     {
         return;
@@ -972,8 +1012,5 @@ void LibraryWindow::AddGame(const QString& path)
                         "Game added. Cover not saved. Check the profile folder.",
                         "作品は追加されましたが、表紙を保存できません。フォルダーを確認してください。")));
     }
-    collection_.clear();
-    developer_.clear();
-    ClearFilters();
-    Refresh(result.id);
+    OpenGame(result.id);
 }

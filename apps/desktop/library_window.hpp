@@ -165,7 +165,7 @@ class LibraryWindow : public QWidget
     void UninstallProgram();
 #endif
     void AddGame(const QString& path = QString());
-    void EditGame(Action action);
+    void EditGame(Action action, const QString& initialPath = {});
     void RemoveGame();
     void ClearFilters();
     void EditFilters();

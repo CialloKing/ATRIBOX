@@ -13,6 +13,9 @@ struct ImportResult
 {
     std::string id;
     QImage cover;
+    // 选择已有作品只请求打开关联窗口，尚未写入任何安装实例。
+    std::string existingId;
+    QString program;
 };
 
 ImportResult ImportGame(QWidget* parent, const atri::Library& library, QSettings& settings,

@@ -1195,12 +1195,27 @@ bool CheckScan(const QString& directory)
     QSettings(directory + "/scan/desktop.ini", QSettings::IniFormat).setValue("import/source", "offline");
     LibraryWindow window(profile);
     window.show();
-    bool single = false, started = false, imported = false;
+    bool single = false, started = false, imported = false, linked = false;
+    const auto copy = directory + "/Alternate.exe";
     QTimer check;
     QObject::connect(&check, &QTimer::timeout,
                      [&]
                      {
                          auto* dialog = QApplication::activeModalWidget();
+                         if (dialog && imported)
+                         {
+                             if (auto* path = dialog->findChild<QLineEdit*>("linkProgram"))
+                             {
+                                 linked = QFileInfo(path->text()) == QFileInfo(copy);
+                                 dialog->close();
+                             }
+                             else if (auto* link = dialog->findChild<QPushButton*>("linkExisting");
+                                      link && link->isVisible() && link->menu()->actions().size() == 1)
+                             {
+                                 link->menu()->actions().front()->trigger();
+                             }
+                             return;
+                         }
                          if (auto* programs =
                                  dialog ? dialog->findChild<QComboBox*>("importPrograms") : nullptr)
                          {
@@ -1262,8 +1277,16 @@ bool CheckScan(const QString& directory)
         return false;
     }
     window.Scan({});
+    // 同名程序只预填关联窗口，取消后不能新增作品或安装实例。
+    if (!imported || !QFile::copy(alternate, copy) ||
+        !QFile::setPermissions(copy, QFile::permissions(copy) | QFile::ExeOwner) ||
+        !DropFiles(window, {QUrl::fromLocalFile(copy)}) || !linked)
+    {
+        return false;
+    }
     const auto games = std::get<atri::Games>(atri::Library(profile / "atri.db").List());
-    return imported && games.size() == 1 &&
+    return games.size() == 1 && games.front().editions.size() == 1 &&
+           games.front().editions.front().installations.size() == 1 &&
            games.front().editions.front().installations.front().executable ==
                atri::Utf8(std::filesystem::canonical(FilePath(alternate)));
 }

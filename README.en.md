@@ -12,13 +12,13 @@ Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **
 
 Click **Add game** or press Ctrl+N. Open the adjacent menu to scan a library. The collapsible sidebar includes Stats, Sync center and Settings. Open **More** for commands, refresh or metadata updates.
 
-To import a library, open **Add → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Each folder containing executables gets one row. If a row has several programs, choose one in **Game executable** before matching or importing.
+To import a library, open **Add game → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Each folder containing executables gets one row. If a row has several programs, choose one in **Game executable** before matching or importing.
 
 ATRIBOX detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** in **Add game** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
 For **Mixed search**, select the sites to query. Results arrive independently. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
 
-The first result’s cover and description load automatically. Select another result to change the preview. Review the entry, then choose **Add and link**. You can choose **Add locally** while the search is running. Use **Link program** on an existing game to register another installation.
+The first result’s cover and description load automatically. Select another result to change the preview. Review the entry, then choose **Add and link**. You can choose **Add locally** while the search is running. If the local title matches, choose **Link to existing game…**, check the game ID and select or enter an edition. Only **Save** registers the program. You can also add the game separately.
 
 The preview keeps English originals. For Japanese originals, it prefers a Chinese translation, then an English title, then the original. You can edit the title and edition independently. Changing the result, search term or source preserves your title edits.
 
