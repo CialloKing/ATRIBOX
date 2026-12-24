@@ -25,5 +25,5 @@ struct GitReply
 bool GitAvailable();
 std::string GitHubHelper();
 GitReply RunGit(const std::vector<std::string>& arguments, std::string_view input = "",
-                const std::string& httpsProxy = {});
+                const std::string& httpsProxy = {}, std::string* objectFormat = nullptr);
 } // namespace atri

@@ -56,6 +56,17 @@ bool Managed(const std::string& ref)
     return ref == mainRef || ref == savesRef || ref.starts_with(tagPrefix);
 }
 
+std::string BareFormat(const std::string& path)
+{
+    const auto check =
+        RunGit(ArgsOf("--git-dir=" + path, "rev-parse", "--is-bare-repository", "--show-object-format"));
+    if (check.status || !check.output.starts_with("true\n"))
+    {
+        throw Error(2, "NOT_BARE_REPOSITORY", "拒绝使用工作树或源码仓库，请指定独立裸仓库");
+    }
+    return Line(check.output.substr(5));
+}
+
 bool Matches(const Index& refs, const Index& planned)
 {
     return std::ranges::all_of(planned,
@@ -203,45 +214,36 @@ Repository::Repository(const fs::path& directory, const std::string& location)
             auth_ = GitAuth::GitHubCli;
         }
     }
-    const bool local = FromUtf8(location_).is_absolute();
-    std::string format = "sha1";
-    if (local)
+}
+
+void Repository::OpenCache(const std::string& format)
+{
+    Require(format == "sha1" || format == "sha256");
+    if (fs::exists(directory_ / "HEAD"))
     {
-        const auto check = RunGit(
-            ArgsOf("--git-dir=" + location_, "rev-parse", "--is-bare-repository", "--show-object-format"));
-        if (check.status || !check.output.starts_with("true\n"))
+        if (BareFormat(Utf8(directory_)) == format)
         {
-            throw Error(2, "NOT_BARE_REPOSITORY", "拒绝使用工作树或源码仓库，请指定独立裸仓库");
+            return;
         }
-        format = Line(check.output.substr(5));
+        // 已写入对象的裸仓库不能原地换格式。保留原缓存，另用独立对象库，不改目标绑定。
+        directory_ = Below(directory_, format);
+        if (fs::exists(directory_ / "HEAD"))
+        {
+            Require(BareFormat(Utf8(directory_)) == format);
+            return;
+        }
     }
-    if (!fs::exists(directory_ / "HEAD"))
+    fs::create_directories(directory_);
+    Require(fs::is_empty(directory_));
+    const auto init =
+        RunGit(ArgsOf("init", "--bare", "--template=", "--object-format=" + format, Utf8(directory_)));
+    if (init.status)
     {
-        fs::create_directories(directory_);
-        Require(fs::is_empty(directory_));
-        if (!local)
-        {
-            const auto remote = Remote(ArgsOf("ls-remote", "--refs", location_));
-            if (remote.status)
-            {
-                throw GitFailure(remote, "ls-remote");
-            }
-            if (remote.output.find('\t') == 64)
-            {
-                format = "sha256";
-            }
-        }
-        Require(format == "sha1" || format == "sha256");
-        const auto init =
-            RunGit(ArgsOf("init", "--bare", "--template=", "--object-format=" + format, Utf8(directory_)));
-        if (init.status)
-        {
-            throw GitFailure(init, "init");
-        }
+        throw GitFailure(init, "init");
     }
 }
 
-GitReply Repository::Remote(const Command& args) const
+GitReply Repository::Remote(const Command& args, std::string* objectFormat) const
 {
     if (auth_ == GitAuth::GitHubCli)
     {
@@ -249,7 +251,7 @@ GitReply Repository::Remote(const Command& args) const
         auto command = ArgsOf("-c", "credential.https://github.com.helper=", "-c",
                               "credential.https://github.com.helper=" + gitHubHelper_);
         command.insert(command.end(), args.begin(), args.end());
-        auto reply = RunGit(command, {}, httpsProxy_);
+        auto reply = RunGit(command, {}, httpsProxy_, objectFormat);
         reply.auth = auth_;
         // 仅在 Git 明确没有拿到凭据时回退。拒绝访问或推送结果不明时不换账号重发。
         if (!MissingGitHubCredentials(reply))
@@ -258,7 +260,7 @@ GitReply Repository::Remote(const Command& args) const
         }
         auth_ = GitAuth::SystemFallback;
     }
-    auto reply = RunGit(args, {}, httpsProxy_);
+    auto reply = RunGit(args, {}, httpsProxy_, objectFormat);
     reply.auth = auth_;
     return reply;
 }
@@ -287,9 +289,11 @@ std::string Repository::Checked(const Command& args, std::string_view input) con
     return std::move(result.output);
 }
 
-Index Repository::Refs() const
+namespace
 {
-    std::istringstream input(Checked(ArgsOf("ls-remote", "--refs", location_)));
+Index ParseRefs(std::string output)
+{
+    std::istringstream input(std::move(output));
     Index refs;
     bool any = false;
     for (std::string id, name; input >> id >> name;)
@@ -308,10 +312,38 @@ Index Repository::Refs() const
     }
     return refs;
 }
+} // namespace
 
-Index Repository::Fetch(const std::string& tag, bool mainOnly) const
+Index Repository::Refs() const
 {
-    const auto refs = Refs();
+    return ParseRefs(Checked(ArgsOf("ls-remote", "--refs", location_)));
+}
+
+Index Repository::Fetch(const std::string& tag, bool mainOnly)
+{
+    Index refs;
+    if (FromUtf8(location_).is_absolute())
+    {
+        OpenCache(BareFormat(location_));
+        refs = Refs();
+    }
+    else
+    {
+        // 先协商再选择缓存，复用同一次 ls-remote 结果。旧协议未声明格式时默认为 SHA-1。
+        std::string format;
+        auto remote =
+            Remote(ArgsOf("-c", "protocol.ext.allow=never", "ls-remote", "--refs", location_), &format);
+        if (remote.status)
+        {
+            throw GitFailure(remote, "ls-remote");
+        }
+        refs = ParseRefs(std::move(remote.output));
+        if (!refs.empty())
+        {
+            format = refs.at(mainRef).size() == 64 ? "sha256" : "sha1";
+        }
+        OpenCache(format.empty() ? "sha1" : format);
+    }
     if (!tag.empty() && !refs.contains(tag))
     {
         throw Error(3, "TAG_NOT_FOUND", "指定版本没有这个快照标签");

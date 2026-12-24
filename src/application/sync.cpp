@@ -171,8 +171,8 @@ void Pin(Database& db, const Json& target, const Mapping& mapping, const Main& m
 namespace
 {
 using namespace sync;
-Json Transfer(Database& db, const fs::path& file, const Repository& git, const Cipher& cipher,
-              const Json& target, const SyncRequest& request, TransferActivity& activity)
+Json Transfer(Database& db, const fs::path& file, Repository& git, const Cipher& cipher, const Json& target,
+              const SyncRequest& request, TransferActivity& activity)
 {
     auto scope = save::Load(db, file, request.installation, request.progress);
     save::Guard(db, scope.edition);

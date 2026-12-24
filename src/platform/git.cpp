@@ -139,7 +139,7 @@ std::filesystem::path FindExecutable(const wchar_t* name)
 }
 
 int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err,
-            const std::string& httpsProxy)
+            const std::string& httpsProxy, bool tracePackets)
 {
     const auto binary = FindExecutable(L"git.exe");
     if (binary.empty())
@@ -173,6 +173,11 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     {
         block += L"HTTPS_PROXY=";
         block += FromUtf8(httpsProxy).native();
+        block.push_back(L'\0');
+    }
+    if (tracePackets)
+    {
+        block += L"GIT_TRACE_PACKET=1";
         block.push_back(L'\0');
     }
     constexpr wchar_t extra[] = L"GIT_TERMINAL_PROMPT=0\0GCM_INTERACTIVE=never\0LC_ALL=C\0";
@@ -219,7 +224,8 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     return static_cast<int>(result);
 }
 #else
-int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err, const std::string&)
+int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err, const std::string&,
+            bool tracePackets)
 {
     std::vector<char*> argv, env;
     argv.push_back(const_cast<char*>("git"));
@@ -240,6 +246,10 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     env.push_back(const_cast<char*>("LC_ALL=C"));
     env.push_back(const_cast<char*>("GIT_TERMINAL_PROMPT=0"));
     env.push_back(const_cast<char*>("GCM_INTERACTIVE=never"));
+    if (tracePackets)
+    {
+        env.push_back(const_cast<char*>("GIT_TRACE_PACKET=1"));
+    }
     env.push_back(nullptr);
     posix_spawn_file_actions_t actions;
     if (posix_spawn_file_actions_init(&actions))
@@ -300,6 +310,39 @@ std::filesystem::path FindExecutable(const char* name)
     }
 }
 #endif
+
+// 空仓库没有引用可用于判断对象格式。只读入站协商包，丢弃跟踪行，避免引用名影响错误分类。
+void ReadObjectFormat(std::string& diagnostic, std::string& format)
+{
+    std::string errors;
+    format.clear();
+    for (std::string_view rest = diagnostic; !rest.empty();)
+    {
+        const auto end = rest.find('\n');
+        const auto line = rest.substr(0, end);
+        rest.remove_prefix(end == rest.npos ? rest.size() : end + 1);
+        const auto packet = line.find("packet: ");
+        if (packet == line.npos)
+        {
+            errors.append(line).push_back('\n');
+            continue;
+        }
+        const auto incoming = line.find("< ", packet);
+        if (incoming == line.npos)
+        {
+            continue;
+        }
+        // v2 每行一项能力，v0/v1 在首个引用或 capabilities^{} 后附带能力列表。
+        const auto data = line.substr(incoming + 2);
+        const auto key = data.find("object-format=");
+        if (key == 0 || (key != data.npos && data[key - 1] == ' ' && data.find("\\0") < key))
+        {
+            const auto value = data.substr(key + std::string_view("object-format=").size());
+            format = value.substr(0, value.find_first_of(" \r\t"));
+        }
+    }
+    diagnostic = std::move(errors);
+}
 } // namespace
 
 bool GitAvailable()
@@ -340,7 +383,7 @@ std::string GitHubHelper()
 }
 
 GitReply RunGit(const std::vector<std::string>& arguments, std::string_view input,
-                const std::string& httpsProxy)
+                const std::string& httpsProxy, std::string* objectFormat)
 {
     auto in = Temporary(), out = Temporary(), err = Temporary();
     if ((!input.empty() && std::fwrite(input.data(), 1, input.size(), in.get()) != input.size()) ||
@@ -348,7 +391,13 @@ GitReply RunGit(const std::vector<std::string>& arguments, std::string_view inpu
     {
         IOFailure();
     }
-    const auto result = Execute(arguments, in.get(), out.get(), err.get(), httpsProxy);
-    return GitReply(result, Read(out.get()), Read(err.get()));
+    const auto result =
+        Execute(arguments, in.get(), out.get(), err.get(), httpsProxy, objectFormat != nullptr);
+    auto diagnostic = Read(err.get());
+    if (objectFormat)
+    {
+        ReadObjectFormat(diagnostic, *objectFormat);
+    }
+    return GitReply(result, Read(out.get()), std::move(diagnostic));
 }
 } // namespace atri

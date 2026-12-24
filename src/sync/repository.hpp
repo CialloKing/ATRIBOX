@@ -23,7 +23,7 @@ class Repository
 {
   public:
     Repository(const std::filesystem::path& directory, const std::string& location);
-    Index Fetch(const std::string& tag = "", bool mainOnly = false) const;
+    Index Fetch(const std::string& tag = "", bool mainOnly = false);
     std::string CommitFiles(const Index& edits, const std::string& parent) const;
     std::string Blob(std::string_view bytes) const;
     std::string Read(const std::string& oid) const;
@@ -43,7 +43,8 @@ class Repository
     std::string httpsProxy_;
     std::string gitHubHelper_;
     mutable GitAuth auth_ = GitAuth::System;
-    GitReply Remote(const std::vector<std::string>& args) const;
+    GitReply Remote(const std::vector<std::string>& args, std::string* objectFormat = nullptr) const;
+    void OpenCache(const std::string& format);
     GitReply Call(const std::vector<std::string>& args, std::string_view input = "") const;
     std::string Checked(const std::vector<std::string>& args, std::string_view input = "") const;
     Index Refs() const;
