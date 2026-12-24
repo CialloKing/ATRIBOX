@@ -14,6 +14,7 @@ class LibraryCover
     void Read(Records& fields) const;
     void Add(TransferStore& store, const Json& batch);
     void Prepare(TransferStore& store, const LibraryPlan& plan, bool preview, Json& batch);
+    bool PrepareMissing(const std::string& png);
     void Apply(Transaction& tx);
 
   private:

@@ -41,6 +41,11 @@ struct BatchQuery
 ATRIBOX_API bool BatchSourceAvailable(const std::string& site);
 ATRIBOX_API Result<Subjects> BatchLookup(const Library& library, const BatchQuery& query,
                                          const MetadataRequests& requests);
+// 同步可由无界面进程完成。桌面逐部消费待办，图片解码与缩放留给现有的展示层。
+ATRIBOX_API std::vector<std::string> PendingMetadata(const Library& library);
+ATRIBOX_API Result<std::string> FillSyncedMetadata(
+    const Library& library, const std::string& ticket, const MetadataRequests& requests,
+    const std::function<std::string(const std::string&)>& toPng);
 ATRIBOX_API const std::vector<std::string>& FillFields();
 ATRIBOX_API Subjects SelectFill(const Metadata& current, const Subjects& subjects,
                                 const std::set<std::string>& fields, bool missingOnly);

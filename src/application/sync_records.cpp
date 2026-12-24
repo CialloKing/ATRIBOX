@@ -1,3 +1,4 @@
+#include "application/automation_internal.hpp"
 #include "application/sync_selection.hpp"
 #include "sync/catalog.hpp"
 #include "sync/identity.hpp"
@@ -20,9 +21,12 @@ bool Conflict(const Error& error)
            error.code == "BINDING_CONFLICT" || error.code == "REMOTE_EDITION_NOT_FOUND";
 }
 
-void MatchWorks(Database& db, const Json& target, const SyncRequest& request, SelectionList& items,
-                Main& main, bool discover, Json& result)
+using WorkSources = std::map<std::string, Fields>;
+
+WorkSources MatchWorks(Database& db, const Json& target, const SyncRequest& request, SelectionList& items,
+                       Main& main, bool discover, Json& result)
 {
+    WorkSources incoming;
     // 每部作品的全部版本一起核对。失败时丢弃暂存身份，不能留下半个作品或覆盖其他作品的版本。
     std::map<std::string, std::vector<Selection*>> groups;
     for (auto& item : items)
@@ -30,6 +34,16 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
         groups[item.scope.game].push_back(&item);
     }
     const IdentityIndex index(db, target, main);
+    const auto checkSources = [&](const Json& work)
+    {
+        for (const auto& [source, values] : work.at("external_ids").items())
+        {
+            if (index.external.at(std::make_pair(source, values.front().get<std::string>())).size() > 1)
+            {
+                throw Error(7, "IDENTITY_CONFLICT", "多部远端作品共用同一外部 ID");
+            }
+        }
+    };
     Index owners, versions;
     Names blocked;
     Main accepted;
@@ -59,6 +73,19 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
                     throw Error(7, "IDENTITY_CONFLICT", "多个作品指向同一远端身份");
                 }
                 owner = mapping.remoteGame;
+            }
+            // 双向同步稍后会合并本机 ID。只接收本次获取时目标上已有的来源。
+            if (!request.checkOnly && !request.privateRevision && !automation::Delegated() &&
+                main.identities.contains(owner) &&
+                std::ranges::any_of(group,
+                                    [](const Selection* item)
+                                    {
+                                        return item->download && item->sessions;
+                                    }))
+            {
+                const auto& work = main.identities.at(owner);
+                checkSources(work);
+                incoming[game] = RemoteSources(db, game, work);
             }
             if (group.front()->upload)
             {
@@ -135,15 +162,8 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
                 {
                     throw Error(7, "IDENTITY_CONFLICT", "远端版本与本机作品的归属冲突");
                 }
-                for (const auto& [source, values] : work.at("external_ids").items())
-                {
-                    if (index.external.at(std::make_pair(source, values.front().get<std::string>())).size() >
-                        1)
-                    {
-                        throw Error(7, "IDENTITY_CONFLICT", "多部远端作品共用同一外部 ID");
-                    }
-                }
-                ImportIdentity(db, target, work, true);
+                checkSources(work);
+                incoming[id] = ImportIdentity(db, target, work, true);
                 imports.insert(id);
             }
             catch (const Error& e)
@@ -218,6 +238,7 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
         main.editions[id] = accepted.editions.at(id);
     }
     ValidateIdentities(main);
+    return incoming;
 }
 
 void CheckLocal(Database& db, const SelectionList& items)
@@ -244,7 +265,7 @@ void CheckLocal(Database& db, const SelectionList& items)
 }
 
 void Apply(Database& db, const Json& target, const SyncRequest& request, const SelectionList& items,
-           Catalog& catalog, SessionIndex& records, TransferStore* store)
+           Catalog& catalog, SessionIndex& records, TransferStore* store, const WorkSources& incoming)
 {
     const auto id = target.at("id").get<std::string>();
     Transaction tx(db);
@@ -255,7 +276,7 @@ void Apply(Database& db, const Json& target, const SyncRequest& request, const S
         tx.Commit();
         return;
     }
-    Names created;
+    Names received;
     for (const auto& item : items)
     {
         if (!item.error.empty())
@@ -263,16 +284,24 @@ void Apply(Database& db, const Json& target, const SyncRequest& request, const S
             continue;
         }
         const auto& mapping = item.mapping;
-        if (item.newWork && created.insert(mapping.game).second)
-        {
-            ImportIdentity(db, target, catalog.main.identities.at(mapping.game), false);
-        }
         if (!catalog.main.editions.contains(mapping.remoteEdition))
         {
             continue;
         }
         if (item.download && item.sessions)
         {
+            if (received.insert(mapping.game).second)
+            {
+                if (item.newWork)
+                {
+                    ImportIdentity(db, target, catalog.main.identities.at(mapping.remoteGame), false);
+                }
+                else if (const auto found = incoming.find(mapping.game);
+                         found != incoming.end() && StoreSources(db, mapping.game, found->second))
+                {
+                    storage::Touch(db, mapping.game);
+                }
+            }
             ImportSessions(db, target, Editions{mapping}, catalog.main, records);
         }
         else
@@ -294,6 +323,13 @@ void Apply(Database& db, const Json& target, const SyncRequest& request, const S
     }
     Finish(db, target, items, request);
     tx.Commit();
+    for (const auto& [game, sources] : incoming)
+    {
+        if (received.contains(game))
+        {
+            QueueMetadata(db, id, game, sources);
+        }
+    }
 }
 
 Json Transfer(Database& db, const fs::path& file, const Json& target, const SyncRequest& request,
@@ -383,7 +419,22 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
     {
         result["sync_state"] = state;
     }
-    MatchWorks(db, target, request, items, main, discover, result);
+    const auto incomingSources = MatchWorks(db, target, request, items, main, discover, result);
+    if (request.preview)
+    {
+        Names sites;
+        for (const auto& [game, sources] : incomingSources)
+        {
+            for (const auto& [site, external] : sources)
+            {
+                sites.insert(site);
+            }
+        }
+        if (!sites.empty())
+        {
+            result["metadata_sources"] = sites;
+        }
+    }
     SessionIndex records;
     for (const auto& [key, row] : main.sessions)
     {
@@ -597,7 +648,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         result["publication"] = git                                            ? git->Publish(refs, changes)
                                 : initialized && !result.at("changes").empty() ? "published"
                                                                                : "unchanged";
-        Apply(db, target, request, items, catalog, records, store ? &*store : nullptr);
+        Apply(db, target, request, items, catalog, records, store ? &*store : nullptr, incomingSources);
     }
     if ((!request.installation.empty() || !request.edition.empty() || request.games.size() == 1) &&
         !items.empty())

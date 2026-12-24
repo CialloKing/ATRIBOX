@@ -16,6 +16,7 @@
 #include "application/sessions.hpp"
 #include "application/sources.hpp"
 #include "application/statistics.hpp"
+#include "application/sync.hpp"
 #include "application/worker.hpp"
 #include "core/content.hpp"
 #include "core/path.hpp"
@@ -847,6 +848,75 @@ void CheckSteam(const fs::path& root)
             "Steam rescan lost binding when the executable moved");
 }
 
+void CheckSyncedMetadata(const fs::path& root)
+{
+    const Library sender(root / "sender" / "atri.db"), viewer(root / "viewer" / "atri.db");
+    const auto folder = root / "target";
+    fs::create_directory(folder);
+    RemoteOptions options;
+    options.kind = "local";
+    options.scope = "sessions";
+    const Sync upload(sender.File()), download(viewer.File());
+    options.direction = "upload";
+    Value(upload.Add("shared", Utf8(folder), 3, true, options));
+    options.direction = "download";
+    Value(download.Add("shared", Utf8(folder), 3, true, options));
+    const auto game = Value(sender.Add("本地标题", "初版", "", "", Subject("nextmoe", "12")));
+    std::ofstream(root / "edition.exe") << "test";
+    Value(sender.Install(game.id, "新版", root / "edition.exe", game.revision));
+    SyncRequest run;
+    run.remote = "shared";
+    run.selection = "all";
+    run.confirmed = true;
+    Value(upload.Run(run));
+    run.preview = true;
+    run.confirmed = false;
+    Require(Value(download.Run(run)).at("metadata_sources") == Json::array({"nextmoe"}), "sync sources");
+    Require(PendingMetadata(sender).empty() && PendingMetadata(viewer).empty(), "preview queued metadata");
+    run.preview = false;
+    run.confirmed = true;
+    Value(download.Run(run));
+    const auto imported = Value(viewer.Show(game.id));
+    Value(viewer.EditField(game.id, "description", "手填", imported.revision));
+    MetadataRequests requests;
+    int calls = 0;
+    requests.search = {};
+    requests.fetch = [&](const auto& site, const auto& id) -> Result<Subject>
+    {
+        Require(site == "nextmoe" && id == "12", "wrong remote source");
+        ++calls;
+        Subject item(site, id);
+        item.fields["original"] = "原名";
+        item.fields["description"] = "简介";
+        item.fields["cover"] = "https://image.kungal.iloveren.link/example.jpg";
+        return item;
+    };
+    requests.cover = [](const auto&) -> Result<std::string>
+    {
+        return Error(8, "SOURCE_TIMEOUT", "离线");
+    };
+    const auto pending = PendingMetadata(viewer);
+    Require(imported.editions.size() == 2 && pending.size() == 1 &&
+                std::get<Error>(FillSyncedMetadata(viewer, pending.front(), requests, {})).code ==
+                    "SOURCE_TIMEOUT",
+            "metadata per work or offline cover");
+    const auto saved = Value(viewer.GetMetadata(game.id));
+    Require(saved.fields.at("original").value == "原名" && saved.fields.at("description").value == "手填" &&
+                Value(viewer.Show(game.id)).title == game.title,
+            "synced subject or manual overrides");
+    Value(download.Run(run));
+    const auto retry = PendingMetadata(viewer);
+    Require(retry.size() == 1 &&
+                std::holds_alternative<Error>(FillSyncedMetadata(viewer, retry.front(), requests, {})) &&
+                calls == 1,
+            "cover retry repeated subject lookup");
+    Value(sender.ApplySubject(game.id, Subject("bangumi", "42"), Value(sender.Show(game.id)).revision, true));
+    Value(upload.Run(run));
+    Value(download.Run(run));
+    Require(Value(viewer.GetMetadata(game.id)).external_ids.at("bangumi") == "42",
+            "later source missing on linked game");
+}
+
 void CheckMetadata(const fs::path& root)
 {
     const auto file = root / "sources" / "atri.db";
@@ -1359,6 +1429,7 @@ int main()
         CheckSaveMonitor(root);
 #endif
         CheckMetadata(root);
+        CheckSyncedMetadata(root);
         CheckSessions(root);
         CheckSleep(root);
         CheckSaves(root);

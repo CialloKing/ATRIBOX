@@ -122,6 +122,19 @@ void LibraryCover::Prepare(TransferStore& store, const LibraryPlan& plan, bool p
     }
 }
 
+bool LibraryCover::PrepareMissing(const std::string& png)
+{
+    if (path_.empty() || !original_.empty() || png.empty())
+    {
+        return false;
+    }
+    CheckPng(png);
+    fs::create_directories(path_.parent_path());
+    staged_ = Below(path_.parent_path(), NewId() + ".partial");
+    WriteNew(staged_, png);
+    return true;
+}
+
 void LibraryCover::Apply(Transaction& tx)
 {
     if (staged_.empty())

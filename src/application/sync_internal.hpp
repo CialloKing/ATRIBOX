@@ -41,7 +41,10 @@ void ImportSessions(Database& db, const Json& target, const Editions& editions, 
 using SessionIndex = std::map<std::string, Records>;
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main,
                     SessionIndex& records);
-void ImportIdentity(Database& db, const Json& target, const Json& work, bool preview);
+Fields RemoteSources(Database& db, const std::string& game, const Json& work);
+bool StoreSources(Database& db, const std::string& game, const Fields& sources);
+Fields ImportIdentity(Database& db, const Json& target, const Json& work, bool preview);
+void QueueMetadata(Database& db, const std::string& remote, const std::string& game, const Fields& sources);
 Json SyncRecords(Database& db, const std::filesystem::path& file, Json& target, const SyncRequest& request,
                  TransferActivity& activity);
 std::size_t IncomingSnapshots(Database& db, const Json& snapshots);

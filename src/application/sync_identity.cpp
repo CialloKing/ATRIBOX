@@ -394,7 +394,40 @@ void ImportSessions(Database& db, const Json& target, const Editions& editions, 
     }
 }
 
-void ImportIdentity(Database& db, const Json& target, const Json& work, bool preview)
+Fields RemoteSources(Database& db, const std::string& game, const Json& work)
+{
+    Fields sources;
+    for (const auto& [provider, values] : work.at("external_ids").items())
+    {
+        const std::string source = provider == "kungal" ? "nextmoe" : provider;
+        const auto external = values.front().get<std::string>();
+        auto used = db.Prepare(
+            "SELECT 1 FROM external_ids WHERE source=?1 AND external_id=?2 AND game_id<>?3 "
+            "UNION ALL SELECT 1 FROM steam_apps s JOIN installations i ON i.id=s.installation_id "
+            "JOIN editions e ON e.id=i.edition_id WHERE ?1='steam' AND s.app_id=?2 AND e.game_id<>?3");
+        used.Bind(1, source);
+        used.Bind(2, external);
+        used.Bind(3, game);
+        if (used.Step())
+        {
+            Conflict();
+        }
+        sources.emplace(source, external);
+    }
+    return sources;
+}
+
+bool StoreSources(Database& db, const std::string& game, const Fields& sources)
+{
+    const auto before = db.Changes();
+    for (const auto& [source, external] : sources)
+    {
+        storage::StoreSubject(db, game, Subject(source, external));
+    }
+    return db.Changes() != before;
+}
+
+Fields ImportIdentity(Database& db, const Json& target, const Json& work, bool preview)
 {
     const auto id = work.at("game_id").get<std::string>();
     // 从远端新建档案条目时复用原始 UUID。已存在的作品走常规同步，避免重复导入。
@@ -406,34 +439,18 @@ void ImportIdentity(Database& db, const Json& target, const Json& work, bool pre
     {
         Conflict();
     }
-    std::vector<Subject> subjects;
-    for (const auto& [provider, values] : work.at("external_ids").items())
-    {
-        const std::string source = provider == "kungal" ? "nextmoe" : provider;
-        const auto external = values.front().get<std::string>();
-        auto used = db.Prepare("SELECT 1 FROM external_ids WHERE source=?1 AND external_id=?2 "
-                               "UNION ALL SELECT 1 FROM steam_apps WHERE ?1='steam' AND app_id=?2");
-        used.Bind(1, source);
-        used.Bind(2, external);
-        if (used.Step())
-        {
-            Conflict();
-        }
-        subjects.emplace_back(source, external);
-    }
+    const auto sources = RemoteSources(db, id, work);
     if (preview)
     {
-        return;
+        return sources;
     }
     auto add = db.Prepare("INSERT INTO games(id,title,created_at) VALUES(?,?,?)");
     add.Bind(1, id);
     add.Bind(2, work.at("title").get<std::string>());
     add.Bind(3, work.at("created_at").get<std::string>());
     add.Step();
-    for (const auto& subject : subjects)
-    {
-        storage::StoreSubject(db, id, subject);
-    }
+    StoreSources(db, id, sources);
+    return sources;
 }
 
 Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRequest& request)
@@ -476,7 +493,7 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
     {
         throw Error(5, "PERMISSION_DENIED", "无法导入隐藏作品");
     }
-    ImportIdentity(db, target, work, request.preview);
+    const auto sources = ImportIdentity(db, target, work, request.preview);
     Json result;
     result["game_id"] = id;
     result["title"] = work.at("title");
@@ -487,10 +504,15 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
     if (request.preview)
     {
         result["sync_state"] = digest;
+        for (const auto& [site, external] : sources)
+        {
+            result["metadata_sources"].push_back(site);
+        }
         return result;
     }
     ImportSessions(db, target, editions, main);
     tx.Commit();
+    QueueMetadata(db, target.at("id"), id, sources);
     return result;
 }
 
