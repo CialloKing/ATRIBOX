@@ -52,6 +52,8 @@ On Windows, metadata lookups, cover downloads and sync over Git HTTPS, WebDAV an
 
 Open **Sync center** from the sidebar. Choose a private [Git repository](docs/design/09-git-storage.md), local folder, mounted SMB share, WebDAV, S3 or SFTP target. Select playtime, saves or both, then preview the whole library, selected games, a collection, an edition, an installation, unsynced items or local changes. The library shows separate playtime and save states. Windows users can opt into background sync for linked editions.
 
+**Settings → External accounts → Manage sync targets** also opens Sync center. For an installed game, open **Sync targets** and preview the selected data directly. Use **Inspect** to match a game manually or get a specific snapshot. To import a game, choose **Inspect and import** in Sync center.
+
 For HTTPS on github.com, ATRIBOX prefers GitHub CLI authentication. Use `gh auth status --hostname github.com` to check the active account. If gh is missing or provides no credentials, Git uses its configured helpers. SSH keeps its existing configuration. [Git sync errors](docs/design/16-error-recovery.md#git-同步错误) include a code and a suggested action.
 
 For a viewing device, choose download-only playtime and run `atribox-cli sync run --remote github --modules sessions --selection all --yes` with your configured target name. No installed games, save rules or save keys are required. Encrypted sessions still require their own key. Use `sync status` for offline status and `sync check --remote github --modules sessions` to refresh incoming counts for linked editions.

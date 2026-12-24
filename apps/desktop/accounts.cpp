@@ -584,7 +584,7 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
     QObject::connect(manage, &QPushButton::clicked, page,
                      [page, file, refresh]
                      {
-                         ManageSync(*page, file, "", "");
+                         SyncCenter(*page, file);
                          refresh();
                      });
     return page;

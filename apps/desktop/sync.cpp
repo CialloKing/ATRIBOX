@@ -131,16 +131,6 @@ void AddRanges(QComboBox& direction, QComboBox& scope)
     }
 }
 
-QString RouteLabel(const Json& options)
-{
-    auto text = PolicyText(options);
-    if (options.at("trigger") == "inherit")
-    {
-        text += Ui(" · 跟随目标", " · As target", " · 同期先に従う");
-    }
-    return text + " · " + ScopeName(Text(options, "scope"));
-}
-
 QString TransferStatus(const Json& target)
 {
     const auto time = [](const Json& epoch)
@@ -679,90 +669,17 @@ bool ApproveCleanup(QWidget& parent, const Json& preview)
     return confirm.exec() == QMessageBox::Yes;
 }
 
-bool Approve(QWidget& parent, const Json& preview)
-{
-    QMessageBox confirm(QMessageBox::Question, Ui("确认同步", "Confirm sync", "同期の確認"),
-                        Ui("按目标设置传输所选版本吗？", "Transfer this edition using target settings?",
-                           "設定どおりに転送しますか？"),
-                        QMessageBox::Yes | QMessageBox::Cancel, &parent);
-    confirm.setTextFormat(Qt::PlainText);
-    QStringList changes;
-    int expired = 0;
-    for (const auto& change : preview.at("changes"))
-    {
-        const auto action = Text(change, "action");
-        expired += action == "remove";
-        changes << action + "    " + Text(change, "ref");
-    }
-    if (preview.contains("transfer"))
-    {
-        const auto& t = preview.at("transfer");
-        const auto& range = preview.at("range");
-        QStringList lines;
-        lines << Text(preview, "remote") + "  ·  " + PolicyText(preview);
-        if (range.contains("sessions"))
-        {
-            const auto& sessions = range.at("sessions");
-            lines << QString(Ui("会话（%1 个版本）  上传 %2，下载 %3",
-                                "Sessions (%1 editions)   Upload %2, download %3",
-                                "履歴（%1 版）  送信 %2、受信 %3"))
-                         .arg(sessions.at("editions").size())
-                         .arg(sessions.at("upload").get<int>())
-                         .arg(sessions.at("download").get<int>());
-        }
-        if (range.contains("saves"))
-        {
-            const auto& saves = range.at("saves");
-            lines << QString(Ui("快照（版本 %1）  上传 %2，下载 %3，淘汰 %4",
-                                "Snapshots (edition %1)   Upload %2, download %3, expire %4",
-                                "保存（版 %1）  送信 %2、受信 %3、期限切れ %4"))
-                         .arg(Text(saves, "edition_id").left(8))
-                         .arg(saves.at("upload").get<int>())
-                         .arg(saves.at("download").get<int>())
-                         .arg(saves.at("expire").get<int>());
-            if (saves.contains("delete"))
-            {
-                lines << QString(Ui("同步删除 %1 份快照", "Propagate %1 snapshot deletions",
-                                    "削除を同期する保存 %1 件"))
-                             .arg(saves.at("delete").get<int>());
-            }
-            if (preview.at("direction") != "download")
-            {
-                lines << QString(Ui("新增 %1 个块（%2），复用 %3 个块。", "%1 new chunks (%2), %3 reused.",
-                                    "新規 %1 ブロック（%2）、再利用 %3。"))
-                             .arg(t.at("uploaded_chunks").get<int>())
-                             .arg(QLocale().formattedDataSize(t.at("upload_bytes").get<qint64>()))
-                             .arg(t.at("reused_chunks").get<int>());
-            }
-            if (preview.at("direction") != "upload")
-            {
-                lines << Ui("下载的存档仅进入时间线。", "Downloads go to the timeline only.",
-                            "受信先はタイムラインのみです。");
-            }
-        }
-        confirm.setInformativeText(lines.join("\n"));
-    }
-    else
-    {
-        confirm.setInformativeText(
-            QString(Ui("目标  %1\n远端版本  %2\n合并后 %3 条会话，更新 %4 个引用，其中移除 %5 "
-                       "个快照标签。\n下载到时间线，不覆盖本机存档。",
-                       "Target  %1\nRemote edition  %2\n%3 merged sessions, %4 ref changes, removing %5 "
-                       "snapshot tags.\nDownloads do not replace local saves.",
-                       "同期先  %1\nリモート版  %2\n統合後 %3 件、参照更新 %4 件、うち %5 "
-                       "件の保存タグを削除。\n手元のセーブは保持されます。"))
-                .arg(Text(preview, "remote"), Text(preview, "remote_edition"))
-                .arg(preview.at("sessions").get<int>())
-                .arg(changes.size())
-                .arg(expired));
-    }
-    confirm.setInformativeText(Text(preview, "remote_title") + "\n" + confirm.informativeText() +
-                               SyncMetadataNotice(preview));
-    confirm.setDetailedText(changes.join("\n"));
-    confirm.setDefaultButton(QMessageBox::Cancel);
-    return confirm.exec() == QMessageBox::Yes;
-}
 } // namespace
+
+QString SyncRouteLabel(const Json& options)
+{
+    auto text = PolicyText(options);
+    if (options.at("trigger") == "inherit")
+    {
+        text += Ui(" · 跟随目标", " · As target", " · 同期先に従う");
+    }
+    return text + " · " + ScopeName(Text(options, "scope"));
+}
 
 QString AddSyncTarget(QWidget& parent, const Sync& service)
 {
@@ -805,7 +722,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
     {
         if (selected.empty() || remote.at("name") == selected)
         {
-            target.addItem(Text(remote, "name") + "    ·    " + RouteLabel(remote.at("options")),
+            target.addItem(Text(remote, "name") + "    ·    " + SyncRouteLabel(remote.at("options")),
                            Text(remote, "name"));
         }
     }
@@ -889,8 +806,8 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
         table.setRowCount(int(rows.size()));
         auto compare = [](const Json& before, const Json& after)
         {
-            const auto text = RouteLabel(before);
-            return before == after ? text : text + "\n→ " + RouteLabel(after);
+            const auto text = SyncRouteLabel(before);
+            return before == after ? text : text + "\n→ " + SyncRouteLabel(after);
         };
         for (int i = 0; i < table.rowCount(); ++i)
         {
@@ -940,7 +857,8 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
 }
 
 void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::string& installation,
-                const std::string& edition, const std::string& gameId, const std::string& selectedTarget)
+                const std::string& edition, const std::string& gameId, const std::string& selectedTarget,
+                const std::string& selectedModules)
 {
     TaskDialog dialog(&parent);
     const bool importing = installation.empty();
@@ -973,7 +891,13 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     info->addWidget(&status, 1);
     info->addWidget(&route);
     layout->addLayout(info);
-    layout->addWidget(&versions);
+    auto* selection = new QHBoxLayout;
+    QComboBox modules;
+    AddSyncModules(modules);
+    modules.setVisible(!importing);
+    selection->addWidget(&modules);
+    selection->addWidget(&versions, 1);
+    layout->addLayout(selection);
     QPlainTextEdit details;
     details.setReadOnly(true);
     layout->addWidget(&details, 1);
@@ -1017,6 +941,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
 
     Sync service(file);
     Json targets, stats, effective;
+    std::string lastTarget;
     auto reset = [&]
     {
         clean.hide();
@@ -1024,9 +949,12 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         stats = nullptr;
         versions.clear();
         versions.setEnabled(false);
+        versions.setVisible(importing);
         run.setEnabled(false);
         download.setEnabled(false);
         tags.clear();
+        tags.hide();
+        download.hide();
         const auto index = target.currentIndex();
         remove.setEnabled(index >= 0);
         const bool standard = index >= 0 && targets.at(index).at("kind") != "git";
@@ -1064,8 +992,26 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                     effective["direction"] = "disabled";
                 }
             }
-            const auto prefix = RouteLabel(effective) + "    ";
+            const auto prefix = SyncRouteLabel(effective) + "    ";
             status.setText(prefix + protection + "    " + status.text());
+        }
+        modules.setEnabled(false);
+        if (!importing && index >= 0)
+        {
+            const auto remote = targets.at(index).at("id").get<std::string>();
+            const auto allowed = Text(effective, "scope");
+            if (lastTarget != remote || allowed != "both")
+            {
+                const auto selected =
+                    target.currentText().toStdString() == selectedTarget && !selectedModules.empty()
+                        ? QString::fromStdString(selectedModules)
+                        : allowed;
+                modules.setCurrentIndex(modules.findData(allowed == "both" ? selected : allowed));
+                lastTarget = remote;
+            }
+            const bool enabled = !disabled && effective.at("direction") != "disabled";
+            modules.setEnabled(enabled && allowed == "both");
+            run.setEnabled(enabled);
         }
         if (disabled)
         {
@@ -1085,22 +1031,24 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             return;
         }
         details.setPlainText(
-            Ui("先检查目标。默认按外部 ID 识别作品，汇总各版本时长，存档保持独立。\n"
-               "只有确定存档兼容时才选择共享版本。\n\n同步会传输标题、别名、开发商、发行日期、外部 "
+            Ui("可直接预览所选内容。默认按外部 ID 识别作品，存档保持独立。\n"
+               "需要手动关联或取回快照时点“检查目标”。只有确定存档兼容时才选择共享版本。\n\n同步会传输标题、"
+               "别名、开发商、发行日期、外部 "
                "ID、版本名与程序摘要。"
                "本机路径和快照备注留在本机。游戏本体须另行确认。",
-               "Inspect the target first. External IDs match works across editions. Saves stay separate "
+               "Preview directly or inspect to choose a match or snapshot. Saves stay separate "
                "unless you select a compatible edition.\n\nSync includes names, aliases, developers, release "
                "dates, IDs and program digests. Paths and snapshot notes stay local. Game files require "
                "separate approval.",
-               "外部 ID "
-               "で作品を照合し、プレイ時間を集計します。セーブの互換性を確認した場合のみ版を共有してください"
+               "直接プレビューできます。連携先や保存を選ぶには同期先を確認してください。互換性のある版だけを"
+               "共有してください"
                "。\n\n"
                "作品名、別名、開発元、発売日、ID、版名、プログラムの要約値を送信します。パスとメモは送信しま"
                "せん。ゲーム本体は別途確認します。"));
     };
     auto reload = [&](const QString& selected = QString())
     {
+        const QSignalBlocker block(target);
         target.clear();
         if (Read(dialog, service.List(), targets))
         {
@@ -1223,6 +1171,8 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             }
             batches.setCurrentIndex(batches.count() ? 0 : -1);
             tags.setCurrentIndex(tags.count() ? 0 : -1);
+            tags.setVisible(tags.count() > 0);
+            download.setVisible(tags.count() > 0);
             pull.setEnabled(receive && batches.count() > 0);
 #ifdef _WIN32
             const auto& bindings = targets.at(target.currentIndex()).at("bindings");
@@ -1282,6 +1232,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 [&](const Json& data)
                 {
                     stats = data;
+                    versions.show();
                     const auto& remote = targets.at(target.currentIndex());
                     if (importing)
                     {
@@ -1370,6 +1321,17 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         request.installation = installation;
         request.remoteEdition = versions.currentData().toString().toStdString();
         request.remoteGame = versions.currentData(Qt::UserRole + 1).toString().toStdString();
+        if (!importing && !single && !cleanup)
+        {
+            request.expectedTarget = targets.at(target.currentIndex()).at("id");
+            request.modules = modules.currentData().toString().toStdString();
+            PreviewSync(dialog, status, service, request,
+                        [&]
+                        {
+                            reload(target.currentText());
+                        });
+            return;
+        }
         if (importing)
         {
             request.importWork = true;
@@ -1405,22 +1367,8 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             {
                 return service.Run(request);
             },
-            [&, request, single](const Json& preview)
+            [&, request](const Json& preview)
             {
-                if (preview.contains("candidates") && !preview.at("candidates").empty())
-                {
-                    QStringList names;
-                    for (const auto& candidate : preview.at("candidates"))
-                    {
-                        names << Text(candidate, "title") + "  ·  " + Text(candidate, "game_id").left(8);
-                    }
-                    details.setPlainText(names.join("\n"));
-                    status.setText(Ui(
-                        "发现相似作品。请在上方选择仅关联作品或新建独立作品，再预览。",
-                        "Possible matches below. Choose a work or create a separate one, then preview again.",
-                        "候補を確認し、作品の連携または新規登録を選んで再度プレビューしてください。"));
-                    return;
-                }
                 if (request.clean && preview.at("remove").empty())
                 {
                     status.setText(
@@ -1443,14 +1391,12 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                       .arg(preview.at("sessions").get<int>()) +
                                   SyncMetadataNotice(preview),
                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes
-                    : single
-                        ? QMessageBox::question(&dialog, Ui("取回快照", "Get snapshot", "取得"),
+                        : QMessageBox::question(&dialog, Ui("取回快照", "Get snapshot", "取得"),
                                                 Ui("将所选快照下载到本机时间线并锁定？",
                                                    "Download and lock the selected snapshot on the timeline?",
                                                    "取得してタイムラインにロックしますか？"),
                                                 QMessageBox::Yes | QMessageBox::Cancel,
-                                                QMessageBox::Cancel) == QMessageBox::Yes
-                        : Approve(dialog, preview);
+                                                QMessageBox::Cancel) == QMessageBox::Yes;
                 if (!accepted)
                 {
                     status.setText(Ui("已取消，没有发布或导入数据。",

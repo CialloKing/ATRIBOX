@@ -16,6 +16,7 @@
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <map>
 #include <set>
 
@@ -84,13 +85,16 @@ QString Detail(const Json& state)
     return time;
 }
 
-QString PreviewDetails(const Json& plan, const Json& rows)
+QString PreviewDetails(const Json& plan, const Json* rows)
 {
     std::map<std::string, QString> names;
-    for (const auto& row : rows)
+    if (rows)
     {
-        names.emplace(row.at("edition_id").get<std::string>(),
-                      Text(row.at("title")) + " · " + Text(row.at("edition")));
+        for (const auto& row : *rows)
+        {
+            names.emplace(row.at("edition_id").get<std::string>(),
+                          Text(row.at("title")) + " · " + Text(row.at("edition")));
+        }
     }
     QStringList lines;
     for (const auto& item : plan.at("items"))
@@ -109,8 +113,10 @@ QString PreviewDetails(const Json& plan, const Json& rows)
         const auto remote = Text(item.at("remote_edition"));
         const auto title = item.at("identity_match") == "restore"
                                ? Ui("恢复入库    ", "Restore to library    ", "再登録    ") + name
-                               : name + "  →  " + Text(item.at("remote_title"));
+                           : names.contains(edition) ? name + "  →  " + Text(item.at("remote_title"))
+                                                     : name;
         lines << title + " · " + (remote.isEmpty() ? QString(Ui("未关联", "Unlinked", "未連携")) : remote);
+        lines << "    " + SyncRouteLabel(item);
         for (const auto& [module, counts] : item.at("range").items())
         {
             const auto label =
@@ -120,6 +126,10 @@ QString PreviewDetails(const Json& plan, const Json& rows)
                          .arg(counts.at("upload").get<int>())
                          .arg(counts.at("download").get<int>());
         }
+    }
+    for (const auto& change : plan.at("changes"))
+    {
+        lines << Text(change.at("action")) + "    " + Text(change.at("ref"));
     }
     return lines.join("\n");
 }
@@ -167,9 +177,187 @@ QString Preview(const Json& plan)
                               "\n%1 作品を履歴とともに再登録します。プログラムは再連携しません。"))
                        .arg(restored.size());
     }
+    if (plan.contains("transfer"))
+    {
+        const auto& transfer = plan.at("transfer");
+        summary += QString(Ui("\n新增 %1 个块（%2），复用 %3 个块。", "\n%1 new chunks (%2), %3 reused.",
+                              "\n新規 %1 ブロック（%2）、再利用 %3。"))
+                       .arg(transfer.at("uploaded_chunks").get<int>())
+                       .arg(QLocale().formattedDataSize(transfer.at("upload_bytes").get<qint64>()))
+                       .arg(transfer.at("reused_chunks").get<int>());
+    }
+    if (std::ranges::any_of(plan.at("items"),
+                            [](const Json& item)
+                            {
+                                return item.value("fork", false);
+                            }))
+    {
+        summary += Ui("\n保留分叉快照，请到时间线核对。", "\nForked snapshots kept. Check the timeline.",
+                      "\n分岐した保存を保持します。タイムラインで確認してください。");
+    }
     return summary;
 }
+
+QString SelectionLabel(const std::string& mode)
+{
+    if (mode == "games")
+    {
+        return Ui("选中作品", "Selected games", "選択作品");
+    }
+    if (mode == "collection")
+    {
+        return Ui("指定分类", "Collection", "分類");
+    }
+    if (mode == "edition")
+    {
+        return Ui("选中版本", "Selected edition", "選択版");
+    }
+    if (mode == "installation")
+    {
+        return Ui("安装实例", "Installation", "インストール");
+    }
+    if (mode == "unlinked")
+    {
+        return Ui("未同步作品", "Not synced", "未同期");
+    }
+    if (mode == "changed")
+    {
+        return Ui("已修改作品", "Changed", "変更済み");
+    }
+    return Ui("全部作品", "All games", "全作品");
+}
+
+QString ModuleLabel(const std::string& module)
+{
+    return module == "sessions" ? Ui("游戏时间", "Playtime", "プレイ時間")
+           : module == "saves"  ? Ui("游戏存档", "Saves", "セーブ")
+                                : Ui("时间和存档", "Both", "両方");
+}
 } // namespace
+
+void AddSyncModules(QComboBox& modules)
+{
+    modules.setObjectName("syncModules");
+    for (const auto* module : {"sessions", "saves", "both"})
+    {
+        modules.addItem(ModuleLabel(module), module);
+    }
+}
+
+void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest request,
+                 std::function<void()> reload, const Json* rows)
+{
+    request.preview = true;
+    dialog.setEnabled(false);
+    status.setText(Ui("正在核对目标和作品身份…", "Checking identities…", "識別情報を確認中…"));
+    RunAsync(
+        dialog,
+        [service, request]
+        {
+            return service.Run(request);
+        },
+        [&dialog, &status, service, request, reload, rows](const Result<Json>& result)
+        {
+            dialog.setEnabled(true);
+            if (const auto* error = std::get_if<Error>(&result))
+            {
+                status.setText(ErrorText(*error));
+                return;
+            }
+            const auto& plan = std::get<Json>(result);
+            const auto& items = plan.at("items");
+            if (plan.contains("candidates") && !plan.at("candidates").empty())
+            {
+                QStringList names;
+                for (const auto& candidate : plan.at("candidates"))
+                {
+                    names << Text(candidate.at("title")) + " · " + Text(candidate.at("game_id")).left(8);
+                }
+                const auto hint =
+                    request.installation.empty()
+                        ? Ui("请先核对作品身份。", "Match the work first.", "先に作品を照合してください。")
+                        : Ui("请检查目标，选择仅关联作品或新建独立作品，再预览。",
+                             "Inspect the target, link a work or create a separate one, then preview again.",
+                             "同期先を確認し、作品の連携または新規登録を選んでください。");
+                status.setText(QString(hint) + "\n" + names.join("\n"));
+                return;
+            }
+            const auto summary = Preview(plan);
+            status.setText(summary);
+            if (std::ranges::none_of(items,
+                                     [](const Json& item)
+                                     {
+                                         return item.at("ok") == true;
+                                     }))
+            {
+                if (!items.empty())
+                {
+                    QMessageBox conflicts(QMessageBox::Warning, dialog.windowTitle(), summary,
+                                          QMessageBox::Close, &dialog);
+                    conflicts.setDetailedText(PreviewDetails(plan, rows));
+                    conflicts.exec();
+                }
+                return;
+            }
+
+            const auto mode = !request.installation.empty() ? "installation"
+                              : !request.edition.empty()    ? "edition"
+                              : !request.games.empty()      ? "games"
+                              : !request.collection.empty() ? "collection"
+                                                            : request.selection;
+            auto title = Text(plan.at("remote")) + " · " + SelectionLabel(mode);
+            if (items.size() == 1)
+            {
+                const auto& item = items.front();
+                title += "\n" + Text(item.at("remote_title")) + " · " + Text(item.at("edition_id")).left(8) +
+                         " · " + SyncRouteLabel(item);
+            }
+            else
+            {
+                title += " · " + ModuleLabel(request.modules);
+            }
+            QMessageBox prompt(QMessageBox::Question, Ui("确认同步", "Confirm sync", "同期の確認"),
+                               title + "\n" + summary, QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+            prompt.setTextFormat(Qt::PlainText);
+            prompt.setDefaultButton(QMessageBox::Cancel);
+            prompt.setInformativeText(
+                QString(Ui("同步会传输作品身份。下载的存档只进入时间线，不覆盖游戏目录。",
+                           "Includes work identities. Downloads go to the timeline only. Game folders stay "
+                           "unchanged.",
+                           "作品の識別情報を含みます。受信した保存はタイムラインに追加され、ゲームフォルダー"
+                           "は変更されません。")) +
+                SyncMetadataNotice(plan));
+            prompt.setDetailedText(PreviewDetails(plan, rows));
+            if (prompt.exec() != QMessageBox::Yes)
+            {
+                status.setText(Ui("已取消，没有发布或导入数据。", "Cancelled. Nothing published or imported.",
+                                  "中止しました。データは変更されません。"));
+                return;
+            }
+
+            // 确认只绑定已展示的计划，不能从控件重建范围或沿用另一个同名目标。
+            auto apply = request;
+            apply.preview = false;
+            apply.confirmed = true;
+            apply.expectedState = plan.at("sync_state");
+            dialog.setEnabled(false);
+            status.setText(Ui("同步中…", "Syncing…", "同期中…"));
+            RunAsync(
+                dialog,
+                [service, apply]
+                {
+                    return service.Run(apply);
+                },
+                [&dialog, &status, reload](const Result<Json>& response)
+                {
+                    dialog.setEnabled(true);
+                    reload();
+                    status.setText(std::holds_alternative<Error>(response)
+                                       ? ErrorText(std::get<Error>(response))
+                                       : Preview(std::get<Json>(response)));
+                });
+        });
+}
 
 void SyncCenter(QWidget& parent, const std::filesystem::path& file)
 {
@@ -236,18 +424,12 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                                     "↑ 送信   ↓ 受信   — 未確認")));
     layout.addLayout(&actions);
 
-    modules.setObjectName("syncModules");
-    modules.addItem(Ui("游戏时间", "Playtime", "プレイ時間"), "sessions");
-    modules.addItem(Ui("游戏存档", "Saves", "セーブ"), "saves");
-    modules.addItem(Ui("时间和存档", "Both", "両方"), "both");
+    AddSyncModules(modules);
     scope.setObjectName("syncSelection");
-    scope.addItem(Ui("全部作品", "All games", "全作品"), "all");
-    scope.addItem(Ui("选中作品", "Selected games", "選択作品"), "games");
-    scope.addItem(Ui("指定分类", "Collection", "分類"), "collection");
-    scope.addItem(Ui("选中版本", "Selected edition", "選択版"), "edition");
-    scope.addItem(Ui("安装实例", "Installation", "インストール"), "installation");
-    scope.addItem(Ui("未同步作品", "Not synced", "未同期"), "unlinked");
-    scope.addItem(Ui("已修改作品", "Changed", "変更済み"), "changed");
+    for (const auto* mode : {"all", "games", "collection", "edition", "installation", "unlinked", "changed"})
+    {
+        scope.addItem(SelectionLabel(mode), mode);
+    }
     const auto folders = Collections(file).List();
     if (const auto* list = std::get_if<CollectionList>(&folders))
     {
@@ -295,7 +477,6 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
             current >= 0 && current < static_cast<int>(rows.size()) && !table.isRowHidden(current);
         const bool chosen = valid && table.selectionModel()->isRowSelected(current, QModelIndex());
         collection.setVisible(mode == "collection");
-        instance.setVisible(mode == "installation");
         routes.setEnabled(!selected().empty());
         link.setEnabled(chosen && table.selectionModel()->selectedRows().size() == 1 &&
                         targets.at(target.currentIndex()).at("options").at("direction") != "disabled");
@@ -327,6 +508,8 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
             }
             history.setEnabled(chosen && instance.count() > 0);
         }
+        // 进入存档窗口之前，不能替有多个安装实例的玩家默选一个隐藏的路径。
+        instance.setVisible(mode == "installation" || instance.count() > 1);
         const bool usable = target.currentIndex() >= 0 &&
                             targets.at(target.currentIndex()).at("options").at("direction") != "disabled";
         run.setEnabled(usable && (mode != "games" || !selected().empty()) &&
@@ -505,82 +688,33 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                      {
                          const auto& row = rows.at(table.currentRow());
                          ManageSync(dialog, file, instance.currentData().toString().toStdString(),
-                                    row.at("edition_id"), row.at("game_id"), name());
+                                    row.at("edition_id"), row.at("game_id"), name(),
+                                    modules.currentData().toString().toStdString());
                          reload(target.currentText());
                      });
-    const auto preview = [&](SyncRequest request)
+    const auto selection = [&]
     {
+        SyncRequest request;
         request.remote = name();
         request.modules = modules.currentData().toString().toStdString();
         request.expectedTarget = targets.at(target.currentIndex()).at("id");
-        request.preview = true;
-        dialog.setEnabled(false);
-        status.setText(Ui("正在核对目标和作品身份…", "Checking identities…", "識別情報を確認中…"));
-        RunAsync(
-            dialog,
-            [service, request]
+        request.expectedPolicy = targets.at(target.currentIndex()).at("policy_state");
+        return request;
+    };
+    const auto preview = [&](const SyncRequest& request)
+    {
+        PreviewSync(
+            dialog, status, service, request,
+            [&]
             {
-                return service.Run(request);
+                reload(target.currentText());
             },
-            [&, request](Result<Json> result)
-            {
-                dialog.setEnabled(true);
-                if (const auto* error = std::get_if<Error>(&result))
-                {
-                    status.setText(ErrorText(*error));
-                    return;
-                }
-                const auto& plan = std::get<Json>(result);
-                status.setText(Preview(plan));
-                if (plan.at("items").empty())
-                {
-                    return;
-                }
-                QMessageBox prompt(QMessageBox::Question, dialog.windowTitle(),
-                                   target.currentText() + " · " + modules.currentText() + "\n" +
-                                       Preview(plan),
-                                   QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-                prompt.setTextFormat(Qt::PlainText);
-                prompt.setDefaultButton(QMessageBox::Cancel);
-                prompt.setInformativeText(
-                    QString(Ui(
-                        "同步会传输作品身份。冲突作品可选中后核对身份。不会覆盖游戏目录。",
-                        "Includes work identities. Select a conflict to review it. Game folders remain "
-                        "unchanged.",
-                        "作品の識別情報を含みます。競合は選択して確認できます。ゲームフォルダーは変更しません"
-                        "。")) +
-                    SyncMetadataNotice(plan));
-                prompt.setDetailedText(PreviewDetails(plan, rows));
-                if (prompt.exec() != QMessageBox::Yes)
-                {
-                    return;
-                }
-                auto apply = request;
-                apply.preview = false;
-                apply.confirmed = true;
-                apply.expectedState = plan.at("sync_state");
-                dialog.setEnabled(false);
-                status.setText(Ui("同步中…", "Syncing…", "同期中…"));
-                RunAsync(
-                    dialog,
-                    [service, apply]
-                    {
-                        return service.Run(apply);
-                    },
-                    [&](Result<Json> response)
-                    {
-                        dialog.setEnabled(true);
-                        reload(target.currentText());
-                        status.setText(std::holds_alternative<Error>(response)
-                                           ? ErrorText(std::get<Error>(response))
-                                           : Preview(std::get<Json>(response)));
-                    });
-            });
+            &rows);
     };
     QObject::connect(&run, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         SyncRequest request;
+                         auto request = selection();
                          const auto mode = scope.currentData().toString().toStdString();
                          if (mode == "games")
                          {
@@ -608,10 +742,8 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         &link, &QPushButton::clicked, &dialog,
         [&]
         {
-            SyncRequest request;
+            auto request = selection();
             request.edition = rows.at(table.currentRow()).at("edition_id");
-            request.modules = modules.currentData().toString().toStdString();
-            request.remote = name();
             request.preview = true;
             dialog.setEnabled(false);
             RunAsync(

@@ -2,14 +2,22 @@
 
 #include "application/sync.hpp"
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
+class QDialog;
+class QLabel;
+class QComboBox;
 class QWidget;
 class QString;
 QString AddSyncTarget(QWidget& parent, const atri::Sync& service);
 void ConfigureSyncTarget(QWidget& parent, const atri::Sync& service, const atri::Sync::Json& target);
 void SyncCenter(QWidget& parent, const std::filesystem::path& file);
+void AddSyncModules(QComboBox& modules);
+QString SyncRouteLabel(const atri::Sync::Json& options);
+void PreviewSync(QDialog& dialog, QLabel& status, const atri::Sync& service, atri::SyncRequest request,
+                 std::function<void()> reload, const atri::Sync::Json* rows = nullptr);
 QString SyncLabel(const std::string& state);
 QString SyncFailureText(const atri::Sync::Json& state);
 QString SyncMetadataNotice(const atri::Sync::Json& preview);
@@ -18,7 +26,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
                     const std::string& selected = "");
 void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::string& installation,
                 const std::string& edition, const std::string& gameId = "",
-                const std::string& selectedTarget = "");
+                const std::string& selectedTarget = "", const std::string& selectedModules = "");
 void SyncLibrary(QWidget& parent, const std::filesystem::path& file, const std::string& remote,
                  const std::string& edition, bool canList);
 #ifdef _WIN32

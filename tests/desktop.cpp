@@ -15,6 +15,7 @@
 #include "metadata.hpp"
 #include "save_rules.hpp"
 #include "subject.hpp"
+#include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
 
@@ -153,8 +154,16 @@ bool CheckAccounts(QWidget& dialog)
             return false;
         }
     }
-    return tabs->findChild<QPushButton*>("manageTargets") &&
-           tabs->findChild<QPushButton*>("bangumiCollection");
+    bool center = false;
+    QTimer::singleShot(0, tabs,
+                       [&]
+                       {
+                           auto* target = QApplication::activeModalWidget();
+                           center = target->objectName() == "syncCenter";
+                           target->close();
+                       });
+    tabs->findChild<QPushButton*>("manageTargets")->click();
+    return center && tabs->findChild<QPushButton*>("bangumiCollection");
 }
 
 bool InTrayOrMinimized(const LibraryWindow& window)
@@ -471,6 +480,65 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         }
     }
     const auto installed = std::get<atri::Game>(library.Install(game.id, "新版", FilePath(cli), 1));
+    // 两个入口用同一安装实例预览时间。即使没有配置存档，也应得到相同计划且取消不建立关联。
+    const auto preview = [&](bool center)
+    {
+        QWidget parent;
+        QString summary;
+        QTimer watch;
+        QObject::connect(&watch, &QTimer::timeout, &parent,
+                         [&]
+                         {
+                             auto* active = QApplication::activeModalWidget();
+                             if (auto* prompt = qobject_cast<QMessageBox*>(active))
+                             {
+                                 if (prompt->defaultButton() == prompt->button(QMessageBox::Cancel) &&
+                                     prompt->text().contains("星空") && prompt->text().contains("仅会话"))
+                                 {
+                                     summary = prompt->text();
+                                 }
+                                 prompt->reject();
+                             }
+                             else if (active && active->isEnabled())
+                             {
+                                 active->close();
+                             }
+                         });
+        QTimer::singleShot(0, &parent,
+                           [&]
+                           {
+                               auto* dialog = QApplication::activeModalWidget();
+                               if (center)
+                               {
+                                   auto* table = dialog->findChild<QTableWidget*>("syncStateTable");
+                                   table->selectRow(
+                                       table->findItems("新版", Qt::MatchExactly).front()->row());
+                                   auto* scope = dialog->findChild<QComboBox*>("syncSelection");
+                                   scope->setCurrentIndex(scope->findData("installation"));
+                               }
+                               watch.start(10);
+                               dialog->findChild<QPushButton*>("primary")->click();
+                           });
+        if (center)
+        {
+            SyncCenter(parent, library.File());
+        }
+        else
+        {
+            const auto& edition = installed.editions.front().installations.empty()
+                                      ? installed.editions.back()
+                                      : installed.editions.front();
+            ManageSync(parent, library.File(), edition.installations.front().id, edition.id, game.id, "local",
+                       "sessions");
+        }
+        return summary;
+    };
+    const auto plan = preview(true);
+    if (plan.isEmpty() || plan != preview(false) ||
+        !std::get<atri::Sync::Json>(atri::Sync(library.File()).List()).front().at("bindings").empty())
+    {
+        return false;
+    }
     const auto covers = PathText(profile);
     const auto gameId = QString::fromStdString(game.id);
     const auto alpha = [&](const atri::Game& entry)
