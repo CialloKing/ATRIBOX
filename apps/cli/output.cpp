@@ -114,8 +114,19 @@ Reply Success(Json data, const Json& options)
                                 {
                                     return !item.at("ok") && item.at("error").at("retryable");
                                 });
-        auto reply = Failure(Error(code, partial ? "PARTIAL_SUCCESS" : "BATCH_FAILED",
-                                   "一项或多项操作失败，请查看逐项结果", retryable));
+        std::string message = partial ? "部分操作未完成，请查看逐项结果。" : "全部操作失败，请查看逐项结果。";
+        for (const auto& item : items)
+        {
+            if (!item.at("ok") && item.at("error").contains("message"))
+            {
+                const auto& error = item.at("error");
+                message += " 首个错误 [" + error.at("code").get<std::string>() + "] " +
+                           error.at("message").get<std::string>();
+                break;
+            }
+        }
+        auto reply =
+            Failure(Error(code, partial ? "PARTIAL_SUCCESS" : "BATCH_FAILED", std::move(message), retryable));
         reply.body["error"]["details"] = std::move(data);
         return reply;
     }

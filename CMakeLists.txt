@@ -124,6 +124,7 @@ add_library(atribox-core SHARED
     src/platform/git.cpp
     src/platform/http.cpp
     src/platform/remote.cpp
+    src/sync/git_errors.cpp
     src/sync/repository.cpp
     src/sync/records.cpp
     src/sync/identity.cpp

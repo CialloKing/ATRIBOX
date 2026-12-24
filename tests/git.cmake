@@ -23,6 +23,21 @@ run(ignore ${cli} rule import --installation "${instance}" --file "${root}/rules
 run(snapshot ${cli} save backup --installation "${instance}")
 string(JSON id GET "${snapshot}" data id)
 run(ignore ${cli} remote add --name test --url "${repo}" --yes)
+# 由隔离仓库模拟 GitHub 的规则拒绝。客户端和历史都应给出具体原因，不能回显服务端原文。
+run(ignore ${git} config core.hooksPath hooks)
+set(hook "${repo}/hooks/pre-receive")
+file(WRITE "${hook}" "#!/bin/sh\necho 'GH013: Repository rule violations found private-marker' >&2\nexit 1\n")
+file(CHMOD "${hook}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+execute_process(COMMAND ${cli} sync run --remote test --modules sessions --selection all --yes
+                RESULT_VARIABLE rc OUTPUT_VARIABLE blocked)
+file(REMOVE "${hook}")
+run(status ${cli} sync status --remote test)
+string(JSON hint GET "${blocked}" error message)
+string(JSON saved GET "${status}" data 0 sessions error_message)
+if(NOT rc EQUAL 5 OR NOT blocked MATCHES "GIT_RULE_VIOLATION" OR blocked MATCHES "private-marker"
+   OR NOT hint OR NOT hint STREQUAL saved)
+    message(FATAL_ERROR "Missing or unsafe Git push diagnosis")
+endif()
 run(ignore ${cli} sync run --remote test --installation "${instance}" --yes)
 run(timeline ${cli} save list --installation "${instance}")
 string(JSON state GET "${timeline}" data 0 sync 0 state)

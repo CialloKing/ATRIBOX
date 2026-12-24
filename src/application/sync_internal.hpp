@@ -8,6 +8,7 @@
 
 namespace atri::sync
 {
+std::string SyncHint(std::string_view code);
 Index CollectionGames(Database& db, const std::string& collection, const std::vector<std::string>& exclude);
 Json RoutePolicy(Database& db, const std::string& remote, const std::string& game, const Json& options);
 struct Archive;

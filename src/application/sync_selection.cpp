@@ -460,6 +460,7 @@ Result<Sync::Json> Sync::Status(const std::string& remote) const
                         policy.at("direction") != "disabled" && sync::Includes(policy.at("scope"), module);
                     info["last_sync"] = found && state.Number(0) ? Json(state.Number(0)) : Json(nullptr);
                     info["error"] = error;
+                    info["error_message"] = sync::SyncHint(error);
                     info["upload"] = found && policy.at("direction") != "download" ? state.Number(2) : 0;
                     info["download"] =
                         found && !state.Text(3).empty() ? Json(state.Number(3)) : Json(nullptr);

@@ -402,6 +402,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         row["remote_game"] = conflict.at("remote_game");
         row["ok"] = false;
         row["error"]["code"] = conflict.at("error");
+        row["error"]["message"] = SyncHint(conflict.at("error").get<std::string>());
         row["error"]["exit_code"] = 7;
         row["error"]["retryable"] = false;
     }
@@ -428,6 +429,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
             }
             info["error"] = Json::object();
             info["error"]["code"] = item.error;
+            info["error"]["message"] = SyncHint(item.error);
             info["error"]["retryable"] = false;
             info["error"]["exit_code"] = item.error == "IDENTITY_CONFIRMATION_REQUIRED" ? 6 : 7;
             continue;

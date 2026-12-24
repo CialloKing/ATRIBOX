@@ -79,7 +79,7 @@ QString Detail(const Json& state)
                     : QDateTime::fromSecsSinceEpoch(last.get<qint64>()).toString("yyyy-MM-dd HH:mm");
     if (state.at("error") != "")
     {
-        time += "  ·  " + Text(state.at("error"));
+        time += "  ·  " + SyncFailureText(state);
     }
     return time;
 }
@@ -102,7 +102,8 @@ QString PreviewDetails(const Json& plan, const Json& rows)
                 : QString::fromStdString(item.value("remote_title", item.value("remote_game", "")));
         if (!item.at("ok").get<bool>())
         {
-            lines << name + "    " + Text(item.at("error").at("code"));
+            const auto& error = item.at("error");
+            lines << name + "    " + ErrorText(Error(0, error.at("code"), error.value("message", "")));
             continue;
         }
         const auto remote = Text(item.at("remote_edition"));
@@ -350,7 +351,7 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         status.setText(
             Text(remote.at("url")) +
             QString(Ui("    待办 %1", "    Pending %1", "    保留 %1")).arg(remote.at("pending").size()) +
-            (!last.is_null() && !last.at("ok").get<bool>() ? "    " + Text(last.at("error")) : QString()));
+            (!last.is_null() && !last.at("ok").get<bool>() ? "    " + SyncFailureText(last) : QString()));
         if (remote.at("options").at("scope") != "both")
         {
             modules.setCurrentIndex(modules.findData(Text(remote.at("options").at("scope"))));

@@ -3,6 +3,7 @@
 #include "core/content.hpp"
 #include "core/path.hpp"
 #include "core/result.hpp"
+#include "sync/git_errors.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -52,20 +53,6 @@ std::string Object(std::string output)
 bool Managed(const std::string& ref)
 {
     return ref == mainRef || ref == savesRef || ref.starts_with(tagPrefix);
-}
-
-void CheckAuthentication(const GitReply& reply)
-{
-    // Git 进程固定使用 C 语言环境。只识别明确的认证错误，原诊断可能包含地址和用户名。
-    const auto& message = reply.diagnostic;
-    if (message.find("Authentication failed") != std::string::npos ||
-        message.find("terminal prompts disabled") != std::string::npos ||
-        message.find("Permission denied (publickey") != std::string::npos ||
-        message.find("returned error: 401") != std::string::npos ||
-        message.find("returned error: 403") != std::string::npos)
-    {
-        throw Error(5, "REMOTE_AUTH_FAILED", "请核对系统 Git 凭据和仓库访问权限");
-    }
 }
 
 bool Matches(const Index& refs, const Index& planned)
@@ -185,9 +172,7 @@ Repository::Repository(const fs::path& directory, const std::string& location)
             const auto remote = Remote(ArgsOf("ls-remote", "--refs", location_));
             if (remote.status)
             {
-                CheckAuthentication(remote);
-                throw Error(8, "GIT_REMOTE_UNAVAILABLE", "无法访问 Git 目标，请检查地址、网络和系统 Git 凭据",
-                            true);
+                throw GitFailure(remote, "ls-remote");
             }
             if (remote.output.find('\t') == 64)
             {
@@ -199,7 +184,7 @@ Repository::Repository(const fs::path& directory, const std::string& location)
             RunGit(ArgsOf("init", "--bare", "--template=", "--object-format=" + format, Utf8(directory_)));
         if (init.status)
         {
-            throw Error(9, "GIT_INIT_FAILED", "无法初始化独立的 Git 缓存");
+            throw GitFailure(init, "init");
         }
     }
 }
@@ -249,16 +234,7 @@ std::string Repository::Checked(const Command& args, std::string_view input) con
     auto result = Call(args, input);
     if (result.status)
     {
-        if (result.status < 0)
-        {
-            throw Error(15, "GIT_TIMEOUT", "Git 操作超时，稍后重新核对目标状态", true);
-        }
-        if (args.front() == "ls-remote" || args.front() == "fetch")
-        {
-            CheckAuthentication(result);
-            throw Error(8, "GIT_REMOTE_UNAVAILABLE", "无法获取 Git 目标，请检查系统 Git 的网络和授权", true);
-        }
-        throw Error(11, "GIT_OBJECT_FAILED", "无法读取或创建 Git 对象，请检查缓存和仓库格式");
+        throw GitFailure(result, args.front());
     }
     return std::move(result.output);
 }
@@ -313,8 +289,7 @@ Index Repository::Fetch(const std::string& tag, bool mainOnly) const
         }
         if (reply.status)
         {
-            CheckAuthentication(reply);
-            throw Error(8, "GIT_FETCH_FAILED", "获取 Git 数据失败，请检查权限与对象格式", true);
+            throw GitFailure(reply, "fetch");
         }
     }
     return refs;
@@ -583,11 +558,7 @@ std::string Repository::Publish(const Index& old, const Index& changes) const
         {
             return false;
         }
-        if (reply.status < 0)
-        {
-            throw Error(15, "GIT_TIMEOUT", "提交超时且远端未确认更新", true);
-        }
-        throw Error(8, "GIT_PUSH_REJECTED", "远端未接受更新，请检查写入权限和分支保护");
+        throw GitFailure(reply, "push");
     };
     // 每条快照引用都需要传递独立的旧值和新值。为进程命令行中的仓库路径等参数留出空间。
 #ifdef _WIN32

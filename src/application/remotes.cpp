@@ -3,6 +3,7 @@
 #include "application/store.hpp"
 #include "application/sync.hpp"
 #include "application/sync_internal.hpp"
+#include "sync/git_errors.hpp"
 #include "sync/repository.hpp"
 #include "sync/storage.hpp"
 #include <algorithm>
@@ -52,6 +53,36 @@ void storage::QueueChange(Database& db, const std::string& edition, const std::s
 
 namespace sync
 {
+std::string SyncHint(std::string_view code)
+{
+    // 历史和重试队列只存错误码，不保存 Git 诊断或远端返回的文本。
+    if (code.empty())
+    {
+        return {};
+    }
+    if (code == "IDENTITY_CONFIRMATION_REQUIRED")
+    {
+        return "找到可能相同的作品。请在同步中心选择该作品并核对身份。";
+    }
+    if (code == "IDENTITY_CONFLICT")
+    {
+        return "作品关联、UUID 或外部 ID 指向不同作品。请核对本机与远端身份。";
+    }
+    if (code == "BINDING_CONFLICT")
+    {
+        return "版本关联不一致。请核对远端版本归属和已有绑定。";
+    }
+    if (code == "REMOTE_EDITION_NOT_FOUND")
+    {
+        return "远端缺少对应版本。请检查目标并选择兼容版本。";
+    }
+    if (code == "PARTIAL_FAILURE")
+    {
+        return "批次中有作品未完成同步。请查看各版本的失败原因。";
+    }
+    return GitHint(code);
+}
+
 namespace
 {
 bool HasSchedule(const ScheduleOptions& settings)
@@ -120,6 +151,7 @@ Json LatestTransfer(Database& db, const std::string& remote)
     result["finished_at"] = row.Number(0);
     result["retries"] = row.Number(1);
     result["error"] = row.Text(2);
+    result["error_message"] = SyncHint(row.Text(2));
     result["ok"] = row.Text(2).empty();
     return result;
 }
@@ -174,6 +206,7 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
         item["attempts"] = queued.Number(1);
         item["retry_after"] = queued.Number(2);
         item["error"] = queued.Text(3);
+        item["error_message"] = SyncHint(queued.Text(3));
         item["automatic"] = queued.Number(4) != 0;
         result["pending"].push_back(item);
     }
@@ -497,6 +530,7 @@ Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const Sync
             ++failed;
             row["ok"] = false;
             row["error"]["code"] = error->code;
+            row["error"]["message"] = error->message;
             row["error"]["retryable"] = error->retryable;
             row["error"]["exit_code"] = error->exit_code;
         }
@@ -508,6 +542,7 @@ Result<Sync::Json> Sync::Batch(const std::vector<std::string>& names, const Sync
             {
                 ++failed;
                 row["error"]["code"] = "PARTIAL_SUCCESS";
+                row["error"]["message"] = sync::SyncHint("PARTIAL_FAILURE");
                 row["error"]["exit_code"] = 12;
                 row["error"]["retryable"] = false;
             }

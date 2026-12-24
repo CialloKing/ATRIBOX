@@ -11,6 +11,7 @@ QString AddSyncTarget(QWidget& parent, const atri::Sync& service);
 void ConfigureSyncTarget(QWidget& parent, const atri::Sync& service, const atri::Sync::Json& target);
 void SyncCenter(QWidget& parent, const std::filesystem::path& file);
 QString SyncLabel(const std::string& state);
+QString SyncFailureText(const atri::Sync::Json& state);
 
 void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const std::vector<std::string>& games,
                     const std::string& selected = "");

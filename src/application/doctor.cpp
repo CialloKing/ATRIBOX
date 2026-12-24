@@ -109,17 +109,29 @@ void RemoteIssue(Json& report, const std::string& target, const std::string& cod
                  const std::string& object = "")
 {
     const bool auth = code == "REMOTE_AUTH_FAILED" || code == "AUTHENTICATION_FAILED" ||
+                      code == "GIT_CREDENTIAL_REQUIRED" || code == "GIT_AUTH_FAILED" ||
+                      code == "GIT_SSH_KEY_REJECTED" || code == "GIT_SSO_REQUIRED" ||
                       code == "PASSWORD_REQUIRED" || code == "CREDENTIAL_REQUIRED" ||
                       code == "KEY_FILE_FAILED";
     const bool tag = code.starts_with("TAG_");
     const bool content = code == "DAMAGED_OBJECT" || code == "MISSING_OBJECT";
-    const auto action = auth        ? "check_credentials"
-                        : tag       ? "review_tag"
-                        : content   ? "compare_backup"
-                        : retryable ? "check_connection"
-                                    : "sync.inspect";
+    const auto action = code.starts_with("GITHUB_")                             ? "check_gh_login"
+                        : code == "GIT_WRITE_DENIED" || code == "GIT_FORBIDDEN" ? "check_repository_access"
+                        : code == "GIT_REPOSITORY_NOT_FOUND"                    ? "check_repository_url"
+                        : code.starts_with("GIT_TLS_")                          ? "check_tls"
+                        : code.starts_with("GIT_PROXY_")                        ? "check_proxy"
+                        : code.starts_with("GIT_SSH_HOST_")                     ? "verify_host_key"
+                        : auth                                                  ? "check_credentials"
+                        : tag                                                   ? "review_tag"
+                        : content                                               ? "compare_backup"
+                        : retryable                                             ? "check_connection"
+                                                                                : "sync.inspect";
     const auto impact = tag ? "preserve_refs" : content ? "preserve_current_files" : "inspect_target_only";
     auto& issue = Problem(report, code, object, action, impact, retryable);
+    if (const auto hint = sync::SyncHint(code); !hint.empty())
+    {
+        issue["message"] = hint;
+    }
     issue["scope"] = scope;
     issue["remote_id"] = target;
     if (!edition.empty())

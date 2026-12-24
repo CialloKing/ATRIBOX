@@ -26,6 +26,12 @@
 
 using namespace atri;
 
+QString SyncFailureText(const Sync::Json& state)
+{
+    const auto code = state.at("error").get<std::string>();
+    return ErrorText(Error(0, code, state.value("error_message", "")));
+}
+
 namespace
 {
 using Json = Sync::Json;
@@ -128,7 +134,7 @@ QString TransferStatus(const Json& target)
     {
         lines << QString(Ui("最近传输  %1  ·  %2", "Last transfer  %1  ·  %2", "前回の転送  %1  ·  %2"))
                      .arg(time(last.at("finished_at")),
-                          last.at("ok") ? QString(Ui("已完成", "Completed", "完了")) : Text(last, "error"));
+                          last.at("ok") ? QString(Ui("已完成", "Completed", "完了")) : SyncFailureText(last));
     }
     const auto& pending = target.at("pending");
     lines << QString(Ui("待传输  %1", "Pending transfers  %1", "転送待ち  %1")).arg(pending.size());
@@ -148,7 +154,7 @@ QString TransferStatus(const Json& target)
                             "版 %1  ·  失敗 %2 回  ·  %3\n%4  ·  再試行可能 %5"))
                      .arg(Text(item, "edition_id").left(8) + " · " + Text(item, "module"))
                      .arg(item.at("attempts").get<qint64>())
-                     .arg(Text(item, "error"), mode, time(item.at("retry_after")));
+                     .arg(SyncFailureText(item), mode, time(item.at("retry_after")));
     }
     return lines.join("\n\n");
 }

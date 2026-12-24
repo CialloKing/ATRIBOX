@@ -72,9 +72,22 @@ void SetUiLanguage(int language)
 
 QString ErrorText(const atri::Error& error)
 {
+    const auto describe = [&](const QString& text)
+    {
+        const auto code = QString::fromStdString(error.code);
+        if (text.isEmpty())
+        {
+            return code;
+        }
+        if (error.code.starts_with("GIT_") || error.code.starts_with("GITHUB_"))
+        {
+            return text + "  [" + code + "]";
+        }
+        return text;
+    };
     if (uiLanguage == 0)
     {
-        return QString::fromStdString(error.message);
+        return describe(QString::fromStdString(error.message));
     }
     // 只在界面边界按稳定错误码选取提示。保留未映射的诊断，避免丢失排错信息。
     struct Message
@@ -179,6 +192,61 @@ QString ErrorText(const atri::Error& error)
         {"RULE_NOT_FOUND", "Preview and confirm the save rules first.", "保存ルールをプレビューして確定してください。"},
         {"SNAPSHOT_NOT_FOUND", "Snapshot unavailable for this game or edition.", "この作品またはバージョンのスナップショットが見つかりません。"},
         {"REMOTE_NOT_FOUND", "Sync target not found.", "同期先が見つかりません。"},
+        {"IDENTITY_CONFIRMATION_REQUIRED", "Review the suggested match in Sync center.", "同期センターで作品の候補を確認してください。"},
+        {"IDENTITY_CONFLICT", "The linked game, UUID or external IDs disagree. Review the match.", "連携先、UUID、外部 ID が一致しません。作品を確認してください。"},
+        {"REMOTE_EDITION_NOT_FOUND", "Check the remote and select a compatible edition.", "同期先で互換性のある版を選択してください。"},
+        {"PARTIAL_FAILURE", "Some games did not sync. Check each edition.", "一部の作品が同期できませんでした。版ごとの結果を確認してください。"},
+        {"GITHUB_LOGIN_REQUIRED", "No GitHub credentials available. Run gh auth login --hostname github.com.", "GitHub の認証情報がありません。gh auth login --hostname github.com を実行してください。"},
+        {"GITHUB_AUTH_FAILED", "GitHub rejected the CLI login. Check gh auth status --hostname github.com and sign in again.", "GitHub CLI の認証が拒否されました。gh auth status --hostname github.com を確認し、再ログインしてください。"},
+        {"GIT_UNAVAILABLE", "Install Git and check PATH. GitHub CLI also requires Git for sync.", "Git をインストールし PATH を確認してください。GitHub CLI での同期にも Git が必要です。"},
+        {"GIT_IO_FAILED", "Check temporary storage space and permissions.", "一時フォルダーの空き容量と権限を確認してください。"},
+        {"GIT_OUTPUT_LIMIT", "Git output exceeded 64 MiB. Check remote object sizes.", "Git 出力が 64 MiB を超えました。オブジェクトサイズを確認してください。"},
+        {"GIT_DISK_FULL", "Free space on the cache and temporary drives.", "キャッシュと一時フォルダーの空き容量を確保してください。"},
+        {"GIT_CACHE_LOCKED", "Git cache is locked. Wait for other sync operations to finish.", "Git キャッシュがロックされています。他の同期の完了を待ってください。"},
+        {"GIT_FILE_ACCESS_DENIED", "Check file access to the Git repository and cache.", "Git リポジトリとキャッシュのファイル権限を確認してください。"},
+        {"GIT_INIT_FAILED", "Cannot initialize Git cache. Check permissions and Git version.", "Git キャッシュを初期化できません。権限と Git バージョンを確認してください。"},
+        {"GIT_IMPORT_FAILED", "Cannot import game and session records. Check the Git object store.", "作品と履歴を取り込めません。Git オブジェクトの保存先を確認してください。"},
+        {"GIT_BLOB_FAILED", "Cannot write a Git blob. Check cache permissions.", "Git blob を書き込めません。キャッシュの権限を確認してください。"},
+        {"GIT_TREE_READ_FAILED", "Cannot list the Git tree. Verify the remote tree.", "Git ツリーを取得できません。同期先のツリーを確認してください。"},
+        {"GIT_TREE_WRITE_FAILED", "Cannot create the Git tree. Check the referenced objects.", "Git ツリーを作成できません。参照先のオブジェクトを確認してください。"},
+        {"GIT_COMMIT_FAILED", "Cannot create a commit. Check the tree and parent commit.", "コミットを作成できません。ツリーと親コミットを確認してください。"},
+        {"GIT_STATS_FAILED", "Cannot calculate Git storage usage. Check referenced objects.", "Git 使用量を計算できません。参照先を確認してください。"},
+        {"GIT_OBJECT_FAILED", "Cannot read a Git object. Check the cache and repository integrity.", "Git オブジェクトを読み取れません。キャッシュと同期先の整合性を確認してください。"},
+        {"GIT_AUTH_FAILED", "Git credentials were rejected. Update the saved login for this host.", "Git 認証が拒否されました。このホストの資格情報を更新してください。"},
+        {"GIT_CREDENTIAL_REQUIRED", "Configure a Git HTTPS credential helper for this host.", "このホスト用の Git HTTPS 認証ヘルパーを設定してください。"},
+        {"GIT_REPOSITORY_NOT_FOUND", "Repository missing or private. Check owner, name and read access.", "リポジトリが見つかりません。所有者、名前、読み取り権限を確認してください。"},
+        {"GIT_FORBIDDEN", "Access denied (HTTP 403). Check read access and organization policy.", "アクセス拒否（HTTP 403）。読み取り権限と組織のポリシーを確認してください。"},
+        {"GIT_WRITE_DENIED", "Check repository write access and token permissions.", "リポジトリへの書き込み権限とトークンの権限を確認してください。"},
+        {"GIT_SSO_REQUIRED", "Authorize this credential for your organization's SSO.", "組織の SSO で資格情報を承認してください。"},
+        {"GIT_SSH_HOST_CHANGED", "SSH host key changed. Verify the new fingerprint with the administrator.", "SSH ホスト鍵が変更されました。新しい指紋を管理者に確認してください。"},
+        {"GIT_SSH_HOST_UNVERIFIED", "Verify the SSH host fingerprint before connecting.", "接続前に SSH ホストの指紋を確認してください。"},
+        {"GIT_SSH_ALGORITHM", "No shared SSH host key algorithm. Check both SSH configurations.", "SSH ホスト鍵の共通アルゴリズムがありません。両側の設定を確認してください。"},
+        {"GIT_SSH_KEY_REJECTED", "SSH public key rejected. Check your agent and account keys.", "SSH 公開鍵が拒否されました。エージェントとアカウントの鍵を確認してください。"},
+        {"GIT_PROXY_AUTH_REQUIRED", "Proxy login required (HTTP 407). Check Git proxy credentials.", "プロキシ認証が必要です（HTTP 407）。Git のプロキシ資格情報を確認してください。"},
+        {"GIT_PROXY_UNRESOLVED", "Cannot resolve the Git proxy. Check its hostname and DNS.", "プロキシ名を解決できません。ホスト名と DNS を確認してください。"},
+        {"GIT_PROXY_TUNNEL_FAILED", "Proxy tunnel failed. Check proxy port and allowed hosts.", "プロキシトンネルを開けません。ポートと許可先を確認してください。"},
+        {"GIT_DNS_FAILED", "Cannot resolve the repository host. Check its name and DNS.", "同期先のホスト名を解決できません。名前と DNS を確認してください。"},
+        {"GIT_TLS_CERTIFICATE", "Certificate verification failed. Check the clock and trusted roots.", "証明書の検証に失敗しました。時計と信頼済みルートを確認してください。"},
+        {"GIT_TLS_FAILED", "TLS handshake failed. Check the HTTPS proxy and TLS settings.", "TLS 接続に失敗しました。HTTPS プロキシと TLS 設定を確認してください。"},
+        {"GIT_RATE_LIMITED", "Request limit reached. Wait before retrying.", "リクエストの上限です。しばらく待ってください。"},
+        {"GIT_CONNECTION_FAILED", "Cannot connect to the server. Check the port and firewall.", "サーバーに接続できません。ポートとファイアウォールを確認してください。"},
+        {"GIT_NETWORK_UNREACHABLE", "Network unreachable. Check connectivity and VPN routes.", "ネットワークに到達できません。接続と VPN を確認してください。"},
+        {"GIT_CONNECTION_REFUSED", "Connection refused. Check that the service is listening on this port.", "接続が拒否されました。ポートとサービスの稼働状況を確認してください。"},
+        {"GIT_CONNECTION_LOST", "Connection lost during transfer. Check the remote before retrying.", "転送中に切断されました。再試行前に同期先を確認してください。"},
+        {"GIT_SERVER_ERROR", "Git server or gateway error. Check service status and retry later.", "サーバーまたはゲートウェイの障害です。復旧後に再試行してください。"},
+        {"GIT_PROTECTED_BRANCH", "Branch protection blocked the push. Check main and saves rules.", "ブランチ保護で拒否されました。main と saves のルールを確認してください。"},
+        {"GIT_PROTECTED_TAG", "Protected snapshot tag. Check saves/ tag rules.", "スナップショットタグが保護されています。saves/ のルールを確認してください。"},
+        {"GIT_RULE_VIOLATION", "Push violates repository rules. Review the affected branch or tag ruleset.", "リポジトリの規則違反です。ブランチとタグのルールセットを確認してください。"},
+        {"GIT_HOOK_REJECTED", "Server hook rejected the push. Check with the repository administrator.", "サーバーフックが拒否しました。管理者に確認してください。"},
+        {"GIT_FILE_TOO_LARGE", "A file exceeds the host limit. Review large save files.", "単一ファイルの上限を超えました。大きなセーブファイルを確認してください。"},
+        {"GIT_PUSH_TOO_LARGE", "Upload too large. Sync smaller batches or check proxy limits.", "送信量が上限を超えました。分割するかプロキシの上限を確認してください。"},
+        {"GIT_TIMEOUT", "Reading remote references timed out. Check your network and proxy.", "同期先の参照取得がタイムアウトしました。接続とプロキシを確認してください。"},
+        {"GIT_FETCH_TIMEOUT", "Git download timed out. Check bandwidth and retry.", "ダウンロードがタイムアウトしました。帯域を確認して再試行してください。"},
+        {"GIT_PUSH_TIMEOUT", "Push timed out. Check remote updates before retrying.", "送信がタイムアウトしました。再試行前に同期先を確認してください。"},
+        {"GIT_LOCAL_TIMEOUT", "Local Git timed out. Check disk activity.", "ローカル Git がタイムアウトしました。ディスクの負荷を確認してください。"},
+        {"GIT_REMOTE_UNAVAILABLE", "Cannot list remote references. Verify the repository URL with Git.", "同期先の参照一覧を取得できません。Git で URL を確認してください。"},
+        {"GIT_FETCH_FAILED", "Cannot fetch Git objects. Check remote branches, tags and objects.", "Git オブジェクトを取得できません。同期先のブランチ、タグ、オブジェクトを確認してください。"},
+        {"GIT_PUSH_REJECTED", "Remote references did not update as planned. Check policy and preview again.", "同期先の参照が予定どおり更新されませんでした。設定を確認して再度プレビューしてください。"},
         {"REMOTE_CHANGED", "The sync target changed. Preview again.", "同期先が変更されました。再度プレビューしてください。"},
         {"ROUTE_DENIED", "Check the allowed data and direction for this sync target.", "同期先で許可されたデータと転送方向を確認してください。"}
     };
@@ -187,7 +255,7 @@ QString ErrorText(const atri::Error& error)
     {
         if (message.code == error.code)
         {
-            return uiLanguage == 1 ? message.english : message.japanese;
+            return describe(uiLanguage == 1 ? message.english : message.japanese);
         }
     }
     const auto detail = QString::fromStdString(error.message);
@@ -200,5 +268,5 @@ QString ErrorText(const atri::Error& error)
                 .arg(detail.mid(http));
         }
     }
-    return detail;
+    return describe(detail);
 }
