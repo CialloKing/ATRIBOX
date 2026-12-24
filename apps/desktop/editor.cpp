@@ -82,16 +82,15 @@ void LibraryWindow::UnlinkProgram()
     prompt.setDefaultButton(QMessageBox::Cancel);
     prompt.setTextFormat(Qt::PlainText);
     const auto impact =
-        QString(Ui("将移除启动方案 %1 项、跟踪程序 %2 项、存档规则 %3 项和待重试传输 %4 "
-                   "项。\n保留游戏文件、版本、会话和快照。",
-                   "Remove %1 launch presets, %2 tracked programs, %3 save rules and %4 pending "
-                   "transfers.\nGame files, editions, sessions and snapshots will be kept.",
-                   "起動設定 %1 件、追跡プログラム %2 件、セーブ規則 %3 件、再試行待ちの転送 %4 "
-                   "件を削除します。\nゲームファイル、バージョン、履歴、スナップショットは保持します。"))
+        QString(Ui("将移除启动方案 %1 项、跟踪程序 %2 项和存档规则 %3 "
+                   "项。\n保留游戏文件、版本、会话、快照和同步待办。",
+                   "Remove %1 launch presets, %2 tracked programs and %3 save rules.\nGame files, editions, "
+                   "sessions, snapshots and sync tasks will be kept.",
+                   "起動設定 %1 件、追跡プログラム %2 件、セーブ規則 %3 "
+                   "件を削除します。\nゲーム、版、履歴、スナップショットと同期タスクは保持します。"))
             .arg(change.presets)
             .arg(change.tracked_programs)
-            .arg(change.rule_revision > 0 ? 1 : 0)
-            .arg(change.pending_transfers);
+            .arg(change.rule_revision > 0 ? 1 : 0);
     prompt.setInformativeText(QString::fromStdString(game.title) + " · " + programs_->currentText() + "\n" +
                               programs_->currentData(Qt::ToolTipRole).toString() + "\n" +
                               QString::fromStdString(installation) + "\n\n" + impact);

@@ -1,6 +1,8 @@
 #include "game_list.hpp"
 
+#include "application/sync.hpp"
 #include "artwork.hpp"
+#include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
 
@@ -42,7 +44,8 @@ enum DataRole
 {
     GameId = Qt::UserRole,
     PlayStatus,
-    EditionName
+    EditionName,
+    SyncState
 };
 
 class GameDelegate : public QStyledItemDelegate
@@ -85,7 +88,9 @@ class GameDelegate : public QStyledItemDelegate
         }
         const auto inner = rect.adjusted(9, 9, -9, -9);
         const bool compact = list_->Compact();
-        const auto art = grid ? inner.adjusted(0, 0, 0, -48)
+        const auto sync = index.data(SyncState).toString();
+        const int extra = sync.isEmpty() || compact ? 0 : 18;
+        const auto art = grid ? inner.adjusted(0, 0, 0, -48 - extra)
                               : QRect(inner.topLeft(), QSize(inner.height() * 3 / 4, inner.height()));
         if (!compact)
         {
@@ -94,7 +99,8 @@ class GameDelegate : public QStyledItemDelegate
             PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small));
         }
         const int x = grid || compact ? inner.left() : art.right() + 16;
-        const int y = grid ? art.bottom() + 6 : inner.top() + (inner.height() - (compact ? 22 : 42)) / 2;
+        const int y =
+            grid ? art.bottom() + 6 : inner.top() + (inner.height() - (compact ? 22 : 42 + extra)) / 2;
         const int width = inner.right() - x + 1;
         QFont font = option.font;
         font.setBold(true);
@@ -110,6 +116,12 @@ class GameDelegate : public QStyledItemDelegate
         font.setBold(false);
         font.setPixelSize(12);
         painter->setFont(font);
+        if (!sync.isEmpty())
+        {
+            painter->setPen(option.palette.text().color());
+            painter->drawText(QRect(x, y + 43, width, 18), Qt::AlignVCenter,
+                              painter->fontMetrics().elidedText(sync, Qt::ElideRight, width));
+        }
         painter->setPen(ReadableColor(QColor(status.color), background));
         painter->drawText(QRect(x, y + 24, 86, 18), Qt::AlignVCenter, QString("●  ") + status.name);
         painter->setPen(option.palette.color(QPalette::PlaceholderText));
@@ -217,6 +229,7 @@ void OrderedList::mouseReleaseEvent(QMouseEvent* event)
 
 GameList::GameList(const QString& directory, QSettings& settings) : settings_(settings)
 {
+    file_ = FilePath(directory + "/atri.db");
     setObjectName("libraryGames");
     setAccessibleName(Ui("作品", "Games", "作品"));
     setItemDelegate(new GameDelegate(this, directory));
@@ -311,6 +324,38 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
     const QSignalBlocker block(this);
     clear();
     games_ = std::move(games);
+    // 列表只读取本机索引，多个目标取最需要处理的状态，悬停可核对各版本。
+    struct Summary
+    {
+        std::string sessions, saves;
+        QStringList details;
+    };
+    std::map<std::string, Summary> summaries;
+    const auto states = atri::Sync(file_).Status();
+    if (const auto* rows = std::get_if<atri::Sync::Json>(&states))
+    {
+        const std::vector<std::string> priority = {"",         "disabled",         "synced",
+                                                   "unlinked", "pending_download", "pending_upload",
+                                                   "fork",     "failed",           "identity_conflict"};
+        for (const auto& row : *rows)
+        {
+            auto& summary = summaries[row.at("game_id").get<std::string>()];
+            const auto update = [&](const char* module, std::string& current)
+            {
+                const auto value = row.at(module).at("state").get<std::string>();
+                if (std::ranges::find(priority, value) > std::ranges::find(priority, current))
+                {
+                    current = value;
+                }
+                return SyncLabel(value);
+            };
+            summary.details << QString(Ui("%1 · %2   时间 %3   存档 %4", "%1 · %2   Time %3   Saves %4",
+                                          "%1 · %2   時間 %3   セーブ %4"))
+                                   .arg(QString::fromStdString(row.at("remote")),
+                                        QString::fromStdString(row.at("edition")),
+                                        update("sessions", summary.sessions), update("saves", summary.saves));
+        }
+    }
     int selected = -1;
     for (const auto& game : games_)
     {
@@ -323,6 +368,13 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title), this);
         item->setToolTip(Qt::convertFromPlainText(
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title)));
+        if (const auto it = summaries.find(game.id); it != summaries.end())
+        {
+            const auto& summary = it->second;
+            item->setData(SyncState, QString(Ui("时 %1 · 档 %2", "Time %1 · Saves %2", "時間 %1 · 保存 %2"))
+                                         .arg(SyncLabel(summary.sessions), SyncLabel(summary.saves)));
+            item->setToolTip(Qt::convertFromPlainText(item->text() + "\n" + summary.details.join("\n")));
+        }
         item->setData(GameId, id);
         item->setData(PlayStatus, QString::fromStdString(game.status));
         item->setData(

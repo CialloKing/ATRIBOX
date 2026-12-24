@@ -1,15 +1,22 @@
 #pragma once
 
+#include "application/sync.hpp"
 #include <filesystem>
 #include <string>
 #include <vector>
 
 class QWidget;
+class QString;
+QString AddSyncTarget(QWidget& parent, const atri::Sync& service);
+void ConfigureSyncTarget(QWidget& parent, const atri::Sync& service, const atri::Sync::Json& target);
+void SyncCenter(QWidget& parent, const std::filesystem::path& file);
+QString SyncLabel(const std::string& state);
 
 void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const std::vector<std::string>& games,
                     const std::string& selected = "");
 void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::string& installation,
-                const std::string& edition, const std::string& gameId = "");
+                const std::string& edition, const std::string& gameId = "",
+                const std::string& selectedTarget = "");
 void SyncLibrary(QWidget& parent, const std::filesystem::path& file, const std::string& remote,
                  const std::string& edition, bool canList);
 #ifdef _WIN32

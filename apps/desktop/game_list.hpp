@@ -59,6 +59,7 @@ class GameList : public OrderedList
     QPersistentModelIndex anchor_;
     bool pressedMultiple_ = false;
     atri::Games games_;
+    std::filesystem::path file_;
     QSettings& settings_;
     QString view_;
     int extent_ = 166;

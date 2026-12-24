@@ -5,6 +5,7 @@
 #include "batch_metadata.hpp"
 #include "game_list.hpp"
 #include "subject.hpp"
+#include "sync.hpp"
 #include "ui.hpp"
 
 #include <QButtonGroup>
@@ -79,6 +80,15 @@ QWidget* LibraryWindow::Navigation()
                 });
     }
     libraryButton_->setChecked(true);
+    auto* center = new QPushButton(Ui("同步中心", "Sync center", "同期センター"));
+    center->setObjectName("openSyncCenter");
+    column->addWidget(center);
+    connect(center, &QPushButton::clicked, this,
+            [this]
+            {
+                SyncCenter(*this, library_.File());
+                Refresh("", true);
+            });
     column->addSpacing(14);
     auto* fill = new QPushButton(Ui("补全资料", "Fill metadata", "資料補完"));
     auto* scope = new QMenu(fill);

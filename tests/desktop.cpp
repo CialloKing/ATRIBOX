@@ -1,4 +1,5 @@
 #include "application/privacy.hpp"
+#include "application/sync.hpp"
 #include <QtGlobal>
 #ifdef Q_OS_WIN
 #include "application/presets.hpp"
@@ -390,6 +391,36 @@ bool CheckInstallations(const QString& directory, const QString& cli)
     const auto profile = FilePath(directory + "/editions");
     const atri::Library library(profile / "atri.db");
     const auto game = std::get<atri::Game>(library.Add("星空", "原版"));
+    // 未安装的档案也能从一级入口选择时间同步。
+    {
+        atri::RemoteOptions options;
+        options.kind = "local";
+        const auto target = directory + "/sync-center";
+        QDir().mkpath(target);
+        if (std::holds_alternative<atri::Error>(
+                atri::Sync(library.File()).Add("local", target.toStdString(), 3, true, options)))
+        {
+            return false;
+        }
+        LibraryWindow window(profile);
+        bool accessible = false;
+        QTimer::singleShot(0, &window,
+                           [&]
+                           {
+                               auto* dialog = QApplication::activeModalWidget();
+                               auto* table = dialog->findChild<QTableWidget*>("syncStateTable");
+                               auto* modules = dialog->findChild<QComboBox*>("syncModules");
+                               accessible = table && table->rowCount() == 1 && modules &&
+                                            modules->currentData() == "sessions" &&
+                                            dialog->findChild<QPushButton*>("primary")->isEnabled();
+                               dialog->close();
+                           });
+        window.findChild<QPushButton*>("openSyncCenter")->click();
+        if (!accessible)
+        {
+            return false;
+        }
+    }
     const auto installed = std::get<atri::Game>(library.Install(game.id, "新版", FilePath(cli), 1));
     auto expectedRevision = installed.revision + 2;
     const auto confirm = []

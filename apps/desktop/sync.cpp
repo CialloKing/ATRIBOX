@@ -138,15 +138,15 @@ QString TransferStatus(const Json& target)
                                                : Ui("手动处理", "Manual action", "手動で対応");
         if (item.at("attempts") == 0)
         {
-            lines << QString(Ui("安装实例 %1  ·  已排队  ·  %2", "Installation %1  ·  Queued  ·  %2",
-                                "インストール %1  ·  待機中  ·  %2"))
-                         .arg(Text(item, "installation_id"), mode);
+            lines << QString(Ui("版本 %1  ·  已排队  ·  %2", "Edition %1  ·  Queued  ·  %2",
+                                "版 %1  ·  待機中  ·  %2"))
+                         .arg(Text(item, "edition_id").left(8) + " · " + Text(item, "module"), mode);
             continue;
         }
-        lines << QString(Ui("安装实例 %1  ·  失败 %2 次  ·  %3\n%4  ·  最早重试 %5",
-                            "Installation %1  ·  %2 failed attempts  ·  %3\n%4  ·  Retry after %5",
-                            "インストール %1  ·  失敗 %2 回  ·  %3\n%4  ·  再試行可能 %5"))
-                     .arg(Text(item, "installation_id"))
+        lines << QString(Ui("版本 %1  ·  失败 %2 次  ·  %3\n%4  ·  最早重试 %5",
+                            "Edition %1  ·  %2 failed attempts  ·  %3\n%4  ·  Retry after %5",
+                            "版 %1  ·  失敗 %2 回  ·  %3\n%4  ·  再試行可能 %5"))
+                     .arg(Text(item, "edition_id").left(8) + " · " + Text(item, "module"))
                      .arg(item.at("attempts").get<qint64>())
                      .arg(Text(item, "error"), mode, time(item.at("retry_after")));
     }
@@ -214,9 +214,8 @@ struct PolicyFields
         trigger.addItem(Ui("Windows 常驻后台重试已绑定版本", "Windows worker retries linked editions",
                            "Windows 常駐時に連携済みの版を再試行"),
                         "retry");
-        trigger.addItem(Ui("Windows 常驻后台同步已绑定版本的新会话和快照",
-                           "Windows worker syncs new sessions and saves for linked editions",
-                           "Windows 常駐時に連携済みの版の新しい履歴とセーブを同期"),
+        trigger.addItem(Ui("Windows 常驻后台按事件同步", "Windows worker syncs on events",
+                           "Windows 常駐時にイベントで同期"),
                         "changes");
         form.addRow(Ui("每个版本保留的自动快照", "Auto snapshots per edition", "各版の自動保存の保持数"),
                     &keep);
@@ -245,6 +244,38 @@ void Configure(QWidget& parent, const Sync& service, const Json& target)
     fields.direction.setCurrentIndex(fields.direction.findData(Text(options, "direction")));
     fields.scope.setCurrentIndex(fields.scope.findData(Text(options, "scope")));
     fields.trigger.setCurrentIndex(fields.trigger.findData(Text(options, "trigger")));
+    QComboBox changes, exitGame, startup, shutdown, interval;
+    const auto event = [&](QComboBox& box, const char* key, const char* title)
+    {
+        box.addItem(Ui("不触发", "Off", "オフ"), "off");
+        box.addItem(Ui("游戏时间", "Playtime", "プレイ時間"), "sessions");
+        box.addItem(Ui("游戏存档", "Saves", "セーブ"), "saves");
+        box.addItem(Ui("时间和存档", "Both", "両方"), "both");
+        box.setCurrentIndex(box.findData(Text(options, key)));
+        form->addRow(title, &box);
+    };
+    event(changes, "changes", Ui("会话或快照变化", "Record changes", "記録の変更時"));
+    event(exitGame, "game_exit", Ui("游戏退出", "Game exit", "ゲーム終了時"));
+    event(startup, "startup",
+          Ui("启动时下载时间 / 检查存档", "Startup download / save check", "起動時の受信・確認"));
+    event(shutdown, "shutdown", Ui("退出 ATRIBOX", "Exit ATRIBOX", "ATRIBOX 終了時"));
+    event(interval, "interval", Ui("定时同步", "Scheduled sync", "定期同期"));
+    QSpinBox minutes;
+    minutes.setRange(1, 10080);
+    minutes.setValue(options.at("minutes").get<int>());
+    form->addRow(Ui("间隔（分钟）", "Interval (minutes)", "間隔（分）"), &minutes);
+    const auto toggle = [&]
+    {
+        const bool enabled = fields.trigger.currentData() == "changes";
+        for (auto* box : {&changes, &exitGame, &startup, &shutdown, &interval})
+        {
+            box->setEnabled(enabled);
+        }
+        minutes.setEnabled(enabled && interval.currentData() != "off");
+    };
+    QObject::connect(&fields.trigger, &QComboBox::currentIndexChanged, &dialog, toggle);
+    QObject::connect(&interval, &QComboBox::currentIndexChanged, &dialog, toggle);
+    toggle();
     QLabel note(
         Ui("保留数在下次上传存档时生效。锁定、手动和分叉快照另计。",
            "Retention applies on the next save upload. Locked, manual and forked snapshots are extra.",
@@ -262,6 +293,12 @@ void Configure(QWidget& parent, const Sync& service, const Json& target)
         RemotePolicy policy;
         fields.Apply(policy);
         policy.keep = fields.keep.value();
+        policy.schedule.changes = changes.currentData().toString().toStdString();
+        policy.schedule.gameExit = exitGame.currentData().toString().toStdString();
+        policy.schedule.startup = startup.currentData().toString().toStdString();
+        policy.schedule.shutdown = shutdown.currentData().toString().toStdString();
+        policy.schedule.interval = interval.currentData().toString().toStdString();
+        policy.schedule.minutes = minutes.value();
         policy.expectedPolicy = target.at("policy_state").get<std::string>();
         Json updated;
         Read(parent, service.Configure(target.at("name"), policy, true), updated);
@@ -354,9 +391,6 @@ QString Add(QWidget& parent, const Sync& service)
         layout->setRowVisible(&region, type == "s3");
         layout->setRowVisible(&pin, type == "sftp");
         layout->setRowVisible(&credential, network || encrypted);
-        layout->setRowVisible(&policy.direction, !git);
-        layout->setRowVisible(&policy.scope, !git);
-        layout->setRowVisible(&policy.trigger, !git);
         layout->setRowVisible(&rate, !git);
         layout->setRowVisible(keyRow, encrypted);
         choose.setVisible(!network);
@@ -462,9 +496,9 @@ QString Add(QWidget& parent, const Sync& service)
             {
                 o.credential = credential.text().trimmed().toStdString();
             }
+            policy.Apply(o);
             if (o.kind != "git")
             {
-                policy.Apply(o);
                 o.limitKiB = rate.value();
                 if (o.kind == "s3")
                 {
@@ -702,6 +736,16 @@ bool Approve(QWidget& parent, const Json& preview)
 }
 } // namespace
 
+QString AddSyncTarget(QWidget& parent, const Sync& service)
+{
+    return Add(parent, service);
+}
+
+void ConfigureSyncTarget(QWidget& parent, const Sync& service, const Sync::Json& target)
+{
+    Configure(parent, service, target);
+}
+
 void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const std::vector<std::string>& games,
                     const std::string& selected)
 {
@@ -731,7 +775,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
     target.setMinimumContentsLength(12);
     for (const auto& remote : targets)
     {
-        if (remote.at("kind") != "git" && (selected.empty() || remote.at("name") == selected))
+        if (selected.empty() || remote.at("name") == selected)
         {
             target.addItem(Text(remote, "name") + "    ·    " + RouteLabel(remote.at("options")),
                            Text(remote, "name"));
@@ -739,9 +783,9 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
     }
     if (!target.count())
     {
-        QMessageBox::information(&parent, dialog.windowTitle(),
-                                 Ui("请先添加标准存储目标。", "Add a standard storage target first.",
-                                    "先に標準ストレージの同期先を追加してください。"));
+        QMessageBox::information(
+            &parent, dialog.windowTitle(),
+            Ui("请先添加同步目标。", "Add a sync target first.", "先に同期先を追加してください。"));
         return;
     }
     form.addRow(Ui("同步目标", "Target", "同期先"), &target);
@@ -868,7 +912,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
 }
 
 void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::string& installation,
-                const std::string& edition, const std::string& gameId)
+                const std::string& edition, const std::string& gameId, const std::string& selectedTarget)
 {
     TaskDialog dialog(&parent);
     const bool importing = installation.empty();
@@ -958,10 +1002,10 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         const auto index = target.currentIndex();
         remove.setEnabled(index >= 0);
         const bool standard = index >= 0 && targets.at(index).at("kind") != "git";
-        route.setVisible(standard && !gameId.empty());
-        configure.setEnabled(standard);
+        route.setVisible(index >= 0 && !gameId.empty());
+        configure.setEnabled(index >= 0);
         queue.setEnabled(index >= 0);
-        const bool disabled = standard && targets.at(index).at("options").at("direction") == "disabled";
+        const bool disabled = index >= 0 && targets.at(index).at("options").at("direction") == "disabled";
         library.setVisible(standard);
         library.setEnabled(standard && !disabled);
         inspect.setEnabled(index >= 0 && !disabled);
@@ -975,7 +1019,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             const auto protection = QString(Ui("客户端加密 · %1", "Encryption · %1", "暗号化 · %1"))
                                         .arg(EncryptionText(Text(options, "encrypt")));
             effective = options;
-            if (standard && !gameId.empty())
+            if (!gameId.empty())
             {
                 RouteChange check;
                 check.remote = target.currentText().toStdString();
@@ -992,7 +1036,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                     effective["direction"] = "disabled";
                 }
             }
-            const auto prefix = standard ? RouteLabel(effective) + "    " : QString();
+            const auto prefix = RouteLabel(effective) + "    ";
             status.setText(prefix + protection + "    " + status.text());
         }
         if (disabled)
@@ -1566,6 +1610,6 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                          start(false, true);
                      });
     QObject::connect(&close, &QPushButton::clicked, &dialog, &QDialog::accept);
-    reload();
+    reload(QString::fromStdString(selectedTarget));
     dialog.exec();
 }
