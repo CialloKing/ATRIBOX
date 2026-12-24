@@ -148,9 +148,17 @@ Json Runtime::Visible() const
                 {
                     required.push_back("game");
                 }
-                if (name == "game.launch")
+                if (name == "game.launch" || name == "sync.run")
                 {
                     required.push_back("installation");
+                }
+                if (name == "sync.run")
+                {
+                    item["description"] = "按已授权安装实例的版本同步游戏时间或存档";
+                    for (const auto* field : {"selection", "game", "collection", "edition"})
+                    {
+                        properties.erase(field);
+                    }
                 }
                 if (name == "library.scan")
                 {

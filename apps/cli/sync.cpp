@@ -190,7 +190,8 @@ void RegisterSync(CLI::App& app, Command& command)
         }
         BindCommand(sub, args, command);
     }
-    auto* sync = app.add_subcommand("sync", "按版本同步，游戏本体需单独确认")->require_subcommand(1, 1);
+    auto* sync =
+        app.add_subcommand("sync", "按目标、模块和范围同步，游戏本体需单独确认")->require_subcommand(1, 1);
     auto options = std::make_shared<SyncOptions>();
     auto& request = options->request;
     auto* inspect = sync->add_subcommand("inspect", "检查目标版本、快照和本体批次");

@@ -173,7 +173,13 @@ void CheckScope(const Library& library, const Identity& user, const Request& req
         }
     }
     // 已有助手授权和审批仅覆盖单个安装实例，不得扩大到整个档案。
-    if ((op == "game.launch" || op == "sync.run") && !args.contains("installation"))
+    if ((op == "game.launch" || op == "sync.run") &&
+        (!args.contains("installation") || args.at("installation") == ""))
+    {
+        Deny();
+    }
+    if (op == "sync.run" && (args.contains("selection") || args.contains("game") ||
+                             args.contains("collection") || args.contains("edition")))
     {
         Deny();
     }
