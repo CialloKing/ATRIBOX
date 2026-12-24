@@ -233,6 +233,8 @@ $preview.data.items
 
 作品和版本身份是两个模块的共同依赖。只传时间时无需安装游戏、存档规则或存档密钥，不扫描存档、不创建或淘汰快照，也不下载存档对象。仍核对目标、授权和会话加密设置。仅同步存档时交换已有快照及相应删除标记，不上传会话。隐私作品走独立授权入口。首次接收的陌生作品只登记身份、版本和时间，存档按版本另行选择。
 
+所有者预览接收游戏时间或 `sync import` 时，可选字段 `metadata_sources` 列出远端身份所含的资料来源标识。确认后会在本机为缺失的资料或封面排队。由桌面应用[按原条目 ID 联网补全](05-metadata.md#接收同步作品后补全资料)，CLI 不等待资料站响应。Git 和标准存储的普通同步均不传输封面文件。
+
 预览时看 `items` 中的 `game_id`、`edition_id`、`remote_game`、`remote_edition`、`identity_match`、`direction`、`scope` 和 `range`。已有绑定、UUID 与外部 ID 须一致。相似标题只列入 `candidates`。遇到 `conflicts`，先选单个作品或版本，再用 `--remote-game <远端作品 ID>` 或 `--remote-game new` 重新预览。仅在确认存档兼容后，对指定版本或安装实例使用 `--remote-edition <远端版本 ID>`。批量请求跳过身份冲突的作品并继续其余作品。执行时部分成功返回 `PARTIAL_SUCCESS` 和退出码 12，全部失败返回 `BATCH_FAILED` 和首个错误退出码。逐项结果见 `error.details.items`。
 
 `sync status` 的 `sessions` 和 `saves` 分别返回 `state`、`last_sync`（Unix 秒）、`error`、`upload`、`download` 与 `automatic`。上传数按本机待办的记录 ID 去重，精确传输量以预览为准。下载数取上次检查结果，`null` 表示尚未核对。`sync check` 不覆盖待上传任务。未检查的模块不推断远端是否有更新。目标或作品策略停用、待确认身份、分叉和失败分别显示为 `disabled`、`identity_conflict`、`fork` 和 `failed`。
