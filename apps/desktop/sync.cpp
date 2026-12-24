@@ -4,6 +4,7 @@
 #include "application/sync.hpp"
 #include "async.hpp"
 #include "history.hpp"
+#include "subject.hpp"
 #include "task_dialog.hpp"
 
 #include <QCheckBox>
@@ -30,6 +31,24 @@ QString SyncFailureText(const Sync::Json& state)
 {
     const auto code = state.at("error").get<std::string>();
     return ErrorText(Error(0, code, state.value("error_message", "")));
+}
+
+QString SyncMetadataNotice(const Sync::Json& preview)
+{
+    if (!preview.contains("metadata_sources"))
+    {
+        return {};
+    }
+    QStringList sites;
+    for (const auto& site : preview.at("metadata_sources"))
+    {
+        sites << SourceName(site.get<std::string>());
+    }
+    return QString(Ui("\n桌面将按条目 ID 从 %1 补全缺失资料和封面，保留本机封面。",
+                      "\nThe desktop app will fetch missing details and covers by ID from %1. Local covers "
+                      "are kept.",
+                      "\nデスクトップで %1 から ID で資料と表紙を補完します。既存の表紙は保持します。"))
+        .arg(sites.join(" / "));
 }
 
 namespace
@@ -737,7 +756,8 @@ bool Approve(QWidget& parent, const Json& preview)
                 .arg(changes.size())
                 .arg(expired));
     }
-    confirm.setInformativeText(Text(preview, "remote_title") + "\n" + confirm.informativeText());
+    confirm.setInformativeText(Text(preview, "remote_title") + "\n" + confirm.informativeText() +
+                               SyncMetadataNotice(preview));
     confirm.setDetailedText(changes.join("\n"));
     confirm.setDefaultButton(QMessageBox::Cancel);
     return confirm.exec() == QMessageBox::Yes;
@@ -1416,8 +1436,9 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                          "Import %1 editions and %2 sessions? No saves or programs will be "
                                          "downloaded.",
                                          "%1 版と %2 件の履歴を追加しますか？セーブと本体は取得しません。"))
-                                  .arg(preview.at("editions").get<int>())
-                                  .arg(preview.at("sessions").get<int>()),
+                                      .arg(preview.at("editions").get<int>())
+                                      .arg(preview.at("sessions").get<int>()) +
+                                  SyncMetadataNotice(preview),
                               QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes
                     : single
                         ? QMessageBox::question(&dialog, Ui("取回快照", "Get snapshot", "取得"),

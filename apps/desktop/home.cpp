@@ -83,6 +83,11 @@ QWidget* LibraryWindow::Navigation()
     auto* center = new QPushButton(Ui("同步中心", "Sync center", "同期センター"));
     center->setObjectName("openSyncCenter");
     column->addWidget(center);
+    metadataProgress_ = new QLabel;
+    metadataProgress_->setObjectName("small");
+    metadataProgress_->setWordWrap(true);
+    metadataProgress_->hide();
+    column->addWidget(metadataProgress_);
     connect(center, &QPushButton::clicked, this,
             [this]
             {

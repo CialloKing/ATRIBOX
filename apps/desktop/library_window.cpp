@@ -1,11 +1,13 @@
 #include "library_window.hpp"
 
+#include "application/batch_metadata.hpp"
 #include "application/journal.hpp"
 #include "application/presets.hpp"
 #include "application/privacy.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
 #include "game_list.hpp"
+#include "subject.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
@@ -196,8 +198,70 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 Refresh();
             });
     connect(privacy, &QTimer::timeout, this, &LibraryWindow::UpdateLaunch);
+    connect(privacy, &QTimer::timeout, this,
+            [this]
+            {
+                if (metadataChanged_ && !QApplication::activeModalWidget())
+                {
+                    // 合并短时间内的更新，避免在编辑对话框仍持有作品指针时重建列表。
+                    metadataChanged_ = false;
+                    Refresh("", true);
+                }
+                if (!fillingMetadata_)
+                {
+                    metadataTickets_ = PendingMetadata(library_);
+                    if (!metadataTickets_.empty())
+                    {
+                        metadataErrors_.clear();
+                        FillReceivedWorks();
+                    }
+                }
+            });
     privacy->start(1000);
     setProperty("startInTray", tray_.isVisible() && settings_.value("startInTray", false).toBool());
+}
+
+void LibraryWindow::FillReceivedWorks()
+{
+    fillingMetadata_ = !metadataTickets_.empty();
+    metadataProgress_->setVisible(fillingMetadata_ || !metadataErrors_.empty());
+    metadataProgress_->setToolTip(metadataErrors_.join("\n"));
+    if (!fillingMetadata_)
+    {
+        metadataProgress_->setText(
+            Ui("部分资料未补全", "Some details unavailable", "一部の資料を取得できません"));
+        return;
+    }
+    metadataProgress_->setText(
+        QString(Ui("正在补全资料 · 剩余 %1", "Fetching details · %1 left", "資料を取得中 · 残り %1 件"))
+            .arg(metadataTickets_.size()));
+    const auto ticket = std::move(metadataTickets_.back());
+    metadataTickets_.pop_back();
+    RunAsync(
+        *this,
+        [library = library_, ticket, language = PreferredLanguage(settings_)]
+        {
+            return FillSyncedMetadata(library, ticket, MetadataRequests(language), CoverPng);
+        },
+        [this](const Result<std::string>& result)
+        {
+            if (const auto* game = std::get_if<std::string>(&result))
+            {
+                InvalidateCover(CoverPath(directory_, Text(*game)));
+            }
+            else
+            {
+                const auto& error = std::get<Error>(result);
+                const auto message = ErrorText(error) + " [" + Text(error.code) + "]";
+                if (!metadataErrors_.contains(message))
+                {
+                    metadataErrors_ << message;
+                }
+            }
+            // 封面失败时简介等字段可能已保存。逐部派发，退出时不等待剩余作品。
+            metadataChanged_ = true;
+            FillReceivedWorks();
+        });
 }
 
 bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)

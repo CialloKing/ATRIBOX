@@ -5,6 +5,7 @@
 #include <set>
 
 #include <QSettings>
+#include <QStringList>
 #include <QSystemTrayIcon>
 #include <QWidget>
 
@@ -102,6 +103,12 @@ class LibraryWindow : public QWidget
     QLineEdit* batchTag_;
     QWidget* Details();
     void Refresh(const std::string& selectId = "", bool preserveSelection = false);
+    void FillReceivedWorks();
+    QLabel* metadataProgress_;
+    QStringList metadataErrors_;
+    std::vector<std::string> metadataTickets_;
+    bool fillingMetadata_ = false;
+    bool metadataChanged_ = false;
     void SetLayout(const QString& view);
     QSplitter* panes_;
     QString view_;

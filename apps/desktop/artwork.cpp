@@ -182,6 +182,17 @@ QImage DecodeCover(const std::string& bytes)
     return ReadCover(reader);
 }
 
+std::string CoverPng(const std::string& bytes)
+{
+    const auto image = DecodeCover(bytes);
+    QBuffer buffer;
+    if (image.isNull() || !buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG"))
+    {
+        return {};
+    }
+    return buffer.data().toStdString();
+}
+
 QImage ReadCover(const QString& path)
 {
     QImageReader reader(path);

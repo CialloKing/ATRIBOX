@@ -528,11 +528,13 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                 prompt.setTextFormat(Qt::PlainText);
                 prompt.setDefaultButton(QMessageBox::Cancel);
                 prompt.setInformativeText(
-                    Ui("同步会传输作品身份。冲突作品可选中后核对身份。不会覆盖游戏目录。",
-                       "Includes work identities. Select a conflict to review it. Game folders remain "
-                       "unchanged.",
-                       "作品の識別情報を含みます。競合は選択して確認できます。ゲームフォルダーは変更しません"
-                       "。"));
+                    QString(Ui(
+                        "同步会传输作品身份。冲突作品可选中后核对身份。不会覆盖游戏目录。",
+                        "Includes work identities. Select a conflict to review it. Game folders remain "
+                        "unchanged.",
+                        "作品の識別情報を含みます。競合は選択して確認できます。ゲームフォルダーは変更しません"
+                        "。")) +
+                    SyncMetadataNotice(plan));
                 prompt.setDetailedText(PreviewDetails(plan, rows));
                 if (prompt.exec() != QMessageBox::Yes)
                 {
