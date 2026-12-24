@@ -53,6 +53,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 本体传输限所有者在桌面或 CLI 逐款选择非 Git 目标。提醒玩家核对 included、excluded 与 transfer.upload_bytes，CLI 可用 --sync-state 复核预览。只导出到新目录。
 - 通过 `sync.inspect` 的 game_storage 查看目标内各作品的占用，Git 的 scopes 可按版本查看。标准存储的分块统计为去重后的明文大小。不同作品和版本可共享内容，目标总量读取顶层字段。remote_physical_bytes 为 null 时报告未知。独立清理仅由所有者在桌面或 CLI 使用 `sync clean` 预览并确认，提示核对 remove 列表、异常标签和保留数，可达体积变化不代表实际回收量。
 - Git 的 saves 加密保护存档、分块与清单，sessions 保护会话与修订，可同时选择 sessions,saves。作品身份仍可读。使用独立私人仓库。遇到认证失败时停止，请所有者在本机核对加密范围、原密钥与密码或使用独立恢复文件。不要索要秘密、改用明文或重置远端。
+- GitHub HTTPS 优先使用本机 GitHub CLI。GITHUB_LOGIN_REQUIRED、GITHUB_AUTH_FAILED 请所有者在本机检查 gh 登录。GIT_REPOSITORY_NOT_FOUND 也可能是私有仓库不可见，GIT_WRITE_DENIED 表示缺少写权限。按错误码和脱敏提示区分仓库登录、权限与存档解密问题，勿索取令牌或原始日志。
 - 个人游戏库由所有者单独预览和确认，只能用非 Git 目标。library 或 all 可加密个人资料、封面和截图。截图含剧透原图和快照关联，必须由玩家单独勾选。普通同步不交换笔记、评分、个人标签、截图或封面图片。按分类选择时排除和隐私限制优先，冲突交给玩家逐作品选择。MCP 不提供 sync_library 或 sync_library_list。
 - 诊断时核对 issues 的 object_id、retryable 和 repair_preview。程序被占用或无权限时先检查磁盘、占用或授权，不能据此重定位。数据库故障时从 error.details 查看诊断，保留原库及相关日志，报告错误码。遇到 `UNSUPPORTED_SCHEMA` 仅在档案所有者选择匹配的程序或新档案后继续。整库备份、恢复和程序升级由档案所有者在本机操作，助手不能获取备份或代为恢复。恢复到新档案后需重新授权。
 

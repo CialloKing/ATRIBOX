@@ -237,6 +237,8 @@ $preview.data.items
 
 `sync status` 的 `sessions` 和 `saves` 分别返回 `state`、`last_sync`（Unix 秒）、`error`、`upload`、`download` 与 `automatic`。上传数按本机待办的记录 ID 去重，精确传输量以预览为准。下载数取上次检查结果，`null` 表示尚未核对。`sync check` 不覆盖待上传任务。未检查的模块不推断远端是否有更新。目标或作品策略停用、待确认身份、分叉和失败分别显示为 `disabled`、`identity_conflict`、`fork` 和 `failed`。
 
+`sync status` 各模块和 `remote list` 的 `last_transfer`、`pending` 还会按错误码提供 [Git 排查提示](16-error-recovery.md#git-同步错误)，没有对应提示时 `error_message` 为空。程序应根据 `error` 判断原因。
+
 Windows 下 `--trigger changes` 启用按事件同步。下表的模块选项可用于 `remote add` 和 `remote configure`，均可选 `off`、`sessions`、`saves` 或 `both`。目标和作品限制仍然生效。
 
 | 选项 | 默认 | 行为 |

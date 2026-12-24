@@ -47,6 +47,26 @@
 | KEY_FILE_FAILED、PASSWORD_REQUIRED、AUTHENTICATION_FAILED | 核对本机密钥文件、密码和加密范围。可通过独立恢复文件执行 [remote rekey](13-cli.md#标准存储与密钥)。所有解锁材料丢失后无法恢复加密数据。若原密钥正确仍认证失败，请保留原件并检查备份 |
 | REMOTE_UNAVAILABLE、GIT_REMOTE_UNAVAILABLE、GIT_TIMEOUT | 连接或挂载恢复后，按 retryable 重查该目标 |
 
+### Git 同步错误
+
+同步中心会显示错误码和建议。CLI 的 `error.message` 和批量结果的 `error.details.items[].error.message` 给出对应提示。历史记录只存错误码。修正后先用原模块和范围预览，尤其在推送超时或中断后核对远端是否已更新。
+
+| 错误码 | 建议 |
+| --- | --- |
+| GIT_UNAVAILABLE | 安装系统 Git，确认 ATRIBOX 启动时的 PATH 能找到它。gh 只负责 GitHub HTTPS 登录 |
+| GITHUB_LOGIN_REQUIRED | gh 与系统 Git 都没提供凭据。在本机运行 `gh auth login --hostname github.com` |
+| GITHUB_AUTH_FAILED | GitHub 拒绝 gh 的登录凭据。用 `gh auth status --hostname github.com` 核对当前账号和授权 |
+| GIT_CREDENTIAL_REQUIRED / GIT_AUTH_FAILED | 前者缺少可用凭据，后者已有凭据被拒。分别检查系统 Git 的凭据助手和已保存的登录信息 |
+| GIT_REPOSITORY_NOT_FOUND | 检查所有者、仓库名及私有仓库可见性。服务端可能用同一个 404 隐藏无权访问的仓库 |
+| GIT_FORBIDDEN / GIT_WRITE_DENIED / GIT_SSO_REQUIRED | 分别检查读取权限、写入权限、组织单点登录授权 |
+| GIT_PROTECTED_BRANCH / GIT_PROTECTED_TAG / GIT_RULE_VIOLATION / GIT_HOOK_REJECTED | 核对分支保护、标签权限、仓库规则集或接收钩子。保留原数据和保护规则 |
+| GIT_SSH_KEY_REJECTED / GIT_SSH_HOST_UNVERIFIED / GIT_SSH_HOST_CHANGED | 分别核对账号公钥、首次连接指纹、变更后的主机密钥。指纹变化时先向管理员核实 |
+| GIT_DNS_FAILED / GIT_PROXY_UNRESOLVED / GIT_PROXY_AUTH_REQUIRED | 分别核对仓库域名、代理域名和代理登录 |
+| GIT_TLS_CERTIFICATE / GIT_TLS_FAILED | 分别检查证书链和 TLS 握手配置，保持证书验证开启 |
+| GIT_RATE_LIMITED / GIT_SERVER_ERROR | 等待限流解除或远端服务恢复，按 retryable 重试 |
+| GIT_TIMEOUT / GIT_FETCH_TIMEOUT / GIT_PUSH_TIMEOUT | 分别在列出引用、下载对象、推送更新时超时 |
+| GIT_REMOTE_UNAVAILABLE / GIT_FETCH_FAILED / GIT_PUSH_REJECTED | Git 没有给出可识别的具体原因。分别检查远端引用、对象完整性、推送后的引用状态 |
+
 ## 本体文件变更
 
 预览的文件、安装位置或存档规则变化时，重新预览并检查排除项。程序将原件改名至安装目录内独立的 `.atribox-work-<UUID>/old`，按原相对路径保存。未提交的变更遇到失败时反向还原。若出现 GAME_ROLLBACK_REQUIRED 或程序意外中断，不要启动游戏或直接删除暂存目录。先备份整个目录，核对 `plan.json`、原件和当前位置。目标已有其他文件时先另存这些文件，确认后再把原件放回相对位置。成功结果中的 `cleanup_pending` 表示变更已提交，指定暂存目录仍需核对清理。

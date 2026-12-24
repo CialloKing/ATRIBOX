@@ -12,6 +12,8 @@ Windows 桌面的存档监控由玩家在本机授权并确认候选目录或文
 
 传 remote 或 full 需要授权。按作品授权的远端检查只返回仓库身份。具有整个目标读取范围时，可用 remote_id、scope、edition_id 和 object_id 定位[存档与同步问题](16-error-recovery.md#存档与同步)，诊断不返回远端作品标题和原始引用名。
 
+GitHub HTTPS 认证由宿主的 Git 与 GitHub CLI 处理。工具失败时依据 `error.code` 和 `retryable` 判断下一步，`message` 是脱敏提示。不要向玩家索取令牌或原始 Git 输出。参阅 [Git 同步错误](16-error-recovery.md#git-同步错误)。
+
 桌面命令面板不授予 MCP 调用权限。工具以当前连接的 `tools/list` 为准，桌面专用的 `ui.*` 动作不提供工具。
 
 本体上传与导出仅由所有者在桌面或 CLI 操作。MCP 常规同步不会附带本体。
