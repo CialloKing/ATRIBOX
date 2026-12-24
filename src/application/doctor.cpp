@@ -115,11 +115,13 @@ void RemoteIssue(Json& report, const std::string& target, const std::string& cod
                       code == "KEY_FILE_FAILED";
     const bool tag = code.starts_with("TAG_");
     const bool content = code == "DAMAGED_OBJECT" || code == "MISSING_OBJECT";
+    const bool proxy =
+        code == "SYSTEM_PROXY_FAILED" || code.starts_with("GIT_PROXY_") || code.starts_with("REMOTE_PROXY_");
     const auto action = code.starts_with("GITHUB_")                             ? "check_gh_login"
                         : code == "GIT_WRITE_DENIED" || code == "GIT_FORBIDDEN" ? "check_repository_access"
                         : code == "GIT_REPOSITORY_NOT_FOUND"                    ? "check_repository_url"
                         : code.starts_with("GIT_TLS_")                          ? "check_tls"
-                        : code.starts_with("GIT_PROXY_")                        ? "check_proxy"
+                        : proxy                                                 ? "check_proxy"
                         : code.starts_with("GIT_SSH_HOST_")                     ? "verify_host_key"
                         : auth                                                  ? "check_credentials"
                         : tag                                                   ? "review_tag"

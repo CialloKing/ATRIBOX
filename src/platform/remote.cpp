@@ -77,8 +77,8 @@ class Network final : public Storage
 {
   public:
     explicit Network(const Json& target)
-        : kind_(target.at("kind")), url_(target.at("url")), options_(target.at("options")),
-          handle_(curl_easy_init(), curl_easy_cleanup)
+        : kind_(target.at("kind")), url_(target.at("url")), proxy_(SyncHttpsProxy(url_)),
+          options_(target.at("options")), handle_(curl_easy_init(), curl_easy_cleanup)
     {
         if (!handle_)
         {
@@ -202,7 +202,7 @@ class Network final : public Storage
     }
 
   private:
-    std::string kind_, url_, user_, secret_, ca_;
+    std::string kind_, url_, proxy_, user_, secret_, ca_;
     Json options_;
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle_;
 
@@ -220,6 +220,11 @@ class Network final : public Storage
         curl_easy_reset(h);
         std::string response;
         Set(CURLOPT_URL, url.c_str());
+        // reset 会清除连接选项，列举、上传、下载及发布后回读都要沿用本次目标的代理。
+        if (!proxy_.empty())
+        {
+            Set(CURLOPT_PROXY, proxy_.c_str());
+        }
         Set(CURLOPT_PROTOCOLS_STR, kind_ == "sftp" ? "sftp" : "https");
         Set(CURLOPT_USERNAME, user_.c_str());
         Set(CURLOPT_PASSWORD, secret_.c_str());
@@ -310,6 +315,22 @@ class Network final : public Storage
         }
         long status = 0;
         curl_easy_getinfo(h, CURLINFO_RESPONSE_CODE, &status);
+        // CONNECT 的响应来自代理，不能把 407 或隧道拒绝当作同步目标的密码错误。
+        long tunnel = 0;
+        curl_easy_getinfo(h, CURLINFO_HTTP_CONNECTCODE, &tunnel);
+        if (code == CURLE_COULDNT_RESOLVE_PROXY)
+        {
+            throw Error(8, "REMOTE_PROXY_UNRESOLVED", ProxyHint("REMOTE_PROXY_UNRESOLVED"), true);
+        }
+        if (tunnel == 407 || status == 407)
+        {
+            throw Error(5, "REMOTE_PROXY_AUTH_REQUIRED", ProxyHint("REMOTE_PROXY_AUTH_REQUIRED"));
+        }
+        if (tunnel >= 300 || code == CURLE_PROXY)
+        {
+            throw Error(8, "REMOTE_PROXY_TUNNEL_FAILED", ProxyHint("REMOTE_PROXY_TUNNEL_FAILED"),
+                        tunnel == 0 || tunnel == 429 || tunnel >= 500);
+        }
         if (code == CURLE_LOGIN_DENIED || status == 401 || status == 403 ||
             code == CURLE_PEER_FAILED_VERIFICATION)
         {

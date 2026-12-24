@@ -3,11 +3,15 @@
 #include "core/result.hpp"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace atri
 {
 bool CurlReady();
+// 每次打开同步目标时解析一次。空值表示沿用传输库自身的配置和环境变量。
+std::string SyncHttpsProxy(const std::string& url);
+std::string ProxyHint(std::string_view code);
 enum class RequestMethod
 {
     Post,

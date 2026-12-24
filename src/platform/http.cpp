@@ -8,6 +8,7 @@
 #include <curl/curl.h>
 
 #include <memory>
+#include <optional>
 
 namespace atri
 {
@@ -30,13 +31,13 @@ class CurlRuntime
 };
 
 #ifdef _WIN32
-bool ConfigureProxy(CURL* handle, const std::string& url)
+std::optional<std::string> SystemHttpsProxy(const std::string& url)
 {
-    // 显式代理优先交给 libcurl。保留它对 NO_PROXY 的处理，包括只设置了例外的情况。
-    if (GetEnvironmentVariableW(L"HTTPS_PROXY", nullptr, 0) > 1 ||
+    // 空字符串保留 libcurl 的环境变量和 NO_PROXY 处理。解析失败则停止，避免意外直连。
+    if (!url.starts_with("https://") || GetEnvironmentVariableW(L"HTTPS_PROXY", nullptr, 0) > 1 ||
         GetEnvironmentVariableW(L"ALL_PROXY", nullptr, 0) > 1)
     {
-        return true;
+        return "";
     }
 
     using Session = std::unique_ptr<void, decltype(&WinHttpCloseHandle)>;
@@ -44,10 +45,10 @@ bool ConfigureProxy(CURL* handle, const std::string& url)
                     WinHttpCloseHandle);
     if (!session)
     {
-        return false;
+        return std::nullopt;
     }
 
-    // 让 Windows 按站点处理自动配置、手动代理和例外。不给代理脚本传搜索词或条目 ID。
+    // 同一目标按站点选择代理。不给自动配置脚本传搜索词、仓库路径、桶名或对象名。
     const auto origin = FromUtf8(url.substr(0, url.find_first_of("/?#", 8)) + "/");
     auto options = WINHTTP_AUTOPROXY_OPTIONS();
     options.dwFlags =
@@ -56,24 +57,27 @@ bool ConfigureProxy(CURL* handle, const std::string& url)
     if (!WinHttpGetProxyForUrl(session.get(), origin.c_str(), &options, &info))
     {
         const auto error = GetLastError();
-        return error == ERROR_NOT_FOUND || error == ERROR_WINHTTP_AUTODETECTION_FAILED;
+        if (error == ERROR_NOT_FOUND || error == ERROR_WINHTTP_AUTODETECTION_FAILED)
+        {
+            return "";
+        }
+        return std::nullopt;
     }
     using Buffer = std::unique_ptr<void, decltype(&GlobalFree)>;
     Buffer proxy(info.lpszProxy, GlobalFree);
     Buffer bypass(info.lpszProxyBypass, GlobalFree);
     if (info.dwAccessType == WINHTTP_ACCESS_TYPE_NO_PROXY)
     {
-        return true;
+        return "";
     }
     if (!info.lpszProxy || !*info.lpszProxy)
     {
-        return false;
+        return std::nullopt;
     }
 
-    // PAC 可返回一组候选，单次 libcurl 请求使用首选代理。
+    // PAC 可返回一组候选，资料和同步请求使用同一个首选代理。
     const auto servers = Utf8(info.lpszProxy);
-    const auto first = servers.substr(0, servers.find_first_of("; \t"));
-    return curl_easy_setopt(handle, CURLOPT_PROXY, first.c_str()) == CURLE_OK;
+    return servers.substr(0, servers.find_first_of("; \t"));
 }
 #endif
 
@@ -104,6 +108,42 @@ std::size_t Write(char* input, std::size_t size, std::size_t count, void* contex
     }
 }
 } // namespace
+
+std::string ProxyHint(std::string_view code)
+{
+    if (code == "SYSTEM_PROXY_FAILED")
+    {
+        return "无法读取 Windows 系统代理，请检查代理地址和自动配置脚本。";
+    }
+    if (code == "REMOTE_PROXY_UNRESOLVED")
+    {
+        return "无法解析同步代理的主机名，请检查代理地址和 DNS 设置。";
+    }
+    if (code == "REMOTE_PROXY_AUTH_REQUIRED")
+    {
+        return "代理要求身份验证（HTTP 407），请核对代理登录信息。无需修改同步目标的密码。";
+    }
+    if (code == "REMOTE_PROXY_TUNNEL_FAILED")
+    {
+        return "代理未能建立到同步目标的隧道，请检查代理端口和目标站点的放行规则。";
+    }
+    return {};
+}
+
+std::string SyncHttpsProxy(const std::string& url)
+{
+#ifdef _WIN32
+    auto proxy = SystemHttpsProxy(url);
+    if (!proxy)
+    {
+        throw Error(8, "SYSTEM_PROXY_FAILED", ProxyHint("SYSTEM_PROXY_FAILED"), true);
+    }
+    return std::move(*proxy);
+#else
+    (void)url;
+    return {};
+#endif
+}
 
 bool CurlReady()
 {
@@ -150,9 +190,10 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     curl_easy_setopt(handle, CURLOPT_URL, url.c_str());
 #ifdef _WIN32
     curl_easy_setopt(handle, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
-    if (!ConfigureProxy(handle, url))
+    const auto proxy = SystemHttpsProxy(url);
+    if (!proxy || (!proxy->empty() && curl_easy_setopt(handle, CURLOPT_PROXY, proxy->c_str()) != CURLE_OK))
     {
-        return Error(8, "NETWORK_UNAVAILABLE", "无法读取系统代理，请检查 Windows 代理设置", true);
+        return Error(8, "NETWORK_UNAVAILABLE", ProxyHint("SYSTEM_PROXY_FAILED"), true);
     }
 #endif
     curl_easy_setopt(handle, CURLOPT_USERAGENT,

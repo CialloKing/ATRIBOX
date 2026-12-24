@@ -3,6 +3,7 @@
 #include "application/store.hpp"
 #include "application/sync.hpp"
 #include "application/sync_internal.hpp"
+#include "platform/http.hpp"
 #include "sync/git_errors.hpp"
 #include "sync/repository.hpp"
 #include "sync/storage.hpp"
@@ -59,6 +60,10 @@ std::string SyncHint(std::string_view code)
     if (code.empty())
     {
         return {};
+    }
+    if (const auto hint = ProxyHint(code); !hint.empty())
+    {
+        return hint;
     }
     if (code == "IDENTITY_CONFIRMATION_REQUIRED")
     {
