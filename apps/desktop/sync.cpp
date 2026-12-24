@@ -1427,11 +1427,14 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                         Ui("没有待清理的快照。", "No snapshots to clean up.", "整理対象はありません。"));
                     return;
                 }
+                const bool restoring = importing && preview.at("identity_match") == "restore";
                 const bool accepted =
                     request.clean ? ApproveCleanup(dialog, preview)
                     : importing
                         ? QMessageBox::question(
-                              &dialog, Ui("导入作品", "Import work", "作品を追加"),
+                              &dialog,
+                              restoring ? Ui("恢复入库", "Restore to library", "再登録")
+                                        : Ui("导入作品", "Import work", "作品を追加"),
                               QString(Ui("导入 %1 个版本与 %2 条会话？不会下载存档或程序。",
                                          "Import %1 editions and %2 sessions? No saves or programs will be "
                                          "downloaded.",
@@ -1479,7 +1482,9 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                         }
                         if (importing)
                         {
-                            status.setText(Ui("已导入作品    ", "Imported    ", "追加済み    ") +
+                            status.setText((result.at("identity_match") == "restore"
+                                                ? Ui("已恢复入库    ", "Restored    ", "再登録済み    ")
+                                                : Ui("已导入作品    ", "Imported    ", "追加済み    ")) +
                                            Text(result, "title"));
                             return;
                         }

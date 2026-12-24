@@ -221,8 +221,9 @@ void RegisterSync(CLI::App& app, Command& command)
     auto* run = sync->add_subcommand("run", "按目标批量同步游戏时间或存档");
     run->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     run->add_option("--remote-game", request.remoteGame, "确认关联的远端作品 ID，或 new 新建独立作品");
-    auto* load = sync->add_subcommand("import", "将远端作品、版本和会话导入本机，不下载程序或存档");
+    auto* load = sync->add_subcommand("import", "导入远端作品或恢复已移出的作品，接收版本和会话");
     load->add_option("--remote-game", request.remoteGame)->required();
+    load->add_option("--sync-state", request.expectedState, "确认时核对预览返回的 sync_state");
     auto* merge = sync->add_subcommand("merge", "合并 Git 目标中重复作品的时长统计，保留原始版本");
     merge->add_option("--source-game", request.mergeSource)->required();
     merge->add_option("--target-game", request.remoteGame)->required();

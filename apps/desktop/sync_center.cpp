@@ -107,8 +107,10 @@ QString PreviewDetails(const Json& plan, const Json& rows)
             continue;
         }
         const auto remote = Text(item.at("remote_edition"));
-        lines << name + "  →  " + Text(item.at("remote_title")) + " · " +
-                     (remote.isEmpty() ? QString(Ui("未关联", "Unlinked", "未連携")) : remote);
+        const auto title = item.at("identity_match") == "restore"
+                               ? Ui("恢复入库    ", "Restore to library    ", "再登録    ") + name
+                               : name + "  →  " + Text(item.at("remote_title"));
+        lines << title + " · " + (remote.isEmpty() ? QString(Ui("未关联", "Unlinked", "未連携")) : remote);
         for (const auto& [module, counts] : item.at("range").items())
         {
             const auto label =
@@ -125,6 +127,7 @@ QString PreviewDetails(const Json& plan, const Json& rows)
 QString Preview(const Json& plan)
 {
     int uploaded = 0, downloaded = 0, expired = 0, removed = 0, imported = 0;
+    std::set<std::string> restored;
     for (const auto& item : plan.at("items"))
     {
         if (!item.contains("range"))
@@ -132,6 +135,10 @@ QString Preview(const Json& plan)
             continue;
         }
         imported += item.value("identity_match", "") == "import";
+        if (item.at("identity_match") == "restore")
+        {
+            restored.insert(item.at("game_id"));
+        }
         for (const auto& counts : item.at("range"))
         {
             uploaded += counts.value("upload", 0);
@@ -140,19 +147,27 @@ QString Preview(const Json& plan)
             removed += counts.value("delete", 0);
         }
     }
-    return QString(
-               Ui("%1 个版本，新增档案版本 %2 个。上传 %3 条，下载 %4 条，淘汰 %5 份，传播删除 %6 "
-                  "份。跳过冲突 %7 项。",
-                  "%1 editions, %2 new in library. Upload %3, download %4, expire %5, propagate %6 "
-                  "deletions. Skip %7 conflicts.",
-                  "%1 版、うち新規 %2 版。送信 %3、受信 %4、期限切れ %5、削除通知 %6。競合 %7 件を除外。"))
-        .arg(plan.at("items").size())
-        .arg(imported)
-        .arg(uploaded)
-        .arg(downloaded)
-        .arg(expired)
-        .arg(removed)
-        .arg(plan.at("conflicts").size());
+    auto summary =
+        QString(Ui("%1 个版本，新增档案版本 %2 个。上传 %3 条，下载 %4 条，淘汰 %5 份，传播删除 %6 "
+                   "份。跳过冲突 %7 项。",
+                   "%1 editions, %2 new in library. Upload %3, download %4, expire %5, propagate %6 "
+                   "deletions. Skip %7 conflicts.",
+                   "%1 版、うち新規 %2 版。送信 %3、受信 %4、期限切れ %5、削除通知 %6。競合 %7 件を除外。"))
+            .arg(plan.at("items").size())
+            .arg(imported)
+            .arg(uploaded)
+            .arg(downloaded)
+            .arg(expired)
+            .arg(removed)
+            .arg(plan.at("conflicts").size());
+    if (!restored.empty())
+    {
+        summary += QString(Ui("\n恢复入库 %1 部作品，保留本机历史，不重新关联程序。",
+                              "\nRestore %1 games with local history. Programs stay unlinked.",
+                              "\n%1 作品を履歴とともに再登録します。プログラムは再連携しません。"))
+                       .arg(restored.size());
+    }
+    return summary;
 }
 } // namespace
 
