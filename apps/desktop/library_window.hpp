@@ -14,6 +14,7 @@
 #include <memory>
 #endif
 
+class QAction;
 class QBoxLayout;
 class QComboBox;
 class QScrollArea;
@@ -62,7 +63,8 @@ class LibraryWindow : public QWidget
     void UpdateTray();
     void ShowJournal();
     void EditReview();
-    QPushButton* review_;
+    QAction* review_;
+    QWidget* pageInfo_;
     QLabel* personal_;
     void ShowGallery(const std::string& filter = "");
     void ShowStatistics();
@@ -146,7 +148,8 @@ class LibraryWindow : public QWidget
     void UpdateSaveMonitor(const std::string& installation);
     void ReviewSaveMonitor();
 #endif
-    QPushButton* launch_;
+    QAction* launch_;
+    QPushButton* primary_;
     void StartGame(bool automaticMonitor = true);
     void LaunchConfirmed(const std::string& gameId, const atri::LaunchRequest& request);
     void UpdateLaunch();

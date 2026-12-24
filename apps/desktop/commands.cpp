@@ -159,10 +159,6 @@ void LibraryWindow::ShowCommands()
         {
             return;
         }
-        if ((id == "save.list" || id == "game.launch") && installation.toString().isEmpty())
-        {
-            return;
-        }
         commands.emplaceBack(id, text, shortcut, std::move(run));
     };
     add("game.search", search_->accessibleName(), QKeySequence::Find,
@@ -185,32 +181,35 @@ void LibraryWindow::ShowCommands()
         add(id, label, button->shortcut(),
             [target = QPointer<QPushButton>(button), label]
             {
-                // 运行状态可能在面板打开期间变化，不把“切回游戏”误作启动。
                 if (target && target->isVisible() && target->isEnabled() && target->text() == label)
                 {
                     target->click();
                 }
             });
     }
+    auto actions = content_->actions();
     if (single)
     {
-        for (auto* action : gameMenu_->actions())
-        {
-            if (action->isEnabled() && action->isVisible() && !action->objectName().isEmpty())
-            {
-                const auto key =
-                    action->objectName() == "ui.preview" ? QKeySequence(Qt::Key_Space) : QKeySequence();
-                add(action->objectName(), action->text(), key,
-                    [target = QPointer<QAction>(action)]
-                    {
-                        if (target && target->isVisible() && target->isEnabled())
-                        {
-                            target->trigger();
-                        }
-                    });
-            }
-        }
+        actions.append(gameMenu_->findChildren<QAction*>());
     }
+    for (auto* action : actions)
+    {
+        if (!action->isEnabled() || !action->isVisible() || action->objectName().isEmpty())
+        {
+            continue;
+        }
+        const auto key =
+            action->objectName() == "ui.preview" ? QKeySequence(Qt::Key_Space) : action->shortcut();
+        add(action->objectName(), action->text(), key,
+            [target = QPointer<QAction>(action)]
+            {
+                if (target && target->isEnabled() && target->isVisible())
+                {
+                    target->trigger();
+                }
+            });
+    }
+    const auto state = state_;
     const int choice = ChooseCommand(this, commands);
     if (!valid())
     {
@@ -219,6 +218,11 @@ void LibraryWindow::ShowCommands()
     }
     if (choice >= 0)
     {
+        // 切回与启动共用一个操作，不能在用户选择期间变成另一种意图。
+        if (commands[choice].id == "game.launch" && state != state_)
+        {
+            return;
+        }
         commands[choice].run();
     }
 }

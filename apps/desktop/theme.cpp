@@ -34,8 +34,8 @@ const auto libraryStyle = R"qss(
     #caption { color: @muted; font-size: 13px; }
     #small { color: @muted; font: 12px "Consolas"; }
     #empty { color: @muted; font-size: 16px; }
-    #link, #editCover { color: @accent; border: none; padding: 0 4px; min-height: 26px; }
-    #link:hover, #editCover:hover { background: @tint; }
+    #link, #gamePage, #editCover { color: @accent; border: none; padding: 0 4px; min-height: 26px; }
+    #link:hover, #gamePage:hover, #editCover:hover { background: @tint; }
     QMenu { background: @base; border: 1px solid @border; padding: 4px; }
     QMenu::item { padding: 7px 18px; }
     QMenu::item:selected { background: @tint; }
@@ -63,7 +63,7 @@ const auto libraryStyle = R"qss(
         border: 2px solid @accent; padding: 0 11px; min-height: 32px;
     }
     QPushButton#primary[keyboardFocus="true"]:focus { border: 2px solid @text; }
-    QPushButton#link[keyboardFocus="true"]:focus, QPushButton#editCover[keyboardFocus="true"]:focus {
+    QPushButton#link[keyboardFocus="true"]:focus, QPushButton#gamePage[keyboardFocus="true"]:focus, QPushButton#editCover[keyboardFocus="true"]:focus {
         border: 2px solid @accent; padding: 0 2px; min-height: 22px;
     }
     QComboBox:focus, QLineEdit:focus, QListWidget:focus { outline: 2px solid @accent; outline-offset: -2px; }

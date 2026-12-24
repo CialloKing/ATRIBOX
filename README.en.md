@@ -10,7 +10,9 @@ The desktop app and CLI share one offline catalog. Scan a selected folder or Ste
 
 Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. If several programs are found, choose one by its relative path, even when the programs are in different subfolders.
 
-To import a library, open **Scan**, choose or drop a library folder in **Scan and import**, then click **Scan**. Each folder containing executables gets one row. If a row has several programs, choose one in **Game executable** before matching or importing.
+Use **Add** to add a game or scan a library. **More** contains Refresh, Stats and Settings. Ctrl+N opens **Add game** directly.
+
+To import a library, open **Add → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Each folder containing executables gets one row. If a row has several programs, choose one in **Game executable** before matching or importing.
 
 ATRIBOX detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** in **Add game** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
@@ -22,7 +24,7 @@ The preview keeps English originals. For Japanese originals, it prefers a Chines
 
 Open **Home** to continue playing, browse recently played or added games, or use **Pick a game** to open a random visible game’s details. **Continue playing** uses the last known local installation. If several installations are possible, you can choose one.
 
-In **All games**, sort by title, date added, last played, play time or release date. Covers, List and Split remember their sort fields and directions independently. Switching views keeps the current selection. Ctrl+wheel adjusts the cover size or list row height. Drag the divider in Split to resize the details pane. Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. In **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
+In **All games**, sort by title, date added, last played, play time or release date. Covers, List and Split remember their sort fields and directions independently. Switching views keeps the current selection. Ctrl+wheel adjusts the cover size or list row height. Drag the divider in Split to resize the details pane. Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. On the game page, in **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
 
 Search offline by title, alias, pinyin or initials. For example, `xingkong` and `xk` both match 星空. Separate fragments with spaces to find them in order. Characters with multiple pronunciations use a single default reading.
 

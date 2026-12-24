@@ -246,10 +246,10 @@ bool CheckLanguage(const QString& directory)
                                choice->setCurrentIndex(choice->findData(step == 0 ? "tray" : "quit"));
                                (step == 0 ? save : cancel)->click();
                            });
-        window.findChild<QPushButton*>("preferences")->click();
-        // 保存会重建主窗口，等旧按钮销毁后检查新界面。
+        window.findChild<QAction*>("ui.settings")->trigger();
+        // 保存会重建主窗口，等旧操作销毁后检查新界面。
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        if (!translated || window.findChild<QPushButton*>("preferences")->text() != "Settings" ||
+        if (!translated || window.findChild<QAction*>("ui.settings")->text() != "Settings" ||
             QSettings(profile + "/desktop.ini", QSettings::IniFormat).value("language").toInt() != 1)
         {
             return false;
@@ -1254,6 +1254,27 @@ int main(int argc, char** argv)
     {
         return 3;
     }
+    // 在详情栏收起评价后，命令面板仍须能找到同一操作。
+    bool reviewAvailable = false;
+    QTimer::singleShot(0, &window,
+                       [&]
+                       {
+                           auto* panel = QApplication::activeModalWidget();
+                           panel->findChild<QLineEdit*>()->setText("review.show");
+                           auto* selected = panel->findChild<QListWidget*>("commands")->currentItem();
+                           reviewAvailable = selected && selected->data(Qt::UserRole) == "review.show";
+                           panel->close();
+                       });
+    window.findChild<QPushButton*>("commands")->click();
+    auto* details = window.findChild<QScrollArea*>("gameDetails");
+    auto* play = details->findChild<QPushButton*>("primary");
+    if (!reviewAvailable || !play || !play->isVisible() ||
+        play->mapTo(details->viewport(), play->rect().bottomLeft()).y() >= details->viewport()->height())
+    {
+        return 41;
+    }
+    auto* page = window.findChild<QPushButton*>("gamePage");
+    page->click();
     QList<QPushButton*> relatedButtons;
     for (auto* button : window.findChildren<QPushButton*>())
     {
@@ -1285,6 +1306,7 @@ int main(int argc, char** argv)
                            }
                        });
     relatedButtons.front()->click();
+    page->click();
     const auto unchangedMetadata = metadataLibrary.GetMetadata(metadataGames.front().id);
     const auto* unchanged = std::get_if<atri::Metadata>(&unchangedMetadata);
     if (!relatedSearchReady || !unchanged || unchanged->external_ids.size() != 1 ||
@@ -1321,15 +1343,6 @@ int main(int argc, char** argv)
     }
 #endif
 #ifndef Q_OS_WIN
-    QPushButton* play = nullptr;
-    for (auto* button : window.findChildren<QPushButton*>())
-    {
-        if (button->property("command") == "game.launch")
-        {
-            play = button;
-            break;
-        }
-    }
     bool reviewedDirectLaunch = false;
     QTimer::singleShot(0, &window,
                        [&]
@@ -1344,10 +1357,6 @@ int main(int argc, char** argv)
                                dialog->button(QMessageBox::No)->click();
                            }
                        });
-    if (!play)
-    {
-        return 28;
-    }
     play->click();
     if (!reviewedDirectLaunch)
     {
