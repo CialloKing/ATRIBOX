@@ -48,6 +48,16 @@ enum DataRole
     SyncState
 };
 
+QRect ItemContents(const QRect& cell)
+{
+    return cell.adjusted(12, 12, -12, -12);
+}
+
+QRect ListCover(const QRect& inner)
+{
+    return QRect(inner.topLeft(), QSize(inner.height() * 3 / 4, inner.height()));
+}
+
 class GameDelegate : public QStyledItemDelegate
 {
   public:
@@ -86,12 +96,11 @@ class GameDelegate : public QStyledItemDelegate
             painter->setBrush(Qt::NoBrush);
             painter->drawRoundedRect(rect.adjusted(4, 4, -4, -4), 9, 9);
         }
-        const auto inner = rect.adjusted(9, 9, -9, -9);
+        const auto inner = ItemContents(option.rect);
         const bool compact = list_->Compact();
         const auto sync = index.data(SyncState).toString();
         const int extra = sync.isEmpty() || compact ? 0 : 18;
-        const auto art = grid ? inner.adjusted(0, 0, 0, -48 - extra)
-                              : QRect(inner.topLeft(), QSize(inner.height() * 3 / 4, inner.height()));
+        const auto art = grid ? inner.adjusted(0, 0, 0, -48 - extra) : ListCover(inner);
         if (!compact)
         {
             const auto pixels = art.size() * painter->device()->devicePixelRatioF();
@@ -548,11 +557,20 @@ void GameList::keyPressEvent(QKeyEvent* event)
 
 void GameList::mouseDoubleClickEvent(QMouseEvent* event)
 {
-    // 首次按下可能已把多选收缩到一项，不能把这次选择误判为启动意图。
-    if (pressedMultiple_ || event->modifiers() != Qt::NoModifier || !CanActivate())
+    event->accept();
+    const auto point = event->position().toPoint();
+    // 首次按下可能已把多选收缩到一项，不能把这次选择误判为打开或启动。
+    if (event->button() != Qt::LeftButton || pressedMultiple_ || event->modifiers() != Qt::NoModifier ||
+        !CanActivate() || itemAt(point) != currentItem())
     {
-        event->accept();
         return;
     }
-    OrderedList::mouseDoubleClickEvent(event);
+    // Qt 默认双击还会发出 activated。封面卡片和列表缩略图只打开主页，避免顺带启动游戏。
+    const auto inner = ItemContents(visualItemRect(currentItem()));
+    if (viewMode() == IconMode || (!Compact() && ListCover(inner).contains(point)))
+    {
+        itemDoubleClicked(currentItem());
+        return;
+    }
+    itemActivated(currentItem());
 }

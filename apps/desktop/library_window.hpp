@@ -14,6 +14,7 @@
 #include <memory>
 #endif
 
+class QBoxLayout;
 class QComboBox;
 class QScrollArea;
 class QSplitter;
@@ -101,7 +102,9 @@ class LibraryWindow : public QWidget
     QComboBox* batchStatus_;
     QComboBox* batchCollection_;
     QLineEdit* batchTag_;
-    QWidget* Details();
+    QScrollArea* Details();
+    void OpenGamePage(const std::string& homeGame = "");
+    void LayoutDetails();
     void Refresh(const std::string& selectId = "", bool preserveSelection = false);
     void FillReceivedWorks();
     QLabel* metadataProgress_;
@@ -185,9 +188,15 @@ class LibraryWindow : public QWidget
     QWidget* empty_;
     QLabel* emptyMessage_;
     QPushButton* emptyAction_;
-    QWidget* details_;
+    QScrollArea* details_;
+    QBoxLayout* detailBody_;
+    QPushButton* pageButton_;
+    QLabel* pageSummary_;
+    QLabel* description_;
+    std::string pageGame_;
+    bool pageFromHome_ = false;
     class DetailCover;
-    DetailCover* art_;
+    DetailCover* art_ = nullptr;
     QLabel* title_;
     QLabel* subtitle_;
     QLabel* status_;

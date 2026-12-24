@@ -33,6 +33,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QProcess>
 #include <QPushButton>
@@ -418,6 +419,36 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                            });
         window.findChild<QPushButton*>("openSyncCenter")->click();
         if (!accessible)
+        {
+            return false;
+        }
+        // 未安装作品也能从封面进入主页，双击不应再把启动事件交给游戏库。
+        window.show();
+        window.activateWindow();
+        QApplication::processEvents();
+        auto* games = window.findChild<QListWidget*>("libraryGames");
+        auto* cover = window.findChild<QWidget*>("detailCover");
+        const auto height = cover->height();
+        bool launched = false;
+        QObject::connect(games, &QListWidget::itemActivated, &window,
+                         [&]
+                         {
+                             launched = true;
+                         });
+        const auto point = games->visualItemRect(games->currentItem()).center();
+        QMouseEvent click(QEvent::MouseButtonDblClick, point, games->viewport()->mapToGlobal(point),
+                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(games->viewport(), &click);
+        QApplication::processEvents();
+        if (launched || games->isVisible() || !cover->isVisible() || cover->height() <= height)
+        {
+            return false;
+        }
+        QKeyEvent back(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        QApplication::sendEvent(&window, &back);
+        QApplication::processEvents();
+        if (!games->isVisible() ||
+            games->currentItem()->data(Qt::UserRole).toString().toStdString() != game.id)
         {
             return false;
         }

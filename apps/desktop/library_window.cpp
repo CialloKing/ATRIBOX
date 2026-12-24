@@ -7,6 +7,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "game_list.hpp"
+#include "history.hpp"
 #include "subject.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
@@ -27,9 +28,11 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTextDocument>
@@ -266,6 +269,15 @@ void LibraryWindow::FillReceivedWorks()
 
 bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::MouseButtonDblClick && watched == art_ && pageGame_.empty())
+    {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::LeftButton && mouse->modifiers() == Qt::NoModifier)
+        {
+            OpenGamePage();
+            return true;
+        }
+    }
     const bool focusIn = event->type() == QEvent::FocusIn;
     if (!focusIn && event->type() != QEvent::MouseButtonPress)
     {
@@ -431,7 +443,11 @@ QWidget* LibraryWindow::Header()
     connect(back, &QShortcut::activated, this,
             [this]
             {
-                if (items_->selectedItems().size() > 1)
+                if (!pageGame_.empty())
+                {
+                    pageButton_->click();
+                }
+                else if (items_->selectedItems().size() > 1)
                 {
                     items_->setCurrentRow(qMax(0, items_->currentRow()), QItemSelectionModel::ClearAndSelect);
                     items_->setFocus(Qt::ShortcutFocusReason);
@@ -452,6 +468,7 @@ QWidget* LibraryWindow::Header()
     connect(search_, &QLineEdit::textChanged, this,
             [this]()
             {
+                pageGame_.clear();
                 if (homeButton_->isChecked())
                 {
                     libraryButton_->setChecked(true);
@@ -600,6 +617,11 @@ QWidget* LibraryWindow::Browser()
                 Refresh();
             });
     connect(games, &QListWidget::itemSelectionChanged, this, &LibraryWindow::ShowDetails);
+    connect(games, &QListWidget::itemDoubleClicked, this,
+            [this]
+            {
+                OpenGamePage();
+            });
     connect(games, &QListWidget::itemActivated, this,
             [this]
             {
@@ -629,20 +651,61 @@ void LibraryWindow::SetLayout(const QString& view)
     const QSignalBlocker block(sort_);
     sort_->setCurrentIndex(qMax(0, sort_->findData(settings_.value(view + "/sort", sort_->currentData()))));
     direction_->setChecked(settings_.value(view + "/descending", direction_->isChecked()).toBool());
+    LayoutDetails();
+}
+
+void LibraryWindow::LayoutDetails()
+{
+    const bool page = !pageGame_.empty();
     const bool split = items_->Compact();
+    // 主页复用同一组作品操作。隐藏浏览区时保留筛选、选中项和滚动位置。
+    browser_->setVisible(!page);
+    pageButton_->setText(page ? Ui("← 返回", "← Back", "← 戻る") : Ui("作品主页", "Game page", "作品ページ"));
+    art_->setToolTip(page ? QString()
+                          : Ui("双击进入作品主页", "Double-click to open the game page",
+                               "ダブルクリックで作品ページを開く"));
+    detailBody_->setDirection(page ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    detailBody_->setSpacing(page ? 28 : 10);
     panes_->setHandleWidth(split ? 6 : 0);
     panes_->handle(1)->setEnabled(split);
-    details_->setMaximumWidth(split ? QWIDGETSIZE_MAX : 316);
-    title_->setWordWrap(split);
-    subtitle_->setWordWrap(split);
-    art_->setFixedSize(260, split ? 300 : 156);
+    details_->setMaximumWidth(page || split ? QWIDGETSIZE_MAX : 316);
+    title_->setWordWrap(page || split);
+    subtitle_->setWordWrap(page || split);
+    art_->setFixedSize(260, page ? 347 : split ? 300 : 156);
+    details_->verticalScrollBar()->setValue(0);
+    if (page)
+    {
+        return;
+    }
     if (!split || !panes_->restoreState(settings_.value("split/widths").toByteArray()))
     {
         panes_->setSizes(QList<int>() << 520 << (split ? 460 : 316));
     }
 }
 
-QWidget* LibraryWindow::Details()
+void LibraryWindow::OpenGamePage(const std::string& homeGame)
+{
+    if (!homeGame.empty())
+    {
+        OpenGame(homeGame);
+    }
+    const auto* game = Current();
+    if (!game || (!homeGame.empty() && game->id != homeGame))
+    {
+        return;
+    }
+    if (std::holds_alternative<Error>(library_.Show(game->id, game->revision)))
+    {
+        Refresh();
+        return;
+    }
+    pageGame_ = game->id;
+    pageFromHome_ = !homeGame.empty();
+    ShowDetails();
+    pageButton_->setFocus(Qt::OtherFocusReason);
+}
+
+QScrollArea* LibraryWindow::Details()
 {
     auto* scroll = new QScrollArea;
     scroll->setObjectName("gameDetails");
@@ -652,11 +715,36 @@ QWidget* LibraryWindow::Details()
     auto* panel = new QWidget;
     panel->setObjectName("panel");
     scroll->setWidget(panel);
-    auto* layout = new QVBoxLayout(panel);
-    layout->setContentsMargins(23, 22, 23, 22);
-    layout->setSpacing(10);
+    auto* outer = new QVBoxLayout(panel);
+    outer->setContentsMargins(23, 22, 23, 22);
+    outer->setSpacing(10);
     auto* actions = new QHBoxLayout;
-    actions->addWidget(Label(Ui("作品详情", "Details", "作品情報")));
+    pageButton_ = Button("", "link");
+    pageButton_->setProperty("command", "ui.gamePage");
+    actions->addWidget(pageButton_);
+    connect(pageButton_, &QPushButton::clicked, this,
+            [this]
+            {
+                if (pageGame_.empty())
+                {
+                    OpenGamePage();
+                }
+                else if (pageFromHome_)
+                {
+                    homeButton_->click();
+                }
+                else
+                {
+                    const int position = items_->verticalScrollBar()->value();
+                    pageGame_.clear();
+                    ShowDetails();
+                    items_->setFocus(Qt::ShortcutFocusReason);
+                    // QSplitter 重新展开列表时会重排网格，先恢复滚动范围再定位。
+                    items_->doItemsLayout();
+                    items_->verticalScrollBar()->setValue(position);
+                    items_->scrollToItem(items_->currentItem());
+                }
+            });
     actions->addStretch();
     auto* edit = Button(Ui("编辑", "Edit", "編集"), "link");
     auto* more = Button("•••", "link");
@@ -667,7 +755,7 @@ QWidget* LibraryWindow::Details()
     actions->addWidget(cover);
     connect(cover, &QPushButton::clicked, this, &LibraryWindow::ChooseCover);
     actions->addWidget(more);
-    layout->addLayout(actions);
+    outer->addLayout(actions);
     auto* menu = new QMenu(panel);
     gameMenu_ = menu;
     menu->addAction(Ui("作品资料与来源…", "Metadata and sources…", "作品情報と取得元…"), this,
@@ -735,14 +823,22 @@ QWidget* LibraryWindow::Details()
             });
     art_ = new DetailCover;
     art_->setObjectName("detailCover");
-    art_->setFixedSize(260, 156);
-    layout->addWidget(art_, 0, Qt::AlignHCenter);
+    detailBody_ = new QBoxLayout(QBoxLayout::TopToBottom);
+    outer->addLayout(detailBody_);
+    detailBody_->addWidget(art_, 0, Qt::AlignHCenter | Qt::AlignTop);
+    auto* layout = new QVBoxLayout;
+    layout->setSpacing(10);
+    detailBody_->addLayout(layout, 1);
     title_ = Label("", "title");
     title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(title_);
     subtitle_ = Label("");
     subtitle_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(subtitle_);
+    pageSummary_ = Label("");
+    pageSummary_->setWordWrap(true);
+    pageSummary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(pageSummary_);
     relatedPanel_ = new QWidget(panel);
     relatedLayout_ = new QVBoxLayout(relatedPanel_);
     relatedLayout_->setContentsMargins(0, 0, 0, 0);
@@ -865,6 +961,11 @@ QWidget* LibraryWindow::Details()
             {
                 ShowSaves();
             });
+    description_ = Label("", "gameDescription");
+    description_->setWordWrap(true);
+    description_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    description_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(description_);
     layout->addSpacing(12);
     added_ = Label("");
     layout->addWidget(added_);
@@ -893,6 +994,7 @@ const Game* LibraryWindow::Current() const
 
 void LibraryWindow::ClearFilters()
 {
+    pageGame_.clear();
     const QSignalBlocker blockSearch(search_);
     const QSignalBlocker blockFilter(filter_);
     search_->clear();
@@ -1021,6 +1123,20 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
 void LibraryWindow::ShowDetails()
 {
     const auto* game = Current();
+    // 刷新可能移除、隐藏或筛掉原作品，不让主页悄悄切换到列表首项。
+    if (!game || game->id != pageGame_)
+    {
+        pageGame_.clear();
+    }
+    const bool page = !pageGame_.empty();
+    if (browser_->isHidden() != page)
+    {
+        LayoutDetails();
+    }
+    pageSummary_->clear();
+    pageSummary_->hide();
+    description_->clear();
+    description_->hide();
     const auto selected = items_->selectedItems().size();
     batch_->setVisible(selected > 1);
     if (selected > 1)
@@ -1060,9 +1176,41 @@ void LibraryWindow::ShowDetails()
     const auto subtitle = Text(game->subtitle);
     subtitle_->setVisible(!subtitle.isEmpty());
     subtitle_->setToolTip(Qt::convertFromPlainText(subtitle));
-    subtitle_->setText(
-        items_->Compact() ? subtitle : subtitle_->fontMetrics().elidedText(subtitle, Qt::ElideRight, 256));
+    const bool fullTitle = page || items_->Compact();
+    subtitle_->setText(fullTitle ? subtitle
+                                 : subtitle_->fontMetrics().elidedText(subtitle, Qt::ElideRight, 256));
     const auto metadata = library_.GetMetadata(game->id);
+    if (page)
+    {
+        QStringList summary;
+        // 仅为当前作品汇总会话，普通浏览不必为每次选中加载时长。
+        LibraryView view;
+        view.game = game->id;
+        view.include_activity = true;
+        const auto activity = library_.List("", "", "", "", view);
+        if (const auto* games = std::get_if<Games>(&activity); games && !games->empty())
+        {
+            summary << QString(Ui("累计时长  %1", "Play time  %1", "プレイ時間  %1"))
+                           .arg(history::Duration(games->front().play_seconds));
+        }
+        if (const auto* info = std::get_if<Metadata>(&metadata))
+        {
+            for (const auto* key : {"developer", "released"})
+            {
+                if (const auto it = info->fields.find(key); it != info->fields.end())
+                {
+                    summary << Text(it->second.value).simplified();
+                }
+            }
+            if (const auto it = info->fields.find("description"); it != info->fields.end())
+            {
+                description_->setText(Text(it->second.value));
+                description_->show();
+            }
+        }
+        pageSummary_->setText(summary.join("   ·   "));
+        pageSummary_->setVisible(!summary.isEmpty());
+    }
     if (const auto* info = std::get_if<Metadata>(&metadata))
     {
         const auto related = info->fields.find("related");
@@ -1095,7 +1243,7 @@ void LibraryWindow::ShowDetails()
         }
     }
     title_->setToolTip(Qt::convertFromPlainText(title));
-    title_->setText(items_->Compact() ? title : title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
+    title_->setText(fullTitle ? title : title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
     const auto& status = StatusFor(Text(game->status));
     status_->setText(QString("●  ") + status.name);
     status_->setStyleSheet(

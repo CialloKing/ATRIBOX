@@ -226,8 +226,18 @@ void LibraryWindow::ShowHome()
         auto* row = new QHBoxLayout(hero);
         row->setContentsMargins(18, 16, 24, 16);
         row->setSpacing(20);
-        auto* art = new QLabel;
-        art->setPixmap(ScaledCover(directory_, latest, QSize(160, 160)));
+        auto* art = new QPushButton;
+        const auto cover = ScaledCover(directory_, latest, QSize(160, 160));
+        art->setIcon(QIcon(cover));
+        art->setIconSize(cover.size());
+        art->setStyleSheet("border: none; padding: 0;");
+        art->setCursor(Qt::PointingHandCursor);
+        art->setAccessibleName(Ui("打开作品主页", "Open game page", "作品ページを開く"));
+        connect(art, &QPushButton::clicked, this,
+                [this, id = latest.id]
+                {
+                    OpenGamePage(id);
+                });
         row->addWidget(art);
         auto* info = new QVBoxLayout;
         auto* name = Heading(Title(latest));
@@ -279,7 +289,7 @@ void LibraryWindow::ShowHome()
             connect(open, &QPushButton::clicked, this,
                     [this, id = game.id]
                     {
-                        OpenGame(id);
+                        OpenGamePage(id);
                     });
             group->addWidget(open);
         }

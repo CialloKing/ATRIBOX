@@ -77,6 +77,7 @@ void LibraryWindow::UpdateRules()
 
 void LibraryWindow::LoadRule(const QVariantMap& rule)
 {
+    pageGame_.clear();
     // 仅保存条件。每次打开都从当前可访问作品重新取成员。
     const QSignalBlocker blockSearch(search_), blockStatus(filter_);
     conditions_ = rule;
