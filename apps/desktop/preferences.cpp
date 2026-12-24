@@ -30,12 +30,20 @@ namespace
 QString CloseAction(const QSettings& settings)
 {
     // 旧版保存任意设置都会写入 tray=false，只有启用托盘才代表用户选过关闭行为。
-    return settings.value("closeAction", settings.value("tray").toBool() ? "tray" : "ask").toString();
+    const auto action =
+        settings.value("closeAction", settings.value("tray").toBool() ? "tray" : "ask").toString();
+    return action == "minimize" ? "tray" : action;
 }
 
-const char* MinimizeLabel()
+bool KeepTrayIcon(const QSettings& settings)
 {
-    return Ui("最小化到任务栏", "Minimize to taskbar", "タスクバーに最小化");
+    return CloseAction(settings) == "tray" || settings.value("startInTray").toBool() ||
+           settings.value("hideOnLaunch").toBool();
+}
+
+const char* TrayLabel()
+{
+    return Ui("最小化到系统托盘", "Minimize to system tray", "システムトレイに最小化");
 }
 
 const char* QuitLabel()
@@ -199,8 +207,7 @@ void LibraryWindow::Preferences()
     QComboBox closeAction;
     closeAction.setObjectName("closeAction");
     closeAction.addItem(Ui("每次询问", "Ask every time", "毎回確認する"), "ask");
-    closeAction.addItem(MinimizeLabel(), "minimize");
-    closeAction.addItem(Ui("隐藏到系统托盘", "Hide in system tray", "システムトレイに格納"), "tray");
+    closeAction.addItem(TrayLabel(), "tray");
     closeAction.addItem(QuitLabel(), "quit");
     closeAction.setCurrentIndex(qMax(0, closeAction.findData(CloseAction(settings_))));
     form->addRow(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"), &closeAction);
@@ -306,21 +313,25 @@ void LibraryWindow::UpdateTray()
     auto* old = tray_.contextMenu();
     tray_.setContextMenu(nullptr);
     delete old;
-    disconnect(&tray_, nullptr, this, nullptr);
-    if (CloseAction(settings_) != "tray" && !settings_.value("startInTray").toBool() &&
-        !settings_.value("hideOnLaunch").toBool())
+    auto showWindow = [this]
     {
-        return;
-    }
-    auto restore = [this]
-    {
-        Refresh();
-        showNormal();
+        setWindowState(windowState() & ~Qt::WindowMinimized);
+        show();
         raise();
         activateWindow();
+        // 仅本次选择托盘时，恢复窗口后不再保留临时图标。
+        if (!KeepTrayIcon(settings_))
+        {
+            tray_.hide();
+        }
     };
     auto* menu = new QMenu(this);
-    menu->addAction(Ui("打开 ATRIBOX", "Open ATRIBOX", "ATRIBOX を開く"), this, restore);
+    auto* open = menu->addAction(Ui("打开 ATRIBOX", "Open ATRIBOX", "ATRIBOX を開く"), this,
+                                 [this, showWindow]
+                                 {
+                                     Refresh();
+                                     showWindow();
+                                 });
 #ifdef Q_OS_WIN
     // 托盘不缓存标题和封面。只在展开时绑定可见作品，点击时由首页入口重新核对。
     auto* resume = menu->addAction(Ui("继续最近游玩的作品", "Resume last game", "前回のゲームを再開"));
@@ -344,14 +355,12 @@ void LibraryWindow::UpdateTray()
                 }
             });
     connect(resume, &QAction::triggered, this,
-            [this, resume]
+            [this, resume, showWindow]
             {
                 const auto id = resume->data().toString().toStdString();
                 if (!id.empty() && !QApplication::activeModalWidget())
                 {
-                    showNormal();
-                    raise();
-                    activateWindow();
+                    showWindow();
                     ResumeGame(id);
                 }
             });
@@ -366,15 +375,15 @@ void LibraryWindow::UpdateTray()
     tray_.setIcon(BrandIcon());
     tray_.setToolTip(brandName);
     tray_.setContextMenu(menu);
-    connect(&tray_, &QSystemTrayIcon::activated, this,
-            [restore](QSystemTrayIcon::ActivationReason reason)
+    connect(&tray_, &QSystemTrayIcon::activated, open,
+            [open](QSystemTrayIcon::ActivationReason reason)
             {
-                if (reason == QSystemTrayIcon::Trigger)
+                if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
                 {
-                    restore();
+                    open->trigger();
                 }
             });
-    if (QSystemTrayIcon::isSystemTrayAvailable())
+    if (KeepTrayIcon(settings_) && QSystemTrayIcon::isSystemTrayAvailable())
     {
         tray_.show();
     }
@@ -388,7 +397,7 @@ void LibraryWindow::closeEvent(QCloseEvent* event)
         return;
     }
     auto action = CloseAction(settings_);
-    if (action != "minimize" && action != "tray" && action != "quit")
+    if (action != "tray" && action != "quit")
     {
         QMessageBox prompt(QMessageBox::Question, brandName,
                            Ui("关闭窗口时要怎么做？", "What should ATRIBOX do when you close the window?",
@@ -400,18 +409,18 @@ void LibraryWindow::closeEvent(QCloseEvent* event)
         auto* remember = new QCheckBox(Ui("记住我的选择", "Remember my choice", "選択を記憶する"));
         remember->setChecked(!settings_.contains("closeAction"));
         prompt.setCheckBox(remember);
-        auto* minimize = prompt.addButton(MinimizeLabel(), QMessageBox::AcceptRole);
+        auto* tray = prompt.addButton(TrayLabel(), QMessageBox::AcceptRole);
         auto* quit = prompt.addButton(QuitLabel(), QMessageBox::DestructiveRole);
         auto* cancel = prompt.addButton(Ui("取消", "Cancel", "キャンセル"), QMessageBox::RejectRole);
-        prompt.setDefaultButton(minimize);
+        prompt.setDefaultButton(tray);
         prompt.setEscapeButton(cancel);
         prompt.exec();
-        if (prompt.clickedButton() != minimize && prompt.clickedButton() != quit)
+        if (prompt.clickedButton() != tray && prompt.clickedButton() != quit)
         {
             event->ignore();
             return;
         }
-        action = prompt.clickedButton() == minimize ? "minimize" : "quit";
+        action = prompt.clickedButton() == tray ? "tray" : "quit";
         if (remember->isChecked())
         {
             SaveSettings(this, settings_, action);
@@ -423,8 +432,10 @@ void LibraryWindow::closeEvent(QCloseEvent* event)
         return;
     }
     event->ignore();
-    if (action == "tray" && tray_.isVisible() && QSystemTrayIcon::isSystemTrayAvailable())
+    if (QSystemTrayIcon::isSystemTrayAvailable())
     {
+        // 首次询问或只对本次生效时，启动阶段还没有显示托盘图标。
+        tray_.show();
         hide();
         QPixmapCache::clear();
         return;

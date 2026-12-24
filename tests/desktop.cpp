@@ -108,6 +108,11 @@ bool CheckAccounts(QWidget& dialog)
            tabs->findChild<QPushButton*>("bangumiCollection");
 }
 
+bool InTrayOrMinimized(const LibraryWindow& window)
+{
+    return QSystemTrayIcon::isSystemTrayAvailable() ? !window.isVisible() : window.isMinimized();
+}
+
 bool CheckCloseAction(const QString& directory)
 {
     const auto profile = directory + "/close";
@@ -135,10 +140,18 @@ bool CheckCloseAction(const QString& directory)
         return window.close();
     };
     if (choose(QMessageBox::RejectRole, true) || !window.isVisible() || window.isMinimized() ||
-        choose(QMessageBox::AcceptRole, false) || !window.isMinimized() || settings.contains("closeAction"))
+        choose(QMessageBox::AcceptRole, false) || !InTrayOrMinimized(window) ||
+        settings.contains("closeAction"))
     {
         return false;
     }
+    window.showNormal();
+    if (choose(QMessageBox::AcceptRole, true) || !InTrayOrMinimized(window) ||
+        settings.value("closeAction") != "tray")
+    {
+        return false;
+    }
+    settings.setValue("closeAction", "ask");
     window.showNormal();
     if (!choose(QMessageBox::DestructiveRole, true) || settings.value("closeAction") != "quit")
     {
@@ -152,6 +165,8 @@ bool CheckCloseAction(const QString& directory)
 bool CheckLanguage(const QString& directory)
 {
     const auto profile = directory + "/language";
+    // 原先记住的任务栏最小化在设置中也应显示为托盘选项。
+    QSettings(profile + "/desktop.ini", QSettings::IniFormat).setValue("closeAction", "minimize");
     LibraryWindow window(FilePath(profile));
     window.show();
     for (int step = 0; step < 2; ++step)
@@ -167,7 +182,7 @@ bool CheckLanguage(const QString& directory)
                                auto* save = buttons->button(QDialogButtonBox::Save);
                                auto* cancel = buttons->button(QDialogButtonBox::Cancel);
                                translated = language->currentText() == (step == 0 ? "简体中文" : "English") &&
-                                            choice->currentData() == (step == 0 ? "ask" : "minimize") &&
+                                            choice->currentData() == "tray" && choice->count() == 3 &&
                                             save->text() == (step == 0 ? "保存" : "Save") &&
                                             cancel->text() == (step == 0 ? "取消" : "Cancel") &&
                                             CheckAccounts(*dialog);
@@ -180,7 +195,7 @@ bool CheckLanguage(const QString& directory)
                                }
 #endif
                                language->setCurrentText(step == 0 ? "English" : "简体中文");
-                               choice->setCurrentIndex(choice->findData(step == 0 ? "minimize" : "quit"));
+                               choice->setCurrentIndex(choice->findData(step == 0 ? "tray" : "quit"));
                                (step == 0 ? save : cancel)->click();
                            });
         window.findChild<QPushButton*>("preferences")->click();
@@ -192,7 +207,7 @@ bool CheckLanguage(const QString& directory)
             return false;
         }
     }
-    return !window.close() && window.isMinimized();
+    return !window.close() && InTrayOrMinimized(window);
 }
 
 #ifdef Q_OS_WIN
