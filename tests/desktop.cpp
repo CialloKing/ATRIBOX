@@ -88,6 +88,25 @@ bool CheckAccounts(QWidget& dialog)
     {
         return false;
     }
+    auto* search = dialog.findChild<QLineEdit*>("settingsSearch");
+    search->setText("GitHub");
+    if (tabs->currentIndex() != 1 || !dialog.findChild<QPushButton*>("manageTargets")->isVisible() ||
+        tabs->findChild<QFrame*>("bangumi")->isVisible())
+    {
+        return false;
+    }
+    search->setText("no-setting-here");
+    if (tabs->isVisible())
+    {
+        return false;
+    }
+    search->setText(Ui("主题", "Theme", "テーマ"));
+    if (!dialog.findChild<QComboBox*>("theme")->isVisible() ||
+        dialog.findChild<QComboBox*>("primary")->isVisible())
+    {
+        return false;
+    }
+    search->clear();
     tabs->setCurrentIndex(1);
     for (const auto* site : {"touchgal", "bangumi", "vndb"})
     {

@@ -556,9 +556,9 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
     layout->setContentsMargins(8, 12, 16, 12);
     layout->setSpacing(12);
     layout->addWidget(Caption(
-        Ui("打开此页不会联网。账号更改立即生效，底部的保存和取消仅用于常规设置。",
-           "This page opens offline. Account changes apply immediately. Save and Cancel only affect General.",
-           "表示時に通信しません。変更はすぐに反映され、保存とキャンセルは一般設定にのみ適用されます。")));
+        Ui("打开此页不会联网。账号更改立即生效，取消设置不会撤销账号操作。",
+           "This page opens offline. Account changes apply immediately, even if you cancel settings.",
+           "表示時に通信しません。アカウントの変更は即時反映され、設定をキャンセルしても元に戻りません。")));
     layout->addWidget(new AccountPanel(Service::TouchGal, "TouchGal", QUrl("https://developer.touchgal.com/"),
                                        file, refresh));
     layout->addWidget(new AccountPanel(Service::Bangumi, "Bangumi",
@@ -569,6 +569,7 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
     layout->addWidget(
         new AccountPanel(Service::Vndb, "VNDB", QUrl("https://vndb.org/u/tokens"), file, refresh));
     auto* sync = new QFrame;
+    sync->setProperty("keywords", "GitHub Git WebDAV S3 SFTP SMB");
     auto* manage = new QPushButton(Ui("管理同步目标…", "Manage sync targets…", "同期先を管理…"));
     manage->setObjectName("manageTargets");
     auto* storage = PanelLayout(*sync, Ui("同步服务", "Sync services", "同期サービス"), manage);

@@ -12,12 +12,15 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPixmapCache>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QShortcut>
 #include <QTabWidget>
 #include <QTimer>
 
@@ -27,6 +30,78 @@
 
 namespace
 {
+QString OptionText(QLayoutItem* item)
+{
+    QStringList words;
+    if (auto* layout = item->layout())
+    {
+        for (int i = 0; i < layout->count(); ++i)
+        {
+            words << OptionText(layout->itemAt(i));
+        }
+    }
+    else if (auto* combo = qobject_cast<QComboBox*>(item->widget()))
+    {
+        for (int i = 0; i < combo->count(); ++i)
+        {
+            words << combo->itemText(i);
+        }
+    }
+    else if (auto* widget = item->widget())
+    {
+        words << widget->property("text").toString();
+    }
+    return words.join(' ');
+}
+
+bool FilterSettings(QTabWidget& tabs, const QString& term)
+{
+    bool found = false;
+    for (int i = 0; i < tabs.count(); ++i)
+    {
+        auto* scroll = qobject_cast<QScrollArea*>(tabs.widget(i));
+        auto* page = scroll->widget();
+        const bool all = term.isEmpty() || tabs.tabText(i).contains(term, Qt::CaseInsensitive);
+        bool visible = false;
+        if (auto* form = qobject_cast<QFormLayout*>(page->layout()))
+        {
+            for (int row = 0; row < form->rowCount(); ++row)
+            {
+                QStringList words;
+                for (auto role : {QFormLayout::LabelRole, QFormLayout::FieldRole, QFormLayout::SpanningRole})
+                {
+                    if (auto* item = form->itemAt(row, role))
+                    {
+                        words << OptionText(item);
+                    }
+                }
+                const bool match = all || words.join(' ').contains(term, Qt::CaseInsensitive);
+                form->setRowVisible(row, match);
+                visible |= match;
+            }
+        }
+        else
+        {
+            // 账号只按公开的服务名和操作按钮查找，避开账号信息和凭据状态。
+            for (auto* title : page->findChildren<QLabel*>("accountTitle"))
+            {
+                auto* panel = title->parentWidget();
+                QStringList words{title->text(), panel->objectName(), panel->property("keywords").toString()};
+                for (auto* button : panel->findChildren<QPushButton*>())
+                {
+                    words << button->text();
+                }
+                const bool match = all || words.join(' ').contains(term, Qt::CaseInsensitive);
+                panel->setVisible(match);
+                visible |= match;
+            }
+        }
+        tabs.setTabVisible(i, visible);
+        found |= visible;
+    }
+    return found;
+}
+
 QString CloseAction(const QSettings& settings)
 {
     // 旧版保存任意设置都会写入 tray=false，只有启用托盘才代表用户选过关闭行为。
@@ -72,6 +147,16 @@ void LibraryWindow::Preferences()
     dialog.setWindowTitle(Ui("设置", "Settings", "設定"));
     QVBoxLayout layout(&dialog);
     layout.setContentsMargins(16, 16, 16, 16);
+    QLineEdit search;
+    search.setObjectName("settingsSearch");
+    search.setClearButtonEnabled(true);
+    search.setPlaceholderText(
+        Ui("搜索设置、选项或服务名", "Search settings, options or services", "設定・項目・サービスを検索"));
+    search.setAccessibleName(search.placeholderText());
+    layout.addWidget(&search);
+    QLabel empty(Ui("没有匹配的设置", "No matching settings", "該当する設定はありません"));
+    empty.hide();
+    layout.addWidget(&empty, 1, Qt::AlignCenter);
     QTabWidget tabs;
     tabs.setObjectName("settingsTabs");
     layout.addWidget(&tabs, 1);
@@ -82,17 +167,24 @@ void LibraryWindow::Preferences()
         scroll->setWidget(content);
         tabs.addTab(scroll, title);
     };
-    auto* page = new QWidget;
-    auto* form = new QFormLayout(page);
-    form->setContentsMargins(8, 8, 16, 12);
-    form->setSpacing(13);
-    addPage(page, Ui("常规", "General", "一般"));
+    const auto options = [&](const char* title)
+    {
+        auto* page = new QWidget;
+        auto* form = new QFormLayout(page);
+        form->setContentsMargins(8, 8, 16, 12);
+        form->setSpacing(13);
+        addPage(page, title);
+        return form;
+    };
+    auto* form = options(Ui("常规", "General", "一般"));
     addPage(ExternalAccounts(library_.File(),
                              [this]
                              {
                                  Refresh();
                              }),
             Ui("外部账号", "External accounts", "外部アカウント"));
+    auto* appearance = options(Ui("外观与标题", "Appearance", "外観とタイトル"));
+    auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プロファイルとプライバシー"));
     QComboBox language, metadataLanguage, theme, primary, secondary;
     language.addItems(QStringList() << "简体中文" << "English" << "日本語");
     language.setCurrentIndex(uiLanguage);
@@ -128,15 +220,15 @@ void LibraryWindow::Preferences()
     language.setObjectName("language");
     theme.setObjectName("theme");
     form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &language);
-    form->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
-    form->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
+    appearance->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
+    appearance->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
     form->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &metadataLanguage);
     QHBoxLayout themes;
     themes.addWidget(&theme, 1);
     QPushButton customize(Ui("调色…", "Colors…", "配色…"));
     customize.setObjectName("themeEditor");
     themes.addWidget(&customize);
-    form->addRow(Ui("主题", "Theme", "テーマ"), &themes);
+    appearance->addRow(Ui("主题", "Theme", "テーマ"), &themes);
     connect(&customize, &QPushButton::clicked, &dialog,
             [&]
             {
@@ -154,22 +246,26 @@ void LibraryWindow::Preferences()
                     theme.setCurrentIndex(3);
                 }
             });
-    auto option = [&](const char* key, const char* label, bool initial = false)
+    QList<QCheckBox*> preferences;
+    auto option = [&](QFormLayout* group, const char* key, const char* label, bool initial = false)
     {
         auto* check = new QCheckBox(label);
         check->setObjectName(key);
         check->setChecked(settings_.value(key, initial).toBool());
-        form->addRow(check);
+        group->addRow(check);
+        preferences.append(check);
         return check;
     };
-    auto* effects = option("animation", Ui("图片过渡", "Image transitions", "画像の切り替え効果"), true);
+    auto* effects =
+        option(appearance, "animation", Ui("图片过渡", "Image transitions", "画像の切り替え効果"), true);
     auto* performance =
-        option("performance", Ui("性能模式 · 停用动效并缩减缓存", "Performance mode · less cache, no effects",
-                                 "省負荷モード・キャッシュ削減と効果の無効化"));
+        option(appearance, "performance",
+               Ui("性能模式 · 停用动效并缩减缓存", "Performance mode · less cache, no effects",
+                  "省負荷モード・キャッシュ削減と効果の無効化"));
     effects->setDisabled(performance->isChecked());
     connect(performance, &QCheckBox::toggled, effects, &QCheckBox::setDisabled);
 #ifdef Q_OS_WIN
-    option("autoSaveMonitor",
+    option(form, "autoSaveMonitor",
            Ui("未设置存档位置时，启动游戏自动申请管理员权限监控存档",
               "Ask for admin access to find saves on launch when no rules are set",
               "保存先が未設定なら、ゲーム起動時に管理者権限を求めてセーブを監視"),
@@ -180,9 +276,10 @@ void LibraryWindow::Preferences()
                "off stops automatic monitoring.",
                "管理者権限は atribox-monitor.exe "
                "のみが要求します。拒否してもゲームは起動します。無効にすると自動監視は終了します。"));
-    option("capture", Ui("Ctrl+Alt+F9 截取前台游戏窗口", "Ctrl+Alt+F9 captures the foreground game",
-                         "Ctrl+Alt+F9 で手前のゲームを撮影"));
-    option("spoiler",
+    option(profile, "capture",
+           Ui("Ctrl+Alt+F9 截取前台游戏窗口", "Ctrl+Alt+F9 captures the foreground game",
+              "Ctrl+Alt+F9 で手前のゲームを撮影"));
+    option(profile, "spoiler",
            Ui("新截图默认标记为剧透", "Mark new screenshots as spoilers", "新しい画像をネタバレにする"));
     const auto shortcut = LoginShortcut::ForProfile(directory_);
     const auto state = shortcut.State();
@@ -203,7 +300,7 @@ void LibraryWindow::Preferences()
     }
     form->addRow(&login);
 #endif
-    option("startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
+    option(form, "startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
     QComboBox closeAction;
     closeAction.setObjectName("closeAction");
     closeAction.addItem(Ui("每次询问", "Ask every time", "毎回確認する"), "ask");
@@ -212,15 +309,16 @@ void LibraryWindow::Preferences()
     closeAction.setCurrentIndex(qMax(0, closeAction.findData(CloseAction(settings_))));
     form->addRow(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"), &closeAction);
 #ifdef Q_OS_WIN
-    option("hideOnLaunch", Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
-                              "プレイ中に隠し、終了後に再表示"));
+    option(form, "hideOnLaunch",
+           Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
+              "プレイ中に隠し、終了後に再表示"));
 #endif
     auto* privacy = new QPushButton(Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"));
     privacy->setObjectName("unlock");
-    form->addRow(privacy);
+    profile->addRow(privacy);
     auto* imports =
         new QPushButton(Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"));
-    form->addRow(imports);
+    profile->addRow(imports);
     connect(imports, &QPushButton::clicked, &dialog,
             [&]
             {
@@ -229,7 +327,7 @@ void LibraryWindow::Preferences()
             });
     auto* devices = new QPushButton(Ui("便携档案与设备…", "Profile devices…", "プロファイルと端末…"));
     devices->setObjectName("manageDevices");
-    form->addRow(devices);
+    profile->addRow(devices);
     connect(devices, &QPushButton::clicked, &dialog,
             [&]
             {
@@ -240,7 +338,7 @@ void LibraryWindow::Preferences()
             });
     auto* backups =
         new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
-    form->addRow(backups);
+    profile->addRow(backups);
     connect(backups, &QPushButton::clicked, &dialog,
             [&]
             {
@@ -256,8 +354,26 @@ void LibraryWindow::Preferences()
     buttons->button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
     // 高缩放时只滚动选项，保留底部保存和取消按钮。
     layout.addWidget(buttons);
-    page->ensurePolished();
-    const auto preferred = page->sizeHint() + QSize(48, 136);
+    connect(&search, &QLineEdit::textChanged, &dialog,
+            [&](const QString& text)
+            {
+                const bool found = FilterSettings(tabs, text.trimmed());
+                tabs.setVisible(found);
+                empty.setVisible(!found);
+            });
+    // 在搜索框按回车进入结果，不能触发默认的保存按钮。
+    for (auto key : {Qt::Key_Return, Qt::Key_Enter})
+    {
+        auto* enter = new QShortcut(QKeySequence(key), &search);
+        enter->setContext(Qt::WidgetShortcut);
+        connect(enter, &QShortcut::activated, &tabs,
+                [&tabs]
+                {
+                    tabs.setFocus(Qt::ShortcutFocusReason);
+                });
+    }
+    dialog.ensurePolished();
+    const auto preferred = form->sizeHint() + QSize(64, 184);
     dialog.resize(preferred.expandedTo(QSize(600, 600))
                       .boundedTo(screen()->availableGeometry().size() - QSize(48, 88)));
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -275,15 +391,9 @@ void LibraryWindow::Preferences()
         settings_.setValue("customTheme", custom.Encode());
         settings_.setValue("primary", primary.currentData());
         settings_.setValue("secondary", secondary.currentData());
-        for (auto* check : page->findChildren<QCheckBox*>())
+        // 只保存本档案的选项。登录启动和外部账号各自管理。
+        for (auto* check : preferences)
         {
-#ifdef Q_OS_WIN
-            // 登录启动以系统快捷方式为准，不把另一台电脑的状态保存在便携档案中。
-            if (check == &login)
-            {
-                continue;
-            }
-#endif
             settings_.setValue(check->objectName(), check->isChecked());
         }
         [[maybe_unused]] const bool saved =
