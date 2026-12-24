@@ -1,3 +1,4 @@
+#include "core/formats.hpp"
 #include "runtime.hpp"
 #include <algorithm>
 #include <charconv>
@@ -90,7 +91,7 @@ void Project(Json& value, const Json& fields)
 Reply Failure(const Error& error)
 {
     Json response;
-    response["schema_version"] = 1;
+    response["schema_version"] = cli_schema_version;
     response["ok"] = false;
     auto& details = response["error"];
     details["code"] = error.code;
@@ -119,7 +120,7 @@ Reply Success(Json data, const Json& options)
         return reply;
     }
     Json response;
-    response["schema_version"] = 1;
+    response["schema_version"] = cli_schema_version;
     response["ok"] = true;
     if (data.is_array())
     {

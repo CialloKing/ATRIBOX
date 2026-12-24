@@ -25,7 +25,7 @@
 
 ## 诊断
 
-`doctor run --json` 默认只读，报告 application_id、当前程序的结构标识 schema_version、SQLite 运行库版本、PATH 中能否找到 Git，以及检查的安装实例和存档对象数。本机所有者还能核对 device_id。只有配置了 Git 目标才把缺少 Git 列为问题。检查不运行游戏或 Git，显式指定 --remote 时才会访问同步目标。
+`doctor run --json` 默认只读，报告 application_id、当前程序支持的数据库格式版本 schema_version、SQLite 运行库版本、PATH 中能否找到 Git，以及检查的安装实例和存档对象数。本机所有者还能核对 device_id。只有配置了 Git 目标才把缺少 Git 列为问题。检查不运行游戏或 Git，显式指定 --remote 时才会访问同步目标。
 
 每个问题包含 code、object_id、retryable、suggestion 和 repair_preview。按 repair_preview.operation 和 impact 核对操作及影响。诊断不会执行建议、迁移或重建数据库。空档案返回 absent。损坏、结构不匹配和其他应用的库分别返回 INVALID_DATABASE、UNSUPPORTED_SCHEMA 和 FOREIGN_DATABASE，退出码 11，诊断保留在 error.details 中。数据库权限不足返回 DATABASE_ACCESS_DENIED，退出码 5。
 

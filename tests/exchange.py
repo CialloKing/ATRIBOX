@@ -48,6 +48,7 @@ def prepare():
                 # 无需启动游戏。仅在隔离的发送端建立一个已结束的计时样本。
                 sid = str(uuid.uuid4())
                 with sqlite3.connect(profile / "atri.db") as db:
+                    assert db.execute("PRAGMA user_version").fetchone() == (versions["database_schema_version"],)
                     db.execute("""INSERT INTO sessions(id,installation_id,edition_id,device_id,
                         started_at,checked_at,elapsed_ms,state) VALUES(?,?,?,?,
                         '2026-06-08T13:23:15.000Z','2026-06-08T13:24:30.000Z',75000,'completed')""",
@@ -130,7 +131,7 @@ if __name__ == "__main__":
         profile = root / "profile"
         target = root / "remote"
         versions = invoke("version")
-        assert versions["version"] and versions["database_schema_version"] > 0
+        assert versions["version"] and versions["database_schema_version"] == 1
         assert versions["sync_protocol_version"] == 2 and versions["snapshot_schema_version"] == 1
         assert versions["agent_api_version"] == versions["cli_schema_version"] == 1
         if mode == "write":

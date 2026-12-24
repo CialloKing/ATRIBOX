@@ -1,6 +1,7 @@
 #include "application/operations.hpp"
 #include "application/sources.hpp"
 #include "commands.hpp"
+#include "core/formats.hpp"
 
 #include <algorithm>
 #include <set>
@@ -83,7 +84,7 @@ Json Output()
     output["required"].push_back("ok");
     output["required"].push_back("schema_version");
     auto& properties = output["properties"];
-    properties["schema_version"]["const"] = 1;
+    properties["schema_version"]["const"] = cli_schema_version;
     properties["ok"]["type"] = "boolean";
     properties["data"]["type"].push_back("object");
     properties["data"]["type"].push_back("array");
@@ -177,7 +178,7 @@ Json Catalog(const CLI::App& app)
                 result["object_id"]["type"] = "string";
                 result["retryable"]["type"] = "boolean";
             }
-            item["api_version"] = 1;
+            item["api_version"] = agent_api_version;
             item["permission"] = Permission(name);
             item["read_only"] = item.at("permission") == "read" || name == "privacy.list" ||
                                 name == "database.list" || name == "daemon.status" || name == "rule.export" ||

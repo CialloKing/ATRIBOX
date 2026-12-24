@@ -1066,11 +1066,13 @@ void CheckDatabaseRecovery(const fs::path& root)
     Require(Value(backups.List()).size() == 3, "manual and scheduled backups");
     const auto target = root / "restored";
     std::ofstream(file, std::ios::binary) << "broken";
-    Require(automation::Diagnose(Library(file), "", false, "").at("database") == "damaged",
+    const auto report = automation::Diagnose(Library(file), "", false, "");
+    Require(report.at("database") == "damaged" && report.at("schema_version") == 1,
             "failed to diagnose damaged library");
     Value(backups.Restore(id, target, true, false));
     Require(!fs::exists(target), "restore preview wrote data");
-    Value(backups.Restore(id, target, false, true));
+    Require(Value(backups.Restore(id, target, false, true)).at("schema_version") == 1,
+            "unexpected restored database format");
     const auto games = Value(Library(target / "atri.db").List());
     Require(games.size() == 1 && games.front().id == original.id && fs::file_size(file) == 6,
             "restore must preserve both identities and damaged source");

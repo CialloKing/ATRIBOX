@@ -1,6 +1,7 @@
 #include "database/database.hpp"
 
 #include "core/content.hpp"
+#include "core/formats.hpp"
 #include "core/path.hpp"
 #include "core/result.hpp"
 
@@ -500,8 +501,7 @@ const std::string& CurrentSchemaDigest()
 
 int DatabaseSchemaId()
 {
-    // 保持机器接口的整数字段。开库用完整摘要，短标识仅用于报告。
-    return std::stoi(CurrentSchemaDigest().substr(0, 7), nullptr, 16);
+    return database_schema_version;
 }
 
 std::string NewId()
@@ -605,6 +605,7 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
         if (!CheckIdentity())
         {
             Execute(schema);
+            Execute(("PRAGMA user_version=" + std::to_string(database_schema_version)).c_str());
             auto device = Prepare("INSERT INTO devices(id,active) VALUES(?,1)");
             device.Bind(1, NewId());
             device.Step();
@@ -635,7 +636,7 @@ bool Database::CheckIdentity()
     {
         throw Error(11, "FOREIGN_DATABASE", "此数据库不属于 ATRIBOX");
     }
-    // user_version 只用于识别空库。同一个开发期编号曾对应多种不兼容的结构。
+    // 开发期同一格式版本可对应不同结构，旧档案也可能未写入 user_version。
     if (SchemaDigest(db_.get()) != CurrentSchemaDigest())
     {
         throw Error(11, "UNSUPPORTED_SCHEMA", "数据库结构不匹配，请保留原库并使用匹配的程序或新档案");

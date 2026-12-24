@@ -36,8 +36,8 @@ Json VersionInfo()
     info["database_schema_version"] = DatabaseSchemaId();
     info["sync_protocol_version"] = sync_protocol_version;
     info["snapshot_schema_version"] = snapshot_schema_version;
-    info["cli_schema_version"] = 1;
-    info["agent_api_version"] = 1;
+    info["cli_schema_version"] = cli_schema_version;
+    info["agent_api_version"] = agent_api_version;
     return info;
 }
 
