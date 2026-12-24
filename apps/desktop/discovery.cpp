@@ -3,6 +3,7 @@
 #include "async.hpp"
 #include "batch_metadata.hpp"
 #include "library_window.hpp"
+#include "path_dialog.hpp"
 #include "program.hpp"
 #include "subject.hpp"
 #include "ui.hpp"
@@ -29,37 +30,6 @@ using namespace atri;
 
 namespace
 {
-class ScanDialog final : public QDialog
-{
-  public:
-    explicit ScanDialog(QWidget* parent) : QDialog(parent)
-    {
-        setAcceptDrops(true);
-        path.setAcceptDrops(false);
-    }
-
-    QLineEdit path;
-
-  private:
-    void dragEnterEvent(QDragEnterEvent* event) override
-    {
-        const auto urls = event->mimeData()->urls();
-        if (path.isEnabled() && urls.size() == 1 && urls.front().isLocalFile())
-        {
-            event->setDropAction(Qt::CopyAction);
-            event->accept();
-        }
-    }
-
-    void dropEvent(QDropEvent* event) override
-    {
-        // 只预填位置，让用户先核对深度、忽略项和 Steam 选项。
-        path.setText(QDir::toNativeSeparators(event->mimeData()->urls().front().toLocalFile()));
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-    }
-};
-
 QComboBox* ProgramChoices(const Candidate& item)
 {
     auto* choices = new QComboBox;
@@ -171,7 +141,7 @@ void LibraryWindow::Scan(const QString& root)
         Report(*error);
         return;
     }
-    ScanDialog dialog(this);
+    PathDialog dialog(this);
     dialog.setProperty("libraryReport", true);
     dialog.setWindowTitle(Ui("扫描与导入", "Scan and import", "スキャンと登録"));
     dialog.resize(1120, 620);
@@ -203,7 +173,6 @@ void LibraryWindow::Scan(const QString& root)
     otherLibraries.setObjectName("otherSteamLibraries");
     steam.setObjectName("steamManifests");
     QLineEdit ignore;
-    ignore.setAcceptDrops(false);
     ignore.setPlaceholderText(Ui("忽略文件名或目录名，用分号分隔",
                                  "Ignore file or folder names separated by semicolons",
                                  "除外するファイル名やフォルダー名をセミコロンで区切る"));
@@ -877,6 +846,7 @@ void LibraryWindow::Scan(const QString& root)
                                    .arg(failed));
             });
     updateAction();
+    dialog.EnablePathDrops();
     dialog.exec();
     if (!selected.empty())
     {

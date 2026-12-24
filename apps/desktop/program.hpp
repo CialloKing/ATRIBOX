@@ -29,6 +29,15 @@ inline QString ScanHint()
         .arg(ScanPatterns);
 }
 
+inline bool CanLinkProgram(const QFileInfo& file)
+{
+#ifdef Q_OS_WIN
+    return file.isFile() && QDir::match("*.exe", file.fileName());
+#else
+    return file.isFile() && file.isExecutable();
+#endif
+}
+
 inline QString InstallationFilter()
 {
 #ifdef Q_OS_WIN

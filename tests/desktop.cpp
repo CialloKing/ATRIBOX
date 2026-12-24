@@ -388,6 +388,21 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
 }
 #endif
 
+bool DropFiles(QWidget& target, const QList<QUrl>& urls)
+{
+    QMimeData mime;
+    mime.setUrls(urls);
+    QDragEnterEvent enter(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&target, &enter);
+    if (!enter.isAccepted())
+    {
+        return false;
+    }
+    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&target, &drop);
+    return drop.isAccepted() && drop.dropAction() == Qt::CopyAction;
+}
+
 bool CheckInstallations(const QString& directory, const QString& cli)
 {
     const auto profile = FilePath(directory + "/editions");
@@ -504,12 +519,18 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                            [&]
                            {
                                auto* dialog = QApplication::activeModalWidget();
-                               if (dialog->findChild<QComboBox*>("linkEdition")->currentText() != "原版")
+                               auto* edition = dialog->findChild<QComboBox*>("linkEdition");
+                               auto* path = dialog->findChild<QLineEdit*>("linkProgram");
+                               const auto url = QUrl::fromLocalFile(program);
+                               if (!DropFiles(*edition->lineEdit(), {url}) ||
+                                   DropFiles(*dialog, {QUrl::fromLocalFile(PathText(library.File()))}) ||
+                                   DropFiles(*path, {url, QUrl::fromLocalFile(cli)}) ||
+                                   path->text() != QDir::toNativeSeparators(program) ||
+                                   edition->currentText() != "原版")
                                {
                                    dialog->close();
                                    return;
                                }
-                               dialog->findChild<QLineEdit*>("linkProgram")->setText(program);
                                dialog->findChild<QPushButton*>("primary")->click();
                            });
         window.findChild<QAction*>("game.install")->trigger();
@@ -985,6 +1006,11 @@ bool CheckScan(const QString& directory)
                          auto* scan = dialog->findChild<QPushButton*>("scanLibrary");
                          if (!started && scan->isEnabled() && table->rowCount() == 0)
                          {
+                             if (!DropFiles(*dialog, {QUrl::fromLocalFile(folder)}))
+                             {
+                                 dialog->close();
+                                 return;
+                             }
                              started = true;
                              scan->click();
                              return;
@@ -1018,17 +1044,11 @@ bool CheckScan(const QString& directory)
                            }
                        });
     // 同一文件夹拖到主页时只选一个程序，显式扫描时才按两个目录列出。
-    QMimeData mime;
-    mime.setUrls(QList<QUrl>() << QUrl::fromLocalFile(folder));
-    QDragEnterEvent enter(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&window, &enter);
-    QDropEvent drop(QPointF(5, 5), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&window, &drop);
-    if (!single || !drop.isAccepted())
+    if (!DropFiles(window, {QUrl::fromLocalFile(folder)}) || !single)
     {
         return false;
     }
-    window.Scan(folder);
+    window.Scan({});
     const auto games = std::get<atri::Games>(atri::Library(profile / "atri.db").List());
     return imported && games.size() == 1 &&
            games.front().editions.front().installations.front().executable ==

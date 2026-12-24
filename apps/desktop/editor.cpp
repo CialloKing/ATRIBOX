@@ -1,5 +1,6 @@
 #include "game_list.hpp"
 #include "library_window.hpp"
+#include "path_dialog.hpp"
 #include "program.hpp"
 #include "ui.hpp"
 
@@ -118,7 +119,7 @@ void LibraryWindow::EditGame(Action action)
     }
     // 模态窗口期间后台刷新可能替换列表中的作品，提交须沿用打开时的修订。
     const auto game = *Current();
-    QDialog dialog(this);
+    PathDialog dialog(this);
     dialog.setWindowTitle(action == Action::Edit ? Ui("编辑作品", "Edit game", "作品編集")
                                                  : Ui("关联程序", "Link program", "プログラム登録"));
     dialog.setMinimumWidth(460);
@@ -133,7 +134,7 @@ void LibraryWindow::EditGame(Action action)
 
     QComboBox status;
     QComboBox edition;
-    QLineEdit program;
+    auto& program = dialog.path;
     if (action == Action::Edit)
     {
         AddStatuses(status);
@@ -152,14 +153,15 @@ void LibraryWindow::EditGame(Action action)
         edition.setCurrentIndex(qMax(0, edition.findData(programs_->currentData(editionRole))));
         form->addRow(Ui("版本", "Edition", "バージョン"), &edition);
         program.setObjectName("linkProgram");
-        program.setPlaceholderText(
-            Ui("选择已安装的程序", "Choose an installed program", "インストールしたプログラムを選択"));
+        program.setPlaceholderText(Ui("选择或拖入游戏程序", "Choose or drop a game executable",
+                                      "ゲームプログラムを選択またはドロップ"));
         auto* choose = new QPushButton(Ui("浏览…", "Browse…", "参照…"));
         choose->setAutoDefault(false);
         auto* row = new QHBoxLayout;
         row->addWidget(&program);
         row->addWidget(choose);
         form->addRow(Ui("程序", "Program", "プログラム"), row);
+        dialog.EnablePathDrops(CanLinkProgram);
         connect(choose, &QPushButton::clicked, &dialog,
                 [&]()
                 {
