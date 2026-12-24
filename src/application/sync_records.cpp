@@ -34,16 +34,6 @@ WorkSources MatchWorks(Database& db, const Json& target, const SyncRequest& requ
         groups[item.scope.game].push_back(&item);
     }
     const IdentityIndex index(db, target, main);
-    const auto checkSources = [&](const Json& work)
-    {
-        for (const auto& [source, values] : work.at("external_ids").items())
-        {
-            if (index.external.at(std::make_pair(source, values.front().get<std::string>())).size() > 1)
-            {
-                throw Error(7, "IDENTITY_CONFLICT", "多部远端作品共用同一外部 ID");
-            }
-        }
-    };
     Index owners, versions;
     Names blocked;
     Main accepted;
@@ -84,8 +74,7 @@ WorkSources MatchWorks(Database& db, const Json& target, const SyncRequest& requ
                                     }))
             {
                 const auto& work = main.identities.at(owner);
-                checkSources(work);
-                incoming[game] = RemoteSources(db, game, work);
+                incoming[game] = RemoteSources(db, game, work, index);
             }
             if (group.front()->upload)
             {
@@ -122,62 +111,6 @@ WorkSources MatchWorks(Database& db, const Json& target, const SyncRequest& requ
             }
         }
     }
-    // 只在明确选择整个库时登记陌生作品。分类、修改集和后台变更不能扩大本机游戏库。
-    Names imports;
-    Names unavailable;
-    auto existing = db.Prepare("SELECT id,game_id FROM editions");
-    Index localOwners;
-    while (existing.Step())
-    {
-        localOwners.emplace(existing.Text(0), existing.Text(1));
-    }
-    for (const auto& [edition, owner] : main.editions)
-    {
-        const auto local = index.bound.contains(edition) ? index.bound.at(edition) : edition;
-        if ((localOwners.contains(local) && localOwners.at(local) != owner && !owners.contains(owner)) ||
-            target.at("bindings").value(local, edition) != edition)
-        {
-            unavailable.insert(owner);
-        }
-    }
-    if (discover)
-    {
-        for (const auto& [id, work] : main.identities)
-        {
-            if (owners.contains(id) || blocked.contains(id) || storage::ContainsPrivateData(db, work.dump()))
-            {
-                continue;
-            }
-            auto known = db.Prepare("SELECT 1 FROM games WHERE id=?1 UNION ALL SELECT 1 FROM sync_bindings "
-                                    "WHERE remote_id=?2 AND remote_game=?1");
-            known.Bind(1, id);
-            known.Bind(2, target.at("id").get<std::string>());
-            if (known.Step())
-            {
-                continue;
-            }
-            try
-            {
-                if (unavailable.contains(id))
-                {
-                    throw Error(7, "IDENTITY_CONFLICT", "远端版本与本机作品的归属冲突");
-                }
-                checkSources(work);
-                incoming[id] = ImportIdentity(db, target, work, true);
-                imports.insert(id);
-            }
-            catch (const Error& e)
-            {
-                if (!Conflict(e))
-                {
-                    throw;
-                }
-                auto& conflict = result["conflicts"].emplace_back();
-                conflict["remote_game"] = id;
-                conflict["error"] = e.code;
-            }
-        }
-    }
     // 已匹配作品可以补登记远端的其他版本，版本精确操作和队列永远不扩展。
     Names extra;
     if (!request.checkOnly && request.installation.empty() && request.edition.empty() &&
@@ -193,40 +126,68 @@ WorkSources MatchWorks(Database& db, const Json& target, const SyncRequest& requ
     }
     // 之后向 items 追加版本会使分组中保存的指针无效。
     groups.clear();
-    const auto& bound = index.bound;
-    for (const auto& [edition, owner] : main.editions)
+    const auto append = [&](const Mapping& mapping, bool registerWork, std::int64_t revision)
     {
-        const bool add = imports.contains(owner);
-        if ((!add && !extra.contains(owner)) || versions.contains(edition))
-        {
-            continue;
-        }
-        const auto game = add ? owner : owners.at(owner);
-        const auto local = bound.contains(edition) ? bound.at(edition) : edition;
-        if ((localOwners.contains(local) && localOwners.at(local) != game) || unavailable.contains(owner) ||
-            storage::ContainsPrivateData(db, edition))
-        {
-            if (!storage::ContainsPrivateData(db, owner) && blocked.insert(owner).second)
-            {
-                auto& conflict = result["conflicts"].emplace_back();
-                conflict["remote_game"] = owner;
-                conflict["error"] = "IDENTITY_CONFLICT";
-            }
-            continue;
-        }
         auto& item = items.emplace_back();
-        item.scope.game = game;
-        item.scope.edition = local;
+        item.scope.game = mapping.game;
+        item.scope.edition = mapping.edition;
+        item.scope.gameRevision = revision;
         item.sessions = true;
         item.download = true;
-        item.imported = true;
-        item.newWork = add;
-        item.remoteEdition = edition;
-        item.mapping = Mapping(game, local, owner, edition);
+        item.registerWork = registerWork;
+        item.remoteEdition = mapping.remoteEdition;
+        item.mapping = mapping;
         item.tickets["sessions"] = "";
-        item.result["remote_game"] = owner;
-        item.result["remote_title"] = main.identities.at(owner).at("title");
-        item.result["identity_match"] = add ? "import" : "binding";
+        item.result["remote_game"] = mapping.remoteGame;
+        item.result["remote_title"] = main.identities.at(mapping.remoteGame).at("title");
+        item.result["identity_match"] = revision ? "restore" : registerWork ? "import" : "binding";
+    };
+    std::map<std::string, Names> releases;
+    for (const auto& [edition, owner] : main.editions)
+    {
+        if ((extra.contains(owner) && !versions.contains(edition)) ||
+            (discover && !owners.contains(owner) && !blocked.contains(owner)))
+        {
+            releases[owner].insert(edition);
+        }
+    }
+    for (const auto& [id, editions] : releases)
+    {
+        if (storage::ContainsPrivateData(db, main.identities.at(id).dump()))
+        {
+            continue;
+        }
+        try
+        {
+            if (extra.contains(id))
+            {
+                for (const auto& mapping : MapEditions(db, target, index, owners.at(id), id, editions))
+                {
+                    append(mapping, false, 0);
+                }
+                continue;
+            }
+            // 只有全库接收才会扩大游戏库。恢复和首次导入都只接收身份及会话。
+            auto plan = PlanImport(db, target, main, index, id, editions, request);
+            if (plan)
+            {
+                incoming[plan->game] = std::move(plan->sources);
+                for (const auto& mapping : plan->editions)
+                {
+                    append(mapping, true, plan->revision);
+                }
+            }
+        }
+        catch (const Error& e)
+        {
+            if (!Conflict(e))
+            {
+                throw;
+            }
+            auto& conflict = result["conflicts"].emplace_back();
+            conflict["remote_game"] = id;
+            conflict["error"] = e.code;
+        }
     }
     for (const auto& [id, work] : accepted.identities)
     {
@@ -243,15 +204,17 @@ WorkSources MatchWorks(Database& db, const Json& target, const SyncRequest& requ
 
 void CheckLocal(Database& db, const SelectionList& items)
 {
-    auto row = db.Prepare("SELECT 1 FROM accessible_games WHERE id=? AND revision=? AND deleted_at IS NULL");
+    auto row = db.Prepare("SELECT 1 FROM accessible_games WHERE id=? AND revision=? AND "
+                          "(deleted_at IS NOT NULL)=? AND (deleted_at IS NULL OR hidden=0)");
     for (const auto& item : items)
     {
-        if (item.imported || !item.error.empty())
+        if (!item.scope.gameRevision || !item.error.empty())
         {
             continue;
         }
         row.Bind(1, item.scope.game);
         row.Bind(2, item.scope.gameRevision);
+        row.Bind(3, item.registerWork);
         if (!row.Step())
         {
             throw Error(7, "PLAN_CHANGED", "作品已变化，请重新预览");
@@ -292,9 +255,10 @@ void Apply(Database& db, const Json& target, const SyncRequest& request, const S
         {
             if (received.insert(mapping.game).second)
             {
-                if (item.newWork)
+                if (item.registerWork)
                 {
-                    ImportIdentity(db, target, catalog.main.identities.at(mapping.remoteGame), false);
+                    ImportIdentity(db, catalog.main.identities.at(mapping.remoteGame), mapping.game,
+                                   item.scope.gameRevision, incoming.at(mapping.game));
                 }
                 else if (const auto found = incoming.find(mapping.game);
                          found != incoming.end() && StoreSources(db, mapping.game, found->second))
@@ -414,14 +378,11 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
     {
         objects.emplace(file);
     }
+    const auto incomingSources = MatchWorks(db, target, request, items, main, discover, result);
     const auto state = ReviewRecords(db, target, items, request, revision);
     if (request.preview)
     {
         result["sync_state"] = state;
-    }
-    const auto incomingSources = MatchWorks(db, target, request, items, main, discover, result);
-    if (request.preview)
-    {
         Names sites;
         for (const auto& [game, sources] : incomingSources)
         {

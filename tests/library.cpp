@@ -864,6 +864,11 @@ void CheckSyncedMetadata(const fs::path& root)
     const auto game = Value(sender.Add("本地标题", "初版", "", "", Subject("nextmoe", "12")));
     std::ofstream(root / "edition.exe") << "test";
     Value(sender.Install(game.id, "新版", root / "edition.exe", game.revision));
+    Playtime clock(sender.File());
+    ProcessGroups active;
+    active[game.editions.front().id].insert("27:100");
+    Value(clock.Sample(active, 1000));
+    Value(clock.Sample(ProcessGroups(), 8000));
     SyncRequest run;
     run.remote = "shared";
     run.selection = "all";
@@ -915,6 +920,31 @@ void CheckSyncedMetadata(const fs::path& root)
     Value(download.Run(run));
     Require(Value(viewer.GetMetadata(game.id)).external_ids.at("bangumi") == "42",
             "later source missing on linked game");
+    Value(viewer.Remove(game.id, std::nullopt, false, true));
+    run.checkOnly = true;
+    Value(download.Run(run));
+    run.checkOnly = false;
+    run.preview = true;
+    run.confirmed = false;
+    const auto plan = Value(download.Run(run));
+    Require(plan.at("items").size() == 2 && plan.at("items").front().at("identity_match") == "restore" &&
+                Value(viewer.List()).empty(),
+            "check or preview restored a removed game");
+    run.expectedState = plan.at("sync_state");
+    run.preview = false;
+    run.confirmed = true;
+    Value(download.Run(run));
+    run.expectedState.clear();
+    Value(download.Run(run));
+    const auto restored = Value(viewer.GetMetadata(game.id));
+    const auto history = Value(Playtime(viewer.File()).List(game.id));
+    Require(history.size() == 1 && history.front().seconds == 7, "restored playtime");
+    Require(Value(viewer.Show(game.id)).editions.size() == 2 && restored.external_ids.at("bangumi") == "42" &&
+                restored.fields.at("description").value == "手填",
+            "restoring a synced game lost local data");
+    Value(sender.Remove(game.id, std::nullopt, false, true));
+    Value(upload.Run(run));
+    Require(Value(sender.List()).empty(), "upload-only sync restored a removed game");
 }
 
 void CheckMetadata(const fs::path& root)

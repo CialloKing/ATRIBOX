@@ -294,6 +294,7 @@ std::string ReviewRecords(Database& db, const Json& target, const SelectionList&
     for (const auto& item : items)
     {
         auto& entry = state["items"][item.scope.edition];
+        entry["game"] = item.scope.game;
         entry["revision"] = item.scope.gameRevision;
         entry["modules"] = item.Modules();
         entry["upload"] = item.upload;

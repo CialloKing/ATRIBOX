@@ -5,6 +5,7 @@
 #include "sync/records.hpp"
 #include "sync/storage.hpp"
 #include <functional>
+#include <optional>
 
 namespace atri::sync
 {
@@ -36,14 +37,27 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
            const SyncRequest& request, bool upload, Json& result, Main* staged = nullptr,
            const IdentityIndex* index = nullptr);
 using Editions = std::vector<Mapping>;
+Editions MapEditions(Database& db, const Json& target, const IdentityIndex& index, const std::string& game,
+                     const std::string& remoteGame, const Names& editions);
 Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRequest& request);
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main);
 using SessionIndex = std::map<std::string, Records>;
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main,
                     SessionIndex& records);
-Fields RemoteSources(Database& db, const std::string& game, const Json& work);
+Fields RemoteSources(Database& db, const std::string& game, const Json& work, const IdentityIndex& index);
 bool StoreSources(Database& db, const std::string& game, const Fields& sources);
-Fields ImportIdentity(Database& db, const Json& target, const Json& work, bool preview);
+struct WorkImport
+{
+    std::string game;
+    std::int64_t revision = 0;
+    Fields sources;
+    Editions editions;
+};
+std::optional<WorkImport> PlanImport(Database& db, const Json& target, const Main& main,
+                                     const IdentityIndex& index, const std::string& id, const Names& editions,
+                                     const SyncRequest& request);
+void ImportIdentity(Database& db, const Json& work, const std::string& game, std::int64_t revision,
+                    const Fields& sources);
 void QueueMetadata(Database& db, const std::string& remote, const std::string& game, const Fields& sources);
 Json SyncRecords(Database& db, const std::filesystem::path& file, Json& target, const SyncRequest& request,
                  TransferActivity& activity);

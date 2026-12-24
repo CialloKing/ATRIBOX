@@ -394,13 +394,17 @@ void ImportSessions(Database& db, const Json& target, const Editions& editions, 
     }
 }
 
-Fields RemoteSources(Database& db, const std::string& game, const Json& work)
+Fields RemoteSources(Database& db, const std::string& game, const Json& work, const IdentityIndex& index)
 {
     Fields sources;
     for (const auto& [provider, values] : work.at("external_ids").items())
     {
         const std::string source = provider == "kungal" ? "nextmoe" : provider;
         const auto external = values.front().get<std::string>();
+        if (index.external.at(std::make_pair(provider, external)).size() > 1)
+        {
+            throw Error(7, "IDENTITY_CONFLICT", "多部远端作品共用同一外部 ID");
+        }
         auto used = db.Prepare(
             "SELECT 1 FROM external_ids WHERE source=?1 AND external_id=?2 AND game_id<>?3 "
             "UNION ALL SELECT 1 FROM steam_apps s JOIN installations i ON i.id=s.installation_id "
@@ -427,30 +431,106 @@ bool StoreSources(Database& db, const std::string& game, const Fields& sources)
     return db.Changes() != before;
 }
 
-Fields ImportIdentity(Database& db, const Json& target, const Json& work, bool preview)
+std::optional<WorkImport> PlanImport(Database& db, const Json& target, const Main& main,
+                                     const IdentityIndex& index, const std::string& id, const Names& editions,
+                                     const SyncRequest& request)
 {
-    const auto id = work.at("game_id").get<std::string>();
-    // 从远端新建档案条目时复用原始 UUID。已存在的作品走常规同步，避免重复导入。
-    auto existing = db.Prepare("SELECT 1 FROM games WHERE id=?1 UNION ALL "
-                               "SELECT 1 FROM sync_bindings WHERE remote_game=?1 AND remote_id=?2");
-    existing.Bind(1, id);
-    existing.Bind(2, target.at("id").get<std::string>());
-    if (existing.Step())
+    WorkImport plan;
+    // 移出游戏库只解除了本机安装和外部 ID。跨设备关联的两个 UUID 可能不同。
+    plan.game = index.owners.contains(id) ? index.owners.at(id) : id;
+    const auto& game = plan.game;
+    auto existing =
+        db.Prepare("SELECT id,revision,deleted_at IS NOT NULL,hidden FROM games WHERE id IN (?,?)");
+    existing.Bind(1, game);
+    existing.Bind(2, id);
+    if (game.empty() || (game != id && main.identities.contains(game)))
     {
         Conflict();
     }
-    const auto sources = RemoteSources(db, id, work);
-    if (preview)
+    while (existing.Step())
     {
-        return sources;
+        if (existing.Text(0) != game)
+        {
+            Conflict();
+        }
+        if (!existing.Number(2) || existing.Number(3))
+        {
+            return std::nullopt;
+        }
+        plan.revision = existing.Number(1);
+        const auto route = RoutePolicy(db, target.at("id"), game, target.at("options"));
+        if (route.at("scope") == "saves" || route.at("direction") == "disabled" ||
+            route.at("direction") == "upload" || (!request.event.empty() && route.at("trigger") != "changes"))
+        {
+            if (request.importWork)
+            {
+                throw Error(5, "ROUTE_DENIED", "此作品的同步策略不允许接收游戏时间");
+            }
+            return std::nullopt;
+        }
     }
-    auto add = db.Prepare("INSERT INTO games(id,title,created_at) VALUES(?,?,?)");
-    add.Bind(1, id);
-    add.Bind(2, work.at("title").get<std::string>());
-    add.Bind(3, work.at("created_at").get<std::string>());
-    add.Step();
-    StoreSources(db, id, sources);
-    return sources;
+    if (const auto links = index.links.find(game); links != index.links.end())
+    {
+        for (const auto& [edition, owner] : links->second)
+        {
+            if (owner != id || (!editions.contains(edition) &&
+                                (target.at("kind") == "git" || main.editions.contains(edition))))
+            {
+                Conflict();
+            }
+        }
+    }
+    plan.sources = RemoteSources(db, game, main.identities.at(id), index);
+    plan.editions = MapEditions(db, target, index, game, id, editions);
+    return plan;
+}
+
+Editions MapEditions(Database& db, const Json& target, const IdentityIndex& index, const std::string& game,
+                     const std::string& remoteGame, const Names& editions)
+{
+    Editions mappings;
+    auto localOwner = db.Prepare("SELECT game_id FROM editions WHERE id=?");
+    for (const auto& edition : editions)
+    {
+        const auto& local = index.bound.contains(edition) ? index.bound.at(edition) : edition;
+        localOwner.Bind(1, local);
+        if ((localOwner.Step() && localOwner.Text(0) != game) ||
+            target.at("bindings").value(local, edition) != edition ||
+            storage::ContainsPrivateData(db, edition))
+        {
+            Conflict();
+        }
+        localOwner.Reset();
+        mappings.emplace_back(game, local, remoteGame, edition);
+    }
+    return mappings;
+}
+
+void ImportIdentity(Database& db, const Json& work, const std::string& game, std::int64_t revision,
+                    const Fields& sources)
+{
+    if (revision)
+    {
+        // 原位恢复，保留本机标题、个人资料及版本历史，不重新占用旧的程序路径。
+        auto restore = db.Prepare("UPDATE games SET deleted_at=NULL,revision=revision+1,"
+                                  "updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND revision=? "
+                                  "AND hidden=0 AND deleted_at IS NOT NULL RETURNING id");
+        restore.Bind(1, game);
+        restore.Bind(2, revision);
+        if (!restore.Step())
+        {
+            throw Error(7, "PLAN_CHANGED", "待恢复作品已变化，请重新预览");
+        }
+    }
+    else
+    {
+        auto add = db.Prepare("INSERT INTO games(id,title,created_at) VALUES(?,?,?)");
+        add.Bind(1, game);
+        add.Bind(2, work.at("title").get<std::string>());
+        add.Bind(3, work.at("created_at").get<std::string>());
+        add.Step();
+    }
+    StoreSources(db, game, sources);
 }
 
 Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRequest& request)
@@ -466,13 +546,13 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
     state["target"] = target.at("id");
     state["policy"] = target.at("policy_state");
     state["identity"] = work;
-    Editions editions;
+    Names releases;
     for (const auto& [edition, owner] : main.editions)
     {
         if (owner == id)
         {
             state["releases"][edition] = main.releases.at(edition);
-            editions.emplace_back(id, edition, id, edition);
+            releases.insert(edition);
         }
     }
     for (const auto& [key, row] : main.sessions)
@@ -482,20 +562,32 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
             state["sessions"][key] = row;
         }
     }
-    const auto document = state.dump();
-    const auto digest = Digest(document);
+    Transaction tx(db, request.preview ? Access::Read : Access::Write);
+    if (storage::ContainsPrivateData(db, state.dump()))
+    {
+        throw Error(5, "PERMISSION_DENIED", "无法导入隐藏作品");
+    }
+    const IdentityIndex index(db, target, main);
+    const auto plan = PlanImport(db, target, main, index, id, releases, request);
+    if (!plan)
+    {
+        Conflict();
+    }
+    const auto& editions = plan->editions;
+    state["game"] = plan->game;
+    state["revision"] = plan->revision;
+    for (const auto& mapping : editions)
+    {
+        state["bindings"][mapping.remoteEdition] = mapping.edition;
+    }
+    const auto digest = Digest(state.dump());
     if (!request.expectedState.empty() && request.expectedState != digest)
     {
         throw Error(7, "PLAN_CHANGED", "待导入作品已变化，请重新预览");
     }
-    Transaction tx(db, request.preview ? Access::Read : Access::Write);
-    if (storage::ContainsPrivateData(db, document))
-    {
-        throw Error(5, "PERMISSION_DENIED", "无法导入隐藏作品");
-    }
-    const auto sources = ImportIdentity(db, target, work, request.preview);
     Json result;
-    result["game_id"] = id;
+    result["game_id"] = plan->game;
+    result["identity_match"] = plan->revision ? "restore" : "import";
     result["title"] = work.at("title");
     result["external_ids"] = work.at("external_ids");
     result["editions"] = editions.size();
@@ -504,15 +596,16 @@ Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRe
     if (request.preview)
     {
         result["sync_state"] = digest;
-        for (const auto& [site, external] : sources)
+        for (const auto& [site, external] : plan->sources)
         {
             result["metadata_sources"].push_back(site);
         }
         return result;
     }
+    ImportIdentity(db, work, plan->game, plan->revision, plan->sources);
     ImportSessions(db, target, editions, main);
     tx.Commit();
-    QueueMetadata(db, target.at("id"), id, sources);
+    QueueMetadata(db, target.at("id"), plan->game, plan->sources);
     return result;
 }
 

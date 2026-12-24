@@ -15,8 +15,7 @@ struct Selection
     Json result;
     Mapping mapping;
     bool changed = false;
-    bool imported = false;
-    bool newWork = false;
+    bool registerWork = false;
     std::string Modules() const;
 };
 using SelectionList = std::vector<Selection>;
