@@ -241,31 +241,57 @@ Metadata FillDetails(Database& db, const Library& library, const PendingWork& wo
     return std::get<Metadata>(std::move(saved));
 }
 
+std::string DownloadCover(Database& db, const PendingWork& work, const Metadata& current,
+                          const MetadataRequests& requests,
+                          const std::function<std::string(const std::string&)>& toPng)
+{
+    // 移出作品会保留各站原值，合并后的首选封面可能来自已解除关联的站点。
+    // 只在 FillDetails 核对过条目 ID 的来源中，按本机字段顺序尝试可用图片。
+    const auto& urls = current.alternatives.at("cover");
+    const auto order = ReadSourceOrder(db.File());
+    std::optional<Error> failure;
+    for (const auto& site : order.at("cover"))
+    {
+        const auto url = urls.find(site);
+        if (url == urls.end() || !work.sources.contains(site) || !BatchSourceAvailable(site))
+        {
+            continue;
+        }
+        CheckBinding(db, work.remote, work.game);
+        storage::Find(db, work.game, current.revision);
+        const auto downloaded = requests.cover(url->second);
+        if (const auto* error = std::get_if<Error>(&downloaded))
+        {
+            failure = *error;
+            continue;
+        }
+        auto png = toPng ? toPng(std::get<std::string>(downloaded)) : std::string();
+        if (!png.empty())
+        {
+            return png;
+        }
+        failure = Error(11, "INVALID_COVER", "无法解码资料站返回的封面");
+    }
+    if (failure)
+    {
+        throw *failure;
+    }
+    return {};
+}
+
 void FillCover(Database& db, const PendingWork& work, const Metadata& current,
                const MetadataRequests& requests, const std::function<std::string(const std::string&)>& toPng)
 {
     const auto cover = current.fields.find("cover");
     const auto profile = fs::canonical(db.File()).parent_path();
     if (cover == current.fields.end() || cover->second.locked ||
-        !work.sources.contains(cover->second.source) || !BatchSourceAvailable(cover->second.source) ||
         fs::exists(Below(profile, "covers/" + work.game + ".png")))
     {
         return;
     }
-    CheckBinding(db, work.remote, work.game);
-    storage::Find(db, work.game, current.revision);
-    const auto downloaded = requests.cover(cover->second.value);
-    if (const auto* error = std::get_if<Error>(&downloaded))
-    {
-        throw *error;
-    }
     // 图片解码在事务外，发布时再次防止覆盖下载期间用户选择的封面。
+    const auto png = DownloadCover(db, work, current, requests, toPng);
     LibraryCover image(profile, work.game, true);
-    const auto png = toPng ? toPng(std::get<std::string>(downloaded)) : std::string();
-    if (png.empty())
-    {
-        throw Error(11, "INVALID_COVER", "无法解码资料站返回的封面");
-    }
     if (image.PrepareMissing(png))
     {
         auto writer = storage::OpenLibrary(db.File(), Access::Write);

@@ -896,8 +896,10 @@ void CheckSyncedMetadata(const fs::path& root)
         item.fields["cover"] = "https://image.kungal.iloveren.link/example.jpg";
         return item;
     };
-    requests.cover = [](const auto&) -> Result<std::string>
+    std::vector<std::string> covers;
+    requests.cover = [&](const auto& url) -> Result<std::string>
     {
+        covers.push_back(url);
         return Error(8, "SOURCE_TIMEOUT", "离线");
     };
     const auto pending = PendingMetadata(viewer);
@@ -918,8 +920,18 @@ void CheckSyncedMetadata(const fs::path& root)
     Value(sender.ApplySubject(game.id, Subject("bangumi", "42"), Value(sender.Show(game.id)).revision, true));
     Value(upload.Run(run));
     Value(download.Run(run));
-    Require(Value(viewer.GetMetadata(game.id)).external_ids.at("bangumi") == "42",
-            "later source missing on linked game");
+    const auto linked = Value(viewer.GetMetadata(game.id));
+    Require(linked.external_ids.at("bangumi") == "42", "later source missing on linked game");
+    // 移出后仍保留月幕原值。即使档案优先显示它，也只能从本次恢复的来源补图。
+    Subject previous("ymgal", "35584"), second("bangumi", "42");
+    previous.fields["cover"] = "https://cdn.ymgal.games/archive/main/previous.jpg";
+    second.fields["original"] = "原名";
+    second.fields["cover"] = "https://lain.bgm.tv/pic/cover/example.jpg";
+    Value(viewer.ApplySubjects(game.id, {previous, second}, linked.revision, true));
+    auto order = DefaultSourceOrder();
+    auto& sites = order.at("cover");
+    std::iter_swap(sites.begin(), std::ranges::find(sites, "ymgal"));
+    Value(SaveSourceOrder(viewer.File(), order));
     Value(viewer.Remove(game.id, std::nullopt, false, true));
     run.checkOnly = true;
     Value(download.Run(run));
@@ -942,6 +954,12 @@ void CheckSyncedMetadata(const fs::path& root)
     Require(Value(viewer.Show(game.id)).editions.size() == 2 && restored.external_ids.at("bangumi") == "42" &&
                 restored.fields.at("description").value == "手填",
             "restoring a synced game lost local data");
+    covers.clear();
+    const auto jobs = PendingMetadata(viewer);
+    Require(restored.fields.at("cover").source == "ymgal" && jobs.size() == 1 &&
+                std::holds_alternative<Error>(FillSyncedMetadata(viewer, jobs.front(), requests, {})) &&
+                covers == std::vector<std::string>{second.fields.at("cover"), saved.fields.at("cover").value},
+            "restored cover did not retry the synced sources in profile order");
     Value(sender.Remove(game.id, std::nullopt, false, true));
     Value(upload.Run(run));
     Require(Value(sender.List()).empty(), "upload-only sync restored a removed game");
