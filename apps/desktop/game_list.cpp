@@ -183,7 +183,7 @@ class GameDelegate : public QStyledItemDelegate
             painter->drawText(QRect(x, y + 43, width, 18), Qt::AlignVCenter,
                               painter->fontMetrics().elidedText(sync, Qt::ElideRight, width));
         }
-        const auto time = index.data(PlayTime).toString();
+        const auto time = history::Duration(index.data(PlayTime).toLongLong());
         const auto info = grid ? time : time + "  ·  " + index.data(EditionName).toString();
         const auto label = QString("●  ") + status.name;
         const auto metrics = painter->fontMetrics();
@@ -493,26 +493,31 @@ bool GameList::viewportEvent(QEvent* event)
     {
         const auto* help = static_cast<QHelpEvent*>(event);
         const auto* hovered = itemAt(help->pos());
-        if (hovered && hovered->data(SyncState).isValid())
+        if (hovered)
         {
-            // 仅在悬停时读取当前作品的各目标、各版本明细，不在每次搜索时拼接整库提示。
-            const auto states = atri::Sync(file_).Status("", hovered->data(GameId).toString().toStdString());
-            if (const auto* rows = std::get_if<atri::Sync::Json>(&states))
+            // 只为指针所在的作品拼接提示，避免在搜索和刷新时转换整库富文本。
+            QStringList lines{hovered->text() + "  ·  " +
+                              history::Duration(hovered->data(PlayTime).toLongLong())};
+            if (hovered->data(SyncState).isValid())
             {
-                QStringList lines{hovered->text() + "  ·  " + hovered->data(PlayTime).toString()};
-                for (const auto& row : *rows)
+                const auto states =
+                    atri::Sync(file_).Status("", hovered->data(GameId).toString().toStdString());
+                if (const auto* rows = std::get_if<atri::Sync::Json>(&states))
                 {
-                    lines << QString(Ui("%1 · %2   时间 %3   存档 %4", "%1 · %2   Time %3   Saves %4",
-                                        "%1 · %2   時間 %3   セーブ %4"))
-                                 .arg(QString::fromStdString(row.at("remote")),
-                                      QString::fromStdString(row.at("edition")),
-                                      SyncLabel(row.at("sessions").at("state")),
-                                      SyncLabel(row.at("saves").at("state")));
+                    for (const auto& row : *rows)
+                    {
+                        lines << QString(Ui("%1 · %2   时间 %3   存档 %4", "%1 · %2   Time %3   Saves %4",
+                                            "%1 · %2   時間 %3   セーブ %4"))
+                                     .arg(QString::fromStdString(row.at("remote")),
+                                          QString::fromStdString(row.at("edition")),
+                                          SyncLabel(row.at("sessions").at("state")),
+                                          SyncLabel(row.at("saves").at("state")));
+                    }
                 }
-                QToolTip::showText(help->globalPos(), Qt::convertFromPlainText(lines.join("\n")), viewport(),
-                                   visualItemRect(hovered));
-                return true;
             }
+            QToolTip::showText(help->globalPos(), Qt::convertFromPlainText(lines.join("\n")), viewport(),
+                               visualItemRect(hovered));
+            return true;
         }
     }
     return QListWidget::viewportEvent(event);
@@ -553,15 +558,14 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
         {
             selected = count();
         }
+        // 先填好各字段再加入模型，避免每次 setData 都通知视图重排。
         auto* item = new QListWidgetItem(
-            QString::fromStdString(game.display_title.empty() ? game.title : game.display_title), this);
-        const auto time = history::Duration(game.play_seconds);
-        item->setData(PlayTime, time);
+            QString::fromStdString(game.display_title.empty() ? game.title : game.display_title));
+        item->setData(PlayTime, static_cast<qlonglong>(game.play_seconds));
         if (saved.contains(game.id))
         {
             item->setData(Favorite, true);
         }
-        item->setToolTip(Qt::convertFromPlainText(item->text() + "  ·  " + time));
         if (summaries && summaries->contains(game.id))
         {
             const auto& summary = summaries->at(game.id);
@@ -575,6 +579,7 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
             game.editions.size() == 1
                 ? QString::fromStdString(game.editions.front().name)
                 : QString(Ui("%1 个版本", "%1 editions", "%1 バージョン")).arg(game.editions.size()));
+        addItem(item);
     }
     if (preserveSelection)
     {
