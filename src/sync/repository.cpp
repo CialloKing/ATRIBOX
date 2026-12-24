@@ -3,6 +3,7 @@
 #include "core/content.hpp"
 #include "core/path.hpp"
 #include "core/result.hpp"
+#include "platform/http.hpp"
 #include "sync/git_errors.hpp"
 
 #include <algorithm>
@@ -192,6 +193,8 @@ Repository::Repository(const fs::path& directory, const std::string& location)
     : directory_(directory), location_(GitLocation(location))
 {
     CheckPath(directory_);
+    // 一次同步仅按目标站点解析一次，首次探测、登录回退和推送后回读共用同一代理。
+    httpsProxy_ = SyncHttpsProxy(location_);
     if (location_.starts_with("https://github.com/"))
     {
         gitHubHelper_ = GitHubHelper();
@@ -246,7 +249,7 @@ GitReply Repository::Remote(const Command& args) const
         auto command = ArgsOf("-c", "credential.https://github.com.helper=", "-c",
                               "credential.https://github.com.helper=" + gitHubHelper_);
         command.insert(command.end(), args.begin(), args.end());
-        auto reply = RunGit(command);
+        auto reply = RunGit(command, {}, httpsProxy_);
         reply.auth = auth_;
         // 仅在 Git 明确没有拿到凭据时回退。拒绝访问或推送结果不明时不换账号重发。
         if (!MissingGitHubCredentials(reply))
@@ -255,7 +258,7 @@ GitReply Repository::Remote(const Command& args) const
         }
         auth_ = GitAuth::SystemFallback;
     }
-    auto reply = RunGit(args);
+    auto reply = RunGit(args, {}, httpsProxy_);
     reply.auth = auth_;
     return reply;
 }

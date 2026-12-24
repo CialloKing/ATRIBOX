@@ -138,7 +138,8 @@ std::filesystem::path FindExecutable(const wchar_t* name)
     return binary;
 }
 
-int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err)
+int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err,
+            const std::string& httpsProxy)
 {
     const auto binary = FindExecutable(L"git.exe");
     if (binary.empty())
@@ -161,10 +162,18 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     for (auto* p = env.get(); *p; p += wcslen(p) + 1)
     {
         if (_wcsnicmp(p, L"GIT_", 4) && _wcsnicmp(p, L"ATRIBOX_", 8) && _wcsnicmp(p, L"LC_ALL=", 7) &&
-            _wcsnicmp(p, L"GCM_INTERACTIVE=", 16))
+            _wcsnicmp(p, L"GCM_INTERACTIVE=", 16) &&
+            (httpsProxy.empty() || _wcsnicmp(p, L"HTTPS_PROXY=", 12)))
         {
             block.append(p, wcslen(p) + 1);
         }
+    }
+    // 只给当前目标的联网子进程传代理，不修改全局配置，也不把代理信息写进命令行。
+    if (!httpsProxy.empty())
+    {
+        block += L"HTTPS_PROXY=";
+        block += FromUtf8(httpsProxy).native();
+        block.push_back(L'\0');
     }
     constexpr wchar_t extra[] = L"GIT_TERMINAL_PROMPT=0\0GCM_INTERACTIVE=never\0LC_ALL=C\0";
     block.append(extra, std::size(extra));
@@ -210,7 +219,7 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     return static_cast<int>(result);
 }
 #else
-int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err)
+int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err, const std::string&)
 {
     std::vector<char*> argv, env;
     argv.push_back(const_cast<char*>("git"));
@@ -330,7 +339,8 @@ std::string GitHubHelper()
     return helper + "' auth git-credential";
 }
 
-GitReply RunGit(const std::vector<std::string>& arguments, std::string_view input)
+GitReply RunGit(const std::vector<std::string>& arguments, std::string_view input,
+                const std::string& httpsProxy)
 {
     auto in = Temporary(), out = Temporary(), err = Temporary();
     if ((!input.empty() && std::fwrite(input.data(), 1, input.size(), in.get()) != input.size()) ||
@@ -338,7 +348,7 @@ GitReply RunGit(const std::vector<std::string>& arguments, std::string_view inpu
     {
         IOFailure();
     }
-    const auto result = Execute(arguments, in.get(), out.get(), err.get());
+    const auto result = Execute(arguments, in.get(), out.get(), err.get(), httpsProxy);
     return GitReply(result, Read(out.get()), Read(err.get()));
 }
 } // namespace atri

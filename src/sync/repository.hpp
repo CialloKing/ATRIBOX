@@ -40,6 +40,7 @@ class Repository
   private:
     std::filesystem::path directory_;
     std::string location_;
+    std::string httpsProxy_;
     std::string gitHubHelper_;
     mutable GitAuth auth_ = GitAuth::System;
     GitReply Remote(const std::vector<std::string>& args) const;
