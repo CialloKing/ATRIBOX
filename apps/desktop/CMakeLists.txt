@@ -1,11 +1,11 @@
 set(qt_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
-find_package(Qt6 6.12.1 EXACT CONFIG REQUIRED GLOBAL COMPONENTS Widgets Concurrent
+find_package(Qt6 6.12.1 EXACT CONFIG REQUIRED GLOBAL COMPONENTS Widgets Concurrent Network
     PATHS "${qt_prefix}/share/Qt6" NO_DEFAULT_PATH)
 
 add_library(atribox-desktop STATIC
     accounts.cpp artwork.cpp bangumi.cpp batch_edit.cpp batch_metadata.cpp cast.cpp collections.cpp commands.cpp cover_editor.cpp
     devices.cpp discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
-    link_review.cpp metadata.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
+    link_review.cpp metadata.cpp oauth.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
     sessions.cpp statistics.cpp report_image.cpp png_rows.c sync.cpp library_sync.cpp theme.cpp theme_editor.cpp
     ui.cpp)
 if(WIN32)
@@ -13,7 +13,14 @@ if(WIN32)
     target_link_libraries(atribox-desktop PRIVATE ole32 shell32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)
-target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent PNG::PNG)
+target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent Qt6::Network PNG::PNG)
+foreach(site IN ITEMS NEXTMOE HIKARINAGI)
+    set(ATRIBOX_${site}_CLIENT_ID "" CACHE STRING "Public OAuth client ID for ${site}")
+    if(NOT "${ATRIBOX_${site}_CLIENT_ID}" MATCHES "^[A-Za-z0-9._~-]*$")
+        message(FATAL_ERROR "Invalid public OAuth client ID for ${site}")
+    endif()
+    target_compile_definitions(atribox-desktop PRIVATE ATRIBOX_${site}_CLIENT_ID="${ATRIBOX_${site}_CLIENT_ID}")
+endforeach()
 qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
 if(APPLE)

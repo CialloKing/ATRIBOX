@@ -2,6 +2,7 @@
 #include "application/accounts.hpp"
 #include "application/bangumi.hpp"
 #include "async.hpp"
+#include "oauth.hpp"
 #include "sync.hpp"
 #include "ui.hpp"
 
@@ -139,6 +140,146 @@ bool EditToken(QWidget& parent, Service service, const QString& title)
     dialog.resize(420, dialog.sizeHint().height());
     return dialog.exec() == QDialog::Accepted;
 }
+
+class OAuthPanel final : public QFrame
+{
+    const oauth::Site site_;
+    const QString name_;
+    QString client_;
+    QLabel status_;
+    QPushButton signIn_, check_, logout_;
+
+    void Reload()
+    {
+        const auto state = oauth::SignedInClient(site_);
+        const auto* id = std::get_if<std::string>(&state);
+        client_ = id ? QString::fromStdString(*id) : QString();
+        const bool saved = !client_.isEmpty();
+        signIn_.setText(saved ? Ui("重新登录…", "Sign in again…", "再ログイン…")
+                              : Ui("浏览器登录…", "Sign in with browser…", "ブラウザーでログイン…"));
+        check_.setEnabled(saved);
+        logout_.setVisible(saved || !id);
+        if (!id)
+        {
+            status_.setText(ErrorText(std::get<Error>(state)));
+            return;
+        }
+#ifdef Q_OS_WIN
+        const auto ready =
+            Ui("已保存授权 · Windows 凭据管理器", "Authorization saved · Windows Credential Manager",
+               "認証情報を保存済み · Windows 資格情報マネージャー");
+#else
+        const auto ready = Ui("已授权 · 仅本次运行", "Authorized · This session only", "認証済み · 今回のみ");
+#endif
+        status_.setText(saved ? ready
+                              : Ui("未登录 · 仍可查询公开资料", "Signed out · Public search available",
+                                   "未ログイン · 公開情報は検索可能です"));
+    }
+
+    void showEvent(QShowEvent* event) override
+    {
+        QFrame::showEvent(event);
+        if (isEnabled())
+        {
+            Reload();
+        }
+    }
+
+    void Check()
+    {
+        setEnabled(false);
+        status_.setText(Ui("正在联网核对…", "Checking online…", "確認中…"));
+        RunAsync(
+            *this,
+            [site = site_]
+            {
+                return oauth::Check(site);
+            },
+            [this](const Result<accounts::AccountInfo>& result)
+            {
+                setEnabled(true);
+                Reload();
+                if (const auto* error = std::get_if<Error>(&result))
+                {
+                    status_.setText(ErrorText(*error));
+                    return;
+                }
+                const auto& info = std::get<accounts::AccountInfo>(result);
+                status_.setText(QString(Ui("已验证 · %1 (#%2)", "Verified · %1 (#%2)", "確認済み · %1 (#%2)"))
+                                    .arg(QString::fromStdString(info.name), QString::fromStdString(info.id)));
+            });
+    }
+
+    void Logout()
+    {
+        if (QMessageBox::question(
+                this, name_,
+                Ui("在本机所有档案中退出此账号？如需撤销应用授权，请在站点的账号设置中操作。",
+                   "Sign out for all profiles on this device? To revoke access, use the site's account "
+                   "settings.",
+                   "この端末の全プロファイルからログアウトしますか？ 連携解除はサイトの設定から行えます。"),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+        {
+            return;
+        }
+        setEnabled(false);
+        RunAsync(
+            *this,
+            [site = site_]
+            {
+                return oauth::Logout(site);
+            },
+            [this](const Result<bool>& result)
+            {
+                setEnabled(true);
+                Reload();
+                if (const auto* error = std::get_if<Error>(&result))
+                {
+                    status_.setText(ErrorText(*error));
+                }
+            });
+    }
+
+  public:
+    OAuthPanel(oauth::Site site, const QString& name) : site_(site), name_(name)
+    {
+        setObjectName(oauth::Describe(site).key);
+        auto* layout = PanelLayout(*this, name, &signIn_);
+        layout->addWidget(
+            Caption(site == oauth::Site::NextMoe
+                        ? Ui("通过 NextMoe 只读查询账号、作品和批评空间评分。",
+                             "Read account details, works and ErogameScape ratings via NextMoe.",
+                             "NextMoe からアカウント、作品、批評空間の評価を読み取ります。")
+                        : Ui("通过 Hikarinagi 开放接口只读查询账号与作品资料。",
+                             "Read account and game details via the Hikarinagi API.",
+                             "Hikarinagi API からアカウントと作品情報を読み取ります。")));
+        status_.setWordWrap(true);
+        status_.setTextFormat(Qt::PlainText);
+        layout->addWidget(&status_);
+        auto* actions = new QHBoxLayout;
+        layout->addLayout(actions);
+        signIn_.setObjectName("signIn");
+        check_.setObjectName("checkAccount");
+        check_.setText(Ui("检查账号", "Check account", "アカウントを確認"));
+        logout_.setObjectName("signOut");
+        logout_.setText(Ui("退出登录", "Sign out", "ログアウト"));
+        actions->addWidget(&check_);
+        actions->addStretch();
+        actions->addWidget(&logout_);
+        connect(&signIn_, &QPushButton::clicked, this,
+                [this]
+                {
+                    const bool completed = SignIn(*this, site_, client_);
+                    Reload();
+                    if (completed)
+                    {
+                        Check();
+                    }
+                });
+        connect(&check_, &QPushButton::clicked, this, &OAuthPanel::Check);
+        connect(&logout_, &QPushButton::clicked, this, &OAuthPanel::Logout);
+    }
+};
 
 class AccountPanel final : public QFrame
 {
@@ -424,6 +565,9 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
                                        file, refresh));
     layout->addWidget(new AccountPanel(Service::Bangumi, "Bangumi",
                                        QUrl("https://next.bgm.tv/demo/access-token"), file, refresh));
+    layout->addWidget(new OAuthPanel(oauth::Site::NextMoe,
+                                     Ui("鲲 Galgame 论坛", "Kun Galgame Forum", "鲲 Galgame フォーラム")));
+    layout->addWidget(new OAuthPanel(oauth::Site::Hikarinagi, "Hikarinagi OAuth"));
     layout->addWidget(
         new AccountPanel(Service::Vndb, "VNDB", QUrl("https://vndb.org/u/tokens"), file, refresh));
     auto* sync = new QFrame;

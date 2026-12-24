@@ -145,7 +145,7 @@ jobs:
             $app = if ($IsMacOS) { "$desktop/Contents/MacOS/ATRIBOX" } else { $desktop }
             & "./build/stage-desktop/$app" --help
           } else {
-            foreach ($file in 'atribox-cli.exe','atribox-core.dll','atribox-monitor.exe','Qt6Widgets.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
+            foreach ($file in 'atribox-cli.exe','atribox-core.dll','atribox-monitor.exe','Qt6Widgets.dll','Qt6Network.dll','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll') {
               if (!(Test-Path "build/stage-desktop/$file")) { throw "Missing $file" }
             }
             if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {

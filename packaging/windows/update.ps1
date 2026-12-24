@@ -92,7 +92,7 @@ $stage = Join-Path $work 'new'
 [IO.Compression.ZipFile]::ExtractToDirectory($archive,$stage)
 $required = @('atribox-cli.exe','atribox-core.dll','atriboxd.exe','update.ps1','skills\atribox\SKILL.md','DEPENDENCIES.txt','LICENSE')
 if ($kind -eq 'portable.zip') {
-    $required += 'portable.flag','ATRIBOX.exe','atribox-monitor.exe','Qt6Widgets.dll','platforms\qwindows.dll','imageformats\qjpeg.dll','imageformats\qwebp.dll'
+    $required += 'portable.flag','ATRIBOX.exe','atribox-monitor.exe','Qt6Widgets.dll','Qt6Network.dll','platforms\qwindows.dll','imageformats\qjpeg.dll','imageformats\qwebp.dll'
 } elseif (Get-ChildItem -LiteralPath $stage -Recurse -File -Force | Where-Object Name -Match '^Qt.*\.dll$|^ATRIBOX(-monitor)?\.exe$|^portable\.flag$') {
     throw 'Expected a headless archive'
 }

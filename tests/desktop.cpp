@@ -104,6 +104,38 @@ bool CheckAccounts(QWidget& dialog)
             return false;
         }
     }
+    for (const auto* site : {"nextmoe", "hikarinagi"})
+    {
+        auto* panel = tabs->findChild<QFrame*>(site);
+        if (!panel || !panel->isVisible() || !panel->findChild<QPushButton*>("signIn") ||
+            !panel->findChild<QPushButton*>("checkAccount") || !panel->findChild<QPushButton*>("signOut"))
+        {
+            return false;
+        }
+        bool ready = false;
+        QTimer::singleShot(0, panel,
+                           [&]
+                           {
+                               auto* editor = QApplication::activeModalWidget();
+                               auto* client = editor->findChild<QLineEdit*>("oauthClient");
+                               auto* start = editor->findChild<QPushButton*>("openOAuth");
+                               auto* details = editor->findChild<QLabel*>("oauthDetails");
+                               if (client && start && details)
+                               {
+                                   client->clear();
+                                   ready = !start->isEnabled() &&
+                                           details->text().contains(QString("/callback/") + site);
+                                   client->setText("test-client");
+                                   ready = ready && start->isEnabled();
+                               }
+                               editor->close();
+                           });
+        panel->findChild<QPushButton*>("signIn")->click();
+        if (!ready)
+        {
+            return false;
+        }
+    }
     return tabs->findChild<QPushButton*>("manageTargets") &&
            tabs->findChild<QPushButton*>("bangumiCollection");
 }

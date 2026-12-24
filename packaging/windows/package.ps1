@@ -35,7 +35,7 @@ foreach ($type in 'headless','portable') {
     Copy-Item -LiteralPath "$PSScriptRoot/update.ps1" -Destination $dir
     Copy-Item -LiteralPath "$root/docs/design/17-build-release.md" -Destination $dir
     if ($type -eq 'portable') {
-        foreach ($item in 'ATRIBOX.exe','atribox-monitor.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll') {
+        foreach ($item in 'ATRIBOX.exe','atribox-monitor.exe','platforms/qwindows.dll','imageformats/qjpeg.dll','imageformats/qwebp.dll','Qt6Widgets.dll','Qt6Network.dll') {
             if (!(Test-Path -LiteralPath "$dir/$item" -PathType Leaf)) { throw "Missing $item" }
         }
     }
