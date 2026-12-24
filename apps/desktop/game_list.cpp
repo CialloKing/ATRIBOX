@@ -2,16 +2,20 @@
 
 #include "application/sync.hpp"
 #include "artwork.hpp"
+#include "history.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
 
 #include <QApplication>
 #include <QComboBox>
+#include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSet>
 #include <QSettings>
@@ -23,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <unordered_set>
 
 namespace
 {
@@ -47,6 +52,8 @@ enum DataRole
     GameId = Qt::UserRole,
     PlayStatus,
     EditionName,
+    PlayTime,
+    Favorite,
     SyncState
 };
 
@@ -59,6 +66,39 @@ QRect ListCover(const QRect& inner)
 {
     return QRect(inner.topLeft(), QSize(inner.height() * 3 / 4, inner.height()));
 }
+
+class CardButton final : public QPushButton
+{
+  public:
+    using QPushButton::QPushButton;
+
+  protected:
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        // 指针停在快捷按钮时按下 Ctrl 或 Shift，仍把点击交给列表处理多选。
+        if (event->modifiers() != Qt::NoModifier)
+        {
+            event->ignore();
+            return;
+        }
+        QPushButton::mousePressEvent(event);
+    }
+
+    void paintEvent(QPaintEvent* event) override
+    {
+        QPushButton::paintEvent(event);
+        if (!text().isEmpty())
+        {
+            return;
+        }
+        // 系统字体不一定带播放符号，按钮背景和状态仍交给主题。
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setBrush(palette().buttonText());
+        painter.setPen(Qt::NoPen);
+        painter.drawPolygon(QPolygon() << QPoint(11, 8) << QPoint(22, 15) << QPoint(11, 22));
+    }
+};
 
 class GameDelegate : public QStyledItemDelegate
 {
@@ -110,6 +150,15 @@ class GameDelegate : public QStyledItemDelegate
             PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small),
                        list_->ArtworkOpacity(index.row()));
         }
+        if (grid && index.data(Favorite).toBool())
+        {
+            const QRect badge(art.right() - 32, art.top() + 6, 26, 26);
+            painter->setBrush(option.palette.color(QPalette::Accent));
+            painter->setPen(Qt::NoPen);
+            painter->drawEllipse(badge);
+            painter->setPen(option.palette.highlightedText().color());
+            painter->drawText(badge, Qt::AlignCenter, "★");
+        }
         const int x = grid || compact ? inner.left() : art.right() + 16;
         const int y =
             grid ? art.bottom() + 6 : inner.top() + (inner.height() - (compact ? 22 : 42 + extra)) / 2;
@@ -134,12 +183,20 @@ class GameDelegate : public QStyledItemDelegate
             painter->drawText(QRect(x, y + 43, width, 18), Qt::AlignVCenter,
                               painter->fontMetrics().elidedText(sync, Qt::ElideRight, width));
         }
+        const auto time = index.data(PlayTime).toString();
+        const auto info = grid ? time : time + "  ·  " + index.data(EditionName).toString();
+        const auto label = QString("●  ") + status.name;
+        const auto metrics = painter->fontMetrics();
+        const int available = qMax(0, width - metrics.horizontalAdvance(time) - 6);
+        const int statusWidth = qMin(metrics.horizontalAdvance(label), available);
         painter->setPen(ReadableColor(QColor(status.color), background));
-        painter->drawText(QRect(x, y + 24, 86, 18), Qt::AlignVCenter, QString("●  ") + status.name);
+        painter->drawText(QRect(x, y + 24, statusWidth, 18), Qt::AlignVCenter,
+                          metrics.elidedText(label, Qt::ElideRight, statusWidth));
         painter->setPen(option.palette.color(QPalette::PlaceholderText));
-        painter->drawText(QRect(x + 87, y + 24, width - 87, 18), Qt::AlignVCenter,
-                          painter->fontMetrics().elidedText(index.data(EditionName).toString(),
-                                                            Qt::ElideRight, width - 87));
+        const int offset = statusWidth + 6;
+        painter->drawText(QRect(x + offset, y + 24, width - offset, 18),
+                          Qt::AlignVCenter | (grid ? Qt::AlignRight : Qt::AlignLeft),
+                          metrics.elidedText(info, Qt::ElideRight, width - offset));
         painter->restore();
     }
 
@@ -252,6 +309,76 @@ GameList::GameList(const QString& directory, QSettings& settings) : settings_(se
     setMouseTracking(true);
 }
 
+void GameList::QuickActions(QPushButton* play, QPushButton* favorite, QMenu* menu)
+{
+    // 所有卡片共用这一组按钮。滚动、换视图或重建列表时不让按钮落到另一部作品上。
+    quick_ = new QWidget(viewport());
+    quick_->setObjectName("cardTools");
+    quick_->hide();
+    auto* row = new QHBoxLayout(quick_);
+    row->setSpacing(3);
+    row->setContentsMargins(0, 0, 0, 0);
+    const auto button = [row](const QString& icon, const QString& label)
+    {
+        auto* tool = new CardButton(icon);
+        tool->setFixedSize(30, 30);
+        tool->setAccessibleName(label);
+        tool->setToolTip(label);
+        tool->setCursor(Qt::PointingHandCursor);
+        // 键盘使用详情按钮和命令面板，悬停不能改变 Tab 顺序。
+        tool->setFocusPolicy(Qt::NoFocus);
+        row->addWidget(tool);
+        return tool;
+    };
+    auto* start =
+        button(QString(), Ui("启动或选择程序", "Play or choose program", "起動またはプログラム選択"));
+    start->setObjectName("quickPlay");
+    star_ = button("☆", Ui("切换收藏", "Toggle favorite", "お気に入りを切り替え"));
+    auto* more = button("•••", Ui("更多作品操作", "More actions", "その他の操作"));
+    quick_->setFixedSize(row->sizeHint());
+    const auto select = [this]
+    {
+        if (!hovered_.isValid() || !quick_->isVisible() || selectedItems().size() > 1)
+        {
+            return false;
+        }
+        const auto target = hovered_;
+        anchor_ = target;
+        if (currentIndex() != target || !CanActivate())
+        {
+            setCurrentIndex(target);
+        }
+        return target.isValid() && currentIndex() == target && CanActivate();
+    };
+    connect(start, &QPushButton::clicked, this,
+            [select, play]
+            {
+                if (select())
+                {
+                    play->click();
+                }
+            });
+    connect(star_, &QPushButton::clicked, this,
+            [select, favorite]
+            {
+                if (select())
+                {
+                    favorite->click();
+                }
+            });
+    connect(more, &QPushButton::clicked, this,
+            [select, more, menu]
+            {
+                if (select())
+                {
+                    menu->popup(more->mapToGlobal(more->rect().bottomLeft()));
+                }
+            });
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, quick_, &QWidget::hide);
+    connect(model(), &QAbstractItemModel::modelAboutToBeReset, quick_, &QWidget::hide);
+    connect(this, &QListWidget::itemSelectionChanged, quick_, &QWidget::hide);
+}
+
 bool GameList::Compact() const
 {
     return view_ == "split";
@@ -293,6 +420,10 @@ void GameList::resizeEvent(QResizeEvent* event)
 
 void GameList::ResizeCells()
 {
+    if (quick_)
+    {
+        quick_->hide();
+    }
     if (viewMode() == IconMode)
     {
         // QListView 横向换行时会预留滚动条，并以最右像素为界。
@@ -333,6 +464,31 @@ void GameList::wheelEvent(QWheelEvent* event)
 
 bool GameList::viewportEvent(QEvent* event)
 {
+    if (quick_ && (event->type() == QEvent::Leave || event->type() == QEvent::MouseButtonPress))
+    {
+        quick_->hide();
+    }
+    if (quick_ && event->type() == QEvent::MouseMove && viewMode() == IconMode)
+    {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        hovered_ = indexAt(mouse->position().toPoint());
+        const auto ranges = selectionModel()->selection();
+        if (hovered_.isValid() && mouse->buttons() == Qt::NoButton && mouse->modifiers() == Qt::NoModifier &&
+            (ranges.isEmpty() || (ranges.size() == 1 && ranges.front().height() == 1)))
+        {
+            const auto inner = ItemContents(visualRect(hovered_));
+            const bool saved = hovered_.data(Favorite).toBool();
+            star_->setText(saved ? "★" : "☆");
+            const int extra = hovered_.data(SyncState).isValid() ? 18 : 0;
+            quick_->move(inner.x() + (inner.width() - quick_->width()) / 2,
+                         inner.bottom() - 54 - extra - quick_->height());
+            quick_->show();
+        }
+        else
+        {
+            quick_->hide();
+        }
+    }
     if (event->type() == QEvent::ToolTip)
     {
         const auto* help = static_cast<QHelpEvent*>(event);
@@ -343,7 +499,7 @@ bool GameList::viewportEvent(QEvent* event)
             const auto states = atri::Sync(file_).Status("", hovered->data(GameId).toString().toStdString());
             if (const auto* rows = std::get_if<atri::Sync::Json>(&states))
             {
-                QStringList lines{hovered->text()};
+                QStringList lines{hovered->text() + "  ·  " + hovered->data(PlayTime).toString()};
                 for (const auto& row : *rows)
                 {
                     lines << QString(Ui("%1 · %2   时间 %3   存档 %4", "%1 · %2   Time %3   Saves %4",
@@ -362,8 +518,10 @@ bool GameList::viewportEvent(QEvent* event)
     return QListWidget::viewportEvent(event);
 }
 
-void GameList::SetGames(atri::Games games, const std::string& selectId, bool preserveSelection)
+void GameList::SetGames(atri::Games games, const std::string& selectId, bool preserveSelection,
+                        const std::vector<std::string>& favorites)
 {
+    const std::unordered_set<std::string_view> saved(favorites.begin(), favorites.end());
     QSet<QString> ids;
     if (preserveSelection)
     {
@@ -397,7 +555,13 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
         }
         auto* item = new QListWidgetItem(
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title), this);
-        item->setToolTip(Qt::convertFromPlainText(item->text()));
+        const auto time = history::Duration(game.play_seconds);
+        item->setData(PlayTime, time);
+        if (saved.contains(game.id))
+        {
+            item->setData(Favorite, true);
+        }
+        item->setToolTip(Qt::convertFromPlainText(item->text() + "  ·  " + time));
         if (summaries && summaries->contains(game.id))
         {
             const auto& summary = summaries->at(game.id);

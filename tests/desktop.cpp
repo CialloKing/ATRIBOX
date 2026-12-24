@@ -1354,6 +1354,8 @@ int main(int argc, char** argv)
                        });
     QKeyEvent paletteKey(QEvent::KeyPress, Qt::Key_K, Qt::ControlModifier);
     QApplication::sendEvent(&window, &paletteKey);
+    QKeyEvent release(QEvent::KeyRelease, Qt::Key_K, Qt::NoModifier);
+    QApplication::sendEvent(&window, &release);
     auto* details = window.findChild<QScrollArea*>("gameDetails");
     auto* play = details->findChild<QPushButton*>("primary");
     if (!reviewAvailable || !play || !play->isVisible() ||
@@ -1412,6 +1414,7 @@ int main(int argc, char** argv)
         return 27;
     }
     launchPresets->setCurrentIndex(launchPresets->findData(QString::fromStdString(presetId)));
+    app.processEvents();
     bool reviewed = false;
     QTimer::singleShot(0, &window,
                        [&]
@@ -1424,7 +1427,23 @@ int main(int argc, char** argv)
                                dialog->button(QMessageBox::Cancel)->click();
                            }
                        });
-    reviewPreset->click();
+    // 卡片快捷启动与详情使用同一份方案，取消审阅不能信任或运行。
+    const auto point = items->visualItemRect(items->currentItem()).center();
+    QMouseEvent hover(QEvent::MouseMove, point, items->viewport()->mapToGlobal(point), Qt::NoButton,
+                      Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(items->viewport(), &hover);
+    auto* quickPlay = items->findChild<QPushButton*>("quickPlay");
+    if (!quickPlay || !quickPlay->isVisible())
+    {
+        return 27;
+    }
+    const auto playPoint = quickPlay->rect().center();
+    QMouseEvent down(QEvent::MouseButtonPress, playPoint, quickPlay->mapToGlobal(playPoint), Qt::LeftButton,
+                     Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent up(QEvent::MouseButtonRelease, playPoint, quickPlay->mapToGlobal(playPoint), Qt::LeftButton,
+                   Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(quickPlay, &down);
+    QApplication::sendEvent(quickPlay, &up);
     if (!reviewed || std::get<atri::LaunchPresets::Json>(presets.Show(presetId)).at("trusted"))
     {
         return 27;

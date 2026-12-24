@@ -28,6 +28,9 @@ const auto libraryStyle = R"qss(
     QPushButton[navigation="true"]:pressed, #toggleCollections:hover { background: @tint; }
     QPushButton[navigation="true"][keyboardFocus="true"]:focus { border: 2px solid @accent; min-height: 34px; }
     #toggleCollections:checked { background: transparent; border-color: transparent; }
+    #cardTools QPushButton { min-height: 0; padding: 0; border-radius: 15px; font-weight: bold; }
+    #cardTools QPushButton:hover, #cardTools #quickPlay { background: @accent; color: @onAccent; border-color: @accent; }
+    #cardTools #quickPlay:hover { background: @hover; }
     #addGame { background: @accent; color: @onAccent; border: none; border-radius: 7px;
                padding: 0 26px 0 12px; min-height: 36px; font-weight: bold; }
     #addGame:hover { background: @hover; }

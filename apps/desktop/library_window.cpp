@@ -638,6 +638,7 @@ QScrollArea* LibraryWindow::Details()
     actions->addStretch();
     auto* more = Button("•••", "link");
     more->setAccessibleName(Ui("更多作品操作", "More actions", "その他の操作"));
+    more->setToolTip(more->accessibleName());
     auto* cover = Button(Ui("封面…", "Cover…", "表紙…"), "editCover");
     cover->setAccessibleName(Ui("更换或裁剪封面", "Change or crop cover", "表紙の変更・切り抜き"));
     actions->addWidget(cover);
@@ -831,6 +832,7 @@ QScrollArea* LibraryWindow::Details()
             });
     connect(membership, &QPushButton::clicked, this, &LibraryWindow::Membership);
     layout->addLayout(organize);
+    items_->QuickActions(primary_, favorite_, menu);
     pageInfo_ = new QWidget;
     auto* full = new QVBoxLayout(pageInfo_);
     full->setContentsMargins(0, 0, 0, 0);
@@ -960,6 +962,7 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     direction_->setText(direction_->isChecked() ? Ui("↓ 降序", "↓ Desc", "↓ 降順")
                                                 : Ui("↑ 升序", "↑ Asc", "↑ 昇順"));
     LibraryView view;
+    view.include_activity = true;
     view.developer = developer_;
     view.filter = criteria_;
     view.sort = (direction_->isChecked() ? "-" : "") + sort_->currentData().toString().toStdString();
@@ -991,7 +994,9 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     {
         games = folder->Select(std::move(games), !search_->text().isEmpty());
     }
-    items_->SetGames(std::move(games), id, preserveSelection);
+    const std::vector<std::string> emptyFavorites;
+    items_->SetGames(std::move(games), id, preserveSelection,
+                     collections_.empty() ? emptyFavorites : collections_.front().games);
     count_->setText(QString(Ui("%1 部作品", items_->count() == 1 ? "%1 game" : "%1 games", "%1 作品"))
                         .arg(items_->count()));
     items_->setVisible(items_->count() > 0);
@@ -1080,15 +1085,12 @@ void LibraryWindow::ShowDetails()
     {
         const auto metadata = library_.GetMetadata(game->id);
         QStringList summary;
-        // 仅为当前作品汇总会话，普通浏览不必为每次选中加载时长。
-        LibraryView view;
-        view.game = game->id;
-        view.include_activity = true;
-        const auto activity = library_.List("", "", "", "", view);
-        if (const auto* games = std::get_if<Games>(&activity); games && !games->empty())
+        summary << QString(Ui("累计时长  %1", "Play time  %1", "プレイ時間  %1"))
+                       .arg(history::Duration(game->play_seconds));
+        if (!game->last_played.empty())
         {
-            summary << QString(Ui("累计时长  %1", "Play time  %1", "プレイ時間  %1"))
-                           .arg(history::Duration(games->front().play_seconds));
+            summary << QString(Ui("最近游玩  %1", "Last played  %1", "最終プレイ  %1"))
+                           .arg(history::Time(game->last_played));
         }
         if (const auto* info = std::get_if<Metadata>(&metadata))
         {

@@ -7,6 +7,7 @@
 
 class QComboBox;
 class QSettings;
+class QPushButton;
 
 struct Status
 {
@@ -43,7 +44,9 @@ class GameList : public OrderedList
     void SetLayout(const QString& view);
     bool Compact() const;
     qreal ArtworkOpacity(int row);
-    void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false);
+    void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false,
+                  const std::vector<std::string>& favorites = {});
+    void QuickActions(QPushButton* play, QPushButton* favorite, QMenu* menu);
     const atri::Game* Current() const;
     std::vector<atri::EditTarget> Selection() const;
     bool CanActivate() const;
@@ -58,6 +61,9 @@ class GameList : public OrderedList
     bool viewportEvent(QEvent* event) override;
     void ResizeCells();
 
+    QWidget* quick_ = nullptr;
+    QPushButton* star_ = nullptr;
+    QPersistentModelIndex hovered_;
     QPersistentModelIndex anchor_;
     bool pressedMultiple_ = false;
     atri::Games games_;
