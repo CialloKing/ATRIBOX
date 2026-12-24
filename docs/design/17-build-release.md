@@ -8,7 +8,7 @@ GitHub 托管的 macOS ARM64 运行器容量不足，任务排队可能超时，
 
 [构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets、Concurrent 和 Network。Windows 两种预设都带游戏监控后台 `atriboxd.exe`。仅 Windows 桌面版包含按需申请管理员权限的存档监控程序 `atribox-monitor.exe`，与 `ATRIBOX.exe` 放在同一目录。该程序单独编译，静态链接 MSVC 运行库，仅依赖系统 DLL。在加载工具链前按桌面选项启用 vcpkg 的 `desktop` 特性，构建 Qt Base 与 Qt Image Formats。
 
-发布方可在 CMake 配置时设置 `ATRIBOX_NEXTMOE_CLIENT_ID` 和 `ATRIBOX_HIKARINAGI_CLIENT_ID`，预填已为本应用登记的公开 Client ID。留空时可在[浏览器登录](12-gui.md#浏览器登录)窗口填写。不要将密钥或令牌传给构建系统。
+桌面端默认内置 ATRIBOX 的 NextMoe 公开 Client ID。发布方可在 CMake 配置时使用 `ATRIBOX_NEXTMOE_CLIENT_ID` 覆盖默认值，或用 `ATRIBOX_HIKARINAGI_CLIENT_ID` 内置 Hikarinagi 的公开 Client ID。已内置的站点点击[浏览器登录](12-gui.md#浏览器登录)直接打开系统浏览器。不要将密钥或令牌传给构建系统。
 
 Linux 的 `ATRIBOX` 和 macOS 的 `ATRIBOX.app` 在开发安装时保留 SDK 库搜索路径，需要保留对应的 vcpkg 安装树。macOS 使用动态 Qt 库，关闭 qtbase 的 framework 特性。当前基线将框架内的库名改写成 `@rpath/QtWidgets`，加载器在 SDK 的 lib 目录找不到同名文件。安装目录收集 vcpkg 动态依赖以及共享核心库。Windows 开发安装目录按实际依赖收集 Qt 运行库，另带 Windows 平台、JPEG 和 WebP 插件，使用本机 MSVC 运行库。正式打包另行验收。
 

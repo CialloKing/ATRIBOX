@@ -75,7 +75,8 @@ Callback ParseCallback(const QByteArray& request, const oauth::Login& login)
 class SignInDialog final : public QDialog
 {
     const Site site_;
-    QLineEdit client_;
+    const QString builtIn_;
+    QLineEdit* client_ = nullptr;
     QLabel status_;
     QPushButton* start_;
     QTcpServer server_;
@@ -87,8 +88,12 @@ class SignInDialog final : public QDialog
     {
         timer_.stop();
         server_.close();
-        client_.setEnabled(true);
-        start_->setEnabled(!client_.text().trimmed().isEmpty());
+        if (client_)
+        {
+            client_->setEnabled(true);
+        }
+        start_->setVisible(true);
+        start_->setEnabled(!client_ || !client_->text().trimmed().isEmpty());
         status_.setText(message);
     }
 
@@ -102,14 +107,22 @@ class SignInDialog final : public QDialog
                      "コールバックポートが使用中か確認してください。"));
             return;
         }
-        auto result = oauth::Begin(site_, client_.text().trimmed().toStdString(), server_.serverPort());
+        const auto id = client_ ? client_->text().trimmed() : builtIn_;
+        auto result = oauth::Begin(site_, id.toStdString(), server_.serverPort());
         if (const auto* error = std::get_if<Error>(&result))
         {
             Reset(ErrorText(*error));
             return;
         }
         login_ = std::move(std::get<oauth::Login>(result));
-        client_.setEnabled(false);
+        if (client_)
+        {
+            client_->setEnabled(false);
+        }
+        else
+        {
+            start_->hide();
+        }
         start_->setEnabled(false);
         status_.setText(Ui("请在浏览器中完成授权，5 分钟后超时。",
                            "Finish in your browser within five minutes.",
@@ -194,24 +207,24 @@ class SignInDialog final : public QDialog
         }
     }
 
-  public:
-    SignInDialog(QWidget& parent, Site site, const QString& client) : QDialog(&parent), site_(site)
+    void AddConfiguration(QVBoxLayout& layout, const QString& client)
     {
-        const auto provider = oauth::Describe(site);
-        setWindowTitle(site == Site::NextMoe ? "NextMoe OAuth" : "Hikarinagi OAuth");
-        auto* layout = new QVBoxLayout(this);
+        const auto provider = oauth::Describe(site_);
         auto* help = new QLabel(Ui(
             "使用已登记的公开 Client ID。请勿输入密钥、密码或令牌。",
             "Use a registered public Client ID. Never enter a secret, password or token.",
             "登録済みの公開 Client ID を使用します。秘密鍵やパスワード、トークンを入力しないでください。"));
         help->setWordWrap(true);
-        layout->addWidget(help);
-        client_.setObjectName("oauthClient");
-        client_.setPlaceholderText("Client ID");
-        client_.setText(client.isEmpty() ? (site == Site::NextMoe ? ATRIBOX_NEXTMOE_CLIENT_ID
-                                                                  : ATRIBOX_HIKARINAGI_CLIENT_ID)
-                                         : client);
-        layout->addWidget(&client_);
+        layout.addWidget(help);
+        client_ = new QLineEdit(client);
+        client_->setObjectName("oauthClient");
+        client_->setPlaceholderText("Client ID");
+        layout.addWidget(client_);
+        connect(client_, &QLineEdit::textChanged, this,
+                [this](const QString& text)
+                {
+                    start_->setEnabled(!text.trimmed().isEmpty());
+                });
         QUrl redirect("http://127.0.0.1");
         if (provider.port)
         {
@@ -225,11 +238,11 @@ class SignInDialog final : public QDialog
                            .arg(redirect.toString(), provider.scopes));
         details->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
         details->setObjectName("oauthDetails");
-        layout->addWidget(details);
+        layout.addWidget(details);
         auto* portal = new QPushButton(Ui("查看应用配置说明 ↗", "App setup guide ↗", "アプリ設定ガイド ↗"));
         portal->setObjectName("link");
         portal->setToolTip(provider.portal);
-        layout->addWidget(portal, 0, Qt::AlignLeft);
+        layout.addWidget(portal, 0, Qt::AlignLeft);
         connect(portal, &QPushButton::clicked, this,
                 [this, provider]
                 {
@@ -238,22 +251,30 @@ class SignInDialog final : public QDialog
                         status_.setText(provider.portal);
                     }
                 });
-        status_.setTextFormat(Qt::PlainText);
-        status_.setWordWrap(true);
-        layout->addWidget(&status_);
+    }
+
+  public:
+    SignInDialog(QWidget& parent, Site site, const QString& client)
+        : QDialog(&parent), site_(site),
+          builtIn_(site == Site::NextMoe ? ATRIBOX_NEXTMOE_CLIENT_ID : ATRIBOX_HIKARINAGI_CLIENT_ID)
+    {
+        setWindowTitle(site == Site::NextMoe ? "NextMoe OAuth" : "Hikarinagi OAuth");
+        auto* layout = new QVBoxLayout(this);
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
         start_ = buttons->addButton(Ui("打开浏览器授权", "Authorize in browser", "ブラウザーで認証"),
                                     QDialogButtonBox::AcceptRole);
+        if (builtIn_.isEmpty())
+        {
+            AddConfiguration(*layout, client);
+        }
+        status_.setTextFormat(Qt::PlainText);
+        status_.setWordWrap(true);
+        layout->addWidget(&status_);
         start_->setObjectName("openOAuth");
         start_->setDefault(true);
         layout->addWidget(buttons);
         connect(buttons, &QDialogButtonBox::accepted, this, &SignInDialog::Start);
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        connect(&client_, &QLineEdit::textChanged, this,
-                [this]
-                {
-                    start_->setEnabled(!client_.text().trimmed().isEmpty());
-                });
         connect(&timer_, &QTimer::timeout, this,
                 [this]
                 {
@@ -262,7 +283,17 @@ class SignInDialog final : public QDialog
                 });
         server_.setProxy(QNetworkProxy::NoProxy);
         connect(&server_, &QTcpServer::newConnection, this, &SignInDialog::Incoming);
-        Reset(QString());
+        if (client_)
+        {
+            Reset(QString());
+        }
+        else
+        {
+            // 在等待窗口显示后才打开系统浏览器，让浏览器获得焦点。失败后可手动重试。
+            start_->hide();
+            start_->setEnabled(false);
+            QTimer::singleShot(0, this, &SignInDialog::Start);
+        }
         resize(450, sizeHint().height());
     }
 

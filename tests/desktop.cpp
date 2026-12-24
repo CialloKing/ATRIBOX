@@ -20,6 +20,7 @@
 #include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -42,8 +43,10 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTextBrowser>
 #include <QTimer>
 #include <QTreeWidget>
+#include <QUrlQuery>
 #include <QWheelEvent>
 #include <atomic>
 #include <memory>
@@ -112,6 +115,15 @@ bool CheckAccounts(QWidget& dialog)
         {
             return false;
         }
+        // 截获浏览器请求，测试不打开外部页面，也不接受真实账号授权。
+        QTextBrowser browser;
+        QUrl opened;
+        QObject::connect(&browser, &QTextBrowser::anchorClicked, &browser,
+                         [&](const QUrl& url)
+                         {
+                             opened = url;
+                         });
+        QDesktopServices::setUrlHandler("https", &browser, "anchorClicked");
         bool ready = false;
         QTimer::singleShot(0, panel,
                            [&]
@@ -120,7 +132,12 @@ bool CheckAccounts(QWidget& dialog)
                                auto* client = editor->findChild<QLineEdit*>("oauthClient");
                                auto* start = editor->findChild<QPushButton*>("openOAuth");
                                auto* details = editor->findChild<QLabel*>("oauthDetails");
-                               if (client && start && details)
+                               if (!client && !details && start)
+                               {
+                                   QTimer::singleShot(0, editor, &QWidget::close);
+                                   return;
+                               }
+                               if (client && start && details && QString(site) == "hikarinagi")
                                {
                                    client->clear();
                                    ready = !start->isEnabled() &&
@@ -131,6 +148,16 @@ bool CheckAccounts(QWidget& dialog)
                                editor->close();
                            });
         panel->findChild<QPushButton*>("signIn")->click();
+        QDesktopServices::unsetUrlHandler("https");
+        if (!opened.isEmpty())
+        {
+            const QUrlQuery query(opened);
+            const QUrl callback(query.queryItemValue("redirect_uri", QUrl::FullyDecoded));
+            ready =
+                opened.host() == (QString(site) == "nextmoe" ? "account.nextmoe.com" : "id.hikarinagi.org") &&
+                !query.queryItemValue("client_id").isEmpty() && callback.host() == "127.0.0.1" &&
+                callback.path() == QString("/callback/") + site && callback.port() > 0;
+        }
         if (!ready)
         {
             return false;

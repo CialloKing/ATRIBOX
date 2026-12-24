@@ -15,11 +15,17 @@ endif()
 target_include_directories(atribox-desktop PUBLIC .)
 target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent Qt6::Network PNG::PNG)
 foreach(site IN ITEMS NEXTMOE HIKARINAGI)
-    set(ATRIBOX_${site}_CLIENT_ID "" CACHE STRING "Public OAuth client ID for ${site}")
-    if(NOT "${ATRIBOX_${site}_CLIENT_ID}" MATCHES "^[A-Za-z0-9._~-]*$")
+    set(ATRIBOX_${site}_CLIENT_ID "" CACHE STRING "Override public OAuth client ID for ${site}")
+    if(NOT "${ATRIBOX_${site}_CLIENT_ID}" MATCHES "^[A-Za-z0-9._~-]*$" OR
+       "${ATRIBOX_${site}_CLIENT_ID}" MATCHES "^(nmk_|tgal_live_)")
         message(FATAL_ERROR "Invalid public OAuth client ID for ${site}")
     endif()
-    target_compile_definitions(atribox-desktop PRIVATE ATRIBOX_${site}_CLIENT_ID="${ATRIBOX_${site}_CLIENT_ID}")
+    # 旧构建目录也可能已缓存空值。仅内置公开应用 ID，分发包中不能放入密钥。
+    if(site STREQUAL "NEXTMOE" AND "${ATRIBOX_NEXTMOE_CLIENT_ID}" STREQUAL "")
+        set(ATRIBOX_NEXTMOE_CLIENT_ID "b452c73f31495dd054aab486331af838")
+    endif()
+    set_property(SOURCE oauth.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+        ATRIBOX_${site}_CLIENT_ID="${ATRIBOX_${site}_CLIENT_ID}")
 endforeach()
 qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)

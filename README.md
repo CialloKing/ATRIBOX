@@ -163,7 +163,7 @@ Windows 下点击“启动游戏”、双击作品和按 Enter 都会直接启�
 - Bangumi、VNDB、Steam、CnGal、鲲 Galgame / NextMoe、月幕 Galgame、Hikarinagi、DLsite 和 2DFan 都可按名称或 ID 查询。VNDB 作品和发行版分别使用 `v` 和 `r` 编号，可与 Steam 商店资料同时保留。月幕开放接口仅限非商业用途。
 - 选择“批评空间（经 NextMoe）”时，检索词或 ErogameScape ID 会发给 NextMoe。可在“评分”中查看该目录收录的批评空间分数。
 - [TouchGal](https://developer.touchgal.com/) 需要个人 API 令牌。在“设置 → 外部账号”中选择“设置令牌”，再点“检查授权”。Bangumi 公开检索无需登录。要同步[游戏收藏](docs/design/05-metadata.md#关联-bangumi-账号)，在同一页设置 Bangumi 令牌并选择“验证并关联账号”，初始权限为只读。
-- 在“设置 → 外部账号”选择“鲲 Galgame 论坛”或“Hikarinagi OAuth”，点“浏览器登录”即可按提示授权读取账号和作品资料。若未预填 Client ID，需要先[登记公开客户端](docs/design/12-gui.md#浏览器登录)。未登录也可查询公开资料。
+- 在“设置 → 外部账号 → 鲲 Galgame 论坛”点击“浏览器登录”，即可在 NextMoe 授权读取账号和作品资料。Hikarinagi OAuth 未内置 Client ID 时，需先[配置公开客户端](docs/design/12-gui.md#浏览器登录)。两站未登录时也可查询公开资料。
 - 在“设置 → 外部账号 → VNDB Token”获取并填写个人令牌，点击“检查授权”查看账号和列表权限。公开查询无需此令牌。
 
 Windows 将令牌保存在当前用户的凭据管理器中，所有档案共用。Linux 和 macOS 桌面输入的令牌仅本次运行有效。也可为相应进程设置 `ATRIBOX_TOUCHGAL_TOKEN`、`ATRIBOX_BANGUMI_TOKEN` 或 `ATRIBOX_VNDB_TOKEN`。详见[外部账号](docs/design/12-gui.md#外部账号)。
