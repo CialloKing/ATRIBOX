@@ -27,7 +27,7 @@ const auto libraryStyle = R"qss(
     #settingsTabs QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
     QFrame[accountPanel="true"] { background: @base; border: 1px solid @border; border-radius: 10px; }
     QLabel#accountTitle { font-size: 17px; font-weight: bold; }
-    #settingsTabs QPushButton:disabled { color: @muted; background: @window; }
+    #settingsTabs QPushButton:disabled, #useMetadataCover:disabled { color: @muted; background: @window; }
     #brand { font: bold 23px "Segoe UI"; color: @text; }
     #heading { font-size: 22px; font-weight: bold; }
     #title { font-size: 20px; font-weight: bold; }

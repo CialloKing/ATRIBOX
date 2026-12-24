@@ -1,7 +1,8 @@
+#include "metadata.hpp"
 #include "application/sources.hpp"
-#include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
+#include "metadata_covers.hpp"
 #include "metadata_request.hpp"
 #include "subject.hpp"
 #include "ui.hpp"
@@ -16,6 +17,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -225,25 +227,43 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     {
         return;
     }
-    const auto labels = FieldLabels();
     const auto id = Current()->id;
-    const auto title = Current()->title;
-    const auto language = PreferredLanguage(settings_);
     auto initial = library_.GetMetadata(id);
     if (const auto* error = std::get_if<Error>(&initial))
     {
         Report(*error);
         return;
     }
-    auto info = std::get<Metadata>(std::move(initial));
+    const auto openId = ReviewMetadata(this, library_, std::get<Metadata>(std::move(initial)), initialQuery,
+                                       MetadataRequests(PreferredLanguage(settings_)),
+                                       related ? std::optional(initialSource) : std::nullopt);
+    if (!openId.empty() && std::holds_alternative<Game>(library_.Show(openId)))
+    {
+        collection_.clear();
+        ClearFilters();
+        Refresh(openId);
+        return;
+    }
+    Refresh(id);
+}
+
+std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata info,
+                           const QString& initialQuery, const MetadataRequests& sources,
+                           const std::optional<QString>& relatedSource)
+{
+    const bool related = relatedSource.has_value();
+    const auto labels = FieldLabels();
+    const auto id = info.game_id;
+    const auto language = sources.language;
     const auto anchor = [&]
     {
-        return related ? LocalSubject(Metadata(), initialQuery.toStdString()) : LocalSubject(info, title);
+        return related ? LocalSubject(Metadata(), initialQuery.toStdString())
+                       : LocalSubject(info, initialQuery.toStdString());
     };
-    QDialog dialog(this);
+    QDialog dialog(parent);
     std::stop_source requests;
-    dialog.setWindowTitle(Ui("资料与来源 · ", "Metadata · ", "作品情報 · ") + Text(title));
-    dialog.resize(828, 536);
+    dialog.setWindowTitle(Ui("资料与来源 · ", "Metadata · ", "作品情報 · ") + initialQuery);
+    dialog.resize(QSize(1040, 624).boundedTo(dialog.screen()->availableGeometry().size() - QSize(48, 88)));
     auto* layout = new QHBoxLayout(&dialog);
     layout->setContentsMargins(22, 22, 22, 22);
     layout->setSpacing(22);
@@ -251,6 +271,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     auto* local = new QVBoxLayout(&localPage);
     local->setContentsMargins(0, 0, 0, 0);
     auto* remote = new QVBoxLayout;
+    remote->setSpacing(6);
     layout->addWidget(&localPage, 4);
     localPage.setVisible(!related);
     std::string openId;
@@ -261,17 +282,20 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
         dialog.setProperty("libraryReport", true);
         LibraryView view;
         view.exact_title = true;
-        const auto found = library_.List(initialQuery.toStdString(), "", "", "", view);
+        const auto found = library.List(initialQuery.toStdString(), "", "", "", view);
         if (const auto* error = std::get_if<Error>(&found))
         {
-            Report(*error);
-            return;
+            QMessageBox::warning(parent, Text(error->code), ErrorText(*error));
+            return {};
         }
         layout->addLayout(RelatedGames(dialog, initialQuery, std::get<Games>(found), id, openId), 4);
     }
     layout->addLayout(remote, 5);
+    MetadataCovers covers(library, info, sources, related);
+    layout->addWidget(&covers, 3);
     local->addWidget(new QLabel(Ui("本地资料", "Local data", "ローカル情報")));
     QComboBox field;
+    field.setObjectName("metadataField");
     for (const auto& name : MetadataFields())
     {
         field.addItem(labels.at(field.count()), Text(name));
@@ -284,12 +308,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     editor.setPlaceholderText(Ui("填写内容并锁定后，刷新将保留你的修改。",
                                  "Lock a field to keep your edits when refreshing.",
                                  "更新時に変更を保持するには項目をロックします。"));
-    auto* valueRow = new QHBoxLayout;
-    QLabel artwork;
-    artwork.setObjectName("metadataCover");
-    valueRow->addWidget(&artwork);
-    valueRow->addWidget(&editor, 1);
-    local->addLayout(valueRow, 2);
+    local->addWidget(&editor, 2);
     auto* actions = new QHBoxLayout;
     QPushButton save(Ui("保存并锁定", "Save and lock", "保存してロック")),
         unlock(Ui("解除锁定", "Unlock", "ロック解除"));
@@ -309,32 +328,32 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     compare->addWidget(&copy, 1);
     local->addLayout(compare);
     local->addWidget(&alternatives, 1);
-    QPushButton cover(Ui("下载并替换展示封面", "Download and replace cover", "表紙を取得して変更"));
-    local->addWidget(&cover);
     QPushButton priority(Ui("档案字段来源顺序…", "Profile source priority…", "情報源の優先順位…"));
     priority.setObjectName("sourcePriority");
     local->addWidget(&priority);
 
-    auto* top = new QHBoxLayout;
+    remote->addWidget(new QLabel(Ui("资料来源", "Metadata source", "情報の取得元")));
     QComboBox source;
     source.setObjectName("metadataSource");
+    source.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     const auto providers = MetadataSources();
     for (const auto& provider : providers)
     {
         source.addItem(SourceName(provider.key), provider.key);
     }
-    const auto sourceIndex = source.findData(initialSource);
+    const auto sourceIndex = related ? source.findData(*relatedSource) : -1;
     if (sourceIndex >= 0)
     {
         source.setCurrentIndex(sourceIndex);
     }
+    remote->addWidget(&source);
+    auto* top = new QHBoxLayout;
     QLineEdit query(initialQuery);
     query.setObjectName("metadataQuery");
     query.setToolTip(Ui("标题或别名。Bangumi 也支持作品链接或数字 ID。",
                         "Title or alias. Bangumi also accepts a subject link or ID.",
                         "タイトルまたは別名。Bangumi では作品リンクや ID も使えます。"));
     QPushButton search(Ui("联网搜索", "Search online", "オンライン検索"));
-    top->addWidget(&source);
     top->addWidget(&query, 1);
     top->addWidget(&search);
     remote->addLayout(top);
@@ -345,6 +364,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     QLineEdit external;
     external.setObjectName("metadataId");
     QPushButton fetch(Ui("预览条目", "Preview", "プレビュー"));
+    fetch.setObjectName("metadataFetch");
     row->addWidget(&external, 1);
     row->addWidget(&fetch);
     remote->addLayout(row);
@@ -372,8 +392,8 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     {
         button->setAutoDefault(false);
     }
-    connect(&query, &QLineEdit::returnPressed, &search, &QPushButton::click);
-    connect(&external, &QLineEdit::returnPressed, &fetch, &QPushButton::click);
+    QObject::connect(&query, &QLineEdit::returnPressed, &search, &QPushButton::click);
+    QObject::connect(&external, &QLineEdit::returnPressed, &fetch, &QPushButton::click);
     std::optional<Subject> candidate;
     const auto showField = [&]
     {
@@ -397,29 +417,18 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
                 if (key != "rating")
                 {
                     copy.addItem(SourceName(from), Text(value));
+                    copy.setItemData(copy.count() - 1, Text(from), Qt::UserRole + 1);
                 }
             }
         }
         copy.setCurrentIndex(-1);
         copy.setVisible(copy.count() > 0);
-        if (key == "cover" && artwork.pixmap().isNull())
-        {
-            // 本地展示封面与来源地址独立。离线时也可检查当前裁剪结果，不显示占位图。
-            const auto image = ReadCover(CoverPath(directory_, Text(id)));
-            if (!image.isNull())
-            {
-                const auto crop = CropCover(image, settings_.value("crop/" + Text(id)).toMap());
-                artwork.setPixmap(
-                    QPixmap::fromImage(crop).scaled(96, 128, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-            }
-        }
-        artwork.setVisible(key == "cover" && !artwork.pixmap().isNull());
-        cover.setVisible(key == "cover" && !current.value.empty());
     };
     const auto clearPreview = [&]
     {
         preview.clear();
         effective.clear();
+        covers.Reset();
         tabs.setCurrentIndex(0);
         tabs.setTabEnabled(1, false);
         candidate.reset();
@@ -430,6 +439,7 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
         matches.clear();
         clearPreview();
         const auto key = source.currentData().toString().toStdString();
+        source.setToolTip(source.currentText().toHtmlEscaped());
         single.setChecked(false);
         single.setVisible(!related && info.external_ids.contains(key));
         external.setPlaceholderText(
@@ -443,12 +453,13 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     {
         if (const auto* error = std::get_if<Error>(&result))
         {
-            Report(*error);
-            return;
+            QMessageBox::warning(&dialog, Text(error->code), ErrorText(*error));
+            return false;
         }
         info = std::get<Metadata>(std::move(result));
         showField();
         reset();
+        return true;
     };
     const auto busy = [&](bool wait)
     {
@@ -460,226 +471,226 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
         unlock.setEnabled(!wait && info.fields.contains(field.currentData().toString().toStdString()) &&
                           info.fields.at(field.currentData().toString().toStdString()).locked);
     };
-    connect(&field, &QComboBox::currentIndexChanged, &dialog,
-            [&]
-            {
-                showField();
-                if (single.isChecked())
-                {
-                    clearPreview();
-                }
-            });
-    connect(&single, &QCheckBox::toggled, &dialog,
-            [&](bool checked)
-            {
-                clearPreview();
-                bind.setText(checked ? Ui("确认刷新所选字段", "Update selected field", "選択項目を更新")
+    QObject::connect(&field, &QComboBox::currentIndexChanged, &dialog,
+                     [&]
+                     {
+                         showField();
+                         if (single.isChecked())
+                         {
+                             clearPreview();
+                         }
+                     });
+    QObject::connect(&single, &QCheckBox::toggled, &dialog,
+                     [&](bool checked)
+                     {
+                         clearPreview();
+                         bind.setText(
+                             checked ? Ui("确认刷新所选字段", "Update selected field", "選択項目を更新")
                                      : Ui("确认关联并更新资料", "Confirm link and update", "連携して更新"));
-            });
-    connect(&copy, &QComboBox::activated, &dialog,
-            [&]
-            {
-                // 只填充草稿，保留玩家确认、继续编辑或放弃的机会。
-                editor.setPlainText(copy.currentData().toString());
-                copy.setCurrentIndex(-1);
-                editor.setFocus();
-            });
-    connect(&source, &QComboBox::currentIndexChanged, &dialog, reset);
-    connect(&query, &QLineEdit::textEdited, &dialog, reset);
-    connect(&priority, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                if (EditOrder(dialog, library_, info))
-                {
-                    apply(library_.GetMetadata(id));
-                }
-            });
-    connect(&save, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                apply(library_.EditField(id, field.currentData().toString().toStdString(),
-                                         editor.toPlainText().toStdString(), info.revision));
-            });
-    connect(&unlock, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                apply(library_.EditField(id, field.currentData().toString().toStdString(), std::nullopt,
-                                         info.revision));
-            });
-    connect(&cover, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                busy(true);
-                RunAsync(dialog,
-                         ForVisibleGame(library_, info, requests.get_token(),
-                                        [url = info.fields.at("cover").value]
-                                        {
-                                            return FetchCover(url);
-                                        }),
-                         [&](const Result<std::string>& result)
+                     });
+    QObject::connect(&copy, &QComboBox::activated, &dialog,
+                     [&]
+                     {
+                         // 只填充草稿，保留玩家确认、继续编辑或放弃的机会。
+                         editor.setPlainText(copy.currentData().toString());
+                         if (field.currentData() == "cover")
                          {
-                             busy(false);
-                             if (const auto* error = std::get_if<Error>(&result))
-                             {
-                                 Report(*error);
-                                 return;
-                             }
-                             const auto current = library_.Show(id, info.revision);
-                             if (const auto* changed = std::get_if<Error>(&current))
-                             {
-                                 Report(*changed);
-                                 return;
-                             }
-                             if (!SaveCover(directory_, Text(id), DecodeCover(std::get<std::string>(result))))
-                             {
-                                 Report(
-                                     Error(9, "COVER_FAILED",
-                                           Ui("封面未保存，请检查图片格式和档案目录",
-                                              "Cover not saved. Check image format and profile folder.",
-                                              "保存できません。画像形式とフォルダーを確認してください。")));
-                                 return;
-                             }
-                             dialog.accept();
-                         });
-            });
-    connect(&search, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                reset();
-                busy(true);
-                preview.setPlainText(Ui("正在检索…", "Searching…", "検索中…"));
-                const auto site = source.currentData().toString().toStdString();
-                const auto input = query.text().trimmed().toStdString();
-                const auto term = query.isModified() ? input : TitleQuery(site, input);
-                RunAsync(dialog,
-                         ForVisibleGame(library_, info, requests.get_token(),
-                                        [language, site, term]
-                                        {
-                                            return SearchSubjects(site, term, language);
-                                        }),
-                         [&](const Result<Subjects>& result)
+                             covers.SelectSaved(copy.currentData(Qt::UserRole + 1).toString());
+                         }
+                         copy.setCurrentIndex(-1);
+                         editor.setFocus();
+                     });
+    QObject::connect(&source, &QComboBox::currentIndexChanged, &dialog,
+                     [&]
+                     {
+                         reset();
+                         if (!related && !external.text().isEmpty())
                          {
-                             busy(false);
-                             if (const auto* error = std::get_if<Error>(&result))
+                             covers.SelectSaved(source.currentData().toString());
+                         }
+                     });
+    QObject::connect(&query, &QLineEdit::textEdited, &dialog, reset);
+    QObject::connect(&priority, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         if (EditOrder(dialog, library, info))
+                         {
+                             apply(library.GetMetadata(id));
+                         }
+                     });
+    QObject::connect(&save, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         apply(library.EditField(id, field.currentData().toString().toStdString(),
+                                                 editor.toPlainText().toStdString(), info.revision));
+                     });
+    QObject::connect(&unlock, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         apply(library.EditField(id, field.currentData().toString().toStdString(),
+                                                 std::nullopt, info.revision));
+                     });
+    QObject::connect(
+        &search, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            reset();
+            busy(true);
+            preview.setPlainText(Ui("正在检索…", "Searching…", "検索中…"));
+            const auto site = source.currentData().toString().toStdString();
+            const auto input = query.text().trimmed().toStdString();
+            const auto term = query.isModified() ? input : TitleQuery(site, input);
+            RunAsync(dialog,
+                     ForVisibleGame(library, info, requests.get_token(),
+                                    [lookup = sources.search, site, term]
+                                    {
+                                        return lookup(site, term);
+                                    }),
+                     [&](const Result<Subjects>& result)
+                     {
+                         busy(false);
+                         if (const auto* error = std::get_if<Error>(&result))
+                         {
+                             preview.setPlainText(ErrorText(*error));
+                             return;
+                         }
+                         const auto localGame = anchor();
+                         const auto& hits = std::get<Subjects>(result);
+                         const bool namesakes =
+                             std::ranges::count_if(hits,
+                                                   [&](const Subject& item)
+                                                   {
+                                                       return CompareSubjects(localGame, item).title ==
+                                                              Evidence::Same;
+                                                   }) > 1;
+                         for (const auto& item : hits)
+                         {
+                             auto label = SourceName(item.source) + "  ·  " + SubjectLabel(item, language);
+                             const auto evidence = EvidenceText(CompareSubjects(localGame, item), namesakes);
+                             if (!evidence.isEmpty())
                              {
-                                 preview.setPlainText(ErrorText(*error));
-                                 return;
+                                 label += "\n" + evidence;
                              }
-                             const auto localGame = anchor();
-                             const auto& hits = std::get<Subjects>(result);
-                             const bool namesakes =
-                                 std::ranges::count_if(hits,
-                                                       [&](const Subject& item)
-                                                       {
-                                                           return CompareSubjects(localGame, item).title ==
-                                                                  Evidence::Same;
-                                                       }) > 1;
-                             for (const auto& item : hits)
+                             auto* hit = new QListWidgetItem(label, &matches);
+                             hit->setToolTip(label.toHtmlEscaped());
+                             hit->setData(Qt::UserRole, Text(item.external_id));
+                             hit->setData(Qt::UserRole + 1, SubjectField(item, "cover"));
+                         }
+                         preview.setPlainText(matches.count()
+                                                  ? Ui("选择候选后点击「预览条目」。",
+                                                       "Choose a result and click Preview.",
+                                                       "候補を選んでプレビューしてください。")
+                                                  : Ui("没有匹配的条目", "No matches", "該当なし"));
+                     });
+        });
+    QObject::connect(&matches, &QListWidget::currentItemChanged, &dialog,
+                     [&](QListWidgetItem* item)
+                     {
+                         if (item)
+                         {
+                             external.setText(item->data(Qt::UserRole).toString());
+                             const auto url = item->data(Qt::UserRole + 1).toString();
+                             if (!url.isEmpty() && (!single.isChecked() || field.currentData() == "cover"))
                              {
-                                 auto label =
-                                     SourceName(item.source) + "  ·  " + SubjectLabel(item, language);
-                                 const auto evidence =
-                                     EvidenceText(CompareSubjects(localGame, item), namesakes);
-                                 if (!evidence.isEmpty())
-                                 {
-                                     label += "\n" + evidence;
-                                 }
-                                 auto* hit = new QListWidgetItem(label, &matches);
-                                 hit->setToolTip(label.toHtmlEscaped());
-                                 hit->setData(Qt::UserRole, Text(item.external_id));
+                                 covers.Preview(source.currentText() + " · " + external.text(), url, false);
                              }
-                             preview.setPlainText(matches.count()
-                                                      ? Ui("选择候选后点击「预览条目」。",
-                                                           "Choose a result and click Preview.",
-                                                           "候補を選んでプレビューしてください。")
-                                                      : Ui("没有匹配的条目", "No matches", "該当なし"));
-                         });
-            });
-    connect(&matches, &QListWidget::currentItemChanged, &dialog,
-            [&](QListWidgetItem* item)
-            {
-                if (item)
-                {
-                    external.setText(item->data(Qt::UserRole).toString());
-                }
-            });
-    connect(&external, &QLineEdit::textChanged, &dialog, clearPreview);
-    connect(&fetch, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                clearPreview();
-                busy(true);
-                preview.setPlainText(Ui("正在读取…", "Loading…", "読み込み中…"));
-                const auto selected =
-                    single.isChecked() ? field.currentData().toString().toStdString() : std::string();
-                RunAsync(
-                    dialog,
-                    ForVisibleGame(library_, info, requests.get_token(),
-                                   [language, selected, site = source.currentData().toString().toStdString(),
-                                    key = external.text().trimmed().toStdString()]
-                                   {
-                                       return selected.empty()
-                                                  ? FetchSubject(site, key, language)
-                                                  : FetchSubjectField(site, key, selected, language);
-                                   }),
-                    [&](const Result<Subject>& result)
-                    {
-                        busy(false);
-                        if (const auto* error = std::get_if<Error>(&result))
-                        {
-                            preview.setPlainText(ErrorText(*error));
-                            return;
-                        }
-                        const auto& detail = std::get<Subject>(result);
-                        external.setText(Text(detail.external_id));
-                        QStringList lines;
-                        lines << SourceName(detail.source) + "  ·  " + Text(detail.external_id);
-                        const auto evidence = EvidenceText(CompareSubjects(anchor(), detail), false);
-                        if (!evidence.isEmpty())
-                        {
-                            lines << evidence;
-                        }
-                        for (int i = 0; i < field.count(); ++i)
-                        {
-                            const auto name = field.itemData(i).toString().toStdString();
-                            if (detail.fields.contains(name))
-                            {
-                                lines << "" << field.itemText(i)
-                                      << SourceValue(name, detail.source, detail.fields.at(name));
-                            }
-                        }
-                        if (related)
-                        {
-                            preview.setPlainText(lines.join("\n"));
-                            return;
-                        }
-                        const auto existing = info.external_ids.find(detail.source);
-                        if (existing != info.external_ids.end() && existing->second != detail.external_id)
-                        {
-                            lines.prepend(QString(Ui("已关联同站条目 %1，不能直接改绑。",
-                                                     "Already linked to %1 on this site. Cannot relink.",
-                                                     "このサイトの %1 と連携済みです。変更できません。"))
-                                              .arg(Text(existing->second)));
-                            preview.setPlainText(lines.join("\n"));
-                            return;
-                        }
-                        preview.setPlainText(lines.join("\n"));
-                        candidate = detail;
-                        const auto merged =
-                            MergeMetadata(info, ReadSourceOrder(library_.File()), Subjects(1, detail));
-                        effective.setPlainText(MetadataPreview(merged));
-                        tabs.setTabEnabled(1, true);
-                        bind.setEnabled(true);
-                    });
-            });
-    connect(&bind, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                if (candidate)
-                {
-                    apply(library_.ApplySubject(id, *candidate, info.revision, true));
-                }
-            });
+                         }
+                     });
+    QObject::connect(&external, &QLineEdit::textChanged, &dialog, clearPreview);
+    QObject::connect(
+        &fetch, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            clearPreview();
+            busy(true);
+            preview.setPlainText(Ui("正在读取…", "Loading…", "読み込み中…"));
+            const auto selected =
+                single.isChecked() ? field.currentData().toString().toStdString() : std::string();
+            RunAsync(dialog,
+                     ForVisibleGame(library, info, requests.get_token(),
+                                    [lookup = sources.fetch, language, selected,
+                                     site = source.currentData().toString().toStdString(),
+                                     key = external.text().trimmed().toStdString()]
+                                    {
+                                        return selected.empty()
+                                                   ? lookup(site, key)
+                                                   : FetchSubjectField(site, key, selected, language);
+                                    }),
+                     [&, selected](const Result<Subject>& result)
+                     {
+                         busy(false);
+                         if (const auto* error = std::get_if<Error>(&result))
+                         {
+                             preview.setPlainText(ErrorText(*error));
+                             return;
+                         }
+                         const auto& detail = std::get<Subject>(result);
+                         external.setText(Text(detail.external_id));
+                         QStringList lines;
+                         lines << SourceName(detail.source) + "  ·  " + Text(detail.external_id);
+                         const auto evidence = EvidenceText(CompareSubjects(anchor(), detail), false);
+                         if (!evidence.isEmpty())
+                         {
+                             lines << evidence;
+                         }
+                         for (int i = 0; i < field.count(); ++i)
+                         {
+                             const auto name = field.itemData(i).toString().toStdString();
+                             if (detail.fields.contains(name))
+                             {
+                                 lines << "" << field.itemText(i)
+                                       << SourceValue(name, detail.source, detail.fields.at(name));
+                             }
+                         }
+                         const auto existing = info.external_ids.find(detail.source);
+                         const bool conflict = !related && existing != info.external_ids.end() &&
+                                               existing->second != detail.external_id;
+                         if (selected.empty() || selected == "cover")
+                         {
+                             auto url = SubjectField(detail, "cover");
+                             const auto* hit = matches.currentItem();
+                             if (url.isEmpty() && hit && hit->data(Qt::UserRole) == external.text())
+                             {
+                                 url = hit->data(Qt::UserRole + 1).toString();
+                             }
+                             covers.Preview(lines.front(), url, !related && !conflict);
+                         }
+                         if (related)
+                         {
+                             preview.setPlainText(lines.join("\n"));
+                             return;
+                         }
+                         if (conflict)
+                         {
+                             lines.prepend(QString(Ui("已关联同站条目 %1，不能直接改绑。",
+                                                      "Already linked to %1 on this site. Cannot relink.",
+                                                      "このサイトの %1 と連携済みです。変更できません。"))
+                                               .arg(Text(existing->second)));
+                             preview.setPlainText(lines.join("\n"));
+                             return;
+                         }
+                         preview.setPlainText(lines.join("\n"));
+                         candidate = detail;
+                         const auto merged =
+                             MergeMetadata(info, ReadSourceOrder(library.File()), Subjects(1, detail));
+                         effective.setPlainText(MetadataPreview(merged));
+                         tabs.setTabEnabled(1, true);
+                         bind.setEnabled(true);
+                     });
+        });
+    QObject::connect(&bind, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         if (candidate)
+                         {
+                             const auto site = Text(candidate->source);
+                             const bool hasCover = candidate->fields.contains("cover");
+                             if (apply(library.ApplySubject(id, *candidate, info.revision, true)) && hasCover)
+                             {
+                                 covers.SelectSaved(site);
+                             }
+                         }
+                     });
     if (!related)
     {
         showField();
@@ -687,12 +698,5 @@ void LibraryWindow::ShowMetadata(const QString& initialQuery, const QString& ini
     reset();
     dialog.exec();
     requests.request_stop();
-    if (!openId.empty() && std::holds_alternative<Game>(library_.Show(openId)))
-    {
-        collection_.clear();
-        ClearFilters();
-        Refresh(openId);
-        return;
-    }
-    Refresh(id);
+    return openId;
 }

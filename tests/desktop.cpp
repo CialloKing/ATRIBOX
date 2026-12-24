@@ -12,6 +12,7 @@
 #include "import.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
+#include "metadata.hpp"
 #include "save_rules.hpp"
 #include "subject.hpp"
 #include "theme.hpp"
@@ -814,6 +815,100 @@ bool CheckBatch(const QString& directory)
            std::get<Metadata>(library.GetMetadata(items[1].game)).fields.contains("description");
 }
 
+std::string PreviewPng(const QSize& size, Qt::GlobalColor color)
+{
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(color);
+    QBuffer bytes;
+    bytes.open(QIODevice::WriteOnly);
+    image.save(&bytes, "PNG");
+    return bytes.data().toStdString();
+}
+
+bool CheckMetadataCovers(const QString& directory)
+{
+    using namespace atri;
+    const Library library(FilePath(directory + "/atri.db"));
+    const auto game = std::get<Game>(library.Add("星空"));
+    Subject first("bangumi", "1"), second("vndb", "v42");
+    first.fields["cover"] = "red";
+    second.fields["cover"] = "green";
+    auto info = std::get<Metadata>(library.ApplySubjects(game.id, {first, second}, game.revision, true));
+    info = std::get<Metadata>(library.EditField(game.id, "cover", "red", info.revision));
+    const auto id = QString::fromStdString(game.id);
+    if (!SaveCover(directory, id, DecodeCover(PreviewPng(QSize(90, 120), Qt::blue))))
+    {
+        return false;
+    }
+    MetadataRequests sources;
+    sources.fetch = [](const auto& site, const auto& key)
+    {
+        Subject detail(site, key);
+        detail.fields["cover"] = "new";
+        return detail;
+    };
+    auto calls = std::make_shared<std::atomic<int>>(0);
+    sources.cover = [calls](const std::string& url)
+    {
+        ++*calls;
+        return PreviewPng(url == "new" ? QSize(160, 90) : QSize(90, 120),
+                          url == "green" ? Qt::green : Qt::red);
+    };
+    int step = 0;
+    QTimer check;
+    QObject::connect(
+        &check, &QTimer::timeout,
+        [&]
+        {
+            auto* dialog = QApplication::activeModalWidget();
+            auto* use = dialog->findChild<QPushButton*>("useMetadataCover");
+            const auto image = dialog->findChild<QLabel*>("metadataCoverPreview")->pixmap().toImage();
+            const auto local = dialog->findChild<QLabel*>("metadataCover")->pixmap().toImage();
+            if (!step && !use->isEnabled() && !calls->load() && local.pixelColor(0, 0) == Qt::blue)
+            {
+                ++step;
+                auto* site = dialog->findChild<QComboBox*>("metadataSource");
+                site->setCurrentIndex(site->findData("vndb"));
+            }
+            else if (step == 1 && use->isEnabled() && image.pixelColor(0, 0) == Qt::green &&
+                     local.pixelColor(0, 0) == Qt::blue)
+            {
+                ++step;
+                auto* field = dialog->findChild<QComboBox*>("metadataField");
+                field->setCurrentIndex(field->findData("cover"));
+                auto* copy = dialog->findChild<QComboBox*>("metadataCopy");
+                copy->setCurrentIndex(copy->findData("red"));
+                copy->activated(copy->currentIndex());
+            }
+            else if (step == 2 && use->isEnabled() && image.pixelColor(0, 0) == Qt::red)
+            {
+                // 重新选取已预览的绿图并保存，随后查看新条目，关闭时不采用新图。
+                ++step;
+                auto* choices = dialog->findChild<QComboBox*>("metadataCoverSource");
+                choices->setCurrentIndex(choices->findData("vndb"));
+                use->click();
+                dialog->findChild<QPushButton*>("metadataFetch")->click();
+            }
+            else if (step == 3 && use->isEnabled() && image.size() == QSize(160, 90) &&
+                     local.pixelColor(0, 0) == Qt::green)
+            {
+                ++step;
+                dialog->close();
+            }
+        });
+    check.start(10);
+    QTimer::singleShot(3500, &check,
+                       []
+                       {
+                           QApplication::activeModalWidget()->close();
+                       });
+    ReviewMetadata(nullptr, library, info, "星空", sources);
+    const auto after = std::get<Metadata>(library.GetMetadata(game.id));
+    return step == 4 && *calls == 3 && after.revision == info.revision && after.fields.at("cover").locked &&
+           after.fields.at("cover").value == "red" &&
+           Cover(directory, id).toImage().pixelColor(0, 0) == Qt::green;
+}
+
 bool CheckImport(const QString& directory)
 {
     const auto folder = directory + "/Starry Sky";
@@ -870,12 +965,7 @@ bool CheckImport(const QString& directory)
     };
     sources.cover = [](const std::string& id)
     {
-        QImage image(id == "1" ? QSize(120, 60) : QSize(60, 120), QImage::Format_RGB32);
-        image.fill(Qt::red);
-        QBuffer bytes;
-        bytes.open(QIODevice::WriteOnly);
-        image.save(&bytes, "PNG");
-        return bytes.data().toStdString();
+        return PreviewPng(id == "1" ? QSize(120, 60) : QSize(60, 120), Qt::red);
     };
     int step = -1;
     QTimer check;
@@ -1071,6 +1161,10 @@ int main(int argc, char** argv)
     if (!CheckCoverGrid(profile.path()))
     {
         return 38;
+    }
+    if (!CheckMetadataCovers(profile.path() + "/metadata"))
+    {
+        return 40;
     }
     if (!CheckBatch(profile.path()) || !CheckImport(profile.path()) || !CheckScan(profile.path()))
     {
