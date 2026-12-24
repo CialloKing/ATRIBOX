@@ -1,5 +1,6 @@
 #include "application/backups.hpp"
 #include "application/save_internal.hpp"
+#include "core/formats.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -282,7 +283,7 @@ Result<DatabaseBackups::Json> DatabaseBackups::Restore(const std::string& id, co
                    auto result = *item;
                    result["directory"] = Utf8(target);
                    result["preview"] = preview;
-                   result["schema_version"] = DatabaseSchemaId();
+                   result["schema_version"] = database_schema_version;
                    if (preview)
                    {
                        VerifyCopy(source, result);

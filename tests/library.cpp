@@ -1082,17 +1082,21 @@ void CheckDatabaseRecovery(const fs::path& root)
                 !fs::exists(root / "bad"),
             "damaged backup published");
 
-    // 保持文件头标识不变，模拟开发中漏掉业务字段的档案。
-    const auto mismatch = target / "atri.db";
-    Database(mismatch, Access::Write).Execute("ALTER TABLE privacy DROP COLUMN generation");
-    const auto before = HashFile(mismatch);
-    Require(automation::Diagnose(Library(mismatch), "", false, "").at("database") == "unsupported",
-            "failed to diagnose incompatible library");
-    Require(std::get<Error>(Library(mismatch).List()).code == "UNSUPPORTED_SCHEMA" &&
-                std::get<Error>(Library(mismatch).Add("禁止写入")).code == "UNSUPPORTED_SCHEMA" &&
-                std::get<Error>(DatabaseBackups(mismatch).Create()).code == "UNSUPPORTED_SCHEMA" &&
-                HashFile(mismatch) == before,
-            "incompatible schema accepted or modified");
+    // 分别验证版本不符和版本相同但缺少字段，两种情况都不能改动原库。
+    const auto reject = [](const fs::path& mismatch, const char* sql)
+    {
+        Database(mismatch, Access::Create).Execute(sql);
+        const auto before = HashFile(mismatch);
+        Require(automation::Diagnose(Library(mismatch), "", false, "").at("database") == "unsupported",
+                "failed to diagnose incompatible library");
+        Require(std::get<Error>(Library(mismatch).List()).code == "UNSUPPORTED_SCHEMA" &&
+                    std::get<Error>(Library(mismatch).Add("禁止写入")).code == "UNSUPPORTED_SCHEMA" &&
+                    std::get<Error>(DatabaseBackups(mismatch).Create()).code == "UNSUPPORTED_SCHEMA" &&
+                    HashFile(mismatch) == before,
+                "incompatible schema accepted or modified");
+    };
+    reject(root / "wrong-version" / "atri.db", "PRAGMA user_version=0");
+    reject(target / "atri.db", "ALTER TABLE privacy DROP COLUMN generation");
 }
 
 void CheckSleep(const fs::path& root)

@@ -101,4 +101,4 @@ Windows、Linux 和 macOS 均提供 `game_launch`。Linux 和 macOS 只接受 di
 
 资源返回 application/json。列表资源取授权后前 50 项，后续使用对应工具并传入 `meta.next_cursor`。资源读取时再次检查权限，越权和不存在统一返回不可用。暂不提供订阅推送，可用 `events_list` 轮询授权事件。
 
-数据库副本包含整个档案。MCP 不提供 database 工具或备份资源，凭据也不能授予该权限。库结构无法匹配时返回 `UNSUPPORTED_SCHEMA` 并保留原件，由档案所有者用匹配的程序或在新档案中恢复。助手不能替换或删除原库。
+数据库副本包含整个档案。MCP 不提供 database 工具或备份资源，凭据也不能授予该权限。数据库格式版本或结构不匹配时返回 `UNSUPPORTED_SCHEMA` 并保留原件，由档案所有者用匹配的程序或在新档案中恢复。助手不能替换或删除原库。

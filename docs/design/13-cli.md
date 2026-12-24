@@ -274,7 +274,7 @@ Windows 下，可用 `remote configure --name home --trigger retry --yes` 允许
 
 两种模式都需要用 `daemon start` 开启 Windows 常驻后台。`daemon stop --yes` 停止接收新任务，已开始的单次传输可能继续到结束。随游戏启动的临时后台只记录待办。后台逐项处理，长传输可能延后其他目标。重试按最新本机记录与目标批次重新计算范围。明确指定远端作品、私密同步、助手审批及未绑定版本不在自动重试范围内。切回 `--trigger normal` 可关闭。队列遇到不可重试错误或授权变更后需核对原因，手动同步成功后后续变更才会自动传输。
 
-`version` 的 `database_schema_version` 和 `doctor run`、`database restore` 的 `data.schema_version` 都表示程序支持的数据库格式版本，当前为 1。响应外层的 `schema_version` 表示 CLI JSON 协议版本。开库和恢复仍核对完整结构摘要，结构不符时返回 `UNSUPPORTED_SCHEMA` 并保留原件。详见[开发期数据库](03-database.md#开发期数据库)。
+`version` 的 `database_schema_version` 和 `doctor run`、`database restore` 的 `data.schema_version` 都表示程序支持的数据库格式版本，当前为 1。响应外层的 `schema_version` 表示 CLI JSON 协议版本。开库和恢复同时核对格式版本和完整结构摘要，任一不符时返回 `UNSUPPORTED_SCHEMA` 并保留原件。详见[开发期数据库](03-database.md#开发期数据库)。
 
 ## 输出约定
 

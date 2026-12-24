@@ -40,11 +40,9 @@ erDiagram
 
 每个进程首次需要结构标识时，用这份脚本建立内存参照库。按类型和名称排序，取主库 `sqlite_schema` 中表、显式索引、视图和触发器的类型、名称、所属表和定义，计算 BLAKE3 摘要。表中数据、SQLite 内部对象和临时视图不参与。定义以 SQLite 保存的 SQL 文本为准，单纯调整定义内部的排版也可能改变标识。
 
-数据库格式版本为 1。新建档案在建表事务内写入 `PRAGMA user_version=1`。已有档案沿用原文件头，开库时仍只用 `user_version` 辅助识别空库。
+新建档案在建表事务内写入 `PRAGMA user_version=1`。开发期同一格式版本可能对应不同结构，开库、备份和恢复均要求格式版本为 1 且完整结构摘要一致。任一不符时返回 `UNSUPPORTED_SCHEMA`，保留原件。可用 `--data-dir` 选择新档案。
 
-开发期同一格式版本可能对应不同结构。开库、备份和恢复均比较完整结构摘要。结构不符时返回 `UNSUPPORTED_SCHEMA`，保留原件并使用匹配的程序，或用 `--data-dir` 选择新档案。
-
-验收沿用 `library.lifecycle`，用临时库验证创建、写入和当前备份恢复，再模拟文件头相同但缺少字段，确认拒绝操作且原文件保持不变。日常开发无需构建历代程序。
+验收沿用 `library.lifecycle`，用临时库验证创建、写入和当前备份恢复，再分别模拟格式版本不符和同版缺少字段，确认拒绝操作且原文件保持不变。日常开发无需构建历代程序。
 
 ## 随业务增加的表
 
@@ -52,7 +50,7 @@ erDiagram
 |---|---|---|
 | 启动 | installations.default_preset、last_preset 和 launch_presets | 同一安装实例内方案名唯一。定义包含本机参数和环境，仅保存在档案及其数据库备份中。恢复副本时清除本机信任和交接等待，恢复内置默认方案 |
 | P2 | external_ids、metadata_fields、steam_apps | 同一来源的外部 ID 不能静默改绑。锁定字段不能刷新覆盖。移除安装实例时解除对应的 Steam 关联 |
-| P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, pauses, state, deleted_by, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。pauses 按原始有效毫秒记录暂停位置及长度。修订前保存旧值。已删除会话的 deleted_by 为 NULL 时仅本机移除，UUID 为确认同步删除的设备，空字符串保留早期远端未记录来源的删除 |
+| P3 | tracked_programs、sessions(id, edition_id, device_id, started_at, checked_at, elapsed_ms, pauses, state, deleted_by, revision, tick_ms, processes)、session_edits | 同设备每个版本只有一条运行中会话。pauses 按原始有效毫秒记录暂停位置及长度。修订前保存旧值。已删除会话的 deleted_by 为 NULL 时仅本机移除，UUID 为确认同步删除的设备 |
 | P4 | rule_catalog、save_rules、snapshots、save_heads、restore_journal | 规则绑定安装实例，自动备份按运行事件去重。快照清单记录版本、逻辑父快照和条目，恢复日志记录前后快照与每步进度 |
 | P5 | remotes、sync_bindings、snapshot_sync(snapshot_id, remote_id) | 首次同步后保存仓库身份和版本映射。会话保留原始设备 ID，外来设备不注册成本机设备。每个快照按目标记录最后确认的状态和 UTC 时间，本机删除快照或解除目标时相应记录随之删除 |
 | P5 | snapshot_removals(id, edition_id, parent_id, revision, deleted_by) | 独立保留已移除 ID 和父链。deleted_by 为空只阻止本机重新导入，设备 UUID 表示可随快照同步的删除。受本机引用保护的副本可以保留，snapshot_sync 区分 present、expired 和 deleted |
@@ -69,9 +67,9 @@ erDiagram
 
 每个连接开启外键与有限忙等待。本地 WAL 允许并发读，改动使用短写事务。读取一条记录和附属项时保持一致视图。写入先取得写锁再核对修订，受影响行为零时区分目标不存在和修订过期。网络、大文件和用户确认放在事务外。
 
-先检查 `application_id` 和实际结构，再开启 WAL。空库在事务内建表，取得写锁后再检查一次，失败回滚。拒绝接管其他应用的数据库。
+先检查 `application_id`、`user_version` 和实际结构，再开启 WAL。空库在事务内建表，取得写锁后再检查一次，失败回滚。拒绝接管其他应用的数据库。
 
-已有档案在打开写连接时按 UTC 日期检查每日和每周备份。SQLite Online Backup 复制包含已提交 WAL 的一致视图，校验后按组保留。升级前另存一份。恢复先核对摘要、应用标识、结构、完整性和外键，再发布到新目录。外部文件和授权处理见[异常恢复](16-error-recovery.md)。
+已有档案在打开写连接时按 UTC 日期检查每日和每周备份。SQLite Online Backup 复制包含已提交 WAL 的一致视图，校验后按组保留。升级前另存一份。恢复先核对摘要、应用标识、格式版本、结构、完整性和外键，再发布到新目录。外部文件和授权处理见[异常恢复](16-error-recovery.md)。
 
 ## 便携档案换机
 

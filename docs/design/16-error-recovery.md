@@ -2,11 +2,11 @@
 
 ## 数据库
 
-启动先验证应用标识和实际 SQLite 结构。遇到错误，保留原库及相关日志。用 [database list](13-cli.md#数据库备份与恢复) 查看备份，即使原库丢失或损坏也能恢复。能正常读取的作品可以用 game list --json 导出。Git 只有最小身份与记录和存档，不能重建全部个人资料。
+启动先验证应用标识、数据库格式版本和实际 SQLite 结构。遇到错误，保留原库及相关日志。用 [database list](13-cli.md#数据库备份与恢复) 查看备份，即使原库丢失或损坏也能恢复。能正常读取的作品可以用 game list --json 导出。Git 只有最小身份与记录和存档，不能重建全部个人资料。
 
-已有档案首次打开写连接时按 UTC 日和周一开始的周检查备份。SQLite Online Backup 读取包含已提交 WAL 的一致视图，副本通过应用标识、当前结构摘要、完整性和外键检查后才发布到 `atri.db.backups`。日、周、升级前分别保留 7、4、3 份。自动备份失败不打断计时，下次写入重试。重要操作前请手动备份并核实返回结果。备份未加密，文件名中的 BLAKE3 摘要用于检查损坏，只使用自己可信的副本。
+已有档案首次打开写连接时按 UTC 日和周一开始的周检查备份。SQLite Online Backup 读取包含已提交 WAL 的一致视图，副本通过应用标识、格式版本、结构摘要、完整性和外键检查后才发布到 `atri.db.backups`。日、周、升级前分别保留 7、4、3 份。自动备份失败不打断计时，下次写入重试。重要操作前请手动备份并核实返回结果。备份未加密，文件名中的 BLAKE3 摘要用于检查损坏，只使用自己可信的副本。
 
-恢复只接受[当前数据库结构](03-database.md)，只写同卷暂存后发布的新档案。恢复时从原目录另行复制仍存在的封面、截图和校验通过的快照对象。数据库副本不包含这些文件、密钥、桌面偏好、游戏本体或实际存档，另行离线保存整个档案和恢复密钥。恢复不会触碰游戏目录。若有未完成的存档恢复，先核实现状再处理。
+恢复只接受[当前数据库格式和结构](03-database.md)，只写同卷暂存后发布的新档案。恢复时从原目录另行复制仍存在的封面、截图和校验通过的快照对象。数据库副本不包含这些文件、密钥、桌面偏好、游戏本体或实际存档，另行离线保存整个档案和恢复密钥。恢复不会触碰游戏目录。若有未完成的存档恢复，先核实现状再处理。
 
 隐私状态和口令回到备份时点，可能重新显示后来隐藏的作品。旧助手凭据、待批计划、隐私同步权限和传输重试失效。中断会话按计时点收尾，未结束的任务取消。确认资料和隐私设置后再使用新档案，不要同时用两份档案管理同一安装实例。为保护损坏的原库，整库维护不向原库写入审计或幂等回执。
 
@@ -27,7 +27,7 @@
 
 `doctor run --json` 默认只读，报告 application_id、当前程序支持的数据库格式版本 schema_version、SQLite 运行库版本、PATH 中能否找到 Git，以及检查的安装实例和存档对象数。本机所有者还能核对 device_id。只有配置了 Git 目标才把缺少 Git 列为问题。检查不运行游戏或 Git，显式指定 --remote 时才会访问同步目标。
 
-每个问题包含 code、object_id、retryable、suggestion 和 repair_preview。按 repair_preview.operation 和 impact 核对操作及影响。诊断不会执行建议、迁移或重建数据库。空档案返回 absent。损坏、结构不匹配和其他应用的库分别返回 INVALID_DATABASE、UNSUPPORTED_SCHEMA 和 FOREIGN_DATABASE，退出码 11，诊断保留在 error.details 中。数据库权限不足返回 DATABASE_ACCESS_DENIED，退出码 5。
+每个问题包含 code、object_id、retryable、suggestion 和 repair_preview。按 repair_preview.operation 和 impact 核对操作及影响。诊断不会执行建议、迁移或重建数据库。空档案返回 absent。库损坏时返回 INVALID_DATABASE，格式版本或结构不匹配时返回 UNSUPPORTED_SCHEMA，属于其他应用时返回 FOREIGN_DATABASE。三者的退出码均为 11，诊断保留在 error.details 中。数据库权限不足返回 DATABASE_ACCESS_DENIED，退出码 5。
 
 安装问题带作品、版本及安装实例 ID。EXECUTABLE_NOT_FOUND 时先检查磁盘，确认移动后预览 game.relocate。EXECUTABLE_ACCESS_DENIED 时核对读取和执行权限，EXECUTABLE_UNAVAILABLE 时检查占用或磁盘状态。均不改写原路径。默认执行 SQLite 快速检查，--full 执行完整检查并核对存档内容摘要。
 

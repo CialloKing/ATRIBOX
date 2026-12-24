@@ -2,7 +2,6 @@
 #include "application/tasks.hpp"
 #include "core/formats.hpp"
 #include "core/path.hpp"
-#include "database/database.hpp"
 #include "platform/remote.hpp"
 #include "runtime.hpp"
 
@@ -33,7 +32,7 @@ Json VersionInfo()
 {
     Json info;
     info["version"] = ATRIBOX_VERSION;
-    info["database_schema_version"] = DatabaseSchemaId();
+    info["database_schema_version"] = database_schema_version;
     info["sync_protocol_version"] = sync_protocol_version;
     info["snapshot_schema_version"] = snapshot_schema_version;
     info["cli_schema_version"] = cli_schema_version;

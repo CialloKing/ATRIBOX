@@ -1,6 +1,7 @@
 #include "application/automation.hpp"
 #include "application/save_internal.hpp"
 #include "application/sync_internal.hpp"
+#include "core/formats.hpp"
 #include "platform/git.hpp"
 #include "sync/snapshots.hpp"
 
@@ -189,7 +190,7 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
     storage::CheckLocalDatabase(file);
     Json report;
     report["database"] = "absent";
-    report["schema_version"] = DatabaseSchemaId();
+    report["schema_version"] = database_schema_version;
     report["read_only"] = true;
     report["full"] = full;
     report["issues"] = Json::array();

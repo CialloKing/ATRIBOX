@@ -72,12 +72,16 @@ void ValidateSession(const Json& record)
     {
         const auto& state = version.at("state");
         const auto& duration = version.at("elapsed_ms");
-        const bool source = version.contains("deleted_by");
-        Require(version.size() == (source ? 3 : 2) &&
-                (!source || (state == "deleted" && Identifier(version.at("deleted_by")))) &&
-                (state == "completed" || state == "interrupted" ||
-                 (state == "deleted" && &version == &versions.back())) &&
-                duration.is_number_integer() && duration.get<std::int64_t>() >= 0);
+        Require(duration.is_number_integer() && duration.get<std::int64_t>() >= 0);
+        if (state == "deleted")
+        {
+            Require(version.size() == 3 && &version == &versions.back() &&
+                    Identifier(version.at("deleted_by")));
+        }
+        else
+        {
+            Require(version.size() == 2 && (state == "completed" || state == "interrupted"));
+        }
     }
     if (record.contains("pauses"))
     {
@@ -355,8 +359,7 @@ void MergeSessions(Records& into, const Records& from, Records* changes)
         {
             throw Error(7, "SESSION_CONFLICT", "同一会话存在不兼容的修订，保留双方记录");
         }
-        if (b.size() > a.size() ||
-            (sameDelete && b.back().value("deleted_by", "") > a.back().value("deleted_by", "")))
+        if (b.size() > a.size() || (sameDelete && b.back().at("deleted_by") > a.back().at("deleted_by")))
         {
             old = row;
             if (changes)
@@ -395,7 +398,7 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records, 
         }
         auto save = db.Prepare(R"sql(
             INSERT INTO sessions(id,edition_id,device_id,started_at,checked_at,revision,state,elapsed_ms,deleted_by,source_remote,pauses)
-            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,CASE WHEN ?7='deleted' THEN ?9 END,?10,?11)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
             ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, state=excluded.state,
                 elapsed_ms=excluded.elapsed_ms, deleted_by=excluded.deleted_by, source_remote=excluded.source_remote
             WHERE sessions.edition_id=excluded.edition_id AND (
@@ -410,7 +413,10 @@ void SaveSessions(Database& db, const Mapping& mapping, const Records& records, 
         save.Bind(6, row.at("revision").get<std::int64_t>());
         save.Bind(7, last.at("state").get<std::string>());
         save.Bind(8, last.at("elapsed_ms").get<std::int64_t>());
-        save.Bind(9, last.value("deleted_by", ""));
+        if (last.at("state") == "deleted")
+        {
+            save.Bind(9, last.at("deleted_by").get<std::string>());
+        }
         save.Bind(10, source);
         save.Bind(11, row.contains("pauses") ? row.at("pauses").dump() : "[]");
         const auto before = db.Changes();

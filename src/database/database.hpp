@@ -11,7 +11,6 @@
 
 namespace atri
 {
-ATRIBOX_API int DatabaseSchemaId();
 ATRIBOX_API std::string NewId();
 
 enum class Access

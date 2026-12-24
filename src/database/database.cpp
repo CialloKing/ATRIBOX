@@ -151,7 +151,7 @@ CREATE TABLE sessions (
     elapsed_ms INTEGER NOT NULL DEFAULT 0 CHECK(elapsed_ms >= 0),
     pauses TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(pauses) AND json_type(pauses)='array'),
     state TEXT NOT NULL DEFAULT 'running' CHECK(state IN ('running','completed','interrupted','deleted')),
-    deleted_by TEXT CHECK(deleted_by IS NULL OR state='deleted'),
+    deleted_by TEXT CHECK(deleted_by IS NULL OR (state='deleted' AND length(deleted_by)=36)),
     source_remote TEXT NOT NULL DEFAULT '',
     revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
     tick_ms INTEGER NOT NULL DEFAULT 0,
@@ -499,11 +499,6 @@ const std::string& CurrentSchemaDigest()
 }
 } // namespace
 
-int DatabaseSchemaId()
-{
-    return database_schema_version;
-}
-
 std::string NewId()
 {
     std::array<unsigned char, 16> bytes;
@@ -636,10 +631,10 @@ bool Database::CheckIdentity()
     {
         throw Error(11, "FOREIGN_DATABASE", "此数据库不属于 ATRIBOX");
     }
-    // 开发期同一格式版本可对应不同结构，旧档案也可能未写入 user_version。
-    if (SchemaDigest(db_.get()) != CurrentSchemaDigest())
+    // 开发期同一格式版本可能对应不同结构，版本相同仍需核对完整定义。
+    if (info.Number(1) != database_schema_version || SchemaDigest(db_.get()) != CurrentSchemaDigest())
     {
-        throw Error(11, "UNSUPPORTED_SCHEMA", "数据库结构不匹配，请保留原库并使用匹配的程序或新档案");
+        throw Error(11, "UNSUPPORTED_SCHEMA", "数据库格式或结构不匹配，请保留原库并使用新档案");
     }
     // 同步只在会话和快照中保留远端设备 ID。不能在身份不明确时任选一台设备的路径。
     if (!Prepare("SELECT 1 WHERE (SELECT count(*) FROM current_device)=1").Step())
