@@ -8,6 +8,8 @@
 
 使用 `https://github.com/所有者/仓库.git` 时，在本机运行 `gh auth login --hostname github.com` 登录。ATRIBOX 优先让 Git 通过 PATH 中的 GitHub CLI 取得凭据，适用于首次检查、拉取和推送。未安装 gh 或 gh 未提供凭据时沿用系统 Git 登录。服务端拒绝已有凭据时不会换账号重试。SSH、非标准端口和其他站点保持原配置。同步仍需要系统 Git，无需运行 `gh auth setup-git`。
 
+Windows 上的 HTTPS 仓库沿用资料检索的[系统代理](13-cli.md#系统代理)。首次检查、拉取、推送、凭据回退和推送后的引用核对使用同一目标的代理。ATRIBOX 通过联网子进程的环境传递系统代理，不改写 Git 配置。
+
 以下示例使用临时裸仓库同步游戏时间。请在测试档案中运行。
 
 ```powershell

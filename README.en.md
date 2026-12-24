@@ -44,7 +44,7 @@ In Metadata, search by title or enter an external ID, then preview the entry bef
 
 Windows Credential Manager shares saved tokens across your profiles. On Linux and macOS, tokens entered in the desktop app last until you quit. You can also supply `ATRIBOX_TOUCHGAL_TOKEN` or `ATRIBOX_BANGUMI_TOKEN` to the relevant process.
 
-On Windows, metadata lookups and cover downloads follow the system proxy and its exceptions. Setting `HTTPS_PROXY` or `ALL_PROXY` overrides the system proxy. Use `NO_PROXY` to connect directly to specific hosts.
+On Windows, metadata lookups, cover downloads and sync over Git HTTPS, WebDAV and S3 follow the system proxy and its exceptions. Setting `HTTPS_PROXY` or `ALL_PROXY` overrides the system proxy. Use `NO_PROXY` to connect directly to specific hosts. This applies to manual and background sync. Git keeps any explicit proxy configuration. SSH, SFTP and mounted shares keep their existing connection settings.
 
 Open **Sync center** from the sidebar. Choose a private [Git repository](docs/design/09-git-storage.md), local folder, mounted SMB share, WebDAV, S3 or SFTP target. Select playtime, saves or both, then preview the whole library, selected games, a collection, an edition, an installation, unsynced items or local changes. The library shows separate playtime and save states. Windows users can opt into background sync for linked editions.
 

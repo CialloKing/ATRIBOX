@@ -149,7 +149,7 @@ Windows 桌面“设置 → 外部账号”保存的 TouchGal 和 Bangumi 凭据
 
 离线预览示例为 `metadata order --id <作品ID> --field developer --prefer steam --prefer vndb --dry-run`。未指定的站点依照该字段的默认顺序排在后面。将 `--dry-run` 改为 `--yes` 后对整个档案生效，其他字段不变。`metadata order --reset --yes` 恢复九个字段的默认顺序。可调整字段为 name_cn、original、english、edition、cover、description、developer、released 和 background。单部作品可通过 `metadata show` 读取 `alternatives` 后，用 `metadata set` 保存并锁定所选值。
 
-Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当前用户的系统代理设置。`NO_PROXY` 指定的站点直连。使用系统设置时，Windows 按站点处理代理例外和自动配置，返回多个代理时使用首选项。此规则不改变同步目标的连接方式。
+Windows 上的资料请求与 HTTPS 同步共用[系统代理](#系统代理)。
 
 通用选项 --data-dir 选择本机档案目录，--json 输出稳定字段。使用作品 ID 处理重名。移出库不会删除游戏和存档。自动化入口与参数见下文。
 
@@ -262,6 +262,14 @@ Windows 下 `--trigger changes` 启用按事件同步。下表的模块选项可
 - 省略的设置保持原值。只查看可传 `--game <作品ID> --dry-run`。方向 `--direction` 支持 both、upload、download、disabled。范围 `--scope` 支持 both、sessions、saves。触发方式 `--trigger` 支持 inherit 和 manual。用 `--direction both --scope both --trigger inherit` 恢复跟随目标。
 - 作品设置只能限制目标已允许的范围。方向或类型没有交集时按停用处理。任一方设为 manual 时需指名目标。修改作品限制后，该目标下此作品的已有待办转为手动。
 - 作用于关联本机作品的会话和存档，包括单份取回、启动前检查、重试和跨目标转发。不会主动传输，也不改写已传内容。新建作品导入、整库检查、本体与个人资料使用各自的显式操作和目标策略。Git 和标准存储共用此设置。
+
+## 系统代理
+
+在 Windows 上，检索资料、下载封面和通过 Git HTTPS、WebDAV、S3 同步时，依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当前用户的系统代理设置。`NO_PROXY` 可指定直连站点。Windows 按站点处理系统例外和自动配置，返回多个代理时使用首选项。传给自动配置脚本的地址只含协议、主机和端口。
+
+每次打开同步目标时重新选择代理。预览、手动同步、后台任务和重试都遵循此规则。修改系统代理后可直接重新预览。环境变量取自运行中的进程，修改后需要重新启动相应客户端或后台进程。
+
+Git 仍遵循单独配置的 `http.proxy` 和站点代理。SSH、SFTP、本地目录及 SMB 保留原有连接方式。遇到 HTTP 407 时先检查代理登录，参见[存档与同步排查](16-error-recovery.md#存档与同步)。
 
 ## 标准存储与密钥
 

@@ -44,6 +44,10 @@
 | TAG_MISSING、TAG_MISMATCH、SAVES_INDEX_MISSING | 对照汇总、版本和独立标签，保留双方内容 |
 | TAG_ORPHAN、TAG_CLEANUP_PENDING | 分别核对未收录和待清理的引用，不自动删除 |
 | REMOTE_AUTH_FAILED、CREDENTIAL_REQUIRED | 核对访问凭据和证书，修正后重查 |
+| SYSTEM_PROXY_FAILED | Windows 无法读取[系统代理](13-cli.md#系统代理)。检查代理地址和自动配置脚本后重新预览 |
+| REMOTE_PROXY_UNRESOLVED、GIT_PROXY_UNRESOLVED | 核对代理服务器的主机名和 DNS |
+| REMOTE_PROXY_AUTH_REQUIRED、GIT_PROXY_AUTH_REQUIRED | 代理要求登录（HTTP 407）。核对代理凭据，保留同步目标和 GitHub 的登录设置 |
+| REMOTE_PROXY_TUNNEL_FAILED、GIT_PROXY_TUNNEL_FAILED | 检查代理端口和目标站点的放行规则 |
 | KEY_FILE_FAILED、PASSWORD_REQUIRED、AUTHENTICATION_FAILED | 核对本机密钥文件、密码和加密范围。可通过独立恢复文件执行 [remote rekey](13-cli.md#标准存储与密钥)。所有解锁材料丢失后无法恢复加密数据。若原密钥正确仍认证失败，请保留原件并检查备份 |
 | REMOTE_UNAVAILABLE、GIT_REMOTE_UNAVAILABLE、GIT_TIMEOUT | 连接或挂载恢复后，按 retryable 重查该目标 |
 
