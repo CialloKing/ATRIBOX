@@ -917,6 +917,22 @@ void CheckSyncedMetadata(const fs::path& root)
                 std::holds_alternative<Error>(FillSyncedMetadata(viewer, retry.front(), requests, {})) &&
                 calls == 1,
             "cover retry repeated subject lookup");
+    // 资料齐备的二次同步可以直接执行。复核前封面消失时，原计划不能授权新增联网任务。
+    auto inspect = run;
+    inspect.preview = true;
+    inspect.confirmed = false;
+    const auto cover = viewer.File().parent_path() / "covers" / (game.id + ".png");
+    fs::create_directories(cover.parent_path());
+    std::ofstream(cover) << "fixture";
+    const auto ready = Value(download.Run(inspect));
+    Require(ready.at("metadata_ready") == true, "complete metadata requested a lookup");
+    fs::remove(cover);
+    auto apply = run;
+    apply.expectedState = ready.at("sync_state");
+    const auto changed = download.Run(apply);
+    Require(std::holds_alternative<Error>(changed) && std::get<Error>(changed).code == "PLAN_CHANGED" &&
+                PendingMetadata(viewer).empty() && Value(download.Run(inspect)).at("metadata_ready") == false,
+            "missing cover bypassed metadata consent");
     Value(sender.ApplySubject(game.id, Subject("bangumi", "42"), Value(sender.Show(game.id)).revision, true));
     Value(upload.Run(run));
     Value(download.Run(run));

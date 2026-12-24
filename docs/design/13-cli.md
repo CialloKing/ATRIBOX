@@ -235,7 +235,7 @@ $preview.data.items
 
 对 Git 和标准存储，`sync run --modules sessions --selection all` 接收游戏时间或 `sync import` 单独导入时，`identity_match=restore` 表示恢复已移出游戏库的作品。即使没有新会话，也会按原绑定或一致的 UUID 恢复本机作品、补全版本和来源并合并会话。保留本机标题与历史，不重新登记程序或下载存档。开启启动时接收游戏时间后也会按作品授权恢复。仅上传、仅存档、检查、预览和后台变更队列不会恢复作品。身份冲突需先核对。
 
-所有者预览接收游戏时间或 `sync import` 时，可选字段 `metadata_sources` 列出远端身份所含的资料来源标识。确认后会在本机为缺失的资料或封面排队。由桌面应用[按原条目 ID 联网补全](05-metadata.md#接收同步作品后补全资料)，CLI 不等待资料站响应。Git 和标准存储的普通同步均不传输封面文件。
+所有者预览接收游戏时间或 `sync import` 时，可选字段 `metadata_sources` 列出远端身份所含的资料来源标识。普通同步预览含来源时，另有布尔字段 `metadata_ready`。它为真表示条目 ID 已匹配且无需补全资料或下载封面。该判断纳入 `sync_state`，复核时发生变化需重新预览。确认后会在本机为缺失的资料或封面排队。由桌面应用[按原条目 ID 联网补全](05-metadata.md#接收同步作品后补全资料)，CLI 不等待资料站响应。Git 和标准存储的普通同步均不传输封面文件。
 
 预览时看 `items` 中的 `game_id`、`edition_id`、`remote_game`、`remote_edition`、`identity_match`、`direction`、`scope` 和 `range`。已有绑定、UUID 与外部 ID 须一致。相似标题只列入 `candidates`。遇到 `conflicts`，先选单个作品或版本，再用 `--remote-game <远端作品 ID>` 或 `--remote-game new` 重新预览。仅在确认存档兼容后，对指定版本或安装实例使用 `--remote-edition <远端版本 ID>`。批量请求跳过身份冲突的作品并继续其余作品。执行时部分成功返回 `PARTIAL_SUCCESS` 和退出码 12，全部失败返回 `BATCH_FAILED` 和首个错误退出码。逐项结果见 `error.details.items`。
 

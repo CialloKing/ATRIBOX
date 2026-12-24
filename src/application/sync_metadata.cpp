@@ -52,15 +52,21 @@ struct Available
 Available KnownSources(Database& db, const std::string& game, const Fields& sources)
 {
     // 详情接口至少返回一个名称。仅登记外部 ID 或单独保存封面地址不算已取得详情。
-    auto rows = db.Prepare("SELECT source,field FROM metadata_fields WHERE game_id=? "
-                           "AND field IN ('name_cn','original','english','cover')");
+    auto rows = db.Prepare("SELECT m.source,m.field,e.external_id FROM metadata_fields m "
+                           "JOIN external_ids e ON e.game_id=m.game_id AND e.source=m.source "
+                           "WHERE m.game_id=? AND m.field IN ('name_cn','original','english','cover')");
     rows.Bind(1, game);
     Available known;
     while (rows.Step())
     {
+        const auto source = sources.find(rows.Text(0));
+        if (source == sources.end() || source->second != rows.Text(2))
+        {
+            continue;
+        }
         if (rows.Text(1) == "cover")
         {
-            known.cover |= sources.contains(rows.Text(0));
+            known.cover = true;
         }
         else
         {
@@ -70,6 +76,35 @@ Available KnownSources(Database& db, const std::string& game, const Fields& sour
     return known;
 }
 } // namespace
+
+bool sync::MetadataReady(Database& db, const std::string& game, const Fields& sources)
+{
+    if (sources.empty())
+    {
+        return true;
+    }
+    const auto known = KnownSources(db, game, sources);
+    if (known.details.size() != sources.size())
+    {
+        return false;
+    }
+    if (!known.cover)
+    {
+        return true;
+    }
+    try
+    {
+        return fs::is_regular_file(Below(Inbox(db.File()).parent_path(), "covers/" + game + ".png"));
+    }
+    catch (const Error&)
+    {
+        return false;
+    }
+    catch (const fs::filesystem_error&)
+    {
+        return false;
+    }
+}
 
 void sync::QueueMetadata(Database& db, const std::string& remote, const std::string& game,
                          const Fields& sources)
@@ -81,17 +116,11 @@ void sync::QueueMetadata(Database& db, const std::string& remote, const std::str
     fs::path stage;
     try
     {
-        const auto known = KnownSources(db, game, sources);
-        const auto folder = Inbox(db.File());
-        const auto complete = std::ranges::all_of(sources,
-                                                  [&](const auto& entry)
-                                                  {
-                                                      return known.details.contains(entry.first);
-                                                  });
-        if (complete && (!known.cover || fs::exists(Below(folder.parent_path(), "covers/" + game + ".png"))))
+        if (MetadataReady(db, game, sources))
         {
             return;
         }
+        const auto folder = Inbox(db.File());
         // 本地待办只记已确认的来源，不保存标题、凭据、链接或站点响应。重复同步共用同一份。
         Json job;
         job["schema_version"] = 1;

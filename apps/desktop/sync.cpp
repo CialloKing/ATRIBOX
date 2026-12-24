@@ -44,6 +44,13 @@ QString SyncMetadataNotice(const Sync::Json& preview)
     {
         sites << SourceName(site.get<std::string>());
     }
+    if (preview.value("metadata_ready", false))
+    {
+        return QString(Ui("\n%1 的资料已齐备，无需联网补全。",
+                          "\nMetadata from %1 is complete. No lookup needed.",
+                          "\n%1 の情報は取得済みです。追加の取得はありません。"))
+            .arg(sites.join(" / "));
+    }
     return QString(Ui("\n桌面将按条目 ID 从 %1 补全缺失资料和封面，保留本机封面。",
                       "\nThe desktop app will fetch missing details and covers by ID from %1. Local covers "
                       "are kept.",

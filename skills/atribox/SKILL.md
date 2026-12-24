@@ -38,7 +38,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 移出游戏库保留会话、快照、游戏文件和远端副本。会话或快照的本机移除与同步删除由本机所有者单独确认，不通过 MCP 执行。同步可能携带玩家已确认的删除。区分显式删除 deleted 和单目标淘汰 expired，不要许诺立即释放空间。
 - 备份前用 `rule.show` 核对位置和版本，用 `session.list` 检查运行状态。可用 `save.backup` 传 dry_run 预览各根的 included 和 excluded。如规则为空、范围不明确或游戏仍在写入，先告知用户。备份后报告快照 ID 和是否复用。仅 Windows 提供 `save.restore` 和 `save.recover`，先核对当前授权清单。恢复前用 `save.list`、`save.diff` 核对版本和路线。恢复后保留并报告 `previous_id`。
 - 同步协议 v1 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。
-- 查看端仍显示默认封面时，可由玩家在同步中心接收一次游戏时间。所有者预览的 `metadata_sources` 列出关联站点，桌面按原 ID 在后台补全资料并保留已有封面。受限 Agent 的 `sync_run` 不触发此操作。不要自行按标题重新绑定。
+- 查看端仍显示默认封面时，可由玩家在同步中心接收一次游戏时间。所有者预览的 `metadata_sources` 列出关联站点，普通同步中的 `metadata_ready` 为真时无需补全，否则桌面按原 ID 在后台补全资料并保留已有封面。受限 Agent 的 `sync_run` 不触发此操作。不要自行按标题重新绑定。
 - 已移出的作品仍在目标上时，玩家可全库接收游戏时间或单独导入。预览的 `identity_match=restore` 表示恢复原作品及历史，不重新关联程序。半透明封面表示本机没有可用的关联程序。受限 Agent 无法代为恢复入库。
 - `sync.run` 仅可使用已授权作品的 `installation` 与 `remote`。按需指定 `modules=sessions` 或 `modules=saves`。只同步时间无需存档规则或存档密钥，仍需核对会话加密。预览中 range.sessions 的 deleted_upload 和 deleted_download 已计入上传和下载数，有删除时单独提示玩家核对。全库、作品、分类、版本、已修改与未同步范围由玩家在同步中心或所有者 CLI 操作。`sync status` 离线查看状态，`sync check` 联网核对已关联版本的待下载数，两者均由本机所有者使用。
 - Git 和标准存储都先核对 direction、scope、trigger 和 range 中的会话、快照传输量、显式删除数与淘汰数。manual 只处理用户指名的目标，disabled 停止访问。普通同步可能转发此前下载的会话、快照及删除，受来源下载与目的地上传范围共同限制。策略变更后重新预览与审批，策略仅由所有者调整。

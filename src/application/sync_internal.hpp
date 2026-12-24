@@ -58,6 +58,7 @@ std::optional<WorkImport> PlanImport(Database& db, const Json& target, const Mai
                                      const SyncRequest& request);
 void ImportIdentity(Database& db, const Json& work, const std::string& game, std::int64_t revision,
                     const Fields& sources);
+bool MetadataReady(Database& db, const std::string& game, const Fields& sources);
 void QueueMetadata(Database& db, const std::string& remote, const std::string& game, const Fields& sources);
 Json SyncRecords(Database& db, const std::filesystem::path& file, Json& target, const SyncRequest& request,
                  TransferActivity& activity);

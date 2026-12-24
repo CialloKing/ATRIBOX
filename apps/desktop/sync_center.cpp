@@ -294,7 +294,8 @@ namespace
 // 作品绑定不代表每个版本都已关联。远端追加版本、恢复入库和删除修订仍需逐项预览。
 bool RoutinePlaytime(const Json& plan, const Json& rows)
 {
-    if (!plan.at("conflicts").empty() || plan.contains("metadata_sources") || plan.at("scope") != "sessions")
+    if (!plan.at("conflicts").empty() || plan.at("scope") != "sessions" ||
+        (plan.contains("metadata_sources") && !plan.value("metadata_ready", false)))
     {
         return false;
     }
@@ -687,19 +688,20 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         run.setEnabled(allowed);
         review.setEnabled(allowed);
         hint.setVisible(hasTarget);
-        hint.setText(!ready              ? Ui("目标不可用，请检查同步策略或刷新状态。",
-                                              "Target unavailable. Check settings or refresh.",
-                                              "同期設定を確認するか更新してください。")
-                     : modules().empty() ? Ui("请至少选择一项同步内容。", "Choose at least one data type.",
-                                              "同期する内容を選択してください。")
-                     : saves.isChecked()
-                         ? Ui("同步前确认快照计划。下载只进入时间线，不覆盖游戏目录。",
-                              "Review snapshots before syncing. Downloads go to the timeline only.",
-                              "同期前に確認します。受信したセーブはタイムラインにのみ追加します。")
-                         : Ui("仅传输游戏时间与作品身份。首次关联、接收资料来源或删除会话前会请求确认。",
-                              "Playtime and identities only. New links, metadata sources and deletions need "
-                              "confirmation.",
-                              "時間と作品の識別情報のみ。初回連携、資料の取得元や履歴の削除は確認します。"));
+        hint.setText(
+            !ready              ? Ui("目标不可用，请检查同步策略或刷新状态。",
+                                     "Target unavailable. Check settings or refresh.",
+                                     "同期設定を確認するか更新してください。")
+            : modules().empty() ? Ui("请至少选择一项同步内容。", "Choose at least one data type.",
+                                     "同期する内容を選択してください。")
+            : saves.isChecked()
+                ? Ui("同步前确认快照计划。下载只进入时间线，不覆盖游戏目录。",
+                     "Review snapshots before syncing. Downloads go to the timeline only.",
+                     "同期前に確認します。受信したセーブはタイムラインにのみ追加します。")
+                : Ui("仅传输游戏时间与作品身份。首次关联、补全资料或删除会话前会请求确认。",
+                     "Playtime and identities only. New links, metadata downloads and deletions need "
+                     "confirmation.",
+                     "時間と作品の識別情報のみ。初回連携、資料補完や履歴の削除は確認します。"));
     };
     const auto filter = [&]
     {

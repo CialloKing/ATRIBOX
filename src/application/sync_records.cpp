@@ -228,7 +228,8 @@ void CheckLocal(Database& db, const SelectionList& items)
 }
 
 void Apply(Database& db, const Json& target, const SyncRequest& request, const SelectionList& items,
-           Catalog& catalog, SessionIndex& records, TransferStore* store, const WorkSources& incoming)
+           Catalog& catalog, SessionIndex& records, TransferStore* store, const WorkSources& incoming,
+           bool metadataReady)
 {
     const auto id = target.at("id").get<std::string>();
     Transaction tx(db);
@@ -287,6 +288,11 @@ void Apply(Database& db, const Json& target, const SyncRequest& request, const S
     }
     Finish(db, target, items, request);
     tx.Commit();
+    // 按已复核的计划执行。此时才移走封面也不能临时增加联网任务。
+    if (metadataReady)
+    {
+        return;
+    }
     for (const auto& [game, sources] : incoming)
     {
         if (received.contains(game))
@@ -379,10 +385,10 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         objects.emplace(file);
     }
     const auto incomingSources = MatchWorks(db, target, request, items, main, discover, result);
-    const auto state = ReviewRecords(db, target, items, request, revision);
-    if (request.preview)
+    // 已有关联的资料站也会随作品身份返回。只有本机条目和所需封面齐备时才能免去联网确认。
+    bool metadataReady = false;
+    if (request.preview || !request.expectedState.empty())
     {
-        result["sync_state"] = state;
         Names sites;
         for (const auto& [game, sources] : incomingSources)
         {
@@ -393,8 +399,23 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         }
         if (!sites.empty())
         {
-            result["metadata_sources"] = sites;
+            metadataReady = std::ranges::all_of(incomingSources,
+                                                [&](const auto& entry)
+                                                {
+                                                    return MetadataReady(db, entry.first, entry.second);
+                                                });
+            revision["metadata_ready"] = metadataReady;
+            if (request.preview)
+            {
+                result["metadata_sources"] = sites;
+                result["metadata_ready"] = metadataReady;
+            }
         }
+    }
+    const auto state = ReviewRecords(db, target, items, request, revision);
+    if (request.preview)
+    {
+        result["sync_state"] = state;
     }
     SessionIndex records;
     for (const auto& [key, row] : main.sessions)
@@ -616,7 +637,8 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         result["publication"] = git                                            ? git->Publish(refs, changes)
                                 : initialized && !result.at("changes").empty() ? "published"
                                                                                : "unchanged";
-        Apply(db, target, request, items, catalog, records, store ? &*store : nullptr, incomingSources);
+        Apply(db, target, request, items, catalog, records, store ? &*store : nullptr, incomingSources,
+              metadataReady);
     }
     if ((!request.installation.empty() || !request.edition.empty() || request.games.size() == 1) &&
         !items.empty())

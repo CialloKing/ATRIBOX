@@ -32,7 +32,7 @@ GitHub HTTPS 认证由宿主的 Git 与 GitHub CLI 处理。Windows 上的 Git H
 
 个人游戏库清单 `sync.library-list` 和同步 `sync.library` 仅限本机所有者，不提供 MCP 工具。常规同步和目标检查均跳过 library 资料批次，授权同步会话或存档不会附带评分、个人标签和笔记。
 
-受限 Agent 执行 `sync_run` 不会触发桌面的资料补全，也不会为已登记作品追加资料站关联。玩家可通过同步中心或所有者 CLI 接收游戏时间并[按已确认的来源补全资料](05-metadata.md#接收同步作品后补全资料)。
+受限 Agent 执行 `sync_run` 不返回所有者预览的 `metadata_sources` 和 `metadata_ready`，不会触发桌面的资料补全，也不会为已登记作品追加资料站关联。玩家可通过同步中心或所有者 CLI 接收游戏时间并[按已确认的来源补全资料](05-metadata.md#接收同步作品后补全资料)。
 
 `sync_run` 必须指定获授权的 `remote` 及 `installation`，可传 `modules=sessions` 或 `modules=saves` 缩小范围。工具只展示当前授权可用的参数。全库、作品、分类、版本、未同步和已修改范围，以及 `sync status`、`sync check` 和后台策略留给本机所有者。普通 `sync_run` 与本机共用跨目标转发检查。来源的有效下载授权纳入审批摘要，变更后返回 PLAN_CHANGED。审批和返回值均不提供其他目标的本机来源 ID。
 

@@ -437,7 +437,9 @@ bool CheckInstallations(const QString& directory, const QString& cli)
 {
     const auto profile = FilePath(directory + "/editions");
     const atri::Library library(profile / "atri.db");
-    const auto game = std::get<atri::Game>(library.Add("星空", "原版"));
+    atri::Subject subject("bangumi", "12");
+    subject.fields["original"] = "星空";
+    const auto game = std::get<atri::Game>(library.Add("星空", "原版", "", "", subject));
     // 未安装的档案也能从一级入口选择时间同步。
     {
         atri::RemoteOptions options;
