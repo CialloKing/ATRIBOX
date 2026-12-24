@@ -16,6 +16,7 @@
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <map>
 #include <set>
 
 using namespace atri;
@@ -81,6 +82,43 @@ QString Detail(const Json& state)
         time += "  ·  " + Text(state.at("error"));
     }
     return time;
+}
+
+QString PreviewDetails(const Json& plan, const Json& rows)
+{
+    std::map<std::string, QString> names;
+    for (const auto& row : rows)
+    {
+        names.emplace(row.at("edition_id").get<std::string>(),
+                      Text(row.at("title")) + " · " + Text(row.at("edition")));
+    }
+    QStringList lines;
+    for (const auto& item : plan.at("items"))
+    {
+        const auto edition = item.value("edition_id", "");
+        const auto name =
+            names.contains(edition)
+                ? names.at(edition)
+                : QString::fromStdString(item.value("remote_title", item.value("remote_game", "")));
+        if (!item.at("ok").get<bool>())
+        {
+            lines << name + "    " + Text(item.at("error").at("code"));
+            continue;
+        }
+        const auto remote = Text(item.at("remote_edition"));
+        lines << name + "  →  " + Text(item.at("remote_title")) + " · " +
+                     (remote.isEmpty() ? QString(Ui("未关联", "Unlinked", "未連携")) : remote);
+        for (const auto& [module, counts] : item.at("range").items())
+        {
+            const auto label =
+                module == "sessions" ? Ui("时间", "Playtime", "時間") : Ui("存档", "Saves", "セーブ");
+            lines << QString("    %1   ↑%2   ↓%3")
+                         .arg(label)
+                         .arg(counts.at("upload").get<int>())
+                         .arg(counts.at("download").get<int>());
+        }
+    }
+    return lines.join("\n");
 }
 
 QString Preview(const Json& plan)
@@ -243,7 +281,8 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         collection.setVisible(mode == "collection");
         instance.setVisible(mode == "installation");
         routes.setEnabled(!selected().empty());
-        link.setEnabled(chosen && table.selectionModel()->selectedRows().size() == 1);
+        link.setEnabled(chosen && table.selectionModel()->selectedRows().size() == 1 &&
+                        targets.at(target.currentIndex()).at("options").at("direction") != "disabled");
         history.setEnabled(false);
         instance.clear();
         details.clear();
@@ -315,6 +354,10 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         if (remote.at("options").at("scope") != "both")
         {
             modules.setCurrentIndex(modules.findData(Text(remote.at("options").at("scope"))));
+        }
+        else if (!modules.isEnabled())
+        {
+            modules.setCurrentIndex(0);
         }
         modules.setEnabled(remote.at("options").at("scope") == "both");
         auto result = service.Status(name());
@@ -477,13 +520,6 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                 {
                     return;
                 }
-                QStringList conflicts;
-                for (const auto& conflict : plan.at("conflicts"))
-                {
-                    conflicts << QString::fromStdString(
-                                     conflict.value("game_id", conflict.value("remote_game", ""))) +
-                                     "  " + Text(conflict.at("error"));
-                }
                 QMessageBox prompt(QMessageBox::Question, dialog.windowTitle(),
                                    target.currentText() + " · " + modules.currentText() + "\n" +
                                        Preview(plan),
@@ -496,10 +532,7 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                        "unchanged.",
                        "作品の識別情報を含みます。競合は選択して確認できます。ゲームフォルダーは変更しません"
                        "。"));
-                if (!conflicts.isEmpty())
-                {
-                    prompt.setDetailedText(conflicts.join("\n"));
-                }
+                prompt.setDetailedText(PreviewDetails(plan, rows));
                 if (prompt.exec() != QMessageBox::Yes)
                 {
                     return;
@@ -579,6 +612,12 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                     }
                     const auto& plan = std::get<Json>(result);
                     QStringList choices, ids;
+                    if (plan.contains("remote_title") && plan.at("identity_match") != "new")
+                    {
+                        const auto id = Text(plan.at("remote_game"));
+                        choices << Text(plan.at("remote_title")) + " · " + id;
+                        ids << id;
+                    }
                     if (plan.contains("candidates"))
                     {
                         for (const auto& candidate : plan.at("candidates"))
@@ -588,8 +627,11 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                             ids << id;
                         }
                     }
-                    choices << Ui("确认为独立作品", "Create separate game", "別作品として登録");
-                    ids << "new";
+                    if (!plan.contains("remote_title") || plan.at("identity_match") == "new")
+                    {
+                        choices << Ui("确认为独立作品", "Create separate game", "別作品として登録");
+                        ids << "new";
+                    }
                     bool ok = false;
                     const auto choice = QInputDialog::getItem(
                         &dialog, dialog.windowTitle(),
