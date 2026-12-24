@@ -22,7 +22,7 @@ The first result’s cover and description load automatically. Select another re
 
 The preview keeps English originals. For Japanese originals, it prefers a Chinese translation, then an English title, then the original. You can edit the title and edition independently. Changing the result, search term or source preserves your title edits.
 
-Open **Home** to continue playing, browse recently played or added games, or use **Pick a game** to open a random visible game’s details. **Continue playing** uses the last known local installation. If several installations are possible, you can choose one.
+Open **Home** to see the game count and total play time for visible games, continue playing, browse recently played or added games, or use **Pick a game** to open a random visible game’s details. **Continue playing** uses the last known local installation. If several installations are possible, you can choose one.
 
 In **All games**, sort by title, date added, last played, play time or release date. Covers, List and Split remember their sort fields and directions independently. Switching views keeps the current selection. Ctrl+wheel adjusts the cover size or list row height. Drag the divider in Split to resize the details pane. Change the play status in the details pane. Marking a game as completed requires confirmation. If the program is missing, choose **Repair game path…**. Right-click a game to open its folder.
 

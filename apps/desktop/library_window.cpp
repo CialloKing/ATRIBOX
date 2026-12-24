@@ -299,6 +299,18 @@ bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     }
+    if (!pageGame_.empty() && event->type() == QEvent::MouseButtonPress &&
+        static_cast<QMouseEvent*>(event)->button() == Qt::BackButton)
+    {
+        // 全局事件过滤器也会收到其他档案和弹窗的事件。
+        auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget && widget->window() == this && !QApplication::activeModalWidget() &&
+            !QApplication::activePopupWidget())
+        {
+            pageButton_->click();
+            return true;
+        }
+    }
     const bool focusIn = event->type() == QEvent::FocusIn;
     if (!focusIn && event->type() != QEvent::MouseButtonPress)
     {

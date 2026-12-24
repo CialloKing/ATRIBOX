@@ -1470,7 +1470,13 @@ int main(int argc, char** argv)
                            }
                        });
     relatedButtons.front()->click();
-    page->click();
+    QMouseEvent back(QEvent::MouseButtonPress, QPointF(), QPointF(), Qt::BackButton, Qt::BackButton,
+                     Qt::NoModifier);
+    QApplication::sendEvent(page, &back);
+    if (!items->isVisible())
+    {
+        return 43;
+    }
     const auto unchangedMetadata = metadataLibrary.GetMetadata(metadataGames.front().id);
     const auto* unchanged = std::get_if<atri::Metadata>(&unchangedMetadata);
     if (!relatedSearchReady || !unchanged || unchanged->external_ids.size() != 1 ||
