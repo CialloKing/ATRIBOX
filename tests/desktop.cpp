@@ -1399,6 +1399,21 @@ int main(int argc, char** argv)
     {
         return 41;
     }
+    auto* status = window.findChild<QComboBox*>("playStatus");
+    const auto previousStatus = status->currentData();
+    QTimer::singleShot(0, &window,
+                       []
+                       {
+                           auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                           prompt->button(QMessageBox::No)->click();
+                       });
+    status->setCurrentIndex(status->findData("completed"));
+    status->activated(status->currentIndex());
+    if (status->currentData() != previousStatus ||
+        std::get<atri::Game>(metadataLibrary.Show(metadataGames.front().id)).status == "completed")
+    {
+        return 42;
+    }
     auto* page = window.findChild<QPushButton*>("gamePage");
     page->click();
     QList<QPushButton*> relatedButtons;

@@ -24,7 +24,9 @@ The preview keeps English originals. For Japanese originals, it prefers a Chines
 
 Open **Home** to continue playing, browse recently played or added games, or use **Pick a game** to open a random visible game’s details. **Continue playing** uses the last known local installation. If several installations are possible, you can choose one.
 
-In **All games**, sort by title, date added, last played, play time or release date. Covers, List and Split remember their sort fields and directions independently. Switching views keeps the current selection. Ctrl+wheel adjusts the cover size or list row height. Drag the divider in Split to resize the details pane. Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. On the game page, in **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
+In **All games**, sort by title, date added, last played, play time or release date. Covers, List and Split remember their sort fields and directions independently. Switching views keeps the current selection. Ctrl+wheel adjusts the cover size or list row height. Drag the divider in Split to resize the details pane. Change the play status in the details pane. Marking a game as completed requires confirmation. If the program is missing, choose **Repair game path…**. Right-click a game to open its folder.
+
+Use **Favorites** and **Collections…** to organize games into lists. Drag to reorder lists or the games within a list. On the game page, in **My review and notes…**, save a rating from 1 to 10, personal tags and notes for the whole game. Refreshing site metadata leaves these entries intact.
 
 Search offline by title, alias, pinyin or initials. For example, `xingkong` and `xk` both match 星空. Separate fragments with spaces to find them in order. Characters with multiple pronunciations use a single default reading.
 

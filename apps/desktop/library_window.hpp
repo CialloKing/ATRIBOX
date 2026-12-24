@@ -89,7 +89,7 @@ class LibraryWindow : public QWidget
     QListWidget* developers_;
     void UpdateDevelopers();
     OrderedList* folders_;
-    QPushButton* favorite_;
+    QAction* favorite_;
     QLabel* manualOrder_;
     void ShowHome();
     void OpenGame(const std::string& id);
@@ -157,6 +157,8 @@ class LibraryWindow : public QWidget
     void UpdateLaunch();
     std::set<std::string> launching_;
     atri::RunState state_ = atri::RunState::Idle;
+    void OpenGameFolder();
+    void ChangePlayStatus();
     void RelocateProgram();
     void UnlinkProgram();
 #ifdef _WIN32
@@ -204,10 +206,11 @@ class LibraryWindow : public QWidget
     DetailCover* art_ = nullptr;
     QLabel* title_;
     QLabel* subtitle_;
-    QLabel* status_;
+    QComboBox* status_ = nullptr;
     QWidget* relatedPanel_;
     QVBoxLayout* relatedLayout_;
     QComboBox* programs_;
+    bool missingProgram_ = false;
     QLabel* path_;
     QLabel* added_;
     QLabel* identity_;

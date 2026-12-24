@@ -5,15 +5,81 @@
 #include "ui.hpp"
 
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QUrl>
 
 using namespace atri;
+
+namespace
+{
+bool ConfirmStatus(QWidget* parent, const Game& game, const QVariant& status)
+{
+    return game.status == "completed" || status != "completed" ||
+           QMessageBox::question(
+               parent, brandName,
+               Ui("确认标记作品已通关？", "Mark this game as completed?", "クリア済みにしますか？"),
+               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+}
+} // namespace
+
+void LibraryWindow::ChangePlayStatus()
+{
+    const auto* current = Current();
+    const auto value = status_->currentData();
+    if (!current || current->status == value.toString().toStdString())
+    {
+        return;
+    }
+    const auto game = *current;
+    if (!ConfirmStatus(this, game, value))
+    {
+        if (const auto* selected = Current())
+        {
+            status_->setCurrentIndex(status_->findData(QString::fromStdString(selected->status)));
+        }
+        return;
+    }
+    GameChanges changes;
+    changes.expected_revision = game.revision;
+    changes.status = value.toString().toStdString();
+    const auto result = library_.Update(game.id, changes);
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        Report(*error);
+    }
+    Refresh(game.id);
+}
+
+void LibraryWindow::OpenGameFolder()
+{
+    const auto* game = Current();
+    if (!game || programs_->currentData().toString().isEmpty())
+    {
+        return;
+    }
+    if (std::holds_alternative<Error>(library_.Show(game->id, game->revision)))
+    {
+        Refresh();
+        return;
+    }
+    // 这里只能打开安装实例所在的现有目录，不能把登记的程序或 URL 交给系统执行。
+    const auto folder = QFileInfo(programs_->currentData(Qt::ToolTipRole).toString()).absoluteDir();
+    if (!folder.exists() || !QDesktopServices::openUrl(QUrl::fromLocalFile(folder.absolutePath())))
+    {
+        QMessageBox::warning(this, brandName,
+                             Ui("无法打开游戏目录，请检查安装路径。",
+                                "Cannot open the game folder. Check the installation path.",
+                                "ゲームフォルダーを開けません。パスを確認してください。"));
+    }
+}
 
 void LibraryWindow::RelocateProgram()
 {
@@ -201,11 +267,7 @@ void LibraryWindow::EditGame(Action action)
     connect(buttons, &QDialogButtonBox::accepted, &dialog,
             [&]()
             {
-                if (action == Action::Edit && game.status != "completed" &&
-                    status.currentData() == "completed" &&
-                    QMessageBox::question(&dialog, brandName,
-                                          Ui("确认标记作品已通关？", "Mark this game as completed?",
-                                             "クリア済みにしますか？")) != QMessageBox::Yes)
+                if (action == Action::Edit && !ConfirmStatus(&dialog, game, status.currentData()))
                 {
                     return;
                 }

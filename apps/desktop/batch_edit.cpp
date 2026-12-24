@@ -4,6 +4,7 @@
 #include "sync.hpp"
 #include "ui.hpp"
 
+#include <QAction>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -193,6 +194,18 @@ QWidget* LibraryWindow::BatchPanel()
     preview->setProperty("command", "ui.batch");
     layout->addWidget(preview);
     connect(preview, &QPushButton::clicked, this, &LibraryWindow::EditBatch);
+    auto* fill = new QPushButton(Ui("补全所选作品资料…", "Fill selected metadata…", "選択作品の資料補完…"));
+    fill->setProperty("command", "ui.fillSelected");
+    layout->addWidget(fill);
+    connect(fill, &QPushButton::clicked, fillSelected_, &QAction::trigger);
+    auto* clear = new QPushButton(Ui("取消多选", "Exit selection", "複数選択を解除"));
+    layout->addWidget(clear);
+    connect(clear, &QPushButton::clicked, this,
+            [this]
+            {
+                items_->setCurrentRow(qMax(0, items_->currentRow()), QItemSelectionModel::ClearAndSelect);
+                items_->setFocus(Qt::ShortcutFocusReason);
+            });
     layout->addStretch();
     return panel;
 }
