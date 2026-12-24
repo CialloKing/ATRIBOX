@@ -75,7 +75,7 @@ void CheckProtocol(const Json& document)
 {
     if (document.at("protocol_version") != sync_protocol_version)
     {
-        throw Error(11, "UNSUPPORTED_SYNC_PROTOCOL", "仅支持同步协议 v2，请保留旧目标并登记新的空目标");
+        throw Error(11, "UNSUPPORTED_SYNC_PROTOCOL", "同步协议版本不匹配，请使用新的空目标");
     }
 }
 

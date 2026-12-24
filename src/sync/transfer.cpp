@@ -19,10 +19,6 @@ const std::string rootPrefix = "a6-v" + std::to_string(sync_protocol_version) + 
 
 bool OtherProtocol(std::string_view name)
 {
-    if (name.starts_with("a6-root-"))
-    {
-        return true;
-    }
     // 只有带数字版本的根标识才表示协议不兼容，普通外部文件仍按外来目录处理。
     if (!name.starts_with("a6-v") || name.starts_with(rootPrefix))
     {

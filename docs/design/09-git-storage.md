@@ -34,9 +34,9 @@ git init --bare $repo
 
 作品与版本身份、统计归属合并事件、快照删除标记、引用名、提交时间、对象数量与大小仍可见。受管引用只包含固定名称和 UUID。解锁失败或内容异常时停止操作，保留本机进度。请另行保护本机档案及导出的明文文件。
 
-## 同步协议 v2
+## 同步协议 v1
 
-使用新的空目标。遇到旧协议返回 `UNSUPPORTED_SYNC_PROTOCOL`，保留旧仓库及引用。仍需在原设备上保留旧版程序和本地档案，以便取回仅存在于旧仓库的记录。v2 不原地迁移旧数据。
+主分支的 `atribox.json` 和汇总分支的 `manifest.json` 均使用 `protocol_version=1`。协议版本不匹配时返回 `UNSUPPORTED_SYNC_PROTOCOL`，保留仓库及引用。
 
 第二台设备独立登记作品后，先运行 `sync run --dry-run`。已有绑定、同一 UUID 和已确认的外部 ID 必须指向同一作品。任何来源出现矛盾都返回 `IDENTITY_CONFLICT`。同名、别名、开发商和日期、程序摘要仅供核对。用 `--remote-game <作品 ID>` 确认同一作品并保留独立版本，或用 `--remote-game new` 确认分开。仅在确定存档兼容时传入 `--remote-edition <版本 ID>` 共用该远端版本。成功后保存映射。预览只使用本地 Git 缓存，不发布或修改时间线。
 

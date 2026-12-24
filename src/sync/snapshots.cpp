@@ -1,5 +1,6 @@
 #include "sync/snapshots.hpp"
 #include "core/formats.hpp"
+#include "sync/identity.hpp"
 
 #include <set>
 
@@ -234,9 +235,9 @@ Archive ReadArchive(GitSaves& saves, const Index& refs, const Main& main, Diagno
         const auto bytes = saves.Read("index", archive.indexBlob);
         archive.indexDigest = Digest(bytes);
         auto manifest = Json::parse(bytes);
-        Require(manifest.size() == 4 && manifest.at("protocol_version") == sync_protocol_version &&
-                manifest.at("repository_id") == main.repository && manifest.at("snapshots").is_object() &&
-                manifest.at("expired").is_object());
+        CheckProtocol(manifest);
+        Require(manifest.size() == 4 && manifest.at("repository_id") == main.repository &&
+                manifest.at("snapshots").is_object() && manifest.at("expired").is_object());
         archive.retained = manifest.at("snapshots");
         archive.expired = manifest.at("expired");
         Require(diagnosis != Diagnosis::None || children.size() == archive.retained.size() + 1);

@@ -98,8 +98,8 @@ def receive(sample):
 
 
 def reject_future(installation, snapshot):
-    marker, = target.glob("a6-v2-root-*")
-    marker.rename(target / marker.name.replace("v2", "v3"))
+    marker, = target.glob("a6-v1-root-*")
+    marker.rename(target / marker.name.replace("v1", "v2", 1))
     before = {f.name: f.read_bytes() for f in target.iterdir()}
     invoke("sync", "run", "--remote", "exchange", "--installation", installation, "--yes",
            error="UNSUPPORTED_SYNC_PROTOCOL")
@@ -132,7 +132,7 @@ if __name__ == "__main__":
         target = root / "remote"
         versions = invoke("version")
         assert versions["version"] and versions["database_schema_version"] == 1
-        assert versions["sync_protocol_version"] == 2 and versions["snapshot_schema_version"] == 1
+        assert versions["sync_protocol_version"] == versions["snapshot_schema_version"] == 1
         assert versions["agent_api_version"] == versions["cli_schema_version"] == 1
         if mode == "write":
             fixture = prepare()

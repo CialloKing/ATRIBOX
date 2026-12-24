@@ -64,7 +64,7 @@
 | sync library-list | 仅所有者，--remote。列出标准存储中可取回资料的作品 game_id、title 和标题冲突标记 conflict |
 | sync library | 仅所有者，指定 --remote 以及 --game 或 --collection。按需选 --metadata、--personal、--cover、--screenshots。仅支持标准存储。先 --dry-run，确认时附 --sync-state 和 --yes。单个作品可重复 --choose 字段=版本，分类可重复 --exclude 作品 ID，见[个人游戏库](#个人游戏库) |
 | sync clean | 仅所有者，[按版本清理 Git 历史](09-git-storage.md#按版本清理-git-历史)。指定 --remote、--remote-edition，可选本次 --keep。先 --dry-run，确认时附 --sync-state 和 --yes |
-| sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。v2 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
+| sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。同步协议 v1 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
 | sync import | 仅所有者，--remote、--remote-game 作品 ID，--dry-run 预览或 --yes 导入标题、外部 ID、版本和会话。不创建安装实例或下载存档，拒绝重复导入。标准目标须允许下载会话 |
 | sync merge | 仅所有者，--remote、--source-game、--target-game。以 --dry-run 预览 Git 目标的统计归属，--yes 追加合并记录，返回 event.merge_id |
 | sync unmerge | 仅所有者，--remote、--merge-id。以 --dry-run 预览，--yes 追加撤销记录。保留原版存档和本机档案 |
