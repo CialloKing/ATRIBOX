@@ -500,6 +500,13 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
             }
             counts["upload"] = delta.size();
             counts["download"] = incoming.size();
+            // 删除也是会话修订。只统计本次合并的差量，避免已收敛的旧删除反复要求确认。
+            const auto deleted = [](const auto& entry)
+            {
+                return entry.second.at("versions").back().at("state") == "deleted";
+            };
+            counts["deleted_upload"] = std::ranges::count_if(delta, deleted);
+            counts["deleted_download"] = std::ranges::count_if(incoming, deleted);
             info["sessions"] = records[edition].size() +
                                std::ranges::count_if(delta,
                                                      [&](const auto& change)

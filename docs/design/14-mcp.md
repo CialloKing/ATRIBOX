@@ -26,7 +26,7 @@ GitHub HTTPS 认证由宿主的 Git 与 GitHub CLI 处理。Windows 上的 Git H
 
 `save_list` 与快照资源的 sync 只返回授权绑定的同步目标。未绑定目标时为空数组。checked_at 是本机上次确认该快照状态的时间，列出时间线不访问远端。
 
-会话、快照移除及同步删除仅由本机所有者确认。MCP 不提供 `session_remove`、`save_remove`，同步授权不能代替删除确认。受限凭据看不到跨目标汇总字段 remote_deleted。
+会话、快照移除及同步删除仅由本机所有者确认。MCP 不提供 `session_remove`、`save_remove`，同步授权不能代替删除确认。常规同步结果的 range.sessions 按传输方向单列已标记删除的会话修订数，含义与 [CLI](13-cli.md) 一致。受限凭据看不到跨目标汇总字段 remote_deleted。
 
 已授权的 Git 同步沿用本机目标的会话和存档加密范围。MCP 不接收解锁密码、密钥文件或恢复材料。认证失败时停止操作，由本机所有者核对加密范围和凭据。
 

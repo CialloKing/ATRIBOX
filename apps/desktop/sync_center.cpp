@@ -138,6 +138,7 @@ QString Preview(const Json& plan)
 {
     int editions = 0, imported = 0, expired = 0, removed = 0;
     int sessionsUp = 0, sessionsDown = 0, savesUp = 0, savesDown = 0;
+    int deletedUp = 0, deletedDown = 0;
     bool sessions = false, saves = false;
     std::set<std::string> restored;
     for (const auto& item : plan.at("items"))
@@ -160,6 +161,8 @@ QString Preview(const Json& plan)
             const auto& counts = range.at("sessions");
             sessionsUp += counts.value("upload", 0);
             sessionsDown += counts.value("download", 0);
+            deletedUp += counts.value("deleted_upload", 0);
+            deletedDown += counts.value("deleted_download", 0);
         }
         if (range.contains("saves"))
         {
@@ -187,6 +190,14 @@ QString Preview(const Json& plan)
                               "\n履歴　送信 %1 件、受信 %2 件"))
                        .arg(sessionsUp)
                        .arg(sessionsDown);
+        if (deletedUp || deletedDown)
+        {
+            summary += QString(Ui("\n其中会话删除　上传 %1 条，下载 %2 条",
+                                  "\nIncludes session deletions   Upload %1, download %2",
+                                  "\nうち履歴の削除　送信 %1 件、受信 %2 件"))
+                           .arg(deletedUp)
+                           .arg(deletedDown);
+        }
     }
     if (saves)
     {

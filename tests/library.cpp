@@ -960,6 +960,21 @@ void CheckSyncedMetadata(const fs::path& root)
                 std::holds_alternative<Error>(FillSyncedMetadata(viewer, jobs.front(), requests, {})) &&
                 covers == std::vector<std::string>{second.fields.at("cover"), saved.fields.at("cover").value},
             "restored cover did not retry the synced sources in profile order");
+    Removal removal;
+    removal.propagate = true;
+    removal.confirmed = true;
+    Value(clock.Remove(history.front().id, history.front().revision, removal));
+    auto check = run;
+    check.selection.clear();
+    check.edition = history.front().edition_id;
+    check.preview = true;
+    check.confirmed = false;
+    Require(Value(upload.Run(check)).at("range").at("sessions").at("deleted_upload") == 1,
+            "preview missed an outgoing session deletion");
+    Value(upload.Run(run));
+    Require(Value(download.Run(check)).at("range").at("sessions").at("deleted_download") == 1 &&
+                Value(upload.Run(check)).at("range").at("sessions").at("deleted_upload") == 0,
+            "session deletion counted outside this transfer");
     Value(sender.Remove(game.id, std::nullopt, false, true));
     Value(upload.Run(run));
     Require(Value(sender.List()).empty() && Value(upload.Summaries({game.id})).empty(),
