@@ -43,7 +43,7 @@ Result<fs::path> DataDirectory(const std::optional<fs::path>& requested)
     size = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer.data(), static_cast<DWORD>(buffer.size()));
     if (size > 0 && size < buffer.size())
     {
-        return fs::path(buffer.substr(0, size)) / "AtriBox" / "data";
+        return fs::path(buffer.substr(0, size)) / "ATRIBOX" / "data";
     }
 #else
     if (const auto* data = std::getenv("XDG_DATA_HOME"); data && fs::path(data).is_absolute())

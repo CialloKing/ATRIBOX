@@ -38,11 +38,11 @@ Windows 配置和增量构建使用同一控制台编码。输入、输出代码
 
 ## 安装与更新
 
-Windows 候选包以 `ATRIBOX-<版本>-windows-x64-` 开头，例如 `ATRIBOX-1.0.0-windows-x64-setup.exe`。改名后沿用原安装程序 AppId、档案目录和 `AtriBox/` 凭据前缀。无需移动数据库或重新保存令牌。旧版更新脚本按大小写匹配线上包名，首次切换可使用下方的本地包更新命令。
+Windows 候选包以 `ATRIBOX-<版本>-windows-x64-` 开头，例如 `ATRIBOX-1.0.0-windows-x64-setup.exe`。改名后沿用原安装程序 AppId 和 `AtriBox/` 凭据前缀。Windows 默认不区分路径大小写，已有档案目录可能保留原大小写。旧版更新脚本按大小写匹配线上包名，首次切换可使用下方的本地包更新命令。
 
 | Windows x64 包 | 内容和档案位置 |
 |---|---|
-| `setup.exe` | 当前用户或整机安装。可选桌面快捷方式、PATH、登录时启动、`atribox:` 链接和文件夹右键扫描。链接只显示主窗口，扫描需确认。默认档案为 `%LOCALAPPDATA%\AtriBox\data`，卸载保留资料 |
+| `setup.exe` | 当前用户或整机安装。可选桌面快捷方式、PATH、登录时启动、`atribox:` 链接和文件夹右键扫描。链接只显示主窗口，扫描需确认。默认档案为 `%LOCALAPPDATA%\ATRIBOX\data`，卸载保留资料 |
 | `portable.zip` | 解压到可写目录。保留 `portable.flag`，默认档案为同级 `userdata`，不注册系统集成 |
 | `headless.zip` | CLI、MCP 和用户级后台，无 Qt。默认档案位置同安装版。可用 `--data-dir` 明确指定本机目录 |
 

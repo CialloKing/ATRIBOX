@@ -54,8 +54,8 @@ var
   Dir, Data, ToolDir: String;
 begin
   Dir := ExpandConstant('{app}');
-  // The original profile path must also be used for pre-upgrade backups.
-  Data := ExpandConstant('{localappdata}\AtriBox\data');
+  // Pre-upgrade backups must use the same default profile as the application.
+  Data := ExpandConstant('{localappdata}\ATRIBOX\data');
   if FileExists(Dir + '\portable.flag') or DirExists(Dir + '\userdata') then
     Result := 'Choose a different folder. Portable profiles must be updated separately.'
   else if FileExists(Dir + '\atribox-cli.exe') and FileExists(Data + '\atri.db') then

@@ -109,7 +109,7 @@ $files = foreach ($file in Get-ChildItem -LiteralPath $stage -File -Recurse -For
 }
 if ((Read-AtriVersion $stage) -ne $choice.Version) { throw 'Unexpected package version' }
 if (!$DataDir) {
-    $DataDir = if (Test-Path -LiteralPath "$homeDir\portable.flag") { "$homeDir\userdata" } else { "$env:LOCALAPPDATA\AtriBox\data" }
+    $DataDir = if (Test-Path -LiteralPath "$homeDir\portable.flag") { "$homeDir\userdata" } else { "$env:LOCALAPPDATA\ATRIBOX\data" }
 }
 $backup = $null
 if (Test-Path -LiteralPath "$DataDir\atri.db") {

@@ -224,7 +224,7 @@ $game = (& $cli --data-dir $demo game add --title '夏日' --edition '原版' --
 
 预览不会删除记录。要移出库，使用 `--yes` 确认，可用 `--if-revision` 指定已审阅的修订。磁盘文件会保留。更多参数与退出码见 [CLI 协议](docs/design/13-cli.md)。
 
-Windows 默认数据库为 `%LOCALAPPDATA%\AtriBox\data\atri.db`。在程序旁放置 `portable.flag` 可改用同级 `userdata`。显式传入 `--data-dir` 的优先级最高。便携档案换机时请先运行 `ATRIBOX.exe --choose-device` 核对身份，或使用 `device list` 和 `device select`。参阅[换机与重新授权](docs/design/03-database.md#便携档案换机)。活动数据库请存放在本机磁盘。
+Windows 默认数据库为 `%LOCALAPPDATA%\ATRIBOX\data\atri.db`。在程序旁放置 `portable.flag` 可改用同级 `userdata`。显式传入 `--data-dir` 的优先级最高。便携档案换机时请先运行 `ATRIBOX.exe --choose-device` 核对身份，或使用 `device list` 和 `device select`。参阅[换机与重新授权](docs/design/03-database.md#便携档案换机)。活动数据库请存放在本机磁盘。
 
 程序只打开格式版本为 1 且与当前建表定义匹配的数据库。开发期不迁移旧库。若出现 `UNSUPPORTED_SCHEMA`，请保留原库，用 `--data-dir` 指定新目录。详细规则见[数据库设计](docs/design/03-database.md#开发期数据库)。
 
