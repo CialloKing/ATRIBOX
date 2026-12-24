@@ -136,7 +136,9 @@ QString PreviewDetails(const Json& plan, const Json* rows)
 
 QString Preview(const Json& plan)
 {
-    int uploaded = 0, downloaded = 0, expired = 0, removed = 0, imported = 0;
+    int editions = 0, imported = 0, expired = 0, removed = 0;
+    int sessionsUp = 0, sessionsDown = 0, savesUp = 0, savesDown = 0;
+    bool sessions = false, saves = false;
     std::set<std::string> restored;
     for (const auto& item : plan.at("items"))
     {
@@ -144,32 +146,62 @@ QString Preview(const Json& plan)
         {
             continue;
         }
-        imported += item.value("identity_match", "") == "import";
+        ++editions;
+        imported += item.at("identity_match") == "import";
         if (item.at("identity_match") == "restore")
         {
             restored.insert(item.at("game_id"));
         }
-        for (const auto& counts : item.at("range"))
+        // 作品策略会收窄用户选择。只列出实际参与的模块，避免把会话条数和快照份数相加。
+        const auto& range = item.at("range");
+        if (range.contains("sessions"))
         {
-            uploaded += counts.value("upload", 0);
-            downloaded += counts.value("download", 0);
+            sessions = true;
+            const auto& counts = range.at("sessions");
+            sessionsUp += counts.value("upload", 0);
+            sessionsDown += counts.value("download", 0);
+        }
+        if (range.contains("saves"))
+        {
+            saves = true;
+            const auto& counts = range.at("saves");
+            savesUp += counts.value("upload", 0);
+            savesDown += counts.value("download", 0);
             expired += counts.value("expire", 0);
             removed += counts.value("delete", 0);
         }
     }
-    auto summary =
-        QString(Ui("%1 个版本，新增档案版本 %2 个。上传 %3 条，下载 %4 条，淘汰 %5 份，传播删除 %6 "
-                   "份。跳过冲突 %7 项。",
-                   "%1 editions, %2 new in library. Upload %3, download %4, expire %5, propagate %6 "
-                   "deletions. Skip %7 conflicts.",
-                   "%1 版、うち新規 %2 版。送信 %3、受信 %4、期限切れ %5、削除通知 %6。競合 %7 件を除外。"))
-            .arg(plan.at("items").size())
-            .arg(imported)
-            .arg(uploaded)
-            .arg(downloaded)
-            .arg(expired)
-            .arg(removed)
-            .arg(plan.at("conflicts").size());
+    auto summary = QString(Ui("%1 个版本", "%1 editions", "%1 版")).arg(editions);
+    if (imported)
+    {
+        summary += QString(Ui("，新增 %1 个版本", ", %1 new in library", "、うち新規 %1 版")).arg(imported);
+    }
+    if (!plan.at("conflicts").empty())
+    {
+        summary += QString(Ui("，跳过冲突 %1 项", ", %1 conflicts skipped", "、競合 %1 件を除外"))
+                       .arg(plan.at("conflicts").size());
+    }
+    if (sessions)
+    {
+        summary += QString(Ui("\n会话　上传 %1 条，下载 %2 条", "\nSessions   Upload %1, download %2",
+                              "\n履歴　送信 %1 件、受信 %2 件"))
+                       .arg(sessionsUp)
+                       .arg(sessionsDown);
+    }
+    if (saves)
+    {
+        summary += QString(Ui("\n快照　上传 %1 份，下载 %2 份", "\nSnapshots   Upload %1, download %2",
+                              "\n保存　送信 %1 件、受信 %2 件"))
+                       .arg(savesUp)
+                       .arg(savesDown);
+    }
+    if (expired || removed)
+    {
+        summary += QString(Ui("\n淘汰 %1 份，传播删除 %2 份", "\nExpire %1, propagate %2 deletions",
+                              "\n期限切れ %1 件、削除通知 %2 件"))
+                       .arg(expired)
+                       .arg(removed);
+    }
     if (!restored.empty())
     {
         summary += QString(Ui("\n恢复入库 %1 部作品，保留本机历史，不重新关联程序。",
@@ -177,7 +209,7 @@ QString Preview(const Json& plan)
                               "\n%1 作品を履歴とともに再登録します。プログラムは再連携しません。"))
                        .arg(restored.size());
     }
-    if (plan.contains("transfer"))
+    if (saves && plan.contains("transfer"))
     {
         const auto& transfer = plan.at("transfer");
         summary += QString(Ui("\n新增 %1 个块（%2），复用 %3 个块。", "\n%1 new chunks (%2), %3 reused.",
@@ -320,13 +352,22 @@ void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncReque
                                title + "\n" + summary, QMessageBox::Yes | QMessageBox::Cancel, &dialog);
             prompt.setTextFormat(Qt::PlainText);
             prompt.setDefaultButton(QMessageBox::Cancel);
-            prompt.setInformativeText(
-                QString(Ui("同步会传输作品身份。下载的存档只进入时间线，不覆盖游戏目录。",
-                           "Includes work identities. Downloads go to the timeline only. Game folders stay "
-                           "unchanged.",
-                           "作品の識別情報を含みます。受信した保存はタイムラインに追加され、ゲームフォルダー"
-                           "は変更されません。")) +
-                SyncMetadataNotice(plan));
+            const bool withSaves =
+                std::ranges::any_of(items,
+                                    [](const Json& item)
+                                    {
+                                        return item.contains("range") && item.at("range").contains("saves");
+                                    });
+            const auto notice =
+                withSaves ? Ui("同步会传输作品身份。下载的存档只进入时间线，不覆盖游戏目录。",
+                               "Includes work identities. Downloads go to the timeline only. Game folders "
+                               "stay unchanged.",
+                               "作品の識別情報を含みます。受信した保存はタイムラインに追加され、ゲームフォル"
+                               "ダーは変更されません。")
+                          : Ui("同步会传输作品身份，不传输存档或游戏本体。",
+                               "Includes work identities. No saves or game files will be transferred.",
+                               "作品の識別情報を含みます。セーブと本体は転送しません。");
+            prompt.setInformativeText(QString(notice) + SyncMetadataNotice(plan));
             prompt.setDetailedText(PreviewDetails(plan, rows));
             if (prompt.exec() != QMessageBox::Yes)
             {

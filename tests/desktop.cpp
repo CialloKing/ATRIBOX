@@ -493,7 +493,8 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                              if (auto* prompt = qobject_cast<QMessageBox*>(active))
                              {
                                  if (prompt->defaultButton() == prompt->button(QMessageBox::Cancel) &&
-                                     prompt->text().contains("星空") && prompt->text().contains("仅会话"))
+                                     prompt->text().contains("星空") && prompt->text().contains("仅会话") &&
+                                     !prompt->text().contains("淘汰"))
                                  {
                                      summary = prompt->text();
                                  }
