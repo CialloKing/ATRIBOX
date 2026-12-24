@@ -44,6 +44,8 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
                 SyncRequest selected;
                 selected.preview = request.preview;
                 selected.modules = item->Modules();
+                selected.edition = request.edition;
+                selected.installation = request.installation;
                 selected.privateRevision = request.privateRevision;
                 selected.remoteGame = request.remoteGame;
                 selected.remoteEdition = item->remoteEdition;
@@ -614,6 +616,23 @@ Json SyncRecords(Database& db, const fs::path& file, Json& target, const SyncReq
 {
     std::map<std::string, save::ScopeLock> locks;
     const auto items = Select(db, target, request, locks);
+    const auto failed = [&](const Error& failure)
+    {
+        if (request.preview || request.privateRevision)
+        {
+            return;
+        }
+        try
+        {
+            Transaction tx(db);
+            Finish(db, target, items, request, &failure);
+            tx.Commit();
+        }
+        catch (const Error&)
+        {
+            // 写入队列本身也可能失败。保留导致本次传输中断的原始错误。
+        }
+    };
     for (int attempt = 1;; ++attempt)
     {
         try
@@ -629,19 +648,19 @@ Json SyncRecords(Database& db, const fs::path& file, Json& target, const SyncReq
             {
                 continue;
             }
-            Finish(db, target, items, request, &e);
+            failed(e);
             throw;
         }
         catch (const Json::exception&)
         {
             const Error failure(11, "INVALID_REPOSITORY", "同步清单无效");
-            Finish(db, target, items, request, &failure);
+            failed(failure);
             throw;
         }
         catch (const fs::filesystem_error&)
         {
             const Error failure(9, "FILE_ACCESS_FAILED", "无法访问文件或目录");
-            Finish(db, target, items, request, &failure);
+            failed(failure);
             throw;
         }
     }

@@ -287,6 +287,9 @@ std::string ReviewRecords(Database& db, const Json& target, const SelectionList&
     state["remote_game"] = request.remoteGame;
     state["remote_edition"] = request.remoteEdition;
     state["selection"] = request.selection;
+    state["collection"] = request.collection;
+    state["games"] = request.games;
+    state["edition"] = request.edition;
     state["modules"] = request.modules;
     for (const auto& item : items)
     {
@@ -336,6 +339,11 @@ void Finish(Database& db, const Json& target, const SelectionList& items, const 
     }
     for (const auto& item : items)
     {
+        // 仅下载时可为同一作品登记远端的其他版本，原本机版本仍未建立关联。
+        if (!failure && item.error.empty() && item.result.at("remote_edition") == "")
+        {
+            continue;
+        }
         for (const auto& [module, ticket] : item.tickets)
         {
             const auto code = item.error.empty() && failure ? failure->code : item.error;
@@ -346,7 +354,8 @@ void Finish(Database& db, const Json& target, const SelectionList& items, const 
                     auto pending =
                         db.Prepare("INSERT INTO transfers(remote_id,edition_id,module,incoming,fork) "
                                    "VALUES(?,?,?,?,?) ON CONFLICT(remote_id,edition_id,module) "
-                                   "DO UPDATE SET incoming=excluded.incoming,fork=excluded.fork");
+                                   "DO UPDATE SET incoming=excluded.incoming,fork=excluded.fork,"
+                                   "error=CASE WHEN attempts=0 THEN '' ELSE error END");
                     pending.Bind(1, target.at("id").get<std::string>());
                     pending.Bind(2, item.scope.edition);
                     pending.Bind(3, module);
@@ -359,7 +368,7 @@ void Finish(Database& db, const Json& target, const SelectionList& items, const 
             if (request.checkOnly)
             {
                 auto error = db.Prepare("UPDATE transfers SET error=? WHERE remote_id=? AND edition_id=? AND "
-                                        "module=? AND retry_after=0");
+                                        "module=? AND retry_after=0 AND attempts=0");
                 error.Bind(1, code);
                 error.Bind(2, target.at("id").get<std::string>());
                 error.Bind(3, item.scope.edition);

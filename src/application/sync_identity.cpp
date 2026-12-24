@@ -303,7 +303,8 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
         }
     }
     // 仅下载的目标可以取回同一作品的会话，不能把本机版本绑定到任一看似兼容的存档。
-    const bool sessionsOnly = staged && !exists && !upload && !selected.empty() && request.tag.empty() &&
+    const bool sessionsOnly = staged && request.edition.empty() && request.installation.empty() && !exists &&
+                              !upload && !selected.empty() && request.tag.empty() &&
                               request.modules != "saves" &&
                               target.at("options").value("scope", "both") != "saves";
     if (!exists && !upload && !sessionsOnly)
