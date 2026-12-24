@@ -87,6 +87,11 @@ const Issue issues[] = {
      8,
      true,
      {"rate limit", "returned error: 429", "http 429", "too many requests"}},
+    {"GIT_RULE_VIOLATION",
+     "推送违反仓库规则。请在仓库规则集中核对被阻止的分支或标签操作。",
+     5,
+     false,
+     {"gh013", "repository rule violations", "push protection"}},
     {"GIT_PROTECTED_BRANCH",
      "远端分支保护阻止更新。请核对数据仓库 main 和 saves 分支的写入规则。",
      5,
@@ -97,11 +102,6 @@ const Issue issues[] = {
      5,
      false,
      {"protected tag"}},
-    {"GIT_RULE_VIOLATION",
-     "推送违反仓库规则。请在仓库规则集中核对被阻止的分支或标签操作。",
-     5,
-     false,
-     {"gh013", "repository rule violations", "push protection"}},
     {"GIT_FILE_TOO_LARGE",
      "远端拒绝了超出单文件限制的对象。请检查存档大小并排除不需要的文件。",
      8,
@@ -123,11 +123,21 @@ const Issue issues[] = {
      5,
      false,
      {"write access to repository not granted", "not allowed to push", "read-only repository"}},
+    {"GIT_AUTH_FAILED",
+     "服务器拒绝了系统 Git 的登录凭据。请在凭据管理器中更新该站点的授权。",
+     5,
+     false,
+     {"authentication failed", "returned error: 401", "http 401", "invalid username or token"}},
     {"GIT_FORBIDDEN",
      "服务器拒绝访问（HTTP 403）。请检查当前账号的仓库读取权限和组织访问策略。",
      5,
      false,
      {"returned error: 403", "http 403"}},
+    {"GIT_CREDENTIAL_REQUIRED",
+     "系统 Git 未提供 HTTPS 凭据。请先在本机配置该站点的 Git 凭据助手。",
+     5,
+     false,
+     {"terminal prompts disabled", "could not read username", "could not read password"}},
     {"GIT_HOOK_REJECTED",
      "远端接收钩子拒绝推送。请联系仓库管理员核对服务端检查规则。",
      8,
@@ -143,17 +153,6 @@ const Issue issues[] = {
      8,
      true,
      {"network is unreachable", "no route to host", "network is down"}},
-    {"GIT_CONNECTION_LOST",
-     "传输途中连接中断。请检查网络稳定性，重新预览并核对远端状态。",
-     8,
-     true,
-     {"connection reset", "remote end hung up", "early eof", "unexpected disconnect",
-      "empty reply from server", "connection was aborted", "broken pipe", "stream was reset"}},
-    {"GIT_CONNECTION_FAILED",
-     "无法连接仓库服务器。请检查地址、端口和防火墙设置。",
-     8,
-     true,
-     {"failed to connect", "couldn't connect to server", "could not connect"}},
     {"GIT_SERVER_ERROR",
      "远端服务或网关出现错误。请稍后重试并检查托管服务状态。",
      8,
@@ -174,14 +173,24 @@ const Issue issues[] = {
      5,
      false,
      {"insufficient permission for adding an object", "permission denied", "access is denied"}},
+    // 服务端报错或本机写入失败时，Git 也可能在最后补充断连或提前 EOF。
+    {"GIT_CONNECTION_LOST",
+     "传输途中连接中断。请检查网络稳定性，重新预览并核对远端状态。",
+     8,
+     true,
+     {"connection reset", "remote end hung up", "early eof", "unexpected disconnect",
+      "empty reply from server", "connection was aborted", "broken pipe", "stream was reset"}},
+    {"GIT_CONNECTION_FAILED",
+     "无法连接仓库服务器。请检查地址、端口和防火墙设置。",
+     8,
+     true,
+     {"failed to connect", "couldn't connect to server", "could not connect"}},
     {"GITHUB_LOGIN_REQUIRED",
      "GitHub CLI 和系统 Git 均未提供登录凭据。请运行 gh auth login --hostname github.com。", 5},
     {"GITHUB_AUTH_FAILED",
      "GitHub 拒绝了 GitHub CLI 的登录凭据。请用 gh auth status --hostname github.com "
      "核对当前账号并重新登录。",
      5},
-    {"GIT_CREDENTIAL_REQUIRED", "系统 Git 未提供 HTTPS 凭据。请先在本机配置该站点的 Git 凭据助手。", 5},
-    {"GIT_AUTH_FAILED", "服务器拒绝了系统 Git 的登录凭据。请在凭据管理器中更新该站点的授权。", 5},
     {"GIT_TIMEOUT", "读取远端引用超时。请检查网络或代理后重新检查目标。", 15, true},
     {"GIT_FETCH_TIMEOUT", "下载 Git 数据超时。请检查连接和可用带宽后重试。", 15, true},
     {"GIT_PUSH_TIMEOUT", "推送超时，未能确认远端更新。请先核对远端状态再同步。", 15, true},
@@ -224,29 +233,30 @@ std::string_view Reason(const GitReply& reply, std::string_view operation)
                : operation == "ls-remote" ? "GIT_TIMEOUT"
                                           : "GIT_LOCAL_TIMEOUT";
     }
-    if (has("terminal prompts disabled") || has("could not read username") || has("could not read password"))
-    {
-        return reply.auth != GitAuth::System ? "GITHUB_LOGIN_REQUIRED" : "GIT_CREDENTIAL_REQUIRED";
-    }
-    if (has("permission to ") && has(" denied to "))
-    {
-        return "GIT_WRITE_DENIED";
-    }
     for (const auto& issue : issues)
     {
-        if (std::ranges::any_of(issue.patterns, has))
+        const std::string_view code = issue.code;
+        if (code == "GIT_WRITE_DENIED" && has("permission to ") && has(" denied to "))
         {
-            if (operation == "push" && issue.code == std::string_view("GIT_FORBIDDEN"))
-            {
-                return "GIT_WRITE_DENIED";
-            }
-            return issue.code;
+            return code;
         }
-    }
-    if (has("authentication failed") || has("returned error: 401") || has("http 401") ||
-        has("invalid username or token"))
-    {
-        return reply.auth == GitAuth::GitHubCli ? "GITHUB_AUTH_FAILED" : "GIT_AUTH_FAILED";
+        if (!std::ranges::any_of(issue.patterns, has))
+        {
+            continue;
+        }
+        if (operation == "push" && code == "GIT_FORBIDDEN")
+        {
+            return "GIT_WRITE_DENIED";
+        }
+        if (reply.auth == GitAuth::GitHubCli && code == "GIT_AUTH_FAILED")
+        {
+            return "GITHUB_AUTH_FAILED";
+        }
+        if (reply.auth != GitAuth::System && code == "GIT_CREDENTIAL_REQUIRED")
+        {
+            return "GITHUB_LOGIN_REQUIRED";
+        }
+        return code;
     }
     constexpr std::pair<std::string_view, std::string_view> defaults[] = {
         {"ls-remote", "GIT_REMOTE_UNAVAILABLE"}, {"fetch", "GIT_FETCH_FAILED"},
@@ -264,6 +274,22 @@ std::string_view Reason(const GitReply& reply, std::string_view operation)
     return "GIT_OBJECT_FAILED";
 }
 } // namespace
+
+bool MissingGitHubCredentials(const GitReply& reply)
+{
+    if (reply.status <= 0 || reply.auth != GitAuth::GitHubCli)
+    {
+        return false;
+    }
+    // 仅认 Git 自身的最后一行，不将远端消息或已被拒绝的登录视为缺少凭据。
+    std::string_view diagnostic = reply.diagnostic;
+    diagnostic = diagnostic.substr(0, diagnostic.find_last_not_of("\r\n") + 1);
+    const auto last = diagnostic.substr(diagnostic.rfind('\n') + 1);
+    return last.ends_with("terminal prompts disabled") &&
+           (last.starts_with("fatal: could not read Username for 'https://github.com") ||
+            last.starts_with("fatal: could not read Password for 'https://")) &&
+           Reason(reply, {}) == "GITHUB_LOGIN_REQUIRED";
+}
 
 Error GitFailure(const GitReply& reply, std::string_view operation)
 {

@@ -26,7 +26,7 @@ run(ignore ${cli} remote add --name test --url "${repo}" --yes)
 # 由隔离仓库模拟 GitHub 的规则拒绝。客户端和历史都应给出具体原因，不能回显服务端原文。
 run(ignore ${git} config core.hooksPath hooks)
 set(hook "${repo}/hooks/pre-receive")
-file(WRITE "${hook}" "#!/bin/sh\necho 'GH013: Repository rule violations found private-marker' >&2\nexit 1\n")
+file(WRITE "${hook}" "#!/bin/sh\necho 'GH013: Repository rule violations found for protected branch private-marker' >&2\nexit 1\n")
 file(CHMOD "${hook}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
 execute_process(COMMAND ${cli} sync run --remote test --modules sessions --selection all --yes
                 RESULT_VARIABLE rc OUTPUT_VARIABLE blocked)

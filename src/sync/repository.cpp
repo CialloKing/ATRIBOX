@@ -249,11 +249,7 @@ GitReply Repository::Remote(const Command& args) const
         auto reply = RunGit(command);
         reply.auth = auth_;
         // 仅在 Git 明确没有拿到凭据时回退。拒绝访问或推送结果不明时不换账号重发。
-        const auto diagnostic = Line(reply.diagnostic);
-        const auto last = std::string_view(diagnostic).substr(diagnostic.rfind('\n') + 1);
-        if (reply.status <= 0 || !last.ends_with("terminal prompts disabled") ||
-            (!last.starts_with("fatal: could not read Username for 'https://github.com") &&
-             !last.starts_with("fatal: could not read Password for 'https://")))
+        if (!MissingGitHubCredentials(reply))
         {
             return reply;
         }

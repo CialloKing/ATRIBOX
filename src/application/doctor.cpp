@@ -259,7 +259,8 @@ Json Diagnose(const Library& library, const std::string& game, bool full, const 
     if (!report.at("dependencies").at("git") &&
         db.Prepare("SELECT 1 FROM remotes WHERE kind='git' LIMIT 1").Step())
     {
-        Problem(report, "GIT_UNAVAILABLE", "", "check_git_path", "git_sync_only");
+        Problem(report, "GIT_UNAVAILABLE", "", "check_git_path", "git_sync_only")["message"] =
+            sync::SyncHint("GIT_UNAVAILABLE");
     }
     CheckInstallations(db, report, game);
     const save::Objects objects(file);
