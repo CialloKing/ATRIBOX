@@ -5,6 +5,7 @@
 #include "task_dialog.hpp"
 #include "ui.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
 #include <QHeaderView>
@@ -287,8 +288,44 @@ void AddSyncModules(QComboBox& modules)
     }
 }
 
-void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest request,
-                 std::function<void()> reload, const Json* rows)
+namespace
+{
+// 作品绑定不代表每个版本都已关联。远端追加版本、恢复入库和删除修订仍需逐项预览。
+bool RoutinePlaytime(const Json& plan, const Json& rows)
+{
+    if (!plan.at("conflicts").empty() || plan.contains("metadata_sources") || plan.at("scope") != "sessions")
+    {
+        return false;
+    }
+    std::map<std::string, const Json*> linked;
+    for (const auto& row : rows)
+    {
+        if (row.at("remote_edition") != "" && !row.at("sessions").at("last_sync").is_null())
+        {
+            linked.emplace(row.at("edition_id"), &row);
+        }
+    }
+    for (const auto& item : plan.at("items"))
+    {
+        if (!item.at("ok").get<bool>() || item.at("identity_match") != "binding" ||
+            !item.at("range").contains("sessions") || item.at("range").contains("saves"))
+        {
+            return false;
+        }
+        const auto& counts = item.at("range").at("sessions");
+        const auto match = linked.find(item.at("edition_id").get<std::string>());
+        if (match == linked.end() || match->second->at("remote_game") != item.at("remote_game") ||
+            match->second->at("remote_edition") != item.at("remote_edition") ||
+            counts.value("deleted_upload", -1) != 0 || counts.value("deleted_download", -1) != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void RunSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest request,
+             std::function<void()> reload, const Json* rows, bool immediate)
 {
     request.preview = true;
     dialog.setEnabled(false);
@@ -299,7 +336,7 @@ void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncReque
         {
             return service.Run(request);
         },
-        [&dialog, &status, service, request, reload, rows](const Result<Json>& result)
+        [&dialog, &status, service, request, reload, rows, immediate](const Result<Json>& result)
         {
             dialog.setEnabled(true);
             if (const auto* error = std::get_if<Error>(&result))
@@ -343,51 +380,56 @@ void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncReque
                 return;
             }
 
-            const auto mode = !request.installation.empty() ? "installation"
-                              : !request.edition.empty()    ? "edition"
-                              : !request.games.empty()      ? "games"
-                              : !request.collection.empty() ? "collection"
-                                                            : request.selection;
-            auto title = Text(plan.at("remote")) + " · " + SelectionLabel(mode);
-            if (items.size() == 1)
+            if (!immediate || request.modules != "sessions" || !rows || !RoutinePlaytime(plan, *rows))
             {
-                const auto& item = items.front();
-                title += "\n" + Text(item.at("remote_title")) + " · " + Text(item.at("edition_id")).left(8) +
-                         " · " + SyncRouteLabel(item);
-            }
-            else
-            {
-                title += " · " + ModuleLabel(request.modules);
-            }
-            QMessageBox prompt(QMessageBox::Question, Ui("确认同步", "Confirm sync", "同期の確認"),
-                               title + "\n" + summary, QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-            prompt.setTextFormat(Qt::PlainText);
-            prompt.setDefaultButton(QMessageBox::Cancel);
-            const bool withSaves =
-                std::ranges::any_of(items,
-                                    [](const Json& item)
-                                    {
-                                        return item.contains("range") && item.at("range").contains("saves");
-                                    });
-            const auto notice =
-                withSaves ? Ui("同步会传输作品身份。下载的存档只进入时间线，不覆盖游戏目录。",
-                               "Includes work identities. Downloads go to the timeline only. Game folders "
-                               "stay unchanged.",
-                               "作品の識別情報を含みます。受信した保存はタイムラインに追加され、ゲームフォル"
-                               "ダーは変更されません。")
-                          : Ui("同步会传输作品身份，不传输存档或游戏本体。",
-                               "Includes work identities. No saves or game files will be transferred.",
-                               "作品の識別情報を含みます。セーブと本体は転送しません。");
-            prompt.setInformativeText(QString(notice) + SyncMetadataNotice(plan));
-            prompt.setDetailedText(PreviewDetails(plan, rows));
-            if (prompt.exec() != QMessageBox::Yes)
-            {
-                status.setText(Ui("已取消，没有发布或导入数据。", "Cancelled. Nothing published or imported.",
-                                  "中止しました。データは変更されません。"));
-                return;
+                const auto mode = !request.installation.empty() ? "installation"
+                                  : !request.edition.empty()    ? "edition"
+                                  : !request.games.empty()      ? "games"
+                                  : !request.collection.empty() ? "collection"
+                                                                : request.selection;
+                auto title = Text(plan.at("remote")) + " · " + SelectionLabel(mode);
+                if (items.size() == 1)
+                {
+                    const auto& item = items.front();
+                    title += "\n" + Text(item.at("remote_title")) + " · " +
+                             Text(item.at("edition_id")).left(8) + " · " + SyncRouteLabel(item);
+                }
+                else
+                {
+                    title += " · " + ModuleLabel(request.modules);
+                }
+                QMessageBox prompt(QMessageBox::Question, Ui("确认同步", "Confirm sync", "同期の確認"),
+                                   title + "\n" + summary, QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+                prompt.setTextFormat(Qt::PlainText);
+                prompt.setDefaultButton(QMessageBox::Cancel);
+                const bool withSaves = std::ranges::any_of(items,
+                                                           [](const Json& item)
+                                                           {
+                                                               return item.contains("range") &&
+                                                                      item.at("range").contains("saves");
+                                                           });
+                const auto notice =
+                    withSaves
+                        ? Ui("同步会传输作品身份。下载的存档只进入时间线，不覆盖游戏目录。",
+                             "Includes work identities. Downloads go to the timeline only. Game folders "
+                             "stay unchanged.",
+                             "作品の識別情報を含みます。受信した保存はタイムラインに追加され、ゲームフォル"
+                             "ダーは変更されません。")
+                        : Ui("同步会传输作品身份，不传输存档或游戏本体。",
+                             "Includes work identities. No saves or game files will be transferred.",
+                             "作品の識別情報を含みます。セーブと本体は転送しません。");
+                prompt.setInformativeText(QString(notice) + SyncMetadataNotice(plan));
+                prompt.setDetailedText(PreviewDetails(plan, rows));
+                if (prompt.exec() != QMessageBox::Yes)
+                {
+                    status.setText(Ui("已取消，没有发布或导入数据。",
+                                      "Cancelled. Nothing published or imported.",
+                                      "中止しました。データは変更されません。"));
+                    return;
+                }
             }
 
-            // 确认只绑定已展示的计划，不能从控件重建范围或沿用另一个同名目标。
+            // 即使无需弹窗也绑定刚核对的计划，不能从控件重建范围或沿用另一个同名目标。
             auto apply = request;
             apply.preview = false;
             apply.confirmed = true;
@@ -411,17 +453,31 @@ void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncReque
         });
 }
 
+} // namespace
+
+void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest request,
+                 std::function<void()> reload, const Json* rows)
+{
+    RunSync(dialog, status, service, std::move(request), std::move(reload), rows, false);
+}
+
 void SyncCenter(QWidget& parent, const std::filesystem::path& file)
 {
     TaskDialog dialog(&parent);
     dialog.setObjectName("syncCenter");
     dialog.setWindowTitle(Ui("同步中心", "Sync center", "同期センター"));
-    dialog.resize(970, 590);
+    dialog.resize(790, 300);
     QVBoxLayout layout(&dialog);
     layout.setContentsMargins(20, 18, 20, 18);
     layout.setSpacing(12);
     QHBoxLayout header;
-    QComboBox target, modules, scope, collection, instance;
+    // 表单控件在栈上，先构造容器，确保子控件先于所属面板析构。
+    QWidget dataPanel, panel;
+    QComboBox target, scope, collection, instance;
+    auto* heading = new QLabel(dialog.windowTitle());
+    heading->setObjectName("heading");
+    layout.addWidget(heading);
+    target.setAccessibleName(Ui("同步目标", "Sync target", "同期先"));
     target.setObjectName("syncTarget");
     QPushButton add(Ui("添加目标", "Add target", "同期先を追加")),
         configure(Ui("同步策略", "Settings", "同期設定")), unlink(Ui("解除关联", "Unlink", "連携解除")),
@@ -429,7 +485,6 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
     header.addWidget(&target, 1);
     header.addWidget(&add);
     header.addWidget(&configure);
-    header.addWidget(&unlink);
     header.addWidget(&advanced);
     layout.addLayout(&header);
     QLabel status, details;
@@ -440,6 +495,41 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     }
     layout.addWidget(&status);
+    QHBoxLayout data(&dataPanel);
+    data.setContentsMargins(0, 0, 0, 0);
+    QCheckBox time(ModuleLabel("sessions")), saves(ModuleLabel("saves"));
+    for (auto* box : {&time, &saves})
+    {
+        box->setToolTip(Ui("要开启受限的内容，请先修改同步策略。",
+                           "Change Settings to enable a restricted data type.",
+                           "無効な項目は同期設定で変更できます。"));
+    }
+    time.setObjectName("syncPlaytime");
+    saves.setObjectName("syncSaves");
+    data.addWidget(&time);
+    data.addWidget(&saves);
+    data.addStretch();
+    data.addWidget(new QLabel(Ui("作品范围", "Scope", "対象")));
+    scope.setAccessibleName(Ui("作品范围", "Scope", "対象"));
+    data.addWidget(&scope);
+    collection.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    data.addWidget(&collection, 1);
+    layout.addWidget(&dataPanel);
+    const auto modules = [&]() -> std::string
+    {
+        if (time.isChecked())
+        {
+            return saves.isChecked() ? "both" : "sessions";
+        }
+        return saves.isChecked() ? "saves" : "";
+    };
+    QLabel hint;
+    hint.setWordWrap(true);
+    hint.setObjectName("caption");
+    layout.addWidget(&hint);
+    QVBoxLayout expanded(&panel);
+    expanded.setContentsMargins(0, 0, 0, 0);
+    layout.addWidget(&panel, 1);
     QHBoxLayout filters;
     QLineEdit search;
     search.setPlaceholderText(Ui("筛选作品或版本", "Filter game or edition", "作品・版で検索"));
@@ -448,7 +538,7 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
     filters.addWidget(&refresh);
     QPushButton check(Ui("检查待下载", "Check incoming", "受信を確認"));
     filters.addWidget(&check);
-    layout.addLayout(&filters);
+    expanded.addLayout(&filters);
     QTableWidget table;
     table.setObjectName("syncStateTable");
     table.setColumnCount(5);
@@ -462,8 +552,11 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
     table.setSelectionMode(QAbstractItemView::ExtendedSelection);
     table.setAlternatingRowColors(true);
-    layout.addWidget(&table, 1);
-    layout.addWidget(&details);
+    expanded.addWidget(&table, 1);
+    expanded.addWidget(&details);
+    instance.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    instance.setAccessibleName(SelectionLabel("installation"));
+    expanded.addWidget(&instance);
     QHBoxLayout actions;
     QPushButton routes(Ui("作品策略", "Game policy", "作品設定")),
         link(Ui("核对身份", "Match identity", "識別を確認")),
@@ -472,11 +565,11 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
     actions.addWidget(&link);
     actions.addWidget(&history);
     actions.addStretch();
-    actions.addWidget(new QLabel(Ui("↑ 待上传   ↓ 待下载   — 未检查", "↑ Upload   ↓ Download   — Unknown",
-                                    "↑ 送信   ↓ 受信   — 未確認")));
-    layout.addLayout(&actions);
-
-    AddSyncModules(modules);
+    actions.addWidget(&unlink);
+    expanded.addLayout(&actions);
+    expanded.addWidget(new QLabel(Ui("↑ 待上传   ↓ 待下载   — 未检查", "↑ Upload   ↓ Download   — Unknown",
+                                     "↑ 送信   ↓ 受信   — 未確認")));
+    panel.hide();
     scope.setObjectName("syncSelection");
     for (const auto* mode : {"all", "games", "collection", "edition", "installation", "unlinked", "changed"})
     {
@@ -493,18 +586,23 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         }
     }
     QHBoxLayout bottom;
-    QPushButton run(Ui("预览同步", "Preview sync", "同期を確認")), close(Ui("关闭", "Close", "閉じる"));
+    QPushButton toggle(Ui("作品与版本明细", "Games and editions", "作品と版の詳細")),
+        review(Ui("预览同步", "Preview sync", "同期を確認")), run(Ui("立即同步", "Sync now", "今すぐ同期")),
+        close(Ui("关闭", "Close", "閉じる"));
+    toggle.setObjectName("syncDetails");
+    toggle.setCheckable(true);
+    review.setObjectName("previewSync");
     run.setObjectName("primary");
-    bottom.addWidget(&modules);
-    bottom.addWidget(&scope);
-    bottom.addWidget(&collection);
-    bottom.addWidget(&instance, 1);
+    bottom.addWidget(&toggle);
     bottom.addStretch();
+    bottom.addWidget(&review);
     bottom.addWidget(&run);
     bottom.addWidget(&close);
     layout.addLayout(&bottom);
     const Sync service(file);
     Json targets, rows;
+    QString activeTarget;
+    bool ready = false;
     const auto name = [&]
     {
         return target.currentText().toStdString();
@@ -521,6 +619,11 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         }
         return std::vector<std::string>(ids.begin(), ids.end());
     };
+    const auto needsRow = [&]
+    {
+        const auto mode = scope.currentData();
+        return mode == "games" || mode == "edition" || mode == "installation";
+    };
     const auto update = [&]
     {
         const auto mode = scope.currentData();
@@ -529,10 +632,22 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
             current >= 0 && current < static_cast<int>(rows.size()) && !table.isRowHidden(current);
         const bool chosen = valid && table.selectionModel()->isRowSelected(current, QModelIndex());
         collection.setVisible(mode == "collection");
+        const bool hasTarget = target.currentIndex() >= 0;
+        dataPanel.setVisible(hasTarget);
+        target.setVisible(hasTarget);
+        configure.setVisible(hasTarget);
+        toggle.setVisible(hasTarget);
+        review.setVisible(hasTarget);
+        run.setVisible(hasTarget);
+        const bool usable = ready && !modules().empty();
+        toggle.setEnabled(hasTarget && !needsRow());
+        scope.setEnabled(hasTarget);
         routes.setEnabled(!selected().empty());
-        link.setEnabled(chosen && table.selectionModel()->selectedRows().size() == 1 &&
-                        targets.at(target.currentIndex()).at("options").at("direction") != "disabled");
+        check.setEnabled(usable &&
+                         targets.at(target.currentIndex()).at("options").at("direction") != "upload");
+        link.setEnabled(usable && chosen && table.selectionModel()->selectedRows().size() == 1);
         history.setEnabled(false);
+        const auto previous = instance.currentData();
         instance.clear();
         details.clear();
         if (valid)
@@ -558,16 +673,31 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                     }
                 }
             }
-            history.setEnabled(chosen && instance.count() > 0);
+            instance.setCurrentIndex(qMax(0, instance.findData(previous)));
+            history.setEnabled(!modules().empty() && chosen && instance.count() > 0);
         }
         // 进入存档窗口之前，不能替有多个安装实例的玩家默选一个隐藏的路径。
         instance.setVisible(mode == "installation" || instance.count() > 1);
-        const bool usable = target.currentIndex() >= 0 &&
-                            targets.at(target.currentIndex()).at("options").at("direction") != "disabled";
-        run.setEnabled(usable && (mode != "games" || !selected().empty()) &&
-                       (mode != "edition" || link.isEnabled()) &&
-                       (mode != "installation" || (link.isEnabled() && instance.count())) &&
-                       (mode != "collection" || collection.count()));
+        const bool allowed = usable && (mode != "games" || !selected().empty()) &&
+                             (mode != "edition" || link.isEnabled()) &&
+                             (mode != "installation" || (link.isEnabled() && instance.count())) &&
+                             (mode != "collection" || collection.count());
+        run.setEnabled(allowed);
+        review.setEnabled(allowed);
+        hint.setVisible(hasTarget);
+        hint.setText(!ready              ? Ui("目标不可用，请检查同步策略或刷新状态。",
+                                              "Target unavailable. Check settings or refresh.",
+                                              "同期設定を確認するか更新してください。")
+                     : modules().empty() ? Ui("请至少选择一项同步内容。", "Choose at least one data type.",
+                                              "同期する内容を選択してください。")
+                     : saves.isChecked()
+                         ? Ui("同步前确认快照计划。下载只进入时间线，不覆盖游戏目录。",
+                              "Review snapshots before syncing. Downloads go to the timeline only.",
+                              "同期前に確認します。受信したセーブはタイムラインにのみ追加します。")
+                         : Ui("仅传输游戏时间与作品身份。首次关联、接收资料来源或删除会话前会请求确认。",
+                              "Playtime and identities only. New links, metadata sources and deletions need "
+                              "confirmation.",
+                              "時間と作品の識別情報のみ。初回連携、資料の取得元や履歴の削除は確認します。"));
     };
     const auto filter = [&]
     {
@@ -578,47 +708,14 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         }
         update();
     };
-    const auto display = [&]
+    // 只在展开时为每个版本建立表格项。快速同步仍用原始状态核对绑定。
+    const auto populate = [&]
     {
+        if (table.rowCount() > 0)
+        {
+            return;
+        }
         const QSignalBlocker block(table);
-        table.setRowCount(0);
-        rows = Json::array();
-        const auto index = target.currentIndex();
-        check.setEnabled(index >= 0 && targets.at(index).at("options").at("direction") != "disabled" &&
-                         targets.at(index).at("options").at("direction") != "upload");
-        configure.setEnabled(index >= 0);
-        unlink.setEnabled(index >= 0);
-        if (index < 0)
-        {
-            status.setText(Ui("先添加一个私人同步目标。无需安装游戏。",
-                              "Add a private target. No installation required.",
-                              "専用の同期先を追加してください。インストール不要です。"));
-            update();
-            return;
-        }
-        const auto& remote = targets.at(index);
-        const auto& last = remote.at("last_transfer");
-        status.setText(
-            Text(remote.at("url")) +
-            QString(Ui("    待办 %1", "    Pending %1", "    保留 %1")).arg(remote.at("pending").size()) +
-            (!last.is_null() && !last.at("ok").get<bool>() ? "    " + SyncFailureText(last) : QString()));
-        if (remote.at("options").at("scope") != "both")
-        {
-            modules.setCurrentIndex(modules.findData(Text(remote.at("options").at("scope"))));
-        }
-        else if (!modules.isEnabled())
-        {
-            modules.setCurrentIndex(0);
-        }
-        modules.setEnabled(remote.at("options").at("scope") == "both");
-        auto result = service.Status(name());
-        if (const auto* error = std::get_if<Error>(&result))
-        {
-            status.setText(ErrorText(*error));
-            update();
-            return;
-        }
-        rows = std::get<Json>(std::move(result));
         table.setRowCount(static_cast<int>(rows.size()));
         int row = 0;
         for (const auto& item : rows)
@@ -633,6 +730,66 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                 table.setItem(row, col++, new QTableWidgetItem(text));
             }
             ++row;
+        }
+    };
+    const auto display = [&]
+    {
+        const QSignalBlocker block(table);
+        table.setRowCount(0);
+        rows = Json::array();
+        const auto index = target.currentIndex();
+        ready = false;
+        time.setEnabled(false);
+        saves.setEnabled(false);
+        configure.setEnabled(index >= 0);
+        unlink.setEnabled(index >= 0);
+        if (index < 0)
+        {
+            activeTarget.clear();
+            time.setChecked(false);
+            saves.setChecked(false);
+            scope.setCurrentIndex(0);
+            toggle.setChecked(false);
+            status.setText(Ui("先添加一个私人同步目标。无需安装游戏。",
+                              "Add a private target. No installation required.",
+                              "専用の同期先を追加してください。インストール不要です。"));
+            update();
+            return;
+        }
+        const auto& remote = targets.at(index);
+        const auto& last = remote.at("last_transfer");
+        const auto recent = last.is_null()
+                                ? QString()
+                                : QString(Ui("    最近传输 %1", "    Last transfer %1", "    前回の転送 %1"))
+                                      .arg(QDateTime::fromSecsSinceEpoch(last.at("finished_at").get<qint64>())
+                                               .toString("yyyy-MM-dd HH:mm"));
+        status.setText(
+            Text(remote.at("url")) + recent +
+            QString(Ui("    待办 %1", "    Pending %1", "    保留 %1")).arg(remote.at("pending").size()) +
+            (!last.is_null() && !last.at("ok").get<bool>() ? "    " + SyncFailureText(last) : QString()));
+        const auto& policy = remote.at("options");
+        const auto key = Text(remote.at("id")) + "/" + Text(policy.at("scope"));
+        // 同名目标也可能已经被替换。换目标或策略范围后不沿用上一个目标的存档选择。
+        if (activeTarget != key)
+        {
+            activeTarget = key;
+            time.setChecked(policy.at("scope") != "saves");
+            saves.setChecked(policy.at("scope") == "saves");
+        }
+        auto result = service.Status(name());
+        if (const auto* error = std::get_if<Error>(&result))
+        {
+            status.setText(ErrorText(*error));
+            update();
+            return;
+        }
+        ready = policy.at("direction") != "disabled";
+        time.setEnabled(ready && policy.at("scope") != "saves");
+        saves.setEnabled(ready && policy.at("scope") != "sessions");
+        rows = std::get<Json>(std::move(result));
+        if (toggle.isChecked())
+        {
+            populate();
         }
         filter();
     };
@@ -655,6 +812,23 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         target.setCurrentText(prefer);
         display();
     };
+    QObject::connect(&toggle, &QPushButton::toggled, &dialog,
+                     [&](bool show)
+                     {
+                         if (show)
+                         {
+                             populate();
+                             filter();
+                         }
+                         panel.setVisible(show);
+                         toggle.setText(show ? Ui("收起明细", "Hide details", "詳細を閉じる")
+                                             : Ui("作品与版本明细", "Games and editions", "作品と版の詳細"));
+                         layout.activate();
+                         dialog.resize(show ? qMax(dialog.width(), 970) : dialog.width(),
+                                       show ? 640 : dialog.sizeHint().height());
+                     });
+    QObject::connect(&time, &QCheckBox::clicked, &dialog, update);
+    QObject::connect(&saves, &QCheckBox::clicked, &dialog, update);
     QObject::connect(&close, &QPushButton::clicked, &dialog, &QDialog::accept);
     QObject::connect(&check, &QPushButton::clicked, &dialog,
                      [&]
@@ -662,7 +836,7 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                          SyncRequest request;
                          request.remote = name();
                          request.expectedTarget = targets.at(target.currentIndex()).at("id");
-                         request.modules = modules.currentData().toString().toStdString();
+                         request.modules = modules();
                          request.selection = "all";
                          request.checkOnly = true;
                          request.confirmed = true;
@@ -692,7 +866,15 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
     QObject::connect(&search, &QLineEdit::textChanged, &dialog, filter);
     QObject::connect(&table, &QTableWidget::itemSelectionChanged, &dialog, update);
     QObject::connect(&table, &QTableWidget::currentCellChanged, &dialog, update);
-    QObject::connect(&scope, &QComboBox::currentIndexChanged, &dialog, update);
+    QObject::connect(&scope, &QComboBox::currentIndexChanged, &dialog,
+                     [&]
+                     {
+                         if (needsRow())
+                         {
+                             toggle.setChecked(true);
+                         }
+                         update();
+                     });
     QObject::connect(&add, &QPushButton::clicked, &dialog,
                      [&]
                      {
@@ -740,55 +922,63 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                      {
                          const auto& row = rows.at(table.currentRow());
                          ManageSync(dialog, file, instance.currentData().toString().toStdString(),
-                                    row.at("edition_id"), row.at("game_id"), name(),
-                                    modules.currentData().toString().toStdString());
+                                    row.at("edition_id"), row.at("game_id"), name(), modules());
                          reload(target.currentText());
                      });
     const auto selection = [&]
     {
         SyncRequest request;
         request.remote = name();
-        request.modules = modules.currentData().toString().toStdString();
+        request.modules = modules();
         request.expectedTarget = targets.at(target.currentIndex()).at("id");
         request.expectedPolicy = targets.at(target.currentIndex()).at("policy_state");
         return request;
     };
-    const auto preview = [&](const SyncRequest& request)
+    const auto preview = [&](const SyncRequest& request, bool immediate = false)
     {
-        PreviewSync(
+        RunSync(
             dialog, status, service, request,
             [&]
             {
                 reload(target.currentText());
             },
-            &rows);
+            &rows, immediate);
+    };
+    const auto submit = [&](bool immediate)
+    {
+        auto request = selection();
+        const auto mode = scope.currentData().toString().toStdString();
+        if (mode == "games")
+        {
+            request.games = selected();
+        }
+        else if (mode == "collection")
+        {
+            request.collection = collection.currentData().toString().toStdString();
+        }
+        else if (mode == "edition")
+        {
+            request.edition = rows.at(table.currentRow()).at("edition_id");
+        }
+        else if (mode == "installation")
+        {
+            request.installation = instance.currentData().toString().toStdString();
+        }
+        else
+        {
+            request.selection = mode;
+        }
+        preview(request, immediate);
     };
     QObject::connect(&run, &QPushButton::clicked, &dialog,
                      [&]
                      {
-                         auto request = selection();
-                         const auto mode = scope.currentData().toString().toStdString();
-                         if (mode == "games")
-                         {
-                             request.games = selected();
-                         }
-                         else if (mode == "collection")
-                         {
-                             request.collection = collection.currentData().toString().toStdString();
-                         }
-                         else if (mode == "edition")
-                         {
-                             request.edition = rows.at(table.currentRow()).at("edition_id");
-                         }
-                         else if (mode == "installation")
-                         {
-                             request.installation = instance.currentData().toString().toStdString();
-                         }
-                         else
-                         {
-                             request.selection = mode;
-                         }
-                         preview(request);
+                         submit(true);
+                     });
+    QObject::connect(&review, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         submit(false);
                      });
     QObject::connect(
         &link, &QPushButton::clicked, &dialog,
@@ -851,5 +1041,6 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                 });
         });
     reload({});
+    dialog.resize(dialog.width(), dialog.sizeHint().height());
     dialog.exec();
 }

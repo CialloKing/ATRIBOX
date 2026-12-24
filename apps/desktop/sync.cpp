@@ -382,6 +382,7 @@ QString Add(QWidget& parent, const Sync& service)
     layout->addRow(Ui("目标名称", "Target name", "名前"), &name);
     layout->addRow(Ui("地址", "Address", "アドレス"), path);
     PolicyFields policy(*layout);
+    policy.scope.setCurrentIndex(policy.scope.findData("sessions"));
     layout->addRow(Ui("传输速度", "Rate", "転送速度"), &rate);
     layout->addRow(Ui("S3 区域", "S3 region", "S3 リージョン"), &region);
     layout->addRow(Ui("主机指纹", "Host key", "ホスト鍵"), &pin);

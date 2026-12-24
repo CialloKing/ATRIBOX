@@ -1,9 +1,9 @@
 #include "application/privacy.hpp"
+#include "application/sessions.hpp"
 #include "application/sync.hpp"
 #include <QtGlobal>
 #ifdef Q_OS_WIN
 #include "application/presets.hpp"
-#include "application/sessions.hpp"
 #include "login.hpp"
 #endif
 #include "artwork.hpp"
@@ -437,10 +437,17 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                            {
                                auto* dialog = QApplication::activeModalWidget();
                                auto* table = dialog->findChild<QTableWidget*>("syncStateTable");
-                               auto* modules = dialog->findChild<QComboBox*>("syncModules");
-                               accessible = table && table->rowCount() == 1 && modules &&
-                                            modules->currentData() == "sessions" &&
-                                            dialog->findChild<QPushButton*>("primary")->isEnabled();
+                               auto* time = dialog->findChild<QCheckBox*>("syncPlaytime");
+                               auto* saves = dialog->findChild<QCheckBox*>("syncSaves");
+                               auto* run = dialog->findChild<QPushButton*>("primary");
+                               accessible = table && !table->isVisible() && time && time->isChecked() &&
+                                            saves && !saves->isChecked() && run->isEnabled();
+                               time->click();
+                               accessible &= !run->isEnabled();
+                               saves->click();
+                               accessible &= run->isEnabled() && !time->isChecked();
+                               dialog->findChild<QPushButton*>("syncDetails")->click();
+                               accessible &= table->isVisible() && table->rowCount() == 1;
                                dialog->close();
                            });
         window.findChild<QPushButton*>("openSyncCenter")->click();
@@ -481,7 +488,7 @@ bool CheckInstallations(const QString& directory, const QString& cli)
     }
     const auto installed = std::get<atri::Game>(library.Install(game.id, "新版", FilePath(cli), 1));
     // 两个入口用同一安装实例预览时间。即使没有配置存档，也应得到相同计划且取消不建立关联。
-    const auto preview = [&](bool center)
+    const auto preview = [&](bool center, bool all = false)
     {
         QWidget parent;
         QString summary;
@@ -509,13 +516,13 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                            [&]
                            {
                                auto* dialog = QApplication::activeModalWidget();
-                               if (center)
+                               if (center && !all)
                                {
                                    auto* table = dialog->findChild<QTableWidget*>("syncStateTable");
-                                   table->selectRow(
-                                       table->findItems("新版", Qt::MatchExactly).front()->row());
                                    auto* scope = dialog->findChild<QComboBox*>("syncSelection");
                                    scope->setCurrentIndex(scope->findData("installation"));
+                                   table->selectRow(
+                                       table->findItems("新版", Qt::MatchExactly).front()->row());
                                }
                                watch.start(10);
                                dialog->findChild<QPushButton*>("primary")->click();
@@ -539,6 +546,35 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         !std::get<atri::Sync::Json>(atri::Sync(library.File()).List()).front().at("bindings").empty())
     {
         return false;
+    }
+    // 目标已确认后，用真实时间修订检验快捷入口。任何多余弹窗都会被上面的 watch 取消。
+    atri::SyncRequest initial;
+    initial.remote = "local";
+    initial.selection = "all";
+    initial.modules = "sessions";
+    initial.confirmed = true;
+    const atri::Sync service(library.File());
+    atri::Playtime clock(library.File());
+    atri::ProcessGroups sample;
+    sample[installed.editions.front().id].insert("28:100");
+    if (std::holds_alternative<atri::Error>(service.Run(initial)) ||
+        std::holds_alternative<atri::Error>(clock.Sample(sample, 1000)) ||
+        std::holds_alternative<atri::Error>(clock.Sample(atri::ProcessGroups(), 8000)))
+    {
+        return false;
+    }
+    if (std::get<atri::Sessions>(clock.List(game.id)).size() != 1)
+    {
+        return false;
+    }
+    preview(true, true);
+    const auto remaining = std::get<atri::Sync::Json>(service.Status("local"));
+    for (const auto& item : remaining)
+    {
+        if (!item.at("saves").at("last_sync").is_null() || item.at("sessions").at("upload") != 0)
+        {
+            return false;
+        }
     }
     const auto covers = PathText(profile);
     const auto gameId = QString::fromStdString(game.id);
