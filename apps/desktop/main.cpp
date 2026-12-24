@@ -1,5 +1,7 @@
 #include "application/backups.hpp"
 #include "application/profile.hpp"
+#include "application/sync.hpp"
+#include "application/worker.hpp"
 #include "artwork.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
@@ -66,5 +68,21 @@ int main(int argc, char** argv)
     {
         window.Scan(parser.value("import"));
     }
+#ifdef _WIN32
+    const auto schedule = [file](const std::string& event)
+    {
+        const auto result = atri::Sync(file).Schedule(event);
+        if (const auto* queued = std::get_if<bool>(&result); queued && *queued)
+        {
+            atri::ControlWorker(file, atri::WorkerAction::Start);
+        }
+    };
+    schedule("startup");
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app,
+                     [schedule]
+                     {
+                         schedule("shutdown");
+                     });
+#endif
     return app.exec();
 }

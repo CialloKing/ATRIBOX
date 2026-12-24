@@ -241,7 +241,7 @@ void Apply(Database& db, const Json& target, const SyncRequest& request, const S
         {
             Pin(db, target, mapping, catalog.main);
         }
-        if (item.saves)
+        if (item.saves && request.event != "startup")
         {
             if (item.download)
             {
@@ -264,8 +264,9 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
     const auto id = target.at("id").get<std::string>();
     const auto& options = target.at("options");
     const auto profile = fs::canonical(file).parent_path();
-    const bool discover = request.selection == "all" && request.modules != "saves" &&
-                          options.at("scope") != "saves" && options.at("direction") != "upload";
+    const bool discover =
+        request.selection == "all" && (request.event.empty() || request.event == "startup") &&
+        request.modules != "saves" && options.at("scope") != "saves" && options.at("direction") != "upload";
     bool sessions = discover, saves = false;
     for (const auto& item : items)
     {
@@ -440,7 +441,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
             counts["expire"] = 0;
             counts["upload"] = 0;
             auto deleted = MergeRemovals(db, mapping, archive, item.upload ? &target : nullptr, "");
-            if (item.download && !request.preview && store)
+            if (item.download && request.event != "startup" && !request.preview && store)
             {
                 ImportFiles(*store, catalog, mapping, *objects, "");
             }
@@ -487,7 +488,7 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
                     }
                 }
             }
-            if (item.download && !request.preview && git)
+            if (item.download && request.event != "startup" && !request.preview && git)
             {
                 Download(*gitSaves, *objects, mapping, archive, "");
             }

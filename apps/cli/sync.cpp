@@ -145,6 +145,15 @@ void RegisterSync(CLI::App& app, Command& command)
     {
         sub->add_option("--scope", settings.scope, "both、sessions 或 saves");
         sub->add_option("--direction", settings.direction, "both、upload、download 或 disabled");
+        auto& schedule = settings.schedule;
+        sub->add_option("--on-change", schedule.changes, "changes 策略下，记录变化时排队的模块，默认 both");
+        sub->add_option("--on-game-exit", schedule.gameExit, "游戏退出时另行排队的模块，默认 off");
+        sub->add_option("--on-startup", schedule.startup, "桌面启动时下载时间或检查存档，默认 off");
+        sub->add_option("--on-shutdown", schedule.shutdown, "桌面退出时同步已关联的版本，默认 off");
+        sub->add_option("--on-interval", schedule.interval,
+                        "定时同步的模块，默认 off，支持 sessions、saves、both");
+        sub->add_option("--interval-minutes", schedule.minutes, "定时同步间隔，默认 60 分钟")
+            ->check(CLI::Range(1, 10080));
         sub->add_option("--trigger", settings.trigger,
                         "normal、manual（仅指名重试）、retry（后台重试）或 changes（Windows "
                         "常驻后台同步已绑定版本的新会话与快照）");

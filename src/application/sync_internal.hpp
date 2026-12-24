@@ -43,6 +43,8 @@ Json StandardTarget(Database& db, const std::filesystem::path& file, const Json&
                     TransferActivity& activity);
 Result<Json> CheckTarget(const std::filesystem::path& file, const SyncRequest& request, Diagnosis diagnosis);
 Sync::Json Target(Database& db, const std::string& name, bool internal = false);
+std::vector<SyncRequest> DueEvents(Database& db);
+void CompleteEvent(Database& db, const SyncRequest& item, const Result<Json>& result);
 std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>& names,
                                     const SyncRequest& request, bool automatic);
 } // namespace atri::sync

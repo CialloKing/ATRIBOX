@@ -74,7 +74,7 @@ void StoreField(Database& db, const std::string& game, const std::string& field,
                 const std::string& value, bool locked);
 void Touch(Database& db, const std::string& id);
 void QueueChange(Database& db, const std::string& edition, const std::string& domain,
-                 const std::string& record);
+                 const std::string& record, bool gameExit = false);
 void Detach(Database& db, const std::string& game, const std::string& edition,
             const std::string& installation);
 } // namespace atri::storage

@@ -7,7 +7,9 @@
 #include "platform/process.hpp"
 #include "platform/windows.hpp"
 
+#include <netlistmgr.h>
 #include <sddl.h>
+#include <wrl/client.h>
 
 #include <nlohmann/json.hpp>
 
@@ -218,6 +220,20 @@ Handle Spawn(const fs::path& file, bool temporary)
 void WatchTransfers(std::stop_token stop, const fs::path& file)
 {
     // 网络操作不能占用计时和管道线程。这里使用普通可见范围，不能继承监控隐私作品的权限。
+    struct Apartment
+    {
+        HRESULT status = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        ~Apartment()
+        {
+            if (SUCCEEDED(status))
+            {
+                CoUninitialize();
+            }
+        }
+    } apartment;
+    Microsoft::WRL::ComPtr<INetworkListManager> network;
+    CoCreateInstance(__uuidof(NetworkListManager), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&network));
+    bool offline = false;
     const Sync service(file);
     SyncRequest request;
     request.confirmed = true;
@@ -225,9 +241,29 @@ void WatchTransfers(std::stop_token stop, const fs::path& file)
     {
         try
         {
-            auto db = OpenLibrary(file, Access::Read);
+            auto db = OpenLibrary(file, Access::Write);
             while (!stop.stop_requested())
             {
+                VARIANT_BOOL online = VARIANT_FALSE;
+                if (network && SUCCEEDED(network->get_IsConnectedToInternet(&online)))
+                {
+                    if (offline && online)
+                    {
+                        db.Execute("UPDATE transfers SET retry_after=unixepoch() WHERE automatic=1 AND "
+                                   "attempts>0 AND retry_after>unixepoch();"
+                                   "UPDATE sync_events SET retry_after=unixepoch() WHERE attempts>0 AND "
+                                   "retry_after>unixepoch();");
+                    }
+                    offline = !online;
+                }
+                for (const auto& item : sync::DueEvents(db))
+                {
+                    if (stop.stop_requested())
+                    {
+                        return;
+                    }
+                    sync::CompleteEvent(db, item, service.Run(item));
+                }
                 for (const auto& item : sync::DueRetries(db, {}, request, true))
                 {
                     if (stop.stop_requested())

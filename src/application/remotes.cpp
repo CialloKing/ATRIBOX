@@ -12,7 +12,7 @@ namespace atri
 using namespace storage;
 
 void storage::QueueChange(Database& db, const std::string& edition, const std::string& domain,
-                          const std::string& record)
+                          const std::string& record, bool gameExit)
 {
     if (automation::Delegated())
     {
@@ -20,28 +20,33 @@ void storage::QueueChange(Database& db, const std::string& edition, const std::s
     }
     // 待办随记录一起提交。新票据避免清除传输期间的修改，同一条记录反复修改只计一次。
     auto queue = db.Prepare(R"sql(
-        INSERT INTO transfers(remote_id,edition_id,module,remote_edition,retry_after,automatic,ticket,dirty)
-        SELECT r.id,e.id,?2,b.remote_edition,
-               CASE WHEN json_extract(r.options,'$.trigger')='changes' AND coalesce(l.trigger,'inherit')='inherit'
-                    THEN unixepoch()+3 ELSE 0 END,
-               json_extract(r.options,'$.trigger')='changes' AND coalesce(l.trigger,'inherit')='inherit',
-               ?3,json_object(?4,1)
+        WITH changed AS (
+          SELECT r.id AS remote,e.id AS edition,b.remote_edition AS link,
+            (json_extract(r.options,'$.trigger')='changes' AND coalesce(l.trigger,'inherit')='inherit'
+             AND ((?4<>'' AND json_extract(r.options,'$.changes') IN ('both',?2))
+              OR (?5 AND json_extract(r.options,'$.game_exit') IN ('both',?2)))) AS auto
           FROM sync_bindings b JOIN remotes r ON r.id=b.remote_id
           JOIN editions e ON e.id=b.edition_id JOIN games g ON g.id=e.game_id
           LEFT JOIN sync_routes l ON l.remote_id=r.id AND l.game_id=g.id
-         WHERE e.id=?1 AND g.hidden=0 AND g.deleted_at IS NULL
+          WHERE e.id=?1 AND g.hidden=0 AND g.deleted_at IS NULL
            AND (l.remote_id IS NULL OR (l.direction IN ('both','upload') AND l.scope IN ('both',?2)))
            AND json_extract(r.options,'$.direction') IN ('both','upload')
            AND json_extract(r.options,'$.scope') IN ('both',?2)
+        )
+        INSERT INTO transfers(remote_id,edition_id,module,remote_edition,retry_after,automatic,ticket,dirty)
+        SELECT remote,edition,?2,link,CASE WHEN auto THEN unixepoch()+3 ELSE 0 END,
+               auto,?3,CASE WHEN ?4='' THEN '{}' ELSE json_object(?4,1) END
+          FROM changed WHERE auto OR ?4<>''
         ON CONFLICT(remote_id,edition_id,module) DO UPDATE SET ticket=excluded.ticket,
           dirty=json_patch(dirty,excluded.dirty),
-          automatic=CASE WHEN error='' THEN excluded.automatic ELSE automatic END,
-          retry_after=CASE WHEN error='' THEN excluded.retry_after ELSE retry_after END
+          automatic=CASE WHEN error='' AND retry_after=0 THEN excluded.automatic ELSE automatic END,
+          retry_after=CASE WHEN error='' AND excluded.automatic THEN excluded.retry_after ELSE retry_after END
     )sql");
     queue.Bind(1, edition);
     queue.Bind(2, domain);
     queue.Bind(3, NewId());
     queue.Bind(4, record);
+    queue.Bind(5, gameExit);
     queue.Step();
 }
 
@@ -49,6 +54,36 @@ namespace sync
 {
 namespace
 {
+bool HasSchedule(const ScheduleOptions& settings)
+{
+    return !settings.changes.empty() || !settings.startup.empty() || !settings.shutdown.empty() ||
+           !settings.interval.empty() || !settings.gameExit.empty() || settings.minutes != -1;
+}
+
+void SchedulePolicy(Json& options, const ScheduleOptions& schedule)
+{
+    const auto set = [&](const char* key, const std::string& value, const std::string& fallback = "off")
+    {
+        const auto mode = value.empty() ? options.value(key, fallback) : value;
+        if (mode != "off" && mode != "sessions" && mode != "saves" && mode != "both")
+        {
+            throw Error(2, "INVALID_REMOTE", "自动同步模块请选择 off、sessions、saves 或 both");
+        }
+        options[key] = mode;
+    };
+    set("changes", schedule.changes, "both");
+    set("game_exit", schedule.gameExit);
+    set("startup", schedule.startup);
+    set("shutdown", schedule.shutdown);
+    set("interval", schedule.interval);
+    const auto minutes = schedule.minutes == -1 ? options.value("minutes", 60) : schedule.minutes;
+    if (minutes < 1 || minutes > 10080)
+    {
+        throw Error(2, "INVALID_REMOTE", "定时同步间隔为 1 到 10080 分钟");
+    }
+    options["minutes"] = minutes;
+}
+
 std::string PolicyState(const std::string& id, std::int64_t keep, const Json& options)
 {
     Json policy;
@@ -57,6 +92,10 @@ std::string PolicyState(const std::string& id, std::int64_t keep, const Json& op
     policy["direction"] = options.value("direction", "both");
     policy["scope"] = options.value("scope", "both");
     policy["trigger"] = options.value("trigger", "normal");
+    for (const auto* name : {"changes", "startup", "shutdown", "interval", "game_exit", "minutes"})
+    {
+        policy[name] = options.at(name);
+    }
     policy["encrypt"] = options.value("encrypt", "none");
     return Digest(policy.dump());
 }
@@ -150,6 +189,55 @@ Sync::Json Target(Database& db, const std::string& name, bool internal)
     return result;
 }
 
+std::vector<SyncRequest> DueEvents(Database& db)
+{
+    // 定时任务与启动、退出事件共用持久票据。手动策略不会产生周期任务。
+    auto schedule = db.Prepare(R"sql(
+        INSERT OR IGNORE INTO sync_events(remote_id,event,ticket,retry_after)
+        SELECT id,'interval',?1,unixepoch()+60*json_extract(options,'$.minutes')
+          FROM remotes WHERE json_extract(options,'$.trigger')='changes'
+           AND json_extract(options,'$.interval')<>'off' AND json_extract(options,'$.direction')<>'disabled'
+           AND NOT EXISTS(SELECT 1 FROM sync_events WHERE remote_id=remotes.id AND event='interval')
+    )sql");
+    schedule.Bind(1, NewId());
+    schedule.Step();
+    auto rows = db.Prepare(R"sql(
+        SELECT r.id,r.name,e.event,e.ticket,r.keep,r.options FROM sync_events e JOIN remotes r ON r.id=e.remote_id
+        WHERE e.retry_after BETWEEN 1 AND unixepoch() AND json_extract(r.options,'$.trigger')='changes'
+        ORDER BY e.retry_after
+    )sql");
+    std::vector<SyncRequest> requests;
+    while (rows.Step())
+    {
+        const auto options = Json::parse(rows.Text(5));
+        auto& item = requests.emplace_back();
+        item.remote = rows.Text(1);
+        item.event = rows.Text(2);
+        item.eventTicket = rows.Text(3);
+        item.expectedTarget = rows.Text(0);
+        item.expectedPolicy = PolicyState(item.expectedTarget, rows.Number(4), options);
+        item.selection = "all";
+        item.modules = options.at(item.event);
+        item.automatic = true;
+        item.confirmed = true;
+    }
+    return requests;
+}
+
+void CompleteEvent(Database& db, const SyncRequest& item, const Result<Json>& result)
+{
+    const auto* error = std::get_if<Error>(&result);
+    const bool retry = error && error->retryable;
+    auto complete = db.Prepare(retry ? "UPDATE sync_events SET retry_after=unixepoch()+min(3600,5 << "
+                                       "min(10,attempts)),attempts=attempts+1 "
+                                       "WHERE remote_id=? AND event=? AND ticket=?"
+                                     : "DELETE FROM sync_events WHERE remote_id=? AND event=? AND ticket=?");
+    complete.Bind(1, item.expectedTarget);
+    complete.Bind(2, item.event);
+    complete.Bind(3, item.eventTicket);
+    complete.Step();
+}
+
 std::vector<SyncRequest> DueRetries(Database& db, const std::vector<std::string>& names,
                                     const SyncRequest& request, bool automatic)
 {
@@ -211,6 +299,7 @@ Result<Sync::Json> Sync::Add(const std::string& name, const std::string& url, in
                   {
                       Json settings = Json::object();
                       const auto location = sync::Location(file_, url, options, settings);
+                      sync::SchedulePolicy(settings, options.schedule);
                       const auto title = RequireText(name);
                       Transaction tx(db);
                       auto insert = db.Prepare("INSERT INTO remotes(id,name,kind,location,keep,options) "
@@ -229,6 +318,33 @@ Result<Sync::Json> Sync::Add(const std::string& name, const std::string& url, in
                       auto result = sync::Target(db, title);
                       tx.Commit();
                       return result;
+                  });
+}
+
+Result<bool> Sync::Schedule(const std::string& event) const
+{
+    if (event != "startup" && event != "shutdown")
+    {
+        return Error(2, "INVALID_ARGUMENT", "未知桌面同步事件");
+    }
+    if (!std::filesystem::exists(file_) || automation::Delegated())
+    {
+        return false;
+    }
+    return Invoke(file_, Access::Write,
+                  [&](Database& db)
+                  {
+                      auto queue = db.Prepare(R"sql(
+            INSERT INTO sync_events(remote_id,event,ticket,retry_after)
+            SELECT id,?1,?2,unixepoch() FROM remotes
+            WHERE json_extract(options,'$.trigger')='changes' AND json_extract(options,'$.'||?1)<>'off'
+              AND json_extract(options,'$.direction')<>'disabled'
+            ON CONFLICT(remote_id,event) DO UPDATE SET ticket=excluded.ticket,retry_after=excluded.retry_after,attempts=0
+        )sql");
+                      queue.Bind(1, event);
+                      queue.Bind(2, NewId());
+                      queue.Step();
+                      return db.Changes() > 0;
                   });
 }
 
@@ -260,7 +376,8 @@ Result<Sync::Json> Sync::Configure(const std::string& name, const RemotePolicy& 
         return Error(6, "CONFIRMATION_REQUIRED", "请确认此目标的同步策略");
     }
     if (policy.keep < 0 || policy.keep > 10000 ||
-        (!policy.keep && policy.direction.empty() && policy.scope.empty() && policy.trigger.empty()))
+        (!policy.keep && policy.direction.empty() && policy.scope.empty() && policy.trigger.empty() &&
+         !sync::HasSchedule(policy.schedule)))
     {
         return Error(2, "INVALID_ARGUMENT", "请指定方向、范围、触发方式或保留数量（1 到 10000）");
     }
@@ -288,6 +405,7 @@ Result<Sync::Json> Sync::Configure(const std::string& name, const RemotePolicy& 
             update("direction", policy.direction);
             update("scope", policy.scope);
             update("trigger", policy.trigger);
+            sync::SchedulePolicy(options, policy.schedule);
             sync::CheckPolicy(options.at("direction"), options.at("scope"), options.at("trigger"));
             auto write = db.Prepare("UPDATE remotes SET options=?, keep=? WHERE id=?");
             write.Bind(1, options.dump());
@@ -300,6 +418,9 @@ Result<Sync::Json> Sync::Configure(const std::string& name, const RemotePolicy& 
                 auto pause = db.Prepare("UPDATE transfers SET automatic=0 WHERE remote_id=?");
                 pause.Bind(1, id);
                 pause.Step();
+                auto cancel = db.Prepare("DELETE FROM sync_events WHERE remote_id=?");
+                cancel.Bind(1, id);
+                cancel.Step();
             }
             auto result = sync::Target(db, name);
             tx.Commit();

@@ -128,7 +128,8 @@ void Checkpoint(Database& db, ProcessGroups pending, const Observation& sample, 
         }
         else
         {
-            QueueChange(db, current.edition, "sessions", current.id);
+            QueueChange(db, current.edition, "sessions", current.id, true);
+            QueueChange(db, current.edition, "saves", "", true);
         }
     }
     for (const auto& [edition, processes] : pending)

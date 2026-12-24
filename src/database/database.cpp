@@ -344,6 +344,14 @@ CREATE TABLE transfers (
 ) STRICT;
 CREATE INDEX transfer_due ON transfers(retry_after) WHERE retry_after>0;
 
+CREATE TABLE sync_events (
+    remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
+    event TEXT NOT NULL CHECK(event IN ('startup','shutdown','interval')),
+    ticket TEXT NOT NULL,
+    retry_after INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(remote_id,event)
+) STRICT;
 CREATE TABLE transfer_history (
     remote_id TEXT NOT NULL REFERENCES remotes(id) ON DELETE CASCADE,
     finished_at INTEGER NOT NULL DEFAULT (unixepoch()),

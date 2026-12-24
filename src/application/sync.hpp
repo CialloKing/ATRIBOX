@@ -9,6 +9,12 @@
 
 namespace atri
 {
+struct ScheduleOptions
+{
+    std::string changes, startup, shutdown, interval, gameExit;
+    int minutes = -1;
+};
+
 struct RemoteOptions
 {
     std::string kind = "git";
@@ -18,6 +24,7 @@ struct RemoteOptions
     std::string direction = "both";
     std::string scope = "both";
     std::string trigger = "normal";
+    ScheduleOptions schedule;
     std::string encrypt = "none";
     std::string keyFile;
     int limitKiB = 0;
@@ -29,6 +36,7 @@ struct RemotePolicy
     std::string direction;
     std::string scope;
     std::string trigger;
+    ScheduleOptions schedule;
     int keep = 0;
     std::string expectedPolicy;
 };
@@ -70,7 +78,8 @@ struct SyncRequest
     std::vector<std::string> games;
     std::string collection;
     std::string edition;
-    std::string event;
+    // 后台在目标锁内复核队列，避免重放已由其他入口完成的任务。
+    std::string event, eventTicket;
     std::map<std::string, std::string> tickets;
     bool automatic = false;
     std::string remoteEdition;
@@ -91,7 +100,6 @@ struct SyncRequest
     std::string expectedState;
     std::string expectedTarget;
     std::string expectedPolicy;
-    // 后台在目标锁内复核队列，避免重放已由其他入口完成的任务。
     std::int64_t privateRevision = 0;
     std::vector<std::string> exclude;
     std::filesystem::path output;
@@ -108,6 +116,7 @@ class Sync
                                         const std::filesystem::path& recovery,
                                         const std::filesystem::path& source, bool confirmed);
     ATRIBOX_API Result<Json> List() const;
+    ATRIBOX_API Result<bool> Schedule(const std::string& event) const;
     ATRIBOX_API Result<Json> Status(const std::string& remote = "") const;
     ATRIBOX_API Result<Json> ProgressTargets(const std::string& installation) const;
     ATRIBOX_API Result<Json> Configure(const std::string& name, const RemotePolicy& policy,

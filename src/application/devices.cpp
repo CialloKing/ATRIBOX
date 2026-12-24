@@ -118,7 +118,9 @@ Json Select(Database& db, Transaction& tx, const std::string& id)
         DELETE FROM private_sync;
         DELETE FROM bangumi_account;
         UPDATE transfers SET automatic=0 WHERE automatic=1;
-        UPDATE remotes SET options=json_set(options,'$.trigger','normal') WHERE json_extract(options,'$.trigger') IN ('retry','changes');
+        DELETE FROM sync_events;
+        UPDATE remotes SET options=json_set(options,'$.trigger','normal','$.startup','off','$.shutdown','off',
+            '$.interval','off','$.game_exit','off','$.changes','both') WHERE json_extract(options,'$.trigger') IN ('retry','changes');
         UPDATE launch_presets SET approval='' WHERE installation_id IN (SELECT id FROM local_installations);
         UPDATE installations SET default_preset='direct',launch_requested=0 WHERE device_id=(SELECT id FROM current_device);
     )sql");

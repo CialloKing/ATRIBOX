@@ -104,6 +104,19 @@ SelectionList Select(Database& db, Json& target, const SyncRequest& request,
     {
         throw Error(5, "ROUTE_DENIED", "目标策略不允许此次同步");
     }
+    if (!request.event.empty())
+    {
+        auto pending = db.Prepare("SELECT 1 FROM sync_events WHERE remote_id=? AND event=? AND ticket=? AND "
+                                  "retry_after BETWEEN 1 AND unixepoch()");
+        pending.Bind(1, remote);
+        pending.Bind(2, request.event);
+        pending.Bind(3, request.eventTicket);
+        if (!pending.Step() || options.at("trigger") != "changes" ||
+            options.at(request.event) != request.modules)
+        {
+            throw Error(7, "PLAN_CHANGED", "自动同步事件已变化");
+        }
+    }
     Names wanted(request.games.begin(), request.games.end());
     if (!request.collection.empty())
     {
@@ -148,6 +161,17 @@ SelectionList Select(Database& db, Json& target, const SyncRequest& request,
         item.upload = route.at("direction") == "both" || route.at("direction") == "upload";
         item.download = route.at("direction") == "both" || route.at("direction") == "download";
         item.trigger = route.at("trigger");
+        if (!request.event.empty())
+        {
+            if (item.trigger != "changes" || !target.at("bindings").contains(edition))
+            {
+                continue;
+            }
+            if (request.event == "startup")
+            {
+                item.upload = false;
+            }
+        }
         item.remoteEdition =
             request.remoteEdition.empty() ? target.at("bindings").value(edition, "") : request.remoteEdition;
         item.automatic =
@@ -307,6 +331,27 @@ void Finish(Database& db, const Json& target, const SelectionList& items, const 
         for (const auto& [module, ticket] : item.tickets)
         {
             const auto code = item.error.empty() && failure ? failure->code : item.error;
+            if (request.event == "startup" && module == "saves" && code.empty())
+            {
+                if (item.result.contains("range") && item.result.at("range").contains("saves"))
+                {
+                    auto pending =
+                        db.Prepare("INSERT INTO transfers(remote_id,edition_id,module,incoming,fork) "
+                                   "VALUES(?,?,'saves',?,?) ON CONFLICT(remote_id,edition_id,module) "
+                                   "DO UPDATE SET incoming=excluded.incoming,fork=excluded.fork");
+                    pending.Bind(1, target.at("id").get<std::string>());
+                    pending.Bind(2, item.scope.edition);
+                    pending.Bind(3, item.result.at("range").at("saves").at("download").get<std::int64_t>());
+                    pending.Bind(4, item.result.value("fork", false));
+                    pending.Step();
+                }
+                continue;
+            }
+            // 启动检查不能消费原有待上传票据。事件本身由后台单独退避。
+            if (!request.event.empty() && (failure || (!ticket.empty() && !item.upload)))
+            {
+                continue;
+            }
             const bool retry =
                 failure && failure->retryable && item.error.empty() && request.remoteGame.empty();
             // 只确认传输开始时的票据。后续改动及其排队时间不能被旧请求覆盖。
