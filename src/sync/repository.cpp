@@ -135,6 +135,12 @@ std::string GitLocation(const std::string& location)
         {
             throw Error(2, "INVALID_REMOTE", "请使用不含凭据的 HTTPS 或 ssh://git@主机/仓库 地址");
         }
+        // 只规范化 GitHub 的标准 HTTPS 端点，其他主机、端口和 SSH 保持用户的设置。
+        if (location.starts_with("https://") &&
+            (FoldAscii(host) == "github.com" || FoldAscii(host) == "github.com:443"))
+        {
+            return "https://github.com" + location.substr(slash);
+        }
         return location;
     }
     auto path = FromUtf8(location);
@@ -150,6 +156,14 @@ Repository::Repository(const fs::path& directory, const std::string& location)
     : directory_(directory), location_(GitLocation(location))
 {
     CheckPath(directory_);
+    if (location_.starts_with("https://github.com/"))
+    {
+        gitHubHelper_ = GitHubHelper();
+        if (!gitHubHelper_.empty())
+        {
+            auth_ = GitAuth::GitHubCli;
+        }
+    }
     const bool local = FromUtf8(location_).is_absolute();
     std::string format = "sha1";
     if (local)
@@ -168,7 +182,7 @@ Repository::Repository(const fs::path& directory, const std::string& location)
         Require(fs::is_empty(directory_));
         if (!local)
         {
-            const auto remote = RunGit(ArgsOf("ls-remote", "--refs", location_));
+            const auto remote = Remote(ArgsOf("ls-remote", "--refs", location_));
             if (remote.status)
             {
                 CheckAuthentication(remote);
@@ -190,6 +204,32 @@ Repository::Repository(const fs::path& directory, const std::string& location)
     }
 }
 
+GitReply Repository::Remote(const Command& args) const
+{
+    if (auth_ == GitAuth::GitHubCli)
+    {
+        // 只替换当前进程、当前主机的凭据链，避免其他 helper 收到 gh 的登录信息。
+        auto command = ArgsOf("-c", "credential.https://github.com.helper=", "-c",
+                              "credential.https://github.com.helper=" + gitHubHelper_);
+        command.insert(command.end(), args.begin(), args.end());
+        auto reply = RunGit(command);
+        reply.auth = auth_;
+        // 仅在 Git 明确没有拿到凭据时回退。拒绝访问或推送结果不明时不换账号重发。
+        const auto diagnostic = Line(reply.diagnostic);
+        const auto last = std::string_view(diagnostic).substr(diagnostic.rfind('\n') + 1);
+        if (reply.status <= 0 || !last.ends_with("terminal prompts disabled") ||
+            (!last.starts_with("fatal: could not read Username for 'https://github.com") &&
+             !last.starts_with("fatal: could not read Password for 'https://")))
+        {
+            return reply;
+        }
+        auth_ = GitAuth::SystemFallback;
+    }
+    auto reply = RunGit(args);
+    reply.auth = auth_;
+    return reply;
+}
+
 GitReply Repository::Call(const Command& args, std::string_view input) const
 {
     auto cmd = ArgsOf("--no-replace-objects", "--git-dir=" + Utf8(directory_), "-c",
@@ -197,6 +237,10 @@ GitReply Repository::Call(const Command& args, std::string_view input) const
                       "-c", "user.email=local@atribox.invalid", "-c", "commit.gpgSign=false", "-c",
                       "push.followTags=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never");
     cmd.insert(cmd.end(), args.begin(), args.end());
+    if (args.front() == "ls-remote" || args.front() == "fetch" || args.front() == "push")
+    {
+        return Remote(cmd);
+    }
     return RunGit(cmd, input);
 }
 

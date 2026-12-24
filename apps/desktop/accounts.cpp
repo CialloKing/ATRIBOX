@@ -572,10 +572,13 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
     auto* manage = new QPushButton(Ui("管理同步目标…", "Manage sync targets…", "同期先を管理…"));
     manage->setObjectName("manageTargets");
     auto* storage = PanelLayout(*sync, Ui("同步服务", "Sync services", "同期サービス"), manage);
-    storage->addWidget(Caption(
-        Ui("Git 使用系统 Git 登录。WebDAV、S3 和 SFTP 按同步目标指定凭据名。",
-           "Git uses your system Git login. WebDAV, S3 and SFTP use a credential name per target.",
-           "Git はシステムの認証を使用します。WebDAV、S3、SFTP は同期先ごとに資格情報名を指定します。")));
+    storage->addWidget(
+        Caption(Ui("GitHub HTTPS 优先使用 GitHub CLI 登录，其他 Git 目标沿用系统 Git。WebDAV、S3 和 SFTP "
+                   "按同步目标指定凭据名。",
+                   "GitHub HTTPS prefers GitHub CLI. Other Git targets use system Git. WebDAV, S3 and SFTP "
+                   "use a credential name per target.",
+                   "GitHub HTTPS は GitHub CLI を優先します。他の Git "
+                   "はシステムの認証を使用します。WebDAV、S3、SFTP は同期先ごとに資格情報名を指定します。")));
     layout->addWidget(sync);
     layout->addStretch();
     QObject::connect(manage, &QPushButton::clicked, page,

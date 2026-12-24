@@ -4,7 +4,11 @@
 
 ## 使用方法
 
-请先准备独立的空白私人 Git 仓库，并确认系统 Git 已能访问。支持已初始化的本地裸仓库绝对路径、HTTPS 和 ssh://git@主机/仓库 地址。不要在地址内填写令牌。以下示例使用临时裸仓库同步游戏时间。请在测试档案中运行。
+请先准备独立的空白私人 Git 仓库。支持已初始化的本地裸仓库绝对路径、HTTPS 和 ssh://git@主机/仓库 地址。不要在地址内填写令牌。
+
+使用 `https://github.com/所有者/仓库.git` 时，在本机运行 `gh auth login --hostname github.com` 登录。ATRIBOX 优先让 Git 通过 PATH 中的 GitHub CLI 取得凭据，适用于首次检查、拉取和推送。未安装 gh 或 gh 未提供凭据时沿用系统 Git 登录。服务端拒绝已有凭据时不会换账号重试。SSH、非标准端口和其他站点保持原配置。同步仍需要系统 Git，无需运行 `gh auth setup-git`。
+
+以下示例使用临时裸仓库同步游戏时间。请在测试档案中运行。
 
 ```powershell
 $repo = Join-Path $env:TEMP ('atri-private-' + [guid]::NewGuid() + '.git')

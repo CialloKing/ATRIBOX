@@ -120,7 +120,7 @@ std::wstring Quote(const std::string& value)
     return result + L'"';
 }
 
-std::wstring GitExecutable()
+std::filesystem::path FindExecutable(const wchar_t* name)
 {
     std::wstring paths(32768, L'\0'), binary(paths);
     const auto length = GetEnvironmentVariableW(L"PATH", paths.data(), static_cast<DWORD>(paths.size()));
@@ -128,8 +128,8 @@ std::wstring GitExecutable()
     {
         return {};
     }
-    const auto found = SearchPathW(paths.c_str(), L"git.exe", nullptr, static_cast<DWORD>(binary.size()),
-                                   binary.data(), nullptr);
+    const auto found =
+        SearchPathW(paths.c_str(), name, nullptr, static_cast<DWORD>(binary.size()), binary.data(), nullptr);
     if (!found || found >= binary.size())
     {
         return {};
@@ -140,7 +140,7 @@ std::wstring GitExecutable()
 
 int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err)
 {
-    const auto binary = GitExecutable();
+    const auto binary = FindExecutable(L"git.exe");
     if (binary.empty())
     {
         Unavailable();
@@ -269,6 +269,27 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
 }
+
+std::filesystem::path FindExecutable(const char* name)
+{
+    const auto* value = std::getenv("PATH");
+    std::string_view paths = value ? value : "";
+    for (;;)
+    {
+        const auto end = paths.find(':');
+        const auto path = std::filesystem::path(paths.substr(0, end)) / name;
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(path, ec) && ::access(path.c_str(), X_OK) == 0)
+        {
+            return std::filesystem::absolute(path, ec);
+        }
+        if (end == paths.npos)
+        {
+            return {};
+        }
+        paths.remove_prefix(end + 1);
+    }
+}
 #endif
 } // namespace
 
@@ -276,26 +297,37 @@ bool GitAvailable()
 {
     // 本地诊断只检查搜索路径，不执行 PATH 中的程序。
 #ifdef _WIN32
-    return !GitExecutable().empty();
+    return !FindExecutable(L"git.exe").empty();
 #else
-    const auto* value = std::getenv("PATH");
-    std::string_view paths = value ? value : "";
-    for (;;)
-    {
-        const auto end = paths.find(':');
-        const auto path = std::filesystem::path(paths.substr(0, end)) / "git";
-        std::error_code ec;
-        if (std::filesystem::is_regular_file(path, ec) && ::access(path.c_str(), X_OK) == 0)
-        {
-            return true;
-        }
-        if (end == paths.npos)
-        {
-            return false;
-        }
-        paths.remove_prefix(end + 1);
-    }
+    return !FindExecutable("git").empty();
 #endif
+}
+
+std::string GitHubHelper()
+{
+#ifdef _WIN32
+    const auto binary = FindExecutable(L"gh.exe");
+#else
+    const auto binary = FindExecutable("gh");
+#endif
+    if (binary.empty())
+    {
+        return {};
+    }
+    // Git 在各平台都用 sh 解释 helper。固定已找到的程序，路径和仓库参数不能成为脚本。
+    std::string helper = "!'";
+    for (const auto c : binary.generic_u8string())
+    {
+        if (c == '\'')
+        {
+            helper += "'\\''";
+        }
+        else
+        {
+            helper += static_cast<char>(c);
+        }
+    }
+    return helper + "' auth git-credential";
 }
 
 GitReply RunGit(const std::vector<std::string>& arguments, std::string_view input)

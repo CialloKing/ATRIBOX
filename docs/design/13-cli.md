@@ -263,7 +263,7 @@ Windows 下 `--trigger changes` 启用按事件同步。下表的模块选项可
 
 ## 标准存储与密钥
 
-`git` 使用独立私人仓库和系统 Git 凭据。默认不加密。添加时可用 `--encrypt sessions,saves --key-file <本机密钥文件>` [加密会话与存档](09-git-storage.md#加密会话与存档)，也可只指定 sessions 或 saves。此时 `--credential` 只选择解锁密码。作品身份仍可读。密钥生成、保管及换密方法与标准存储相同。
+`git` 使用独立私人仓库。GitHub HTTPS 优先使用 [GitHub CLI 登录](09-git-storage.md)，其他 Git 目标使用系统 Git 凭据。默认不加密。添加时可用 `--encrypt sessions,saves --key-file <本机密钥文件>` [加密会话与存档](09-git-storage.md#加密会话与存档)，也可只指定 sessions 或 saves。此时 `--credential` 只选择解锁密码。作品身份仍可读。密钥生成、保管及换密方法与标准存储相同。
 
 下表适用于其余五种目标。每个目标需要专属的空目录、空前缀或已有的 ATRIBOX 数据集。请先在一台设备上初始化，再连接其他设备。
 

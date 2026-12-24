@@ -40,6 +40,9 @@ class Repository
   private:
     std::filesystem::path directory_;
     std::string location_;
+    std::string gitHubHelper_;
+    mutable GitAuth auth_ = GitAuth::System;
+    GitReply Remote(const std::vector<std::string>& args) const;
     GitReply Call(const std::vector<std::string>& args, std::string_view input = "") const;
     std::string Checked(const std::vector<std::string>& args, std::string_view input = "") const;
     Index Refs() const;

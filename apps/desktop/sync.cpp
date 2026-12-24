@@ -404,11 +404,13 @@ QString Add(QWidget& parent, const Sync& service)
                       : Ui("已存在的独立目录", "Existing dedicated folder", "既存の専用フォルダー"));
         if (git)
         {
-            QString text = Ui(
-                "请使用独立的私人仓库。登录由系统 Git 管理。作品身份仍可读。",
-                "Use a dedicated private repository. Git manages sign-in. Work identities remain readable.",
-                "専用の非公開リポジトリを使用してください。ログインは Git "
-                "が管理します。作品情報は平文です。");
+            QString text =
+                Ui("请使用独立的私人仓库。GitHub HTTPS 优先使用 GitHub CLI（gh auth "
+                   "login），其他地址使用系统 Git。作品身份仍可读。",
+                   "Use a dedicated private repository. GitHub HTTPS prefers GitHub CLI (gh auth login). "
+                   "Other addresses use system Git. Work identities remain readable.",
+                   "専用の非公開リポジトリを使用してください。GitHub HTTPS は GitHub CLI（gh auth "
+                   "login）を優先し、他のアドレスはシステムの Git を使用します。作品情報は平文です。");
             if (encrypted)
             {
                 if (encrypt.currentData() == "saves")
