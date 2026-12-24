@@ -114,7 +114,7 @@ std::string ReviewState(Database& db, const save::Scope& scope, const Json& targ
     return digest;
 }
 
-Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request)
+Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request, const Index* reverse)
 {
     const auto& bindings = target.at("bindings");
     const auto edition = bindings.value(scope.edition, scope.edition);
@@ -127,6 +127,14 @@ Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& re
     if (bindings.contains(scope.edition) && mapping.remoteEdition != edition)
     {
         throw Error(7, "BINDING_CONFLICT", "该版本已关联其他远端版本");
+    }
+    if (reverse)
+    {
+        if (reverse->contains(mapping.remoteEdition) && reverse->at(mapping.remoteEdition) != scope.edition)
+        {
+            throw Error(7, "BINDING_CONFLICT", "该远端版本已关联其他本机版本");
+        }
+        return mapping;
     }
     for (const auto& [local, remote] : bindings.items())
     {

@@ -2,6 +2,7 @@
 #include "sync/identity.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -180,8 +181,35 @@ Json Candidates(Database& db, const Main& main, const Json& work, const Json& re
 }
 } // namespace
 
+IdentityIndex::IdentityIndex(Database& db, const Json& target, const Main& main)
+{
+    // 索引只在本次获取的远端状态内有效，并发重试必须连同映射一起重建。
+    auto rows =
+        db.Prepare("SELECT b.remote_game,b.remote_edition,e.game_id,b.edition_id FROM sync_bindings b "
+                   "JOIN editions e ON b.edition_id=e.id WHERE b.remote_id=?");
+    rows.Bind(1, target.at("id").get<std::string>());
+    while (rows.Step())
+    {
+        const auto owner = rows.Text(0), edition = rows.Text(1), game = rows.Text(2);
+        bound[edition] = rows.Text(3);
+        links[game][edition] = owner;
+        const auto [it, added] = owners.emplace(owner, game);
+        if (!added && it->second != game)
+        {
+            it->second.clear();
+        }
+    }
+    for (const auto& [game, identity] : main.identities)
+    {
+        for (const auto& [source, values] : identity.at("external_ids").items())
+        {
+            external[std::make_pair(source, values.front().get<std::string>())].insert(game);
+        }
+    }
+}
+
 bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const save::Scope& scope,
-           const SyncRequest& request, bool upload, Json& result, Main* staged)
+           const SyncRequest& request, bool upload, Json& result, Main* staged, const IdentityIndex* index)
 {
     auto work = Work(db, scope);
     if (!request.remoteGame.empty() && request.remoteGame != "new" && !Identifier(request.remoteGame))
@@ -201,24 +229,21 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
             reason = by;
         }
     };
-    const auto remote = target.at("id").get<std::string>();
-    auto links = db.Prepare("SELECT b.remote_game,b.remote_edition,e.game_id FROM sync_bindings b "
-                            "JOIN editions e ON b.edition_id=e.id WHERE b.remote_id=?");
-    links.Bind(1, remote);
-    std::set<std::string> occupied;
-    while (links.Step())
+    std::optional<IdentityIndex> localIndex;
+    if (!index)
     {
-        const auto owner = links.Text(0);
-        if (links.Text(2) != scope.game)
+        index = &localIndex.emplace(db, target, main);
+    }
+    if (const auto links = index->links.find(scope.game); links != index->links.end())
+    {
+        for (const auto& [remoteEdition, owner] : links->second)
         {
-            occupied.insert(owner);
-            continue;
+            if (Lookup(main.editions, remoteEdition) != owner)
+            {
+                throw Error(7, "BINDING_CONFLICT", "已绑定的远端版本丢失或归属改变");
+            }
+            select(owner, "binding");
         }
-        if (Lookup(main.editions, links.Text(1)) != owner)
-        {
-            throw Error(7, "BINDING_CONFLICT", "已绑定的远端版本丢失或归属改变");
-        }
-        select(owner, "binding");
     }
     if (main.identities.contains(scope.game))
     {
@@ -242,19 +267,19 @@ bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const
         }
         select(request.remoteGame, "confirmed_game");
     }
-    for (const auto& [id, identity] : main.identities)
+    for (const auto& [source, values] : work.at("external_ids").items())
     {
-        const auto& ids = identity.at("external_ids");
-        for (const auto& [source, values] : work.at("external_ids").items())
+        const auto match = index->external.find(std::make_pair(source, values.front().get<std::string>()));
+        if (match != index->external.end())
         {
-            if (ids.contains(source) && ids.at(source) == values)
+            for (const auto& id : match->second)
             {
                 select(id, "external_id");
             }
         }
     }
     if ((!selected.empty() && storage::ContainsPrivateData(db, selected) && !request.privateRevision) ||
-        occupied.contains(selected) ||
+        (index->owners.contains(selected) && index->owners.at(selected) != scope.game) ||
         (!selected.empty() && request.remoteGame == "new" && selected != scope.game))
     {
         Conflict();

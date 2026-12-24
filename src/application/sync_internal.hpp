@@ -21,9 +21,19 @@ Json Progress(Database& db, const save::Scope& scope, const Json& target, const 
 Json VisibleArchive(Database& db, Json summary, const std::string& edition);
 std::string ReviewState(Database& db, const save::Scope& scope, const Json& target,
                         const SyncRequest& request, const Json& remote);
-Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request);
+struct IdentityIndex
+{
+    IdentityIndex(Database& db, const Json& target, const Main& main);
+    Index bound;
+    Index owners;
+    std::map<std::string, Index> links;
+    std::map<std::pair<std::string, std::string>, Names> external;
+};
+Mapping Bind(const save::Scope& scope, const Json& target, const SyncRequest& request,
+             const Index* reverse = nullptr);
 bool Match(Database& db, const Json& target, Mapping& mapping, Main& main, const save::Scope& scope,
-           const SyncRequest& request, bool upload, Json& result, Main* staged = nullptr);
+           const SyncRequest& request, bool upload, Json& result, Main* staged = nullptr,
+           const IdentityIndex* index = nullptr);
 using Editions = std::vector<Mapping>;
 Json ImportWork(Database& db, const Json& target, const Main& main, const SyncRequest& request);
 void ImportSessions(Database& db, const Json& target, const Editions& editions, const Main& main);

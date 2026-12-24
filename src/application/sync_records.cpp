@@ -29,6 +29,7 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
     {
         groups[item.scope.game].push_back(&item);
     }
+    const IdentityIndex index(db, target, main);
     Index owners, versions;
     Names blocked;
     Main accepted;
@@ -45,9 +46,9 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
                 selected.privateRevision = request.privateRevision;
                 selected.remoteGame = request.remoteGame;
                 selected.remoteEdition = item->remoteEdition;
-                auto& mapping = item->mapping = Bind(item->scope, target, selected);
+                auto& mapping = item->mapping = Bind(item->scope, target, selected, &index.bound);
                 item->changed = Match(db, target, mapping, main, item->scope, selected, item->upload,
-                                      item->result, &staged);
+                                      item->result, &staged, &index);
                 item->remoteEdition = mapping.remoteEdition;
                 if ((!owner.empty() && owner != mapping.remoteGame) || owners.contains(mapping.remoteGame) ||
                     versions.contains(mapping.remoteEdition))
@@ -93,6 +94,22 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
     }
     // 只在明确选择整个库时登记陌生作品。分类、修改集和后台变更不能扩大本机游戏库。
     Names imports;
+    Names unavailable;
+    auto existing = db.Prepare("SELECT id,game_id FROM editions");
+    Index localOwners;
+    while (existing.Step())
+    {
+        localOwners.emplace(existing.Text(0), existing.Text(1));
+    }
+    for (const auto& [edition, owner] : main.editions)
+    {
+        const auto local = index.bound.contains(edition) ? index.bound.at(edition) : edition;
+        if ((localOwners.contains(local) && localOwners.at(local) != owner && !owners.contains(owner)) ||
+            target.at("bindings").value(local, edition) != edition)
+        {
+            unavailable.insert(owner);
+        }
+    }
     if (discover)
     {
         for (const auto& [id, work] : main.identities)
@@ -111,6 +128,18 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
             }
             try
             {
+                if (unavailable.contains(id))
+                {
+                    throw Error(7, "IDENTITY_CONFLICT", "远端版本与本机作品的归属冲突");
+                }
+                for (const auto& [source, values] : work.at("external_ids").items())
+                {
+                    if (index.external.at(std::make_pair(source, values.front().get<std::string>())).size() >
+                        1)
+                    {
+                        throw Error(7, "IDENTITY_CONFLICT", "多部远端作品共用同一外部 ID");
+                    }
+                }
                 ImportIdentity(db, target, work, true);
                 imports.insert(id);
             }
@@ -141,11 +170,7 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
     }
     // 之后向 items 追加版本会使分组中保存的指针无效。
     groups.clear();
-    Index bound;
-    for (const auto& [local, remote] : target.at("bindings").items())
-    {
-        bound.emplace(remote.get<std::string>(), local);
-    }
+    const auto& bound = index.bound;
     for (const auto& [edition, owner] : main.editions)
     {
         const bool add = imports.contains(owner);
@@ -155,13 +180,16 @@ void MatchWorks(Database& db, const Json& target, const SyncRequest& request, Se
         }
         const auto game = add ? owner : owners.at(owner);
         const auto local = bound.contains(edition) ? bound.at(edition) : edition;
-        auto existing = db.Prepare("SELECT game_id FROM editions WHERE id=?");
-        existing.Bind(1, local);
-        const bool exists = existing.Step();
-        if ((exists && existing.Text(0) != game) || target.at("bindings").value(local, edition) != edition ||
+        if ((localOwners.contains(local) && localOwners.at(local) != game) || unavailable.contains(owner) ||
             storage::ContainsPrivateData(db, edition))
         {
-            throw Error(7, "IDENTITY_CONFLICT", "远端版本与本机作品的归属冲突");
+            if (!storage::ContainsPrivateData(db, owner) && blocked.insert(owner).second)
+            {
+                auto& conflict = result["conflicts"].emplace_back();
+                conflict["remote_game"] = owner;
+                conflict["error"] = "IDENTITY_CONFLICT";
+            }
+            continue;
         }
         auto& item = items.emplace_back();
         item.scope.game = game;
@@ -365,15 +393,14 @@ Json Transfer(Database& db, const fs::path& file, const Json& target, const Sync
         Require(row.Step());
         device = row.Text(0);
     }
-    for (auto conflict : result.at("conflicts"))
+    for (const auto& conflict : result.at("conflicts"))
     {
-        const auto code = conflict.at("error");
-        conflict["ok"] = false;
-        conflict["error"] = Json::object();
-        conflict["error"]["code"] = code;
-        conflict["error"]["exit_code"] = 7;
-        conflict["error"]["retryable"] = false;
-        result["items"].push_back(std::move(conflict));
+        auto& row = result["items"].emplace_back();
+        row["remote_game"] = conflict.at("remote_game");
+        row["ok"] = false;
+        row["error"]["code"] = conflict.at("error");
+        row["error"]["exit_code"] = 7;
+        row["error"]["retryable"] = false;
     }
     Names saveUploads, failed;
     bool sessionUpload = false, initialized = false;
