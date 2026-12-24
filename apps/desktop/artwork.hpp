@@ -5,10 +5,17 @@
 #include <QVariantMap>
 #include <string>
 
+namespace atri
+{
+struct Game;
+}
+
 inline constexpr QSize ThumbnailSize(300, 400);
 
 QIcon BrandIcon();
-void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, bool fill = false);
+qreal CoverOpacity(const atri::Game& game);
+QPixmap ScaledCover(const QString& directory, const atri::Game& game, const QSize& bounds);
+void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, qreal opacity, bool fill = false);
 QString CoverPath(const QString& directory, const QString& id);
 void InvalidateCover(const QString& path);
 QImage ReadCover(const QString& path);

@@ -42,6 +42,7 @@ class GameList : public OrderedList
     GameList(const QString& directory, QSettings& settings);
     void SetLayout(const QString& view);
     bool Compact() const;
+    qreal ArtworkOpacity(int row);
     void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false);
     const atri::Game* Current() const;
     std::vector<atri::EditTarget> Selection() const;
@@ -59,6 +60,7 @@ class GameList : public OrderedList
     QPersistentModelIndex anchor_;
     bool pressedMultiple_ = false;
     atri::Games games_;
+    std::vector<qreal> opacities_;
     std::filesystem::path file_;
     QSettings& settings_;
     QString view_;

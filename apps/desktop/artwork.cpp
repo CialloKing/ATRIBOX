@@ -1,7 +1,9 @@
 #include "artwork.hpp"
+#include "application/library.hpp"
 
 #include <QBuffer>
 #include <QDir>
+#include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
 #include <QPainterPath>
@@ -273,7 +275,42 @@ bool SaveCover(const QString& directory, const QString& id, const QImage& image,
     return SaveArtwork(CoverPath(directory, id), image) && SaveCrop(directory, id, crop);
 }
 
-void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, bool fill)
+qreal CoverOpacity(const atri::Game& game)
+{
+    // 安装关联可能指向离线磁盘。任一版本仍有本机程序就正常展示整部作品。
+    for (const auto& edition : game.editions)
+    {
+        for (const auto& installation : edition.installations)
+        {
+            if (QFileInfo(QString::fromStdString(installation.executable)).isFile())
+            {
+                return 1.0;
+            }
+        }
+    }
+    return 0.5;
+}
+
+QPixmap ScaledCover(const QString& directory, const atri::Game& game, const QSize& bounds)
+{
+    const auto image =
+        Cover(directory, QString::fromStdString(game.id), bounds.boundedTo(ThumbnailSize) == bounds)
+            .scaled(bounds, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    const auto opacity = CoverOpacity(game);
+    if (opacity == 1.0)
+    {
+        return image;
+    }
+    // 首页图标和预览使用独立的展示副本，原图和裁剪缓存始终保留原始透明度。
+    QPixmap result(image.size());
+    result.fill(Qt::transparent);
+    QPainter painter(&result);
+    painter.setOpacity(opacity);
+    painter.drawPixmap(0, 0, image);
+    return result;
+}
+
+void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, qreal opacity, bool fill)
 {
     if (rect.isEmpty() || image.isNull())
     {
@@ -293,6 +330,7 @@ void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, bool
         target.moveCenter(rect.center());
     }
     painter.save();
+    painter.setOpacity(painter.opacity() * opacity);
     QPainterPath crop;
     crop.addRoundedRect(target, 9, 9);
     painter.setClipPath(crop);

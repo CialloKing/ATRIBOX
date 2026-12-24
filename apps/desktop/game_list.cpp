@@ -96,7 +96,8 @@ class GameDelegate : public QStyledItemDelegate
         {
             const auto pixels = art.size() * painter->device()->devicePixelRatioF();
             const bool small = pixels.boundedTo(ThumbnailSize) == pixels;
-            PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small));
+            PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small),
+                       list_->ArtworkOpacity(index.row()));
         }
         const int x = grid || compact ? inner.left() : art.right() + 16;
         const int y =
@@ -245,6 +246,17 @@ bool GameList::Compact() const
     return view_ == "split";
 }
 
+qreal GameList::ArtworkOpacity(int row)
+{
+    // 只在刷新后首次展示该行时核对程序，滚动、悬停和选择重绘复用结果。
+    auto& opacity = opacities_.at(row);
+    if (!opacity)
+    {
+        opacity = CoverOpacity(games_.at(row));
+    }
+    return opacity;
+}
+
 void GameList::SetLayout(const QString& view)
 {
     view_ = view;
@@ -324,6 +336,7 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
     const QSignalBlocker block(this);
     clear();
     games_ = std::move(games);
+    opacities_.assign(games_.size(), 0.0);
     // 列表只读取本机索引，多个目标取最需要处理的状态，悬停可核对各版本。
     struct Summary
     {

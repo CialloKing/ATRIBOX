@@ -50,6 +50,7 @@
 #include <QUrlQuery>
 #include <QWheelEvent>
 #include <atomic>
+#include <cmath>
 #include <memory>
 
 namespace
@@ -422,6 +423,31 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         }
     }
     const auto installed = std::get<atri::Game>(library.Install(game.id, "新版", FilePath(cli), 1));
+    const auto covers = PathText(profile);
+    const auto gameId = QString::fromStdString(game.id);
+    const auto alpha = [&](const atri::Game& entry)
+    {
+        return ScaledCover(covers, entry, QSize(60, 80)).toImage().pixelColor(30, 40).alpha();
+    };
+    auto missing = game;
+    missing.editions.front().installations.emplace_back("", "", (directory + "/missing.exe").toStdString(),
+                                                        "");
+    // 未登记、路径失效与同一作品另有可用版本，共用一张原始封面。
+    QImage art(60, 80, QImage::Format_ARGB32);
+    art.fill(Qt::red);
+    if (!SaveCover(covers, gameId, art) || std::abs(alpha(game) - 128) > 1 ||
+        std::abs(alpha(missing) - 128) > 1 || alpha(installed) != 255)
+    {
+        return false;
+    }
+    art.fill(Qt::transparent);
+    QPainter painter(&art);
+    PaintCover(painter, art.rect(), Cover(covers, gameId), CoverOpacity(game));
+    painter.end();
+    if (std::abs(art.pixelColor(30, 40).alpha() - 128) > 1)
+    {
+        return false;
+    }
     auto expectedRevision = installed.revision + 2;
     const auto confirm = []
     {

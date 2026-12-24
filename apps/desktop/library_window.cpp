@@ -1150,7 +1150,7 @@ void LibraryWindow::ShowDetails()
         }
     }
     PaintCover(painter, art_->rect(), backdrop.isNull() ? Cover(directory_, Text(game->id)) : backdrop,
-               !backdrop.isNull());
+               backdrop.isNull() ? CoverOpacity(*game) : 1.0, !backdrop.isNull());
     painter.end();
     const bool animate = isVisible() && settings_.value("animation", true).toBool() &&
                          !settings_.value("performance", false).toBool();
@@ -1305,8 +1305,7 @@ void LibraryWindow::PreviewCover()
     preview.setObjectName("coverPreview");
     auto* layout = new QVBoxLayout(&preview);
     auto* image = new QLabel;
-    const auto cover = Cover(directory_, Text(game->id));
-    image->setPixmap(cover.scaled(size() * 0.8, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    image->setPixmap(ScaledCover(directory_, *game, size() * 0.8));
     layout->addWidget(image);
     auto* name = Label(title);
     name->setToolTip(Qt::convertFromPlainText(title));
