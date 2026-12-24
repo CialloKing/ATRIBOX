@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScreen>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -474,6 +475,7 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
     // 表单控件在栈上，先构造容器，确保子控件先于所属面板析构。
     QWidget dataPanel, panel;
     QComboBox target, scope, collection, instance;
+    target.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     auto* heading = new QLabel(dialog.windowTitle());
     heading->setObjectName("heading");
     layout.addWidget(heading);
@@ -812,21 +814,23 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
         target.setCurrentText(prefer);
         display();
     };
-    QObject::connect(&toggle, &QPushButton::toggled, &dialog,
-                     [&](bool show)
-                     {
-                         if (show)
-                         {
-                             populate();
-                             filter();
-                         }
-                         panel.setVisible(show);
-                         toggle.setText(show ? Ui("收起明细", "Hide details", "詳細を閉じる")
-                                             : Ui("作品与版本明细", "Games and editions", "作品と版の詳細"));
-                         layout.activate();
-                         dialog.resize(show ? qMax(dialog.width(), 970) : dialog.width(),
-                                       show ? 640 : dialog.sizeHint().height());
-                     });
+    QObject::connect(
+        &toggle, &QPushButton::toggled, &dialog,
+        [&](bool show)
+        {
+            if (show)
+            {
+                populate();
+                filter();
+            }
+            panel.setVisible(show);
+            toggle.setText(show ? Ui("收起明细", "Hide details", "詳細を閉じる")
+                                : Ui("作品与版本明细", "Games and editions", "作品と版の詳細"));
+            layout.activate();
+            const QSize preferred(show ? qMax(dialog.width(), 970) : dialog.width(),
+                                  show ? 640 : dialog.sizeHint().height());
+            dialog.resize(preferred.boundedTo(dialog.screen()->availableGeometry().size() - QSize(32, 64)));
+        });
     QObject::connect(&time, &QCheckBox::clicked, &dialog, update);
     QObject::connect(&saves, &QCheckBox::clicked, &dialog, update);
     QObject::connect(&close, &QPushButton::clicked, &dialog, &QDialog::accept);
@@ -1041,6 +1045,7 @@ void SyncCenter(QWidget& parent, const std::filesystem::path& file)
                 });
         });
     reload({});
-    dialog.resize(dialog.width(), dialog.sizeHint().height());
+    dialog.resize(QSize(dialog.width(), dialog.sizeHint().height())
+                      .boundedTo(parent.screen()->availableGeometry().size() - QSize(32, 64)));
     dialog.exec();
 }

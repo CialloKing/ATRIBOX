@@ -31,6 +31,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
@@ -164,7 +165,8 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
     qApp->installEventFilter(this);
     setAcceptDrops(true);
     setMinimumSize(832, 536);
-    resize(1280, 800);
+    // 可用区域已扣除任务栏，还要给窗口边框和标题栏留出空间。
+    resize(QSize(1280, 800).boundedTo(screen()->availableGeometry().size() - QSize(32, 64)));
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     connect(qApp->styleHints(), &QStyleHints::colorSchemeChanged, this,

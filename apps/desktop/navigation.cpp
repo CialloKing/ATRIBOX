@@ -339,7 +339,7 @@ QWidget* LibraryWindow::Navigation()
     {
         sidebar->setFixedWidth(compact ? 64 : 184);
         const auto label = compact ? Ui("展开侧栏", "Expand sidebar", "サイドバーを展開")
-                                   : Ui("收起侧栏", "Collapse sidebar", "サイドバーを折りたたむ");
+                                   : Ui("收起侧栏", "Collapse sidebar", "サイドバーを畳む");
         toggle->setText(label);
         toggle->setToolTip(label);
         toggle->setAccessibleName(label);
