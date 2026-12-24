@@ -14,7 +14,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 ## 常见工作
 
 - 定位作品时先按标题搜索，取 `id,title,status,revision`，按 `meta.next_cursor` 翻页。标题支持繁简对应、中文拼音和日文罗马音查询，可用原文复核结果。重名时列出候选，请用户区分作品和版本。用作品详情中的安装实例 ID 选择本机程序。
-- 程序移动时用 `game.relocate`。仅解除某个安装实例时，先用 `game.unlink` 传入作品 ID、安装 ID 和当前修订预览。核对版本及将清除的本机配置和待重试传输，获得独立审批后再确认。解绑保留游戏文件、会话和快照。需要从磁盘卸载本体时，由玩家在本机预览并确认 `game uninstall`，助手不得代为执行。原地恢复本体也需玩家在本机用 `sync restore-game` 核对批次及文件清单，默认保留本机独有文件。
+- 程序移动时用 `game.relocate`。仅解除某个安装实例时，先用 `game.unlink` 传入作品 ID、安装 ID 和当前修订预览。核对版本及将清除的本机配置，获得独立审批后再确认。解绑保留游戏文件、版本级同步队列、会话和快照。需要从磁盘卸载本体时，由玩家在本机预览并确认 `game uninstall`，助手不得代为执行。原地恢复本体也需玩家在本机用 `sync restore-game` 核对批次及文件清单，默认保留本机独有文件。
 - 导入时先用 `library.scan` 检查授权范围内的指定目录。助手只能逐个扫描明确授权的 Steam 库，不能展开其他库路径或直接扫描程序、快捷方式。普通扫描按目录，Steam 按 `steam_app_id` 分组。`steam_installations` 非空时跳过登记，位置不符请用户核对后再重新定位。`steam_games` 仅给出作品建议，未返回关联 ID 时也不能推断尚未登记。`title` 和 `executable` 供预览。跳过已登记的目录，单列同名、疑似工具和无法确认的候选。`programs` 有多个路径时请用户指定一个。用选中的路径和核对后的标题调用 `game.add`，关联已有作品用 `game.install` 和当前作品修订。不要根据标题自动合并。
 - 个人评价独立于站点和路线。获授权后先用 `review.show` 读回完整记录，再用 `review.set` 和 if_revision 完整替换，保留未修改的字段。短评 comment 和作品笔记 note 分开保存，不能互相代填。把返回的 tags 数组作为 tag 传入，空数组省略。整条清除使用 clear。
 - 按授权用 `collection.list` 核对分类 ID，收藏夹使用 `favorites`。用 `collection.add` 或 `collection.drop` 调整单部作品的成员关系，限定作品时查询也要传 game。批量整理前按作品 ID 预览差异，确认后逐项带上 if_revision。冲突时只重新读取和确认失败项。
@@ -38,7 +38,8 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - 移出游戏库保留会话、快照、游戏文件和远端副本。会话或快照的本机移除与同步删除由本机所有者单独确认，不通过 MCP 执行。同步可能携带玩家已确认的删除。区分显式删除 deleted 和单目标淘汰 expired，不要许诺立即释放空间。
 - 备份前用 `rule.show` 核对位置和版本，用 `session.list` 检查运行状态。可用 `save.backup` 传 dry_run 预览各根的 included 和 excluded。如规则为空、范围不明确或游戏仍在写入，先告知用户。备份后报告快照 ID 和是否复用。仅 Windows 提供 `save.restore` 和 `save.recover`，先核对当前授权清单。恢复前用 `save.list`、`save.diff` 核对版本和路线。恢复后保留并报告 `previous_id`。
 - 同步协议 v1 会传输作品标题、资料来源 ID 和可用的程序摘要。先核对目标、方向与预览的 remote_game、remote_edition。作品时长可合并，存档默认按版本隔离。相似作品交由用户确认，遇到 IDENTITY_CONFLICT 停止，不自行指定 remote_game 或 remote_edition。远端作品导入、Git 重复作品的统计合并与撤销仅供所有者操作。
-- 标准存储先核对 direction、scope、trigger 和 range 中的会话、快照传输量、显式删除数与淘汰数。manual 只处理用户指名的目标，disabled 停止访问。普通同步可能转发此前下载的会话、快照及删除，受来源下载与目的地上传范围共同限制。策略变更后重新预览与审批，策略仅由所有者调整。
+- `sync.run` 仅可使用已授权作品的 `installation` 与 `remote`。按需指定 `modules=sessions` 或 `modules=saves`。只同步时间无需存档规则或存档密钥，仍需核对会话加密。全库、作品、分类、版本、已修改与未同步范围由玩家在同步中心或所有者 CLI 操作。`sync status` 离线查看状态，`sync check` 联网核对已关联版本的待下载数，两者均由本机所有者使用。
+- Git 和标准存储都先核对 direction、scope、trigger 和 range 中的会话、快照传输量、显式删除数与淘汰数。manual 只处理用户指名的目标，disabled 停止访问。普通同步可能转发此前下载的会话、快照及删除，受来源下载与目的地上传范围共同限制。策略变更后重新预览与审批，策略仅由所有者调整。
 - Windows 启动前的 `sync progress` 由玩家本人选择路线。助手启动不会检查远端，不代选分叉或推断云存档状态。断线时先保留本地进度，重连后重新核对。
 - 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。目标的 `retry` 和 `changes` 及作品限制由所有者配置。按预览返回的实际方向和范围核对，遇到 `ROUTE_DENIED` 请交给所有者检查目标及作品策略。助手直接修改会话或快照不会自动排队，审批的同步失败后重新预览并取得审批。后续普通同步仍可能包含这些记录。保留孤立引用和当前存档，修复需另行授权。
 - `save.list` 的 sync 只包含已授权目标上次确认的结果，需同时说明 checked_at。空数组不能证明远端缺少该快照。

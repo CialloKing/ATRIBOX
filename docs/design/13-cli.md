@@ -54,8 +54,8 @@
 | save restore | 仅 Windows。--installation、--id，先用 --dry-run 预览，执行时传入 --plan 和 --yes。Steam 安装实例还需 --allow-steam。source_edition_id 和 snapshot_id 标明来源，执行成功返回接收方的 current_id 与恢复前的 previous_id |
 | save recover | 仅 Windows。--installation、--mode resume 或 rollback，先用 --dry-run 取得本次续办或回滚的 plan，再用 --plan 和 --yes 确认 |
 | remote add | --name、--url、--yes。--kind 默认 git，另支持 local、smb、webdav、s3 和 sftp。--keep 为每版本自动快照保留数，Git 默认 3，其他默认 10 |
-| remote route | 仅所有者，按 --game 或 --collection 预览、修改标准存储的作品同步限制。见[按作品限制普通同步](#按作品限制普通同步) |
-| remote configure | 仅所有者，--name、--yes，按需指定 --direction、--scope、--trigger、--keep。标准存储离线时也能修改，未指定项、密钥与版本关联保留。可用 --policy-state 复核 remote list 的 policy_state |
+| remote route | 仅所有者，按 --game 或 --collection 预览、修改 Git 和标准存储的作品同步限制。见[按作品限制普通同步](#按作品限制普通同步) |
+| remote configure | 仅所有者，--name、--yes，按需指定 --direction、--scope、--trigger、--keep 和[自动同步选项](#按模块和范围同步)。离线时也能修改，未指定项、密钥与版本关联保留。可用 --policy-state 复核 remote list 的 policy_state |
 | remote keygen | --out 密钥文件、--recovery 独立恢复文件和 --yes。两个输出都需使用尚不存在的本地绝对路径 |
 | remote rekey | --key-file 原密钥或恢复文件、--out 新密钥文件和 --yes。只重新保护数据密钥，保留原文件 |
 | remote list | 查看本机目标、仓库身份和本机版本与远端版本的对应关系 |
@@ -64,14 +64,16 @@
 | sync library-list | 仅所有者，--remote。列出标准存储中可取回资料的作品 game_id、title 和标题冲突标记 conflict |
 | sync library | 仅所有者，指定 --remote 以及 --game 或 --collection。按需选 --metadata、--personal、--cover、--screenshots。仅支持标准存储。先 --dry-run，确认时附 --sync-state 和 --yes。单个作品可重复 --choose 字段=版本，分类可重复 --exclude 作品 ID，见[个人游戏库](#个人游戏库) |
 | sync clean | 仅所有者，[按版本清理 Git 历史](09-git-storage.md#按版本清理-git-历史)。指定 --remote、--remote-edition，可选本次 --keep。先 --dry-run，确认时附 --sync-state 和 --yes |
-| sync run | --remote、--installation，--dry-run 预览，--yes 合并作品会话和当前版本的快照。同步协议 v1 自动关联已有绑定、相同 UUID 或唯一无冲突的外部 ID。相似名称只列入 candidates，核对后用 --remote-game 作品 ID 或 new。仅确认存档兼容后使用 --remote-edition 版本 ID |
+| sync status | 仅所有者，可选 --remote，离线列出各目标、作品和版本的时间、存档与身份关联状态 |
+| sync check | 仅所有者，--remote，可选 --modules。联网核对已关联版本的待下载数量，仅更新本机状态，不发布或导入数据 |
+| sync run | --remote，选择一种[作品范围](#按模块和范围同步)，可选 --modules。--dry-run 预览，--yes 执行，可附 --sync-state。--remote-game 确认作品归属，--remote-edition 单独确认兼容版本 |
 | sync import | 仅所有者，--remote、--remote-game 作品 ID，--dry-run 预览或 --yes 导入标题、外部 ID、版本和会话。不创建安装实例或下载存档，拒绝重复导入。标准目标须允许下载会话 |
 | sync merge | 仅所有者，--remote、--source-game、--target-game。以 --dry-run 预览 Git 目标的统计归属，--yes 追加合并记录，返回 event.merge_id |
 | sync unmerge | 仅所有者，--remote、--merge-id。以 --dry-run 预览，--yes 追加撤销记录。保留原版存档和本机档案 |
 | sync download | --remote、--installation、--id 快照 ID，可选 --remote-edition、--dry-run 或 --yes。取回一份锁定快照，不上传记录或覆盖存档。Git 从独立标签读取 |
 | sync progress | 仅 Windows 所有者。--installation、--dry-run 列出本机可用目标，指定 --remote 比较进度。确认时指定同一目标、--id、--sync-state 和 --yes，先保护本机进度再恢复。启动仍需另行确认 |
-| sync batch | --installation 与一个或多个 --remote，按给定顺序分别执行常规同步。使用 --dry-run 或 --yes |
-| sync retry | 使用 --dry-run 或 --yes 重算到期的标准目标传输。可重复传 --remote 限定目标，省略时跳过手动目标。停用目标始终跳过 |
+| sync batch | 一个或多个 --remote，范围和 --modules 同 sync run。使用 --dry-run 或 --yes。每个目标单独合并和发布 |
+| sync retry | 使用 --dry-run 或 --yes 按目标合并并重算到期的游戏时间和存档任务。可重复传 --remote 限定目标，省略时跳过手动目标。停用目标始终跳过 |
 | sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included、excluded 和 transfer.upload_bytes，再用 --yes 上传本体，可附 --sync-state 复核预览 |
 | sync restore-game | Windows 本机所有者，--installation、--remote、--batch，可重复 --exclude 保护额外路径，默认保留本机独有文件，--prune 才移除。先 --dry-run，再用相同参数加 --sync-state 和 --yes 确认 |
 | sync pull-game | --remote、--batch、--directory。用 --dry-run 核对数量和大小，--yes 复核并导出到新目录 |
@@ -157,7 +159,7 @@ Windows 上的公开资料请求依次使用 `HTTPS_PROXY`、`ALL_PROXY` 和当�
 
 `game uninstall` 要求独立的安装目录、已确认的存档规则和停止运行的游戏。逐项核对 `directory`、`remove` 与 `protected`。使用相对路径或通配符排除还要保留的文件，变更排除项后需重新预览。确认会移除列出的文件和该安装的关联与配置。不会调用外部卸载程序、移除作品、删除快照或连接远端。请勿用于与其他程序或个人资料混放的目录。
 
-`game unlink` 的 `unlink` 字段列出将随实例移除的启动方案数、跟踪程序数、存档规则修订（0 表示无规则）和待重试传输数。Steam 启动关联也会解除。文件、版本、会话和快照保留。游戏运行、启动交接、相关会话或自动备份未结束、版本有待恢复操作时，先处理这些操作再解绑。重新登记同名版本可继续查看原快照。
+`game unlink` 的 `unlink` 字段列出将随实例移除的启动方案数、跟踪程序数、存档规则修订（0 表示无规则）。Steam 启动关联也会解除。文件、版本、会话、快照和版本级同步队列保留。游戏运行、启动交接、相关会话或自动备份未结束、版本有待恢复操作时，先处理这些操作再解绑。重新登记同名版本可继续查看原快照。
 
 同一目录有多个程序时，请用户指定一个。核对标题、版本和可选的 `steam_app_id` 后，用 `game add` 新建或 `game install` 关联，将选中的路径传给 `--executable`。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。桌面添加时的自动检索不改变 CLI 的必填参数。
 
@@ -204,6 +206,52 @@ $plan.data
 
 确认时逐作品提交，已成功的作品不会因后续失败回滚。部分成功返回 PARTIAL_SUCCESS（退出码 12），全部失败返回 BATCH_FAILED（首个错误退出码）。从 `error.details.failed` 和 `error.details.items` 查看失败数与逐项结果。成功项带 ok 和 revision，失败项带 ok 和 error。排除已完成作品后重新预览即可重试。
 
+## 按模块和范围同步
+
+Git 和标准存储使用同一组命令。目标 `--scope` 限定可传输的数据，单次 `--modules sessions` 只传游戏时间，`--modules saves` 只传游戏存档，`--modules both` 取两者与有效授权的交集。省略模块时按目标和作品设置执行。每次指定一个范围。
+
+| 范围 | 选择方式 |
+|---|---|
+| 全部作品 | `--selection all`。允许下载时间时，接收远端新作品、版本和会话，空档案也能使用 |
+| 一个或多个作品 | 重复 `--game <本机作品 ID>`，包含选中作品的版本 |
+| 分类 | `--collection favorites` 或 `--collection <分类 ID>`，使用本次可见成员 |
+| 版本 | `--edition <本机版本 ID>`，无需安装实例 |
+| 安装实例 | `--installation <本机安装实例 ID>`，只处理对应版本 |
+| 未同步 | `--selection unlinked`，选择当前目标下尚无成功记录的版本及模块 |
+| 已修改 | `--selection changed`，使用已关联版本的本机变更索引，远端新增内容应另用全库同步检查 |
+
+```powershell
+$time = @("sync", "run", "--remote", "github", "--modules", "sessions", "--selection", "all")
+$preview = & $cli @time --dry-run --json | ConvertFrom-Json
+$preview.data.items
+& $cli @time --sync-state $preview.data.sync_state --yes --json
+& $cli sync run --remote github --modules saves --edition $edition --dry-run --json
+& $cli sync batch --remote github --remote home --modules sessions --collection favorites --dry-run --json
+& $cli sync check --remote github --modules sessions --json
+& $cli sync status --remote github --json
+```
+
+作品和版本身份是两个模块的共同依赖。只传时间时无需安装游戏、存档规则或存档密钥，不扫描存档、不创建或淘汰快照，也不下载存档对象。仍核对目标、授权和会话加密设置。仅同步存档时交换已有快照及相应删除标记，不上传会话。隐私作品走独立授权入口。首次接收的陌生作品只登记身份、版本和时间，存档按版本另行选择。
+
+预览时看 `items` 中的 `game_id`、`edition_id`、`remote_game`、`remote_edition`、`identity_match`、`direction`、`scope` 和 `range`。已有绑定、UUID 与外部 ID 须一致。相似标题只列入 `candidates`。遇到 `conflicts`，先选单个作品或版本，再用 `--remote-game <远端作品 ID>` 或 `--remote-game new` 重新预览。仅在确认存档兼容后，对指定版本或安装实例使用 `--remote-edition <远端版本 ID>`。批量请求跳过身份冲突的作品并继续其余作品。执行时部分成功返回 `PARTIAL_SUCCESS` 和退出码 12，全部失败返回 `BATCH_FAILED` 和首个错误退出码。逐项结果见 `error.details.items`。
+
+`sync status` 的 `sessions` 和 `saves` 分别返回 `state`、`last_sync`（Unix 秒）、`error`、`upload`、`download` 与 `automatic`。上传数按本机待办的记录 ID 去重，精确传输量以预览为准。下载数取上次检查结果，`null` 表示尚未核对。`sync check` 不覆盖待上传任务。未检查的模块不推断远端是否有更新。目标或作品策略停用、待确认身份、分叉和失败分别显示为 `disabled`、`identity_conflict`、`fork` 和 `failed`。
+
+Windows 下 `--trigger changes` 启用按事件同步。下表的模块选项可用于 `remote add` 和 `remote configure`，均可选 `off`、`sessions`、`saves` 或 `both`。目标和作品限制仍然生效。
+
+| 选项 | 默认 | 行为 |
+|---|---|---|
+| `--on-change` | both | 会话结束、修改及传播删除仅排时间任务。创建、锁定快照及传播删除仅排存档任务 |
+| `--on-game-exit` | off | 会话结束时额外排队所选模块。只想在游戏退出时同步时间可将 on-change 设为 off |
+| `--on-startup` | off | 桌面启动时下载时间或检查待下载快照，不上传或应用存档 |
+| `--on-shutdown` | off | 桌面退出时由常驻后台同步已关联版本 |
+| `--on-interval` | off | 定时同步已关联版本。`--interval-minutes` 取 1 至 10080，默认 60 分钟 |
+
+```powershell
+& $cli remote configure --name github --trigger changes --on-change sessions --on-startup sessions --yes
+& $cli daemon start
+```
+
 ## 按作品限制普通同步
 
 先用 `remote route --name home --collection favorites --scope saves --trigger manual --dry-run` 离线预览。核对 `items` 的作品 ID、标题、作品设置 `before` 和 `after`，以及与目标策略取交集后的 `effective_before` 和 `effective_after`。将 `--dry-run` 换成 `--route-state <route_state> --yes` 确认。目标、设置或选中作品清单变化会返回 `PLAN_CHANGED`，整个批次不写入。
@@ -211,7 +259,7 @@ $plan.data
 - `--game` 可重复，或用 `--collection` 指定收藏夹或本机分类 ID。重复作品只列一次。隐藏、移出库及本次 `--exclude` 指定的作品跳过，保留原策略。成员后来增删不会自动改写作品设置。
 - 省略的设置保持原值。只查看可传 `--game <作品ID> --dry-run`。方向 `--direction` 支持 both、upload、download、disabled。范围 `--scope` 支持 both、sessions、saves。触发方式 `--trigger` 支持 inherit 和 manual。用 `--direction both --scope both --trigger inherit` 恢复跟随目标。
 - 作品设置只能限制目标已允许的范围。方向或类型没有交集时按停用处理。任一方设为 manual 时需指名目标。修改作品限制后，该目标下此作品的已有待办转为手动。
-- 作用于关联本机作品的会话和存档，包括单份取回、启动前检查、重试和跨目标转发。不会主动传输，也不改写已传内容。新建作品导入、整库检查、本体与个人资料使用各自的显式操作和目标策略。Git 不支持此设置。
+- 作用于关联本机作品的会话和存档，包括单份取回、启动前检查、重试和跨目标转发。不会主动传输，也不改写已传内容。新建作品导入、整库检查、本体与个人资料使用各自的显式操作和目标策略。Git 和标准存储共用此设置。
 
 ## 标准存储与密钥
 
@@ -229,11 +277,11 @@ $plan.data
 
 网络地址使用 ASCII 路径，不含账号、密码、查询参数和片段。不跟随重定向。服务登录从进程环境变量 `ATRIBOX_USER` 和 `ATRIBOX_SECRET` 读取。可用 `ATRIBOX_CA_FILE` 指定 HTTPS 信任的 CA 文件。为不同目标配置不同的 `--credential` 名称。例如使用 `--credential NAS` 时读取 `ATRIBOX_NAS_USER`、`ATRIBOX_NAS_SECRET`、`ATRIBOX_NAS_CA_FILE` 和 `ATRIBOX_NAS_PASSWORD`。Windows 优先读取用户的通用凭据 `AtriBox/NAS`，解锁密钥使用 `AtriBox/NAS/key` 的密码。数据库仅保存凭据引用及本机密钥文件路径。
 
-- `--direction` 取 both、upload、download 或 disabled。常规同步的 `--scope` 取 both、sessions 或 saves。默认双向，传输已结束会话和快照。上传仍要读取目标清单以检查冲突。每次由用户指定安装实例和目标。
+- `--direction` 取 both、upload、download 或 disabled。常规同步的 `--scope` 取 both、sessions 或 saves。默认双向，传输已结束会话和快照。上传仍要读取目标清单以检查冲突。常规同步必须选择目标和范围。
 - `--trigger` 默认 normal，仅在用户发起普通同步或重试时传输。设为 manual 后只在明确选择目标时同步，重试须指定 `--remote`。手动模式不改变传输方向或范围。disabled 停止访问，保留队列。调低保留数在下次允许上传存档时生效。
-- `sync run` 和 `sync download` 可在确认时传 `--sync-state` 复核预览。普通同步包含[授权转发](10-sync-protocol.md#跨目标转发)，来源下载权限变化后请重新预览。标准存储的 direction、scope 为本次有效授权。range.sessions 列出参与的远端版本，range.saves 限于选定版本。upload 统计待发布记录（含锁定更新），download 统计待合并的新会话或修订及新增快照，expire 为本目标本次淘汰数。有显式删除待发布时，range.saves.delete 单独统计数量。archive.deleted 按快照 ID 列出删除标记。下载快照不覆盖当前存档。
+- `sync run` 和 `sync download` 可在确认时传 `--sync-state` 复核预览。普通同步包含[授权转发](10-sync-protocol.md#跨目标转发)，来源下载权限变化后请重新预览。每个版本的 direction、scope 为本次有效授权。range.sessions 列出参与的远端版本，range.saves 限于选定版本。upload 统计待发布记录（含锁定更新），download 统计待合并的新会话或修订及新增快照，expire 为本目标本次淘汰数。有显式删除待发布时，range.saves.delete 单独统计数量。archive.deleted 按快照 ID 列出删除标记。下载快照不覆盖当前存档。
 - `--limit-kib` 设置每秒 KiB，默认 0 不限速。本地和共享目录按对象大小等待，网络使用 libcurl 限速。
-- `--encrypt` 默认 none，支持 all、sessions、saves、sessions,saves（会话与存档）、game 和 files（存档与本体）。标准存储可单独指定 library 或与 sessions、saves、sessions,saves、game、files 之一组合，如 `--encrypt sessions,library`。all 包含个人资料。启用时必须指定 `--key-file`。所有连接同一目标的设备要使用相同加密范围及同一数据密钥。新目标建议单独生成密钥。
+- `--encrypt` 默认 none，支持 all、sessions、saves、sessions,saves（会话与存档）、game 和 files（存档与本体）。标准存储可单独指定 library 或与 sessions、saves、sessions,saves、game、files 之一组合，如 `--encrypt sessions,library`。all 包含个人资料。启用时必须指定 `--key-file`。标准存储初始化、完整检查及访问加密模块需使用一致的加密范围和数据密钥。已有目标的明文时间模块可以独立访问。新目标建议单独生成密钥。
 - 创建密钥时从 `ATRIBOX_PASSWORD` 读取密码。将生成的密码保护文件和恢复文件分开存放在限制访问的本地目录。恢复文件单独即可解锁，请离线保管，不要放在游戏、存档或同步目录中。换机可用恢复文件和 `ATRIBOX_NEW_PASSWORD` 执行 `remote rekey`，再用新文件添加目标。若从原密码保护文件换密，另需通过 `ATRIBOX_PASSWORD` 提供原密码。换密不会撤销旧文件或丢失的副本。全部解锁材料丢失时无法恢复。
 
 以下 PowerShell 示例假设已经设置了进程环境中的密钥密码，目录已创建，`$instance` 是本机安装实例 ID。
@@ -266,13 +314,13 @@ $review.data | ConvertTo-Json -Depth 8
 
 `sync inspect` 的 `game_storage` 以合并归属后的远端作品 ID 为键。`logical_bytes`、`unique_bytes` 分别为保留存档的逻辑大小和去重对象大小。Git 的 `reachable_bytes` 按作品对各版本的根取并集。标准存储另列 `save_chunk_bytes`，以及全部本体批次的 `game_bytes`、`game_unique_bytes`、`game_chunk_bytes`（逻辑、整件去重、分块去重）。分块按对象 ID 去重，计明文长度。目标总量读取顶层字段，缓存为该目标本地缓存目录内的文件大小。远端物理占用无法确定时返回 null。
 
-普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。`remote list` 的 pending 列出本机安装实例、失败次数 attempts、错误码 error、到期时间 retry_after（Unix 秒）和后台执行资格 automatic。attempts 为 0 表示刚排队，尚无失败。last_transfer 为最近一次可见传输的结果，没有记录时为 null。到期后可运行 `sync retry --yes`。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
+普通同步遇到可重试错误时记入目标队列。首次等待 5 秒，此后加倍，最长 1 小时。`remote list` 的 pending 列出本机作品 game_id、版本 edition_id、模块 module、失败次数 attempts、错误码 error、到期时间 retry_after（Unix 秒）和后台执行资格 automatic。attempts 为 0 表示刚排队，尚无失败。last_transfer 为最近一次可见传输的结果，没有记录时为 null。到期后可运行 `sync retry --yes`。单次取回和本体传输请重新执行原命令。批次部分失败返回 12，逐项目标结果在 error.details.items 中。transfer 计数按内容块统计，字节数不包含目录枚举、回读校验和协议开销。
 
 Windows 下，可用 `remote configure --name home --trigger retry --yes` 允许常驻后台重试已绑定版本的后续普通同步故障。此模式只处理已经尝试过的同步。
 
-用 `remote configure --name home --trigger changes --yes` 还可为已绑定版本自动排队。目标必须允许上传相应数据。本机会话结束或修正时长、新建快照、首次锁定或明确选择传播删除时排队，约两秒后可传输。快照内容未变、改名、备注、仅本机删除和助手直接写入都不触发排队。连续变更保留原退避时间，传输期间的新变更留到下一轮。每次按目标当前范围执行普通同步，双向目标也会下载。
+用 `remote configure --name home --trigger changes --yes` 还可为已绑定版本自动排队。目标必须允许上传相应数据。本机会话结束或修正时长、新建快照、首次锁定或明确选择传播删除时排队，约三秒后可传输。快照内容未变、改名、备注、仅本机删除和助手直接写入都不触发排队。连续变更保留原退避时间，传输期间的新变更留到下一轮。每次按目标当前范围执行普通同步，双向目标也会下载。
 
-两种模式都需要用 `daemon start` 开启 Windows 常驻后台。`daemon stop --yes` 停止接收新任务，已开始的单次传输可能继续到结束。随游戏启动的临时后台只记录待办。后台逐项处理，长传输可能延后其他目标。重试按最新本机记录与目标批次重新计算范围。明确指定远端作品、私密同步、助手审批及未绑定版本不在自动重试范围内。切回 `--trigger normal` 可关闭。队列遇到不可重试错误或授权变更后需核对原因，手动同步成功后后续变更才会自动传输。
+两种模式均由 Windows 常驻后台执行，可用 `daemon start` 开启。已配置的桌面启动或退出事件也会请求启动常驻后台。`daemon stop --yes` 停止接收新任务，已开始的单次传输可能继续到结束。随游戏启动的临时后台只记录待办。同一目标的到期项合并执行，不同目标依次处理，长传输可能延后其他目标。检测到网络恢复会提前重试自动任务。重试按最新本机记录与目标批次重新计算范围。明确指定远端作品、私密同步、助手审批及未绑定版本不在自动重试范围内。切回 `--trigger normal` 可关闭。队列遇到不可重试错误或授权变更后需核对原因，手动同步成功后后续变更才会自动传输。
 
 `version` 的 `database_schema_version` 和 `doctor run`、`database restore` 的 `data.schema_version` 都表示程序支持的数据库格式版本，当前为 1。响应外层的 `schema_version` 表示 CLI JSON 协议版本。开库和恢复同时核对格式版本和完整结构摘要，任一不符时返回 `UNSUPPORTED_SCHEMA` 并保留原件。详见[开发期数据库](03-database.md#开发期数据库)。
 

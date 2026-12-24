@@ -1,19 +1,23 @@
 # 09 Git 数据仓库
 
-数据仓库由玩家配置，与源码仓库独立。使用 PATH 中的系统 Git，通过参数数组调用底层对象与引用命令。每个目标使用独立的本地裸仓库缓存，无需切换玩家工作树。Git 不可用时仍可使用本地游戏库。P5 使用手动同步，已在本地裸仓库验证，未逐个验证托管平台。
+数据仓库由玩家配置，与源码仓库独立。使用 PATH 中的系统 Git，通过参数数组调用底层对象与引用命令。每个目标使用独立的本地裸仓库缓存，无需切换玩家工作树。Git 不可用时仍可使用本地游戏库。Git 与标准存储共用[模块、范围和后台策略](13-cli.md#按模块和范围同步)。本地裸仓库已验证，未逐个验证托管平台。
 
 ## 使用方法
 
-请先准备独立的空白私人 Git 仓库，并确认系统 Git 已能访问。支持已初始化的本地裸仓库绝对路径、HTTPS 和 ssh://git@主机/仓库 地址。不要在地址内填写令牌。下面的示例只操作临时裸仓库，需先将 $installation 设为要同步的安装实例 ID。
+请先准备独立的空白私人 Git 仓库，并确认系统 Git 已能访问。支持已初始化的本地裸仓库绝对路径、HTTPS 和 ssh://git@主机/仓库 地址。不要在地址内填写令牌。以下示例使用临时裸仓库同步游戏时间。请在测试档案中运行。
 
 ```powershell
 $repo = Join-Path $env:TEMP ('atri-private-' + [guid]::NewGuid() + '.git')
 git init --bare $repo
 & $cli remote add --name private --url $repo --keep 3 --yes
-& $cli sync run --remote private --installation $installation --dry-run --json
-& $cli sync run --remote private --installation $installation --yes --json
+& $cli sync run --remote private --modules sessions --selection all --dry-run --json
+& $cli sync run --remote private --modules sessions --selection all --yes --json
 & $cli sync inspect --remote private --json
 ```
+
+常规操作按目标串行。一次全库请求共享一份远端状态、作品与版本绑定索引、外部 ID 索引和会话清单。先逐作品核对全部选中版本，隔离需要确认的作品，再合并其余记录。主分支的变化通过一次 `git fast-import` 写入，按设备和月份保留没有变化的对象。默认使用一次条件原子推送。没有内容变化时跳过提交和推送。获取前后及推送回执仍需核对引用，遇到并发变更会重新读取，最多尝试四次。
+
+仅时间模式用 `--no-tags` 明确获取 `main`，不获取 `saves` 或快照标签，也不读取本机存档规则、目录或快照。全库下载自动登记远端作品和版本，无需安装游戏。仅存档模式不解析、合并或重写会话文件。Git 获取 `main` 时仍会传输该分支可达的对象。普通同步不覆盖游戏目录。
 
 ## 加密会话与存档
 
@@ -26,7 +30,7 @@ git init --bare $repo
 | saves | 存档文件、分块与清单。会话仍可读 |
 | sessions,saves | 同时保护上述两类数据 |
 
-首次启用请用空白私人仓库。其他设备须选择相同范围和同一数据密钥。不能用不同配置接管已有仓库，已有明文历史也不会被追溯加密。
+首次启用请用空白私人仓库。每个模块首次发布时确定加密设置。后续访问该模块需要匹配的加密设置和数据密钥，未选择模块的校验值原样保留。只加密存档时，查看端可以不配置密钥，添加目标时选 `--scope sessions --direction download`。如果会话也加密，查看端需加上 `--encrypt sessions --key-file <本机密钥文件>`。已有明文历史不会被追溯加密。
 
 汇总清单、各快照清单、文件和分块在写入 Git 对象前加密。快照树只按 `data/0` 等编号排列密文，认证清单把原路径和分块顺序对应到对象 ID。读取时核对仓库、快照和树中的对象映射，再校验恢复内容。已认证的相同内容可以复用同一密文，未变化的索引也复用原对象。单标签下载仍须读取 main 核对仓库、密钥和删除记录。
 
@@ -40,11 +44,11 @@ git init --bare $repo
 
 第二台设备独立登记作品后，先运行 `sync run --dry-run`。已有绑定、同一 UUID 和已确认的外部 ID 必须指向同一作品。任何来源出现矛盾都返回 `IDENTITY_CONFLICT`。同名、别名、开发商和日期、程序摘要仅供核对。用 `--remote-game <作品 ID>` 确认同一作品并保留独立版本，或用 `--remote-game new` 确认分开。仅在确定存档兼容时传入 `--remote-edition <版本 ID>` 共用该远端版本。成功后保存映射。预览只使用本地 Git 缓存，不发布或修改时间线。
 
-- `atribox.json` 包含 format、protocol_version 和 repository_id。按启用的加密类别另存与仓库和加密范围绑定的密钥校验值 saves_key、sessions_key。
+- `atribox.json` 包含 format、protocol_version、repository_id、sessions_initialized 和 saves_initialized。两个标记分别表示相应模块是否发布过。加密模块还保存与仓库及模块绑定的校验值 sessions_key、saves_key。只选择一个模块时仍核对仓库身份和头部结构。
 - `deletions/<快照 UUID>.json` 在 main 中保存显式删除的版本 ID、父快照 ID、修订和删除设备。单标签取回同样先核对 main。分步发布中断后，即使旧汇总或标签仍在也不能重新导入该快照。下次同步只清理与已知子树匹配的受管标签。目标的自动淘汰不写入 main。
 - `games/<作品 UUID>/identity.json` 包含标题、原名、别名、开发商、发行日期、创建时间和已确认的外部 ID。沿用 11 个资料源的校验规则，鲲 Galgame 的本机 nextmoe 对应协议 kungal。ID 数组目前每来源接收一个字符串，缺失的来源可以在后续同步补齐。
 - `games/<作品 UUID>/editions/<版本 UUID>.json` 保存版本名、Steam AppID、独立的 save_compatibility_id 和可用的程序 BLAKE3 摘要、长度。仅尝试读取不超过 128 MiB 的已登记程序。无摘要时照常同步。
-- 会话存放在 `sessions/<设备 UUID>/<年月>.jsonl` 或加密后的 `sessions/<分组标识>.bin`，按版本索引原始会话，保留修订与删除标记。同步所选版本及该作品已在目标登记的其他版本的会话。载入外来会话时登记缺少的版本，不创建安装实例。仅当前所选版本交换快照。首次并发发布失败会重新读取目标并重新匹配。
+- 会话存放在 `sessions/<设备 UUID>/<年月>.jsonl` 或加密后的 `sessions/<分组标识>.bin`，按版本索引原始会话，保留修订与删除标记。作品范围可以接收该作品的其他远端版本与会话，不创建安装实例。选择版本、安装实例或待办时只同步指定版本。快照始终按版本隔离。首次并发发布失败会重新读取目标并重新匹配。
 - `sync inspect` 返回 identities、releases、版本归属 editions 和按作品计的 playtime。elapsed_ms 累加每条未删除会话的最新修订。只按会话 UUID 去重，不按时长猜测来源。
 
 sync download 另接收 --id 快照 ID，可在汇总分支不可用时只读取 main 和指定标签。下载进入时间线，恢复到游戏目录仍需[单独确认](08-save-management.md)。自动和手动快照参与同步，恢复前生成的回滚点留在本机。冲突分支受保护，手动锁定的快照也不参与普通数量淘汰。
@@ -70,7 +74,7 @@ reachable_bytes_before 与 reachable_bytes_after 使用本机 Git 对象布局�
 
 ## 新设备导入作品
 
-桌面打开“设置 → 从同步目标导入作品”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。
+桌面打开“同步中心 → 检查与导入”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。
 
 ~~~powershell
 & $cli sync import --remote private --remote-game $game --dry-run --json
@@ -113,13 +117,13 @@ Git 排除本体、绝对路径、完整元数据、评分、笔记、凭据、�
 
 ## 发布一次变更
 
-更新使用 [Git 条件推送和原子推送](https://git-scm.com/docs/git-push)，提交和树分别通过 [commit-tree](https://git-scm.com/docs/git-commit-tree) 和 [mktree](https://git-scm.com/docs/git-mktree) 创建。
+更新使用 [Git 条件推送和原子推送](https://git-scm.com/docs/git-push)，主分支批量更新使用 `fast-import`，独立快照等提交和树分别通过 [commit-tree](https://git-scm.com/docs/git-commit-tree) 和 [mktree](https://git-scm.com/docs/git-mktree) 创建。
 
 1. 获取最新 main、saves 和受管 Tag 的实际对象 ID，保存明确的旧值。核对仓库归属与格式，保留用户其他引用。遇到未知布局不重置分支。
 2. main 按会话 ID、修订和设备合并记录，按设备和月份组织 JSONL。仅快进，失败重新获取。快照按逻辑祖先识别冲突，合并保留集，应用本目标的淘汰规则。
 3. 为新的单快照树生成无父提交和唯一 Tag，再生成汇总树和无父根。内容和索引未变不推送。既有 Tag 指向不同内容时停止并诊断。
 4. 优先原子推送。更新 saves 和移除每个过期受管 Tag 时分别指定预期旧 ID，新引用预期不存在。远端变化则重新获取、合并和重试，不无条件强推。
-5. 仅在确认远端不支持原子推送时改用分步流程。先创建新 Tag，再带条件更新汇总，确认汇总之后清理过期 Tag。并发写入可能使清理过时，无法保证安全时延后清理并重新对账。分支保护拒绝时提示配置问题。
+5. 远端不支持原子推送或引用数量超过单次命令预算时使用分步流程。先更新 main，分批创建新 Tag，随后带条件更新汇总。每批清理过期 Tag 前再次确认汇总。每批最多处理 96 个引用（Windows）或 512 个引用（其他系统），保留逐引用的旧值保护。并发写入可能使清理过时，无法保证安全时延后清理并重新对账。分支保护拒绝时提示配置问题。
 6. 回执丢失时回读引用并对照待发布计划。汇总已生效但清理未结束时只补清理。未被汇总承认的孤立 Tag 先核对事务和冲突，不能直接删除。
 
 ## 验收

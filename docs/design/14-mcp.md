@@ -30,7 +30,7 @@ Windows 桌面的存档监控由玩家在本机授权并确认候选目录或文
 
 个人游戏库清单 `sync.library-list` 和同步 `sync.library` 仅限本机所有者，不提供 MCP 工具。常规同步和目标检查均跳过 library 资料批次，授权同步会话或存档不会附带评分、个人标签和笔记。
 
-普通 `sync_run` 与本机共用跨目标转发检查。来源的有效下载授权纳入审批摘要，变更后返回 PLAN_CHANGED。审批和返回值均不提供其他目标的本机来源 ID。
+`sync_run` 必须指定获授权的 `remote` 及 `installation`，可传 `modules=sessions` 或 `modules=saves` 缩小范围。工具只展示当前授权可用的参数。全库、作品、分类、版本、未同步和已修改范围，以及 `sync status`、`sync check` 和后台策略留给本机所有者。普通 `sync_run` 与本机共用跨目标转发检查。来源的有效下载授权纳入审批摘要，变更后返回 PLAN_CHANGED。审批和返回值均不提供其他目标的本机来源 ID。
 
 未设置令牌时提供本机只读查询，包括作品、离线资料、会话、快照列表和本地基础诊断。作品详情省略程序路径。若只允许读取部分作品，请由宿主配置[限定作品的授权](15-agent.md)。设置 `ATRIBOX_AGENT_TOKEN` 后只提供授权清单中的操作，不叠加默认权限。令牌无效、撤销或到期后拒绝请求。客户端无法通过参数改变身份、档案或权限。授权管理、凭据配置和密钥操作不提供 MCP 工具。
 
@@ -78,7 +78,7 @@ Windows、Linux 和 macOS 均提供 `game_launch`。Linux 和 macOS 只接受 di
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"game_list","arguments":{"fields":"id,title,status,revision","limit":20}}}
 ```
 
-同步协议 v1 的 `sync_run` 预览返回 remote_game 与 identity_match。通过 remote_game 确认作品归属，remote_edition 另行指定兼容版本。限定作品的授权不返回其他候选，审批覆盖该作品的会话与当前版本快照。sync import、sync merge、sync unmerge 仅供本机所有者使用，不作为 MCP 工具开放。
+同步协议 v1 的 `sync_run` 预览返回 remote_game 与 identity_match。通过 remote_game 确认作品归属，remote_edition 另行指定兼容版本。限定作品的授权不返回其他候选，审批仅覆盖所选安装实例对应版本及本次选定模块。sync import、sync merge、sync unmerge 仅供本机所有者使用，不作为 MCP 工具开放。
 
 标准目标的预览还返回 direction、scope、trigger 与 range。手动目标仍需逐次指名，停用目标拒绝访问。审批后改变策略需要重新预览。`retry` 表示 Windows 常驻后台可重试所有者授权的普通同步故障。`changes` 还允许本机会话与快照变更排队。助手执行的变更不会触发自动排队，获批的同步失败后需重新预览审批。两种模式均按传输时的当前数据计算范围。目标策略和作品同步限制仅由所有者修改。普通同步的预览使用二者交集，范围改变后须重新预览。MCP 不提供修改入口或后台队列详情。
 
