@@ -25,6 +25,14 @@ const Issue issues[] = {
     {"GIT_UNAVAILABLE", "未能启动系统 Git。请检查安装和 PATH，使用 GitHub CLI 同步也需要 Git。", 3},
     {"GIT_IO_FAILED", "无法读写 Git 临时数据，请核对磁盘空间和权限。", 9},
     {"GIT_OUTPUT_LIMIT", "Git 单次输出超过 64 MiB，请检查远端对象大小。", 11},
+    // Git 报告格式不匹配后还会追加断连或钩子拒绝信息，优先保留最初的原因。
+    {"GIT_OBJECT_FORMAT_MISMATCH",
+     "本机 Git 缓存与远端仓库的对象格式不匹配（SHA-1 / SHA-256）。请重新预览同步，若仍失败请检查系统 Git "
+     "版本和目标地址。",
+     7,
+     false,
+     {"does not support this repository's hash algorithm", "mismatched algorithms: client",
+      "mismatched object format", "cannot reinitialize repository with different hash"}},
     {"GIT_SSH_HOST_CHANGED",
      "SSH 主机密钥已变化。请向仓库管理员核实新指纹后再更新 known_hosts。",
      5,

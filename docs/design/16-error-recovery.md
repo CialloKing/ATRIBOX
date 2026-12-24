@@ -58,6 +58,7 @@
 | 错误码 | 建议 |
 | --- | --- |
 | GIT_UNAVAILABLE | 安装系统 Git，确认 ATRIBOX 启动时的 PATH 能找到它。gh 只负责 GitHub HTTPS 登录 |
+| GIT_OBJECT_FORMAT_MISMATCH | Git 缓存和远端使用了不同的对象格式（SHA-1 / SHA-256）。重新预览同步，若仍失败请核对目标地址和系统 Git 版本。无需清空远端或重置登录 |
 | GITHUB_LOGIN_REQUIRED | gh 与系统 Git 都没提供凭据。在本机运行 `gh auth login --hostname github.com` |
 | GITHUB_AUTH_FAILED | GitHub 拒绝 gh 的登录凭据。用 `gh auth status --hostname github.com` 核对当前账号和授权 |
 | GIT_CREDENTIAL_REQUIRED / GIT_AUTH_FAILED | 前者缺少可用凭据，后者已有凭据被拒。分别检查系统 Git 的凭据助手和已保存的登录信息 |

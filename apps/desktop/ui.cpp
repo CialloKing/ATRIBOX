@@ -236,6 +236,7 @@ QString ErrorText(const atri::Error& error)
         {"GIT_CONNECTION_FAILED", "Cannot connect to the server. Check the port and firewall.", "サーバーに接続できません。ポートとファイアウォールを確認してください。"},
         {"GIT_NETWORK_UNREACHABLE", "Network unreachable. Check connectivity and VPN routes.", "ネットワークに到達できません。接続と VPN を確認してください。"},
         {"GIT_CONNECTION_REFUSED", "Connection refused. Check that the service is listening on this port.", "接続が拒否されました。ポートとサービスの稼働状況を確認してください。"},
+        {"GIT_OBJECT_FORMAT_MISMATCH", "Git cache and remote object formats differ (SHA-1 / SHA-256). Preview again, then check Git and the target URL if this persists.", "Git キャッシュと同期先のオブジェクト形式（SHA-1 / SHA-256）が異なります。再度プレビューし、解消しなければ Git のバージョンと同期先を確認してください。"},
         {"GIT_CONNECTION_LOST", "Connection lost during transfer. Check the remote before retrying.", "転送中に切断されました。再試行前に同期先を確認してください。"},
         {"GIT_SERVER_ERROR", "Git server or gateway error. Check service status and retry later.", "サーバーまたはゲートウェイの障害です。復旧後に再試行してください。"},
         {"GIT_PROTECTED_BRANCH", "Branch protection blocked the push. Check main and saves rules.", "ブランチ保護で拒否されました。main と saves のルールを確認してください。"},
