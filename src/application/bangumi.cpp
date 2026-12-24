@@ -184,7 +184,7 @@ void Patch(const Session& session, const std::string& subject, const Json& value
         }
     }
     auto result = PublicRequest("https://api.bgm.tv/v0/users/-/collections/" + subject, body.dump(),
-                                session.headers, JsonMethod::Patch);
+                                session.headers, RequestMethod::Patch);
     if (auto* error = std::get_if<Error>(&result))
     {
         throw *error;

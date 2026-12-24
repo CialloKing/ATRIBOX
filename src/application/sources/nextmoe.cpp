@@ -1,3 +1,4 @@
+#include "application/oauth.hpp"
 #include "provider.hpp"
 
 namespace atri::sources
@@ -168,17 +169,20 @@ Subject NextMoe(const Json& item, MetadataLanguage language)
 Subjects LookupNextMoe(const std::string& query, bool exact, MetadataLanguage language)
 {
     Subjects matches;
+    const auto headers = oauth::Headers(oauth::Site::NextMoe);
     if (exact)
     {
         const auto item =
             Request(works + "/" + query +
-                    "?include=refs,titles,intros,companies,tags,characters,covers,relations,ratings");
+                        "?include=refs,titles,intros,companies,tags,characters,covers,relations,ratings",
+                    nullptr, headers);
         matches.push_back(NextMoe(item, language));
     }
     else
     {
         const auto result = Request(works + "?q=" + EncodeQuery(query) +
-                                    "&medium=galgame&limit=8&include=refs,titles,companies");
+                                        "&medium=galgame&limit=8&include=refs,titles,companies",
+                                    nullptr, headers);
         for (const auto& item : result.at("items"))
         {
             matches.push_back(NextMoe(item, language));
@@ -191,7 +195,8 @@ Subjects LookupErogameScape(const std::string& query, bool exact, MetadataLangua
 {
     const auto filter =
         exact ? "refs=erogamescape:" + query : "q=" + EncodeQuery(query) + "&medium=galgame&limit=24";
-    const auto result = Request(works + "?" + filter + "&include=refs,ratings,titles");
+    const auto result = Request(works + "?" + filter + "&include=refs,ratings,titles", nullptr,
+                                oauth::Headers(oauth::Site::NextMoe));
     Subjects matches;
     for (const auto& item : result.at("items"))
     {

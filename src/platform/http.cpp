@@ -133,7 +133,7 @@ std::string EncodeQuery(const std::string& value)
 }
 
 Result<std::string> PublicRequest(const std::string& url, const std::string& body,
-                                  const std::vector<std::string>& extraHeaders, JsonMethod method)
+                                  const std::vector<std::string>& extraHeaders, RequestMethod method)
 {
     if (!CurlReady() || !url.starts_with("https://"))
     {
@@ -164,14 +164,16 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, Write);
     curl_easy_setopt(handle, CURLOPT_WRITEDATA, &response);
     // PATCH 失败不能退回 POST。部分站点会将 POST 当作新建收藏。
-    if (method == JsonMethod::Patch &&
+    if (method == RequestMethod::Patch &&
         (body.empty() || curl_easy_setopt(handle, CURLOPT_CUSTOMREQUEST, "PATCH") != CURLE_OK))
     {
         return Error(8, "NETWORK_UNAVAILABLE", "无法创建更新请求");
     }
     if (!body.empty())
     {
-        headers.reset(curl_slist_append(nullptr, "Content-Type: application/json"));
+        headers.reset(curl_slist_append(nullptr, method == RequestMethod::Form
+                                                     ? "Content-Type: application/x-www-form-urlencoded"
+                                                     : "Content-Type: application/json"));
         if (!headers)
         {
             return Error(8, "NETWORK_UNAVAILABLE", "无法创建网络请求头");
@@ -213,11 +215,15 @@ Result<std::string> PublicRequest(const std::string& url, const std::string& bod
     {
         return Error(8, "SOURCE_UNAVAILABLE", "无法连接数据源，本地资料保持不变", true);
     }
+    if (method == RequestMethod::Form && (status == 400 || status == 401 || status == 403))
+    {
+        return Error(5, "OAUTH_REJECTED", "站点拒绝授权，请检查应用配置并重新登录");
+    }
     if (status == 401 && !extraHeaders.empty())
     {
         return Error(8, "SOURCE_UNAUTHORIZED", "资料站拒绝了访问令牌");
     }
-    if (status == 403 && method == JsonMethod::Patch)
+    if (status == 403 && method == RequestMethod::Patch)
     {
         return Error(5, "SOURCE_WRITE_DENIED", "站点拒绝写回，请检查访问令牌的收藏写入权限");
     }

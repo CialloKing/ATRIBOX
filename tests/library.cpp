@@ -8,6 +8,7 @@
 #include "application/discovery.hpp"
 #include "application/journal.hpp"
 #include "application/launch.hpp"
+#include "application/oauth.hpp"
 #include "application/presets.hpp"
 #include "application/privacy.hpp"
 #include "application/recognition.hpp"
@@ -661,6 +662,24 @@ void CheckLibrary(const fs::path& root)
                 !accounts::ValidToken(accounts::Service::Vndb, vndbToken + "\n") &&
                 !accounts::ValidToken(accounts::Service::Bangumi, vndbToken),
             "VNDB token format and provider isolation");
+    const auto next = Value(oauth::Begin(oauth::Site::NextMoe, "test-client", 45678));
+    const auto hikari = Value(oauth::Begin(oauth::Site::Hikarinagi, "test-client", 23481));
+    Require(next.redirect == "http://127.0.0.1:45678/callback/nextmoe" &&
+                hikari.redirect == "http://127.0.0.1:23481/callback/hikarinagi" &&
+                next.url.starts_with("https://account.nextmoe.com/api/v1/oauth/authorize?") &&
+                hikari.url.starts_with("https://id.hikarinagi.org/oidc/auth?prompt=consent&") &&
+                hikari.url.find("offline_access") != hikari.url.npos && next.state != hikari.state &&
+                next.verifier.size() == 43 && next.url.find("code_challenge_method=S256") != next.url.npos &&
+                next.url.find(next.verifier) == next.url.npos &&
+                std::holds_alternative<Error>(oauth::Begin(oauth::Site::Hikarinagi, "test", 45678)),
+            "public OAuth client and PKCE");
+    std::stop_source cancelled;
+    cancelled.request_stop();
+    Require(std::get<Error>(oauth::Complete(next, hikari.state, "code", cancelled.get_token())).code ==
+                    "OAUTH_CALLBACK" &&
+                std::get<Error>(oauth::Complete(next, next.state, "code", cancelled.get_token())).code ==
+                    "CANCELLED",
+            "ignore mismatched and cancelled OAuth callbacks");
     std::set<std::string> keys;
     keys.emplace("manual");
     keys.emplace("merged");

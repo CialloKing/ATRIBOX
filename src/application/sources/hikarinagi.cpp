@@ -1,9 +1,116 @@
+#include "application/oauth.hpp"
 #include "page.hpp"
 
 namespace atri::sources
 {
 namespace
 {
+std::string Preferred(const Json& value, bool original = false)
+{
+    const auto title = Text(value, original ? "original" : "chinese");
+    return title.empty() ? Text(value, original ? "chinese" : "original") : title;
+}
+
+void ReadGame(Subject& result, const Json& game, bool exact)
+{
+    if (game.at("type") != "GALGAME")
+    {
+        return;
+    }
+    result.external_id = Text(game, "id");
+    auto& f = result.fields;
+    const auto& title = game.at("title");
+    f["original"] = Text(title, "original");
+    f["name_cn"] = Text(title, "chinese");
+    f["english"] = Text(title, "english");
+    f["developer"] = Lines(Field(game, exact ? "developers" : "makers"));
+    const auto& date = Field(game, exact ? "release" : "date");
+    if (Text(date, "precision") == "DAY")
+    {
+        f["released"] = Text(date, "date");
+    }
+    const auto readCover = [&](const Json& image)
+    {
+        if (Field(game, "nsfw") == false && Field(image, "sexual") == 0 && Field(image, "violence") == 0)
+        {
+            f["cover"] = Text(image, "url");
+        }
+    };
+    if (!exact)
+    {
+        readCover(Field(game, "cover"));
+        return;
+    }
+    for (const auto& image : Field(game, "covers"))
+    {
+        readCover(image);
+        if (!f["cover"].empty())
+        {
+            break;
+        }
+    }
+    f["aliases"] = Lines(Field(game, "aliases"));
+    f["tags"] = Lines(Field(game, "tags"));
+    const auto& rating = Field(game, "rating");
+    if (Field(rating, "count") > 0)
+    {
+        f["rating"] = Text(rating, "average");
+    }
+}
+
+Subjects Authenticated(const std::string& query, bool exact, MetadataLanguage language,
+                       const std::vector<std::string>& headers)
+{
+    // 开放平台令牌只发给 API 域名，不能附在网站页面或封面请求上。
+    const auto get = [&](const std::string& path) -> Json
+    {
+        auto reply = Request("https://api.hikarinagi.org/v4/" + path, nullptr, headers);
+        if (reply.at("success") != true || !reply.at("data").is_object())
+        {
+            throw Error(11, "INVALID_RESPONSE", "无法读取 Hikarinagi 资料");
+        }
+        return std::move(reply.at("data"));
+    };
+    Subjects matches;
+    if (!exact)
+    {
+        const auto data = get("search?q=" + EncodeQuery(query) + "&types=GALGAME&page_size=8");
+        for (const auto& item : data.at("items").get_ref<const Json::array_t&>())
+        {
+            ReadGame(matches.emplace_back(), item, false);
+        }
+        return matches;
+    }
+    const auto path = "galgames/" + query;
+    const auto game = get(path);
+    auto& result = matches.emplace_back();
+    ReadGame(result, game, true);
+    if (result.external_id != query)
+    {
+        return matches;
+    }
+    auto& f = result.fields;
+    f["description"] = Preferred(Field(game, "intro"), language == MetadataLanguage::Japanese ||
+                                                           language == MetadataLanguage::English);
+    const auto cast = get(path + "/characters?spoiler=NONE");
+    for (const auto& role : cast.at("items"))
+    {
+        std::string voices;
+        for (const auto& actor : Field(role, "voices"))
+        {
+            const auto chinese = Text(actor, "chinese_name");
+            AppendLine(voices, chinese.empty() ? Text(actor, "name") : chinese);
+        }
+        AddCharacter(f, Preferred(Field(role, "name")), voices);
+    }
+    const auto related = get(path + "/relations");
+    for (const auto& relation : related.at("items"))
+    {
+        AppendLine(f["related"], Preferred(Field(Field(relation, "work"), "title"), true));
+    }
+    return matches;
+}
+
 std::string Cover(const NuxtData& data, const Json& media)
 {
     const auto path = data.Text(media, "src");
@@ -104,6 +211,11 @@ Subject Detail(const NuxtData& data, MetadataLanguage language)
 
 Subjects LookupHikarinagi(const std::string& query, bool exact, MetadataLanguage language)
 {
+    const auto headers = oauth::Headers(oauth::Site::Hikarinagi);
+    if (!headers.empty())
+    {
+        return Authenticated(query, exact, language, headers);
+    }
     const std::string site = "https://www.hikarinagi.org";
     Subjects matches;
     if (exact)

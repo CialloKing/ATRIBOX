@@ -50,6 +50,10 @@ std::string ReadCredential([[maybe_unused]] const std::string& target, const std
                                      raw->CredentialBlobSize / sizeof(wchar_t)));
         }
     }
+    if (name.empty())
+    {
+        return "";
+    }
     wchar_t* raw = nullptr;
     std::size_t count = 0;
     if (_wdupenv_s(&raw, &count, FromUtf8(name).c_str()) != 0 || !raw)
