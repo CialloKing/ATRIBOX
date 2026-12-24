@@ -4,6 +4,7 @@
 #include "application/sources.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "cover_preview.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
 #include "program.hpp"
@@ -21,11 +22,9 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
-#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
-#include <QStyle>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -38,26 +37,6 @@ QString Text(const std::string& value)
 {
     return QString::fromStdString(value);
 }
-
-class CoverPreview : public QLabel
-{
-  protected:
-    void paintEvent(QPaintEvent* event) override
-    {
-        const auto cover = pixmap();
-        if (cover.isNull())
-        {
-            QLabel::paintEvent(event);
-            return;
-        }
-        // 始终从原图等比绘制，窗口缩放后也保留完整的封面和边缘文字。
-        const auto area = contentsRect();
-        const auto size = cover.size().scaled(area.size(), Qt::KeepAspectRatio);
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        painter.drawPixmap(QStyle::alignedRect(layoutDirection(), Qt::AlignCenter, size, area), cover);
-    }
-};
 
 class ImportDialog : public QDialog
 {
