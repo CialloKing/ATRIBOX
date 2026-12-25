@@ -13,7 +13,6 @@
 #include "ui.hpp"
 #include "widgets.hpp"
 #include <QApplication>
-#include <QPixmapCache>
 #include <QStyle>
 #include <QStyleHints>
 #include <QTimer>
@@ -572,7 +571,7 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
             {
                 ClearFilters();
             }
-            QPixmapCache::clear();
+            ClearArtworkCache();
             history_.clear();
             ForgetPage(Page::Statistics);
             ForgetPage(Page::Sync);

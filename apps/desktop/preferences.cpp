@@ -22,7 +22,6 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
-#include <QPixmapCache>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
@@ -298,7 +297,7 @@ QWidget* LibraryWindow::Preferences()
     link(advanced, Ui("清空图片内存缓存", "Clear image memory cache", "画像メモリキャッシュを消去"),
          [this]
          {
-             QPixmapCache::clear();
+             ClearArtworkCache();
              Notify(*this, Ui("已清空图片缓存", "Image cache cleared", "画像キャッシュを消去しました"));
          });
     help(advanced, QString(Ui("Agent API v%1 · MCP 与授权由本机 CLI 管理。",
@@ -569,7 +568,7 @@ QWidget* LibraryWindow::Preferences()
                 }
                 settings_.setValue("navigation/width", dialog.width.value());
                 settings_.setValue("cards/density", dialog.density.currentIndex());
-                QPixmapCache::clear();
+                ClearArtworkCache();
                 settings_.setValue("language", dialog.language.currentIndex());
                 settings_.setValue("metadataLanguage", dialog.metadataLanguage.currentData());
                 settings_.setValue("theme", dialog.theme.currentIndex());
@@ -747,7 +746,7 @@ void LibraryWindow::closeEvent(QCloseEvent* event)
         // 首次询问或只对本次生效时，启动阶段还没有显示托盘图标。
         tray_.show();
         hide();
-        QPixmapCache::clear();
+        ClearArtworkCache();
         return;
     }
     // 托盘不可用时也要保留可恢复的窗口。
@@ -763,7 +762,7 @@ void LibraryWindow::AfterLaunch(const std::string& game)
         return;
     }
     hide();
-    QPixmapCache::clear();
+    ClearArtworkCache();
     auto* poll = new QTimer(this);
     connect(poll, &QTimer::timeout, this,
             [this, poll, game, seen = false, remaining = 30]() mutable

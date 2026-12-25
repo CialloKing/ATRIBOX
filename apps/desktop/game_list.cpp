@@ -2,6 +2,7 @@
 
 #include "application/sync.hpp"
 #include "artwork.hpp"
+#include "async.hpp"
 #include "history.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
@@ -15,6 +16,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPixmapCache>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSet>
@@ -22,6 +24,7 @@
 #include <QStyle>
 #include <QStyledItemDelegate>
 #include <QTextDocument>
+#include <QTimer>
 #include <QToolTip>
 #include <QWheelEvent>
 
@@ -108,6 +111,12 @@ class GameDelegate : public QStyledItemDelegate
     GameDelegate(GameList* list, const QString& directory)
         : QStyledItemDelegate(list), list_(list), directory_(directory)
     {
+        connect(list->model(), &QAbstractItemModel::modelAboutToBeReset, this,
+                [this]
+                {
+                    pending_.clear();
+                    ++generation_;
+                });
     }
 
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override
@@ -151,8 +160,19 @@ class GameDelegate : public QStyledItemDelegate
         {
             const auto pixels = art.size() * painter->device()->devicePixelRatioF();
             const bool small = pixels.boundedTo(ThumbnailSize) == pixels;
-            PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small),
-                       list_->ArtworkOpacity(index.row()));
+            const auto key = CoverKey(directory_, index.data(GameId).toString(), small);
+            QPixmap cover;
+            if (QPixmapCache::find(key, &cover))
+            {
+                PaintCover(*painter, art, cover, list_->ArtworkOpacity(index.row()));
+            }
+            else
+            {
+                painter->setBrush(option.palette.alternateBase());
+                painter->setPen(Qt::NoPen);
+                painter->drawRoundedRect(art, 9, 9);
+                Queue(index.row(), small);
+            }
         }
         if (grid && !minimal && index.data(Favorite).toBool())
         {
@@ -217,8 +237,121 @@ class GameDelegate : public QStyledItemDelegate
     }
 
   private:
+    void Queue(int row, bool small) const
+    {
+        if (active_.contains(row))
+        {
+            return;
+        }
+        pending_.insert(row, small);
+        if (!scheduled_)
+        {
+            scheduled_ = true;
+            QTimer::singleShot(0, this,
+                               [this]
+                               {
+                                   scheduled_ = false;
+                                   Pump();
+                               });
+        }
+    }
+
+    void Pump() const
+    {
+        if (!list_->isVisible() || list_->Compact())
+        {
+            pending_.clear();
+            return;
+        }
+        // 只给当前可见项和相邻一行分派解码。滚动后未开始的任务直接丢弃，已完成的数据按模型代次复核。
+        const auto viewport = list_->viewport()->rect();
+        const int height = list_->gridSize().height();
+        const auto nearby = viewport.adjusted(0, -height, 0, height);
+        // 连续拖动滚动条时，解码线程可能一直繁忙，不能等线程空闲后再清理队列。
+        pending_.removeIf(
+            [&](auto it)
+            {
+                return !nearby.intersects(list_->visualRect(list_->model()->index(it.key(), 0)));
+            });
+        while (active_.size() < 3 && !pending_.isEmpty())
+        {
+            // 可见作品优先于预取项，避免反向滚动时先补上一屏。
+            auto next = pending_.begin();
+            for (auto it = next; it != pending_.end(); ++it)
+            {
+                if (viewport.intersects(list_->visualRect(list_->model()->index(it.key(), 0))))
+                {
+                    next = it;
+                    break;
+                }
+            }
+            const int row = next.key();
+            const bool small = next.value();
+            pending_.erase(next);
+            const auto index = list_->model()->index(row, 0);
+            const auto cell = list_->visualRect(index);
+            if (!index.isValid() || !cell.intersects(nearby) || active_.contains(row))
+            {
+                continue;
+            }
+            const auto id = index.data(GameId).toString();
+            const auto key = CoverKey(directory_, id, small);
+            QPixmap cached;
+            if (QPixmapCache::find(key, &cached))
+            {
+                continue;
+            }
+            if (viewport.intersects(cell) && QPixmapCache::cacheLimit() > 12 * 1024)
+            {
+                const int columns =
+                    list_->viewMode() == QListView::IconMode
+                        ? std::max(1, viewport.width() / std::max(1, list_->gridSize().width()))
+                        : 1;
+                for (const int neighbor : {row - columns, row + columns})
+                {
+                    if (neighbor >= 0 && neighbor < list_->count() && !active_.contains(neighbor) &&
+                        !viewport.intersects(list_->visualRect(list_->model()->index(neighbor, 0))))
+                    {
+                        pending_.insert(neighbor, small);
+                    }
+                }
+            }
+            active_.insert(row);
+            RunAsync(
+                *list_,
+                [directory = directory_, id, small]
+                {
+                    return CoverImage(directory, id, small);
+                },
+                [this, key, row, generation = generation_, cache = CoverGeneration(), id](QImage image)
+                {
+                    active_.remove(row);
+                    const auto index = list_->model()->index(row, 0);
+                    const auto cell = list_->visualRect(index);
+                    if (generation == generation_ && cache == CoverGeneration() && index.isValid() &&
+                        index.data(GameId).toString() == id && list_->isVisible() && !list_->Compact())
+                    {
+                        const int margin = list_->gridSize().height();
+                        if (cell.intersects(list_->viewport()->rect().adjusted(0, -margin, 0, margin)))
+                        {
+                            QPixmapCache::insert(key, QPixmap::fromImage(std::move(image)));
+                        }
+                    }
+                    if (cell.intersects(list_->viewport()->rect()))
+                    {
+                        list_->viewport()->update(cell);
+                    }
+                    Pump();
+                });
+        }
+    }
+
     GameList* list_;
     QString directory_;
+    mutable QMap<int, bool> pending_;
+    mutable QSet<int> active_;
+    mutable bool scheduled_ = false;
+    unsigned generation_ = 0;
 };
 } // namespace
 

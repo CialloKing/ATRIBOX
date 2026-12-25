@@ -28,8 +28,11 @@ QString CoverPath(const QString& directory, const QString& id)
 
 namespace
 {
+// 缓存和代次都只在界面线程访问，后台任务不持有像素图。
+unsigned coverGeneration = 0;
+
 // 仅在可见时绘制，颜色和地形由作品身份决定，重命名或切换排序不会改变封面。
-QPixmap Landscape(const QString& id)
+QImage Landscape(const QString& id)
 {
     QRandomGenerator random(static_cast<quint32>(qHash(id, 0)));
     // clang-format off
@@ -44,7 +47,7 @@ QPixmap Landscape(const QString& id)
     };
     // clang-format on
     const auto& colors = palettes[random.bounded(int(std::size(palettes)))];
-    QPixmap image(450, 600);
+    QImage image(450, 600, QImage::Format_RGB32);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
@@ -127,45 +130,48 @@ bool BlurCover(const QSettings& settings, const QString& id)
     return settings.value("blurAll", false).toBool() || settings.value("blur/" + id, false).toBool();
 }
 
-QPixmap Cover(const QString& directory, const QString& id, bool thumbnail)
+QImage CoverImage(const QString& directory, const QString& id, bool thumbnail)
 {
     const auto path = CoverPath(directory, id);
-    if (path.isEmpty())
+    auto image = path.isEmpty() ? QImage() : ReadCover(path);
+    if (image.isNull())
     {
-        return Landscape(id);
+        image = Landscape(id);
     }
-    const auto key = thumbnail ? path + ":thumb" : path;
-    QPixmap image;
-    if (QPixmapCache::find(key, &image))
+    else
     {
-        return image;
-    }
-    if (!thumbnail || !QPixmapCache::find(path, &image))
-    {
-        const auto source = ReadCover(path);
-        if (!source.isNull())
+        QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
+        image = CropCover(image, settings.value("crop/" + id).toMap());
+        if (BlurCover(settings, id))
         {
-            QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
-            auto cropped = CropCover(source, settings.value("crop/" + id).toMap());
-            if (BlurCover(settings, id))
-            {
-                cropped = cropped.scaled(7, 9, Qt::KeepAspectRatio, Qt::SmoothTransformation)
-                              .scaled(cropped.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-            }
-            image = QPixmap::fromImage(cropped);
-        }
-        if (image.isNull())
-        {
-            image = Landscape(id);
+            image = image.scaled(7, 9, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                        .scaled(image.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         }
     }
-    // 滚动时只缓存可见项需要的尺寸。缩放共用一档缩略图，不为每个窗口宽度保留一份。
     if (thumbnail && image.size().boundedTo(ThumbnailSize) != image.size())
     {
-        const auto size = image.size().scaled(ThumbnailSize, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
-        image = image.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        image = image.scaled(image.size().scaled(ThumbnailSize, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)),
+                             Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
-    QPixmapCache::insert(key, image);
+    return image;
+}
+
+QString CoverKey(const QString& directory, const QString& id, bool thumbnail)
+{
+    const auto path = CoverPath(directory, id);
+    const auto key = path.isEmpty() ? directory + "/placeholder/" + id : path;
+    return thumbnail ? key + ":thumb" : key;
+}
+
+QPixmap Cover(const QString& directory, const QString& id, bool thumbnail)
+{
+    const auto key = CoverKey(directory, id, thumbnail);
+    QPixmap image;
+    if (!QPixmapCache::find(key, &image))
+    {
+        image = QPixmap::fromImage(CoverImage(directory, id, thumbnail));
+        QPixmapCache::insert(key, image);
+    }
     return image;
 }
 
@@ -238,8 +244,20 @@ QImage CropCover(const QImage& image, const QVariantMap& crop)
                       size.width(), size.height());
 }
 
+unsigned CoverGeneration()
+{
+    return coverGeneration;
+}
+
+void ClearArtworkCache()
+{
+    ++coverGeneration;
+    QPixmapCache::clear();
+}
+
 void InvalidateCover(const QString& path)
 {
+    ++coverGeneration;
     QPixmapCache::remove(path);
     QPixmapCache::remove(path + ":thumb");
 }

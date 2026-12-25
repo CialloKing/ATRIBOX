@@ -1,4 +1,5 @@
 #include "application/privacy.hpp"
+#include "artwork.hpp"
 #include "async.hpp"
 #include "library_window.hpp"
 #include "task_dialog.hpp"
@@ -10,7 +11,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPixmapCache>
 #include <QPushButton>
 
 namespace
@@ -96,7 +96,7 @@ void LibraryWindow::HideGame()
         Report(*error);
     }
     ClearFilters();
-    QPixmapCache::clear();
+    ClearArtworkCache();
     Refresh();
 }
 
