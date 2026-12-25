@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDragEnterEvent>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -19,9 +20,12 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QProgressBar>
 #include <QPushButton>
+#include <QSet>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -226,7 +230,29 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
            "1フォルダーにつき1作品を表示します。複数ある場合は起動プログラムを選択してください。"));
     status.setTextFormat(Qt::PlainText);
     status.setWordWrap(true);
-    layout->addWidget(&status);
+    auto* feedback = new QHBoxLayout;
+    QProgressBar scanning;
+    scanning.setRange(0, 0);
+    scanning.setMaximumWidth(140);
+    scanning.hide();
+    QElapsedTimer elapsed;
+    QTimer clock;
+    connect(&clock, &QTimer::timeout, &dialog,
+            [&]
+            {
+                status.setText(
+                    QString(Ui("正在读取目录… %1 秒", "Reading folders… %1 s", "読み込み中… %1 秒"))
+                        .arg(elapsed.elapsed() / 1000.0, 0, 'f', 1));
+            });
+    feedback->addWidget(&scanning);
+    feedback->addWidget(&status, 1);
+    QCheckBox exceptions(Ui("只看待处理", "Needs review", "要確認のみ"));
+    QPushButton confirmed(Ui("导入已核对项", "Import reviewed", "確認済みを追加"));
+    confirmed.setObjectName("importConfirmed");
+    confirmed.setEnabled(false);
+    feedback->addWidget(&exceptions);
+    feedback->addWidget(&confirmed);
+    layout->addLayout(feedback);
     auto* actions = new QHBoxLayout;
     QPushButton change(Ui("更换程序…", "Change program…", "プログラム変更…")),
         match(Ui("联网匹配所选…", "Match selected…", "選択分を照合…")),
@@ -254,9 +280,69 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     std::vector<Candidate> candidates;
     std::map<int, BatchItem> reviews;
     std::string selected;
+    QSet<int> offline;
+    // 批量入口只采用用户明确勾选的关联或离线决定。疑似重复和已有目标逐行核对。
+    const auto readyRow = [&](int row)
+    {
+        const auto& item = candidates.at(row);
+        const auto* destination = qobject_cast<QComboBox*>(table.cellWidget(row, 5));
+        return destination && destination->isEnabled() && destination->currentIndex() == 0 &&
+               !item.Registered() && !item.executable.empty() && item.matching_games.empty() &&
+               item.steam_games.empty() && !table.item(row, 0)->text().trimmed().isEmpty() &&
+               (offline.contains(row) || (reviews.contains(row) && !reviews.at(row).confirmed.empty()));
+    };
+    const auto filterRows = [&]
+    {
+        int count = 0;
+        for (int row = 0; row < table.rowCount(); ++row)
+        {
+            const bool ready = readyRow(row);
+            count += ready;
+            const bool used = !table.item(row, 0)->flags().testFlag(Qt::ItemIsEnabled);
+            table.setRowHidden(row, exceptions.isChecked() && (ready || used));
+        }
+        confirmed.setEnabled(count > 0);
+        confirmed.setText(
+            QString(Ui("导入已核对项 (%1)", "Import reviewed (%1)", "確認済みを追加 (%1)")).arg(count));
+    };
+    connect(&exceptions, &QCheckBox::toggled, &dialog,
+            [&]
+            {
+                table.clearSelection();
+                filterRows();
+            });
+    connect(&confirmed, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                exceptions.setChecked(false);
+                QItemSelection selection;
+                for (int row = 0; row < table.rowCount(); ++row)
+                {
+                    if (readyRow(row))
+                    {
+                        selection.select(table.model()->index(row, 0),
+                                         table.model()->index(row, table.columnCount() - 1));
+                    }
+                }
+                table.selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
+                if (!selection.empty())
+                {
+                    apply.click();
+                }
+            });
+    const auto visibleRows = [&]
+    {
+        auto rows = table.selectionModel()->selectedRows();
+        rows.removeIf(
+            [&](const QModelIndex& index)
+            {
+                return table.isRowHidden(index.row());
+            });
+        return rows;
+    };
     const auto updateAction = [&]
     {
-        const auto rows = table.selectionModel()->selectedRows();
+        const auto rows = visibleRows();
         const bool ready = table.isEnabled() && !rows.empty() &&
                            std::ranges::all_of(rows,
                                                [&](const QModelIndex& index)
@@ -298,15 +384,21 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     const auto localOnly = [&](int row)
     {
         reviews.erase(row);
+        offline.remove(row);
         setResult(row, Ui("仅本地 · 待确认", "Local · pending", "ローカル・要確認"));
     };
     connect(&table, &QTableWidget::cellChanged, &dialog,
             [&](int row, int column)
             {
+                if (column < 2 && offline.remove(row))
+                {
+                    filterRows();
+                }
                 if (column < 2 && table.item(row, 4) && reviews.contains(row))
                 {
                     // 修改检索依据后不能沿用旧候选，也不能静默降级成本地添加。
                     reviews[row] = BatchItem();
+                    filterRows();
                     setResult(row, Ui("请重新匹配或选择仅本地", "Match again or select local only",
                                       "再照合またはローカルを選択"));
                 }
@@ -314,15 +406,18 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     connect(&local, &QPushButton::clicked, &dialog,
             [&]
             {
-                for (const auto& index : table.selectionModel()->selectedRows())
+                for (const auto& index : visibleRows())
                 {
                     localOnly(index.row());
+                    offline.insert(index.row());
                 }
+                table.clearSelection();
+                filterRows();
             });
     connect(&match, &QPushButton::clicked, &dialog,
             [&]
             {
-                const auto rows = table.selectionModel()->selectedRows();
+                const auto rows = visibleRows();
                 std::vector<BatchItem> items;
                 for (const auto& index : rows)
                 {
@@ -349,8 +444,14 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                                        QString::fromStdString(subject.external_id);
                     }
                     setResult(row, summary.empty() ? item.result : summary.join(" / "));
+                    offline.remove(row);
                     reviews[row] = std::move(item);
                 }
+                if (exceptions.isChecked())
+                {
+                    table.clearSelection();
+                }
+                filterRows();
                 status.setText(Ui("未勾选或失败的候选不会登记。需要离线添加时选择“仅本地添加”。",
                                   "Unchecked or failed matches stay out. Choose Local only to add offline.",
                                   "未確認・失敗分は登録しません。オフライン登録はローカルのみを選択。"));
@@ -419,13 +520,14 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
             auto* cell = table.item(row, col);
             cell->setFlags(cell->flags() | Qt::ItemIsEditable);
         }
+        filterRows();
         updateAction();
         return true;
     };
     connect(&change, &QPushButton::clicked, &dialog,
             [&]
             {
-                const int row = table.selectionModel()->selectedRows().front().row();
+                const int row = visibleRows().front().row();
                 const auto& item = candidates.at(row);
                 const auto& initial = item.executable.empty() ? item.programs.front() : item.executable;
                 const auto program =
@@ -461,6 +563,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     const auto invalidate = [&]
     {
         table.setRowCount(0);
+        confirmed.setEnabled(false);
         status.setText(Ui("确认目录和选项后，点击“扫描”。",
                           "Check the location and options, then click Scan.",
                           "場所と条件を確認してスキャンしてください。"));
@@ -483,7 +586,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     {
         for (auto* control : dialog.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
         {
-            if (control != &done && control != &status && control != &apply)
+            if (control != &done && control != &status && control != &apply && control != &scanning)
             {
                 control->setEnabled(enabled);
             }
@@ -561,6 +664,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                     [&](const Result<std::string>& result)
                     {
                         setControls(true);
+                        filterRows();
                         if (const auto* error = std::get_if<Error>(&result))
                         {
                             Report(*error);
@@ -599,6 +703,10 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         {
             const auto request = readOptions();
             reviews.clear();
+            offline.clear();
+            elapsed.start();
+            clock.start(150);
+            scanning.show();
             table.setRowCount(0);
             setControls(false);
             status.setText(Ui("正在读取目录…", "Reading folder…", "読み込み中…"));
@@ -610,7 +718,10 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 },
                 [&](Result<ScanResult> result)
                 {
+                    scanning.hide();
+                    clock.stop();
                     setControls(true);
+                    confirmed.setEnabled(false);
                     if (const auto* error = std::get_if<Error>(&result))
                     {
                         status.setText(ErrorText(*error));
@@ -643,6 +754,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                         destination->setCurrentIndex(suggested);
                         destination->setEnabled(!used);
                         table.setCellWidget(i, 5, destination);
+                        connect(destination, &QComboBox::activated, &dialog, filterRows);
                         if (choose)
                         {
                             addChoices(i, c);
@@ -702,13 +814,16 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                                        Ui("\n清单中的库 · ", "\nManifest libraries · ", "\nライブラリ · ") +
                                        roots.join("   "));
                     }
+                    status.setText(status.text() +
+                                   QString("   ·   %1 s").arg(elapsed.elapsed() / 1000.0, 0, 'f', 1));
+                    filterRows();
                     updateAction();
                 });
         });
     connect(&apply, &QPushButton::clicked, &dialog,
             [&]
             {
-                const auto rows = table.selectionModel()->selectedRows();
+                const auto rows = visibleRows();
                 int added = 0, linked = 0, failed = 0, pending = 0;
                 const auto enabled = [&](int row)
                 {
@@ -825,6 +940,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                                           "追加済み・表紙未保存"));
                     }
                     reviews.erase(row);
+                    offline.remove(row);
                     destination->setEnabled(false);
                     if (auto* choices = table.cellWidget(row, 3))
                     {
@@ -836,6 +952,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                     }
                 }
                 table.clearSelection();
+                filterRows();
                 status.setText(QString(Ui("新增 %1 · 关联 %2 · 跳过 %3 · 待确认 %4 · 失败 %5",
                                           "Added %1 · linked %2 · skipped %3 · pending %4 · failed %5",
                                           "追加 %1・登録 %2・除外 %3・要確認 %4・失敗 %5"))

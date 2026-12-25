@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
+#include <QElapsedTimer>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
@@ -79,6 +80,16 @@ class BatchDialog final : public QDialog
     std::vector<std::string> sites_;
     std::deque<std::pair<int, int>> queue_;
     std::size_t total_ = 0;
+    QElapsedTimer elapsed_;
+    QTimer clock_;
+    QLabel counter_;
+    void UpdateCounter()
+    {
+        counter_.setText(QString("%1 / %2  ·  %3 s")
+                             .arg(total_ - queue_.size())
+                             .arg(total_)
+                             .arg(elapsed_.elapsed() / 1000.0, 0, 'f', 1));
+    }
     unsigned generation_ = 0, imageRequest_ = 0;
     bool writing_ = false;
     QMenu menu_;
@@ -199,6 +210,8 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     progress_.setTextFormat(Qt::PlainText);
     progress_.setWordWrap(true);
     actions->addWidget(&progress_, 1);
+    actions->addWidget(&counter_);
+    connect(&clock_, &QTimer::timeout, this, &BatchDialog::UpdateCounter);
     auto* closeButton = new QPushButton(Ui("关闭", "Close", "閉じる"));
     actions->addWidget(closeButton);
     apply_.setText(fill ? Ui("确认写入勾选项", "Apply checked", "選択分を書き込む")
@@ -318,6 +331,16 @@ bool BatchDialog::Ready(int i) const
 
 void BatchDialog::Busy(bool busy)
 {
+    if (busy)
+    {
+        elapsed_.start();
+        clock_.start(150);
+        UpdateCounter();
+    }
+    else
+    {
+        clock_.stop();
+    }
     const bool started = !sites_.empty();
     stop_.setEnabled(busy);
     table_.setEnabled(!writing_);
@@ -442,6 +465,7 @@ void BatchDialog::Next()
 {
     if (queue_.empty())
     {
+        UpdateCounter();
         const auto failed = std::ranges::count_if(rows_, &Row::failed);
         const auto completed = std::ranges::count_if(rows_, &Row::done);
         const auto pending = std::ranges::count_if(rows_,
@@ -466,8 +490,7 @@ void BatchDialog::Next()
     }
     const auto [i, j] = queue_.front();
     auto& row = rows_[i];
-    progress_.setText(
-        QString("%1 / %2  ·  %3").arg(total_ - queue_.size() + 1).arg(total_).arg(Text(items_[i].title)));
+    progress_.setText(Text(items_[i].title));
     if (writing_)
     {
         queue_.pop_front();
@@ -773,6 +796,7 @@ void BatchDialog::Cancel()
     {
         Preview();
     }
+    UpdateCounter();
     queue_.clear();
     writing_ = false;
     Busy(false);
