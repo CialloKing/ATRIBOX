@@ -229,7 +229,7 @@ class LibraryWindow : public QWidget
     std::string pageGame_;
     bool pageFromHome_ = false;
     class DetailCover;
-    DetailCover* art_ = nullptr;
+    QWidget* art_ = nullptr;
     QLabel* title_;
     QLabel* subtitle_;
     QComboBox* status_ = nullptr;
