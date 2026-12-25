@@ -173,6 +173,8 @@ function Test-AtriPackage([string]$Type) {
     Test-AtriAgent
     if ($Type -ne 'headless') {
         if ((Get-ChildItem -LiteralPath $dir -File -Name) -cnotcontains 'ATRIBOX.exe') { throw 'Missing ATRIBOX.exe' }
+        # A hidden window cannot answer the first-close prompt. Only configure this temporary profile.
+        Set-Content -LiteralPath "$profile\desktop.ini" -Value @('[General]', 'closeAction=quit') -Encoding ascii
         $app = Start-Process -FilePath "$dir\ATRIBOX.exe" -ArgumentList "--data-dir ""$profile""" -PassThru -WindowStyle Hidden
         try {
             $closed = $false
