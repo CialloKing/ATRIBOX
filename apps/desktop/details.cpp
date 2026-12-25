@@ -40,6 +40,7 @@ QPushButton* ActionButton(QAction* action)
     {
         button->setEnabled(action->isEnabled());
         button->setText(action->text());
+        button->setIcon(action->icon());
     };
     QObject::connect(action, &QAction::changed, button, update);
     QObject::connect(button, &QPushButton::clicked, action, &QAction::trigger);
@@ -98,13 +99,15 @@ void LibraryWindow::LayoutDetails()
                           : Ui("双击进入作品主页", "Double-click to open the game page",
                                "ダブルクリックで作品ページを開く"));
     detailBody_->setDirection(page ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-    detailBody_->setSpacing(page ? 28 : 10);
+    detailBody_->setSpacing(page ? 24 : 10);
+    const int inset = page ? 16 : 0;
+    detailBody_->setContentsMargins(inset, inset, inset, inset);
     panes_->setHandleWidth(split ? 6 : 0);
     panes_->handle(1)->setEnabled(split);
     details_->setMaximumWidth(page || split ? QWIDGETSIZE_MAX : 316);
     title_->setWordWrap(page || split);
     subtitle_->setWordWrap(page || split);
-    art_->setFixedSize(260, page ? 347 : split ? 200 : 128);
+    art_->setFixedSize(page ? 204 : 260, page ? 272 : split ? 200 : 128);
     details_->verticalScrollBar()->setValue(0);
     if (page)
     {
@@ -179,7 +182,9 @@ QScrollArea* LibraryWindow::Details()
                 }
                 else if (pageFromHome_)
                 {
-                    homeButton_->click();
+                    pageGame_.clear();
+                    ShowDetails();
+                    Back();
                 }
                 else
                 {
@@ -383,8 +388,9 @@ QScrollArea* LibraryWindow::Details()
             });
     art_ = new DetailCover;
     art_->setObjectName("detailCover");
-    detailBody_ = new QBoxLayout(QBoxLayout::TopToBottom);
-    outer->addLayout(detailBody_);
+    auto* hero = new Banner;
+    detailBody_ = new QBoxLayout(QBoxLayout::TopToBottom, hero);
+    outer->addWidget(hero);
     detailBody_->addWidget(art_, 0, Qt::AlignHCenter | Qt::AlignTop);
     auto* layout = new QVBoxLayout;
     layout->setSpacing(10);
@@ -580,6 +586,9 @@ void LibraryWindow::ShowDetails()
     }
     UpdateHeader();
     detailTabs_->setVisible(page);
+    details_->findChild<QPushButton*>("editCover")->setVisible(!page);
+    auto* hero = static_cast<Banner*>(detailBody_->parentWidget());
+    hero->Clear();
     for (auto* button : details_->findChildren<QPushButton*>("sideAction"))
     {
         button->setVisible(!page);
@@ -627,8 +636,8 @@ void LibraryWindow::ShowDetails()
         return;
     }
     const bool saved = !collections_.empty() && collections_.front().Contains(game->id);
-    favorite_->setText(saved ? Ui("★ 已收藏", "★ Saved", "★ お気に入り済")
-                             : Ui("☆ 收藏", "☆ Favorite", "☆ お気に入り"));
+    favorite_->setIcon(Symbol(*this, Glyph::Star));
+    favorite_->setText(saved ? Ui("已收藏", "Saved", "お気に入り済") : Ui("收藏", "Favorite", "お気に入り"));
     const auto title = Text(game->display_title.empty() ? game->title : game->display_title);
     const auto subtitle = Text(game->subtitle);
     subtitle_->setVisible(!subtitle.isEmpty());
@@ -714,10 +723,11 @@ void LibraryWindow::ShowDetails()
     banner.fill(Qt::transparent);
     QPainter painter(&banner);
     painter.setRenderHint(QPainter::Antialiasing);
-    QPixmap backdrop;
+    const auto cover = Cover(directory_, Text(game->id));
     const Journal journal(library_.File());
     if (page)
     {
+        hero->SetBackdrop(directory_, Text(game->id), settings_, cover);
         const auto personal = journal.Personal(game->id);
         if (const auto* record = std::get_if<Journal::Json>(&personal))
         {
@@ -737,9 +747,7 @@ void LibraryWindow::ShowDetails()
             personal_->setVisible(!lines.isEmpty());
         }
     }
-    backdrop = GameBackdrop(directory_, Text(game->id), settings_);
-    PaintCover(painter, art_->rect(), backdrop.isNull() ? Cover(directory_, Text(game->id)) : backdrop,
-               backdrop.isNull() ? CoverOpacity(*game) : 1.0, !backdrop.isNull());
+    PaintCover(painter, art_->rect(), cover, CoverOpacity(*game));
     painter.end();
     const bool animate = isVisible() && settings_.value("animation", true).toBool() &&
                          !settings_.value("performance", false).toBool();

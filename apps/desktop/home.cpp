@@ -6,9 +6,9 @@
 #include "async.hpp"
 #include "history.hpp"
 #include "ui.hpp"
+#include "widgets.hpp"
 #include <QGridLayout>
 #include <QListWidget>
-#include <QPainter>
 #include <QTimer>
 
 #include <QComboBox>
@@ -38,24 +38,6 @@ QLabel* Heading(const QString& text)
     label->setObjectName("heading");
     return label;
 }
-class Banner final : public QWidget
-{
-  public:
-    QPixmap image;
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(palette().base());
-        painter.drawRoundedRect(rect(), 10, 10);
-        if (!image.isNull())
-        {
-            PaintCover(painter, rect(), image, 0.24, true);
-        }
-    }
-};
-
 // 依照年度统计拆分跨午夜的会话。年初的周可能同时覆盖两份年报。
 std::pair<qint64, qint64> WeekTotals(const Library& library, int offset)
 {
@@ -249,7 +231,7 @@ void LibraryWindow::ShowHome()
 
     if (!recent.empty())
     {
-        auto* hero = new Banner;
+        auto* hero = new desktop::Banner;
         hero->setObjectName("continuePlaying");
         auto* row = new QHBoxLayout(hero);
         row->setContentsMargins(20, 18, 24, 18);
@@ -321,12 +303,7 @@ void LibraryWindow::ShowHome()
             art->setIconSize(image.size());
             if (settings_.value("home/background", true).toBool())
             {
-                hero->image = GameBackdrop(directory_, QString::fromStdString(game.id), settings_);
-                if (hero->image.isNull())
-                {
-                    hero->image = image.scaled(14, 12, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                }
-                hero->update();
+                hero->SetBackdrop(directory_, QString::fromStdString(game.id), settings_, image);
             }
             time->setText(QString(Ui("上次游玩 %1    ·    累计 %2", "Last played %1    ·    Total %2",
                                      "最終プレイ %1    ·    合計 %2"))
