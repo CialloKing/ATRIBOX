@@ -226,15 +226,17 @@ Metadata storage::ReadMetadata(Database& db, const Game& game, const SourceOrder
 }
 
 void storage::ReadDisplayFields(Database& db, Games& games, const std::string& primary,
-                                const std::string& secondary, bool release)
+                                const std::string& secondary, bool release, bool details)
 {
     // 列表只读展示和排序依赖的字段。复用同一条语句，避免逐部加载简介、角色和站点 ID。
     auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields "
-                           "WHERE game_id=?1 AND field IN (?2,?3,?4)");
+                           "WHERE game_id=?1 AND field IN (?2,?3,?4,?5,?6)");
     const auto order = ReadSourceOrder(db.File());
     rows.Bind(2, primary);
     rows.Bind(3, secondary);
     rows.Bind(4, release ? "released" : "");
+    rows.Bind(5, details ? "developer" : "");
+    rows.Bind(6, details ? "rating" : "");
     for (auto& game : games)
     {
         rows.Bind(1, game.id);
@@ -245,6 +247,17 @@ void storage::ReadDisplayFields(Database& db, Games& games, const std::string& p
             const auto it = metadata.fields.find(field);
             return it == metadata.fields.end() ? game.title : it->second.value;
         };
+        if (details)
+        {
+            if (metadata.fields.contains("developer"))
+            {
+                game.developer = text("developer");
+            }
+            if (metadata.fields.contains("rating"))
+            {
+                game.rating = text("rating");
+            }
+        }
         if (release && metadata.fields.contains("released"))
         {
             game.release_day = ReleaseDay(text("released"));

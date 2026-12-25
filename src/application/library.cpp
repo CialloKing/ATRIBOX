@@ -509,9 +509,9 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                       {
                           ReadActivity(db, games, view.game);
                       }
-                      if (!primary.empty() || !secondary.empty() || byRelease)
+                      if (!primary.empty() || !secondary.empty() || byRelease || view.include_details)
                       {
-                          ReadDisplayFields(db, games, primary, secondary, byRelease);
+                          ReadDisplayFields(db, games, primary, secondary, byRelease, view.include_details);
                       }
                       FilterGames(db, games, filter);
                       if (view.sort != "title")

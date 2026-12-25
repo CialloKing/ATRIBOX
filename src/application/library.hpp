@@ -43,6 +43,8 @@ struct Game
     std::string last_played;
     std::int64_t play_seconds = 0;
     int release_day = 0;
+    std::string developer;
+    std::string rating;
 };
 
 struct TagFilter
@@ -71,6 +73,7 @@ struct LibraryView
     LibraryFilter filter = LibraryFilter();
     bool include_activity = false;
     bool exact_title = false;
+    bool include_details = false;
 };
 
 struct GameChanges
