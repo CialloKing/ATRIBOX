@@ -198,6 +198,14 @@ QWidget* LibraryWindow::BatchPanel()
     fill->setProperty("command", "ui.fillSelected");
     layout->addWidget(fill);
     connect(fill, &QPushButton::clicked, fillSelected_, &QAction::trigger);
+    auto* sync = new QPushButton(Ui("同步所选作品…", "Sync selected…", "選択作品を同期…"));
+    sync->setObjectName("syncSelected");
+    layout->addWidget(sync);
+    connect(sync, &QPushButton::clicked, this,
+            [this]
+            {
+                OpenSync(true);
+            });
     auto* clear = new QPushButton(Ui("取消多选", "Exit selection", "複数選択を解除"));
     layout->addWidget(clear);
     connect(clear, &QPushButton::clicked, this,

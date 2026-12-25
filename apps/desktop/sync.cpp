@@ -20,9 +20,11 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QVBoxLayout>
 
 using namespace atri;
@@ -327,9 +329,9 @@ void Configure(QWidget& parent, const Sync& service, const Json& target)
     }
 }
 
-QString Add(QWidget& parent, const Sync& service)
+QString Add(QWidget& parent, const Sync& service, int provider = 0)
 {
-    QDialog dialog(&parent);
+    TaskDialog dialog(&parent);
     dialog.setWindowTitle(Ui("添加私人同步目标", "Add private target", "専用の同期先を追加"));
     dialog.resize(600, 240);
     auto* layout = new QFormLayout(&dialog);
@@ -345,12 +347,7 @@ QString Add(QWidget& parent, const Sync& service)
     QCheckBox protectLibrary(Ui("加密个人资料、笔记、封面和截图",
                                 "Encrypt library data, notes, covers and screenshots",
                                 "個人情報、メモ、表紙と画像を暗号化"));
-    kind.addItem("Git", "git");
-    kind.addItem(Ui("本地目录", "Local folder", "ローカル"), "local");
-    kind.addItem(Ui("SMB 共享目录", "SMB share", "SMB 共有"), "smb");
-    kind.addItem("WebDAV", "webdav");
-    kind.addItem("S3", "s3");
-    kind.addItem("SFTP", "sftp");
+    SyncProviders(kind);
     encrypt.setPlaceholderText(Ui("请选择加密范围", "Select encryption scope", "暗号化範囲を選択"));
     auto encryptionChoices = [&]
     {
@@ -402,23 +399,28 @@ QString Add(QWidget& parent, const Sync& service)
     layout->addRow(&hint);
     QPushButton submit(Ui("确认添加", "Confirm", "追加"));
     submit.setObjectName("primary");
-    layout->addRow(&submit);
+    QPushButton probe(Ui("测试连接", "Test connection", "接続テスト"));
+    probe.setObjectName("testConnection");
+    layout->addRow(&probe, &submit);
     auto fields = [&]
     {
         const auto type = kind.currentData().toString();
-        const bool git = type == "git", network = kind.currentIndex() >= 3;
+        const bool git = type == "git", network = !git && type != "local" && type != "smb";
+        const bool github = kind.currentText() == "GitHub";
         const bool all = encrypt.currentData() == "all";
         layout->setRowVisible(&protectLibrary, !git && !all);
         const bool encrypted = encrypt.currentIndex() > 0 || (!git && protectLibrary.isChecked());
         submit.setEnabled(encrypt.currentIndex() >= 0);
+        probe.setEnabled(submit.isEnabled());
         layout->setRowVisible(&region, type == "s3");
         layout->setRowVisible(&pin, type == "sftp");
         layout->setRowVisible(&credential, network || encrypted);
         layout->setRowVisible(&rate, !git);
         layout->setRowVisible(keyRow, encrypted);
-        choose.setVisible(!network);
+        choose.setVisible(!network && !github);
         url.setPlaceholderText(
-            git              ? Ui("HTTPS、SSH 或本地裸仓库", "HTTPS, SSH or local bare repository",
+            github           ? Ui("所有者/仓库名", "owner/repository", "所有者/リポジトリ")
+            : git            ? Ui("HTTPS、SSH 或本地裸仓库", "HTTPS, SSH or local bare repository",
                                   "HTTPS、SSH またはベアリポジトリ")
             : type == "sftp" ? Ui("sftp://主机/目录/", "sftp://host/path/", "sftp://host/path/")
             : type == "s3"
@@ -472,7 +474,7 @@ QString Add(QWidget& parent, const Sync& service)
     QObject::connect(&kind, &QComboBox::currentIndexChanged, &dialog,
                      [&]
                      {
-                         policy.keep.setValue(kind.currentIndex() ? 10 : 3);
+                         policy.keep.setValue(kind.currentData() == "git" ? 3 : 10);
                          encryptionChoices();
                          fields();
                      });
@@ -488,6 +490,7 @@ QString Add(QWidget& parent, const Sync& service)
                              key.setText(selected);
                          }
                      });
+    kind.setCurrentIndex(provider);
     encryptionChoices();
     fields();
     QObject::connect(&choose, &QPushButton::clicked, &dialog,
@@ -502,46 +505,105 @@ QString Add(QWidget& parent, const Sync& service)
                          }
                      });
     Json added;
-    QObject::connect(
-        &submit, &QPushButton::clicked, &dialog,
-        [&]
+    const auto submitTarget = [&](bool check)
+    {
+        auto address = url.text().trimmed();
+        if (kind.currentText() == "GitHub")
         {
-            RemoteOptions o;
-            o.kind = kind.currentData().toString().toStdString();
-            o.encrypt = encrypt.currentData().toString().toStdString();
-            if (o.kind != "git" && o.encrypt != "all" && protectLibrary.isChecked())
+            static const QRegularExpression pattern("^[a-zA-Z0-9_-]+/[a-zA-Z0-9._-]+$");
+            if (!pattern.match(address).hasMatch() || address.endsWith("/.") || address.endsWith("/.."))
             {
-                o.encrypt = o.encrypt == "none" ? "library" : o.encrypt + ",library";
+                QMessageBox::warning(&dialog, brandName, url.placeholderText());
+                return;
             }
-            if (o.encrypt != "none")
+            if (!address.endsWith(".git"))
             {
-                o.keyFile = key.text().toStdString();
+                address += ".git";
             }
-            if (credential.isVisible())
+            address.prepend("https://github.com/");
+        }
+        RemoteOptions o;
+        o.kind = kind.currentData().toString().toStdString();
+        o.encrypt = encrypt.currentData().toString().toStdString();
+        if (o.kind != "git" && o.encrypt != "all" && protectLibrary.isChecked())
+        {
+            o.encrypt = o.encrypt == "none" ? "library" : o.encrypt + ",library";
+        }
+        if (o.encrypt != "none")
+        {
+            o.keyFile = key.text().toStdString();
+        }
+        if (credential.isVisible())
+        {
+            o.credential = credential.text().trimmed().toStdString();
+        }
+        policy.Apply(o);
+        if (o.kind != "git")
+        {
+            o.limitKiB = rate.value();
+            if (o.kind == "s3")
             {
-                o.credential = credential.text().trimmed().toStdString();
+                o.region = region.text().trimmed().toStdString();
             }
-            policy.Apply(o);
-            if (o.kind != "git")
+            if (o.kind == "sftp")
             {
-                o.limitKiB = rate.value();
-                if (o.kind == "s3")
+                o.hostKey = pin.text().trimmed().toStdString();
+            }
+        }
+        if (check)
+        {
+            // 复用同一份地址、策略和凭据解析，在隔离档案检查远端，不向当前档案注册试验目标。
+            dialog.setEnabled(false);
+            RunAsync(
+                dialog,
+                [o, address, keep = policy.keep.value()]() -> Result<Json>
                 {
-                    o.region = region.text().trimmed().toStdString();
-                }
-                if (o.kind == "sftp")
+                    QTemporaryDir folder;
+                    if (!folder.isValid())
+                    {
+                        return Error(9, "IO_ERROR", "无法创建临时目录");
+                    }
+                    const Sync test(FilePath(folder.filePath("atri.db")));
+                    const auto configured = test.Add("test", address.toStdString(), keep, true, o);
+                    if (const auto* error = std::get_if<Error>(&configured))
+                    {
+                        return *error;
+                    }
+                    return test.Inspect("test");
+                },
+                [&dialog](const Result<Json>& result)
                 {
-                    o.hostKey = pin.text().trimmed().toStdString();
-                }
-            }
-            if (Read(dialog,
-                     service.Add(name.text().trimmed().toStdString(), url.text().trimmed().toStdString(),
-                                 policy.keep.value(), true, o),
-                     added))
-            {
-                dialog.accept();
-            }
-        });
+                    dialog.setEnabled(true);
+                    if (const auto* error = std::get_if<Error>(&result))
+                    {
+                        QMessageBox::warning(&dialog, brandName, ErrorText(*error));
+                        return;
+                    }
+                    QMessageBox::information(&dialog, brandName,
+                                             Ui("远端读取成功，尚未同步。",
+                                                "Remote read succeeded. Nothing synced.",
+                                                "読み取り成功。同期はまだです。"));
+                });
+            return;
+        }
+        if (Read(dialog,
+                 service.Add(name.text().trimmed().toStdString(), address.toStdString(), policy.keep.value(),
+                             true, o),
+                 added))
+        {
+            dialog.accept();
+        }
+    };
+    QObject::connect(&submit, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         submitTarget(false);
+                     });
+    QObject::connect(&probe, &QPushButton::clicked, &dialog,
+                     [&]
+                     {
+                         submitTarget(true);
+                     });
     return dialog.exec() == QDialog::Accepted ? Text(added, "name") : QString();
 }
 
@@ -689,9 +751,20 @@ QString SyncRouteLabel(const Json& options)
     return text + " · " + ScopeName(Text(options, "scope"));
 }
 
-QString AddSyncTarget(QWidget& parent, const Sync& service)
+void SyncProviders(QComboBox& kind)
 {
-    return Add(parent, service);
+    kind.addItem("Git", "git");
+    kind.addItem(Ui("本地目录", "Local folder", "ローカル"), "local");
+    kind.addItem(Ui("SMB 共享目录", "SMB share", "SMB 共有"), "smb");
+    kind.addItem("WebDAV", "webdav");
+    kind.addItem("S3", "s3");
+    kind.addItem("SFTP", "sftp");
+    kind.addItem("GitHub", "git");
+}
+
+QString AddSyncTarget(QWidget& parent, const Sync& service, int provider)
+{
+    return Add(parent, service, provider);
 }
 
 void ConfigureSyncTarget(QWidget& parent, const Sync& service, const Sync::Json& target)

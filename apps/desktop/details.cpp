@@ -300,6 +300,11 @@ QScrollArea* LibraryWindow::Details()
                     })
         ->setObjectName("game.install");
     manage->addSeparator();
+    manage->addAction(Ui("同步此作品…", "Sync this game…", "この作品を同期…"), this,
+                      [this]
+                      {
+                          OpenSync(true);
+                      });
     manage->addAction(Ui("隐藏作品…", "Hide game…", "作品を非表示…"), this, &LibraryWindow::HideGame);
     manage
         ->addAction(Ui("移出游戏库…", "Remove from library…", "ライブラリから外す…"), this,

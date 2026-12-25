@@ -585,6 +585,7 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
     }
     const auto states = atri::Sync(file_).Summaries(matches);
     const auto* summaries = std::get_if<atri::SyncSummaries>(&states);
+    bool attention = false;
     int selected = -1;
     for (const auto& game : games_)
     {
@@ -616,6 +617,10 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
         if (summaries && summaries->contains(game.id))
         {
             const auto& summary = summaries->at(game.id);
+            for (const auto* state : {&summary.sessions, &summary.saves})
+            {
+                attention |= *state == "identity_conflict" || *state == "fork" || *state == "failed";
+            }
             item->setData(SyncState, QString(Ui("时 %1 · 档 %2", "Time %1 · Saves %2", "時間 %1 · 保存 %2"))
                                          .arg(SyncLabel(summary.sessions), SyncLabel(summary.saves)));
         }
@@ -628,6 +633,7 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
                 : QString(Ui("%1 个版本", "%1 editions", "%1 バージョン")).arg(game.editions.size()));
         addItem(item);
     }
+    setProperty("syncAttention", attention);
     if (preserveSelection)
     {
         // 排序后按作品身份重建连续区间，全选时只提交一个区间。

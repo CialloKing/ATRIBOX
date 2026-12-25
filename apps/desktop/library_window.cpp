@@ -650,6 +650,8 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     const std::vector<std::string> emptyFavorites;
     items_->SetGames(std::move(games), id, preserveSelection,
                      collections_.empty() ? emptyFavorites : collections_.front().games);
+    syncButton_->setProperty("attention", items_->property("syncAttention"));
+    syncButton_->update();
     count_->setText(QString(Ui("%1 部作品", items_->count() == 1 ? "%1 game" : "%1 games", "%1 作品"))
                         .arg(items_->count()));
     items_->setVisible(items_->count() > 0);

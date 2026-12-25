@@ -1,9 +1,12 @@
 #include "application/collections.hpp"
+#include "application/statistics.hpp"
 #include "application/sync.hpp"
 #include "async.hpp"
 #include "sync.hpp"
 #include "task_dialog.hpp"
 #include "ui.hpp"
+#include <QListWidget>
+#include <QSettings>
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -447,6 +450,7 @@ void RunSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest r
                 [&dialog, &status, reload](const Result<Json>& response)
                 {
                     dialog.setEnabled(true);
+                    dialog.setProperty("changed", true);
                     reload();
                     status.setText(std::holds_alternative<Error>(response)
                                        ? ErrorText(std::get<Error>(response))
@@ -473,7 +477,11 @@ class SyncPanel final : public TaskDialog
     QVBoxLayout layout;
     QHBoxLayout header;
     QWidget dataPanel, panel;
-    QComboBox target, scope, collection, instance;
+    QComboBox target, scope, collection, instance, provider;
+    QPushButton test, logs;
+    QListWidget recentRuns;
+    QLabel connection;
+    std::set<std::string> initialGames;
     QPushButton add;
     QPushButton configure;
     QPushButton unlink;
@@ -543,6 +551,12 @@ class SyncPanel final : public TaskDialog
         const bool chosen = valid && table.selectionModel()->isRowSelected(current, QModelIndex());
         collection.setVisible(mode == "collection");
         const bool hasTarget = target.currentIndex() >= 0;
+        provider.setVisible(!hasTarget);
+        logs.setVisible(hasTarget);
+        test.setVisible(hasTarget);
+        connection.setVisible(hasTarget);
+        advanced.setVisible(hasTarget);
+        recentRuns.setVisible(hasTarget && logs.isChecked());
         dataPanel.setVisible(hasTarget);
         target.setVisible(hasTarget);
         configure.setVisible(hasTarget);
@@ -670,6 +684,12 @@ class SyncPanel final : public TaskDialog
             return;
         }
         const auto& remote = targets.at(index);
+        connection.setText(Text(remote.at("kind")).toUpper() + "   ·   " +
+                           Ui("尚未测试连接", "Connection not tested", "接続未確認"));
+        if (logs.isChecked())
+        {
+            LoadHistory();
+        }
         const auto& last = remote.at("last_transfer");
         const auto recent = last.is_null()
                                 ? QString()
@@ -686,8 +706,12 @@ class SyncPanel final : public TaskDialog
         if (activeTarget != key)
         {
             activeTarget = key;
-            time.setChecked(policy.at("scope") != "saves");
-            saves.setChecked(policy.at("scope") == "saves");
+            QSettings preferences(PathText(file.parent_path() / "desktop.ini"), QSettings::IniFormat);
+            const auto choice =
+                preferences.value("sync/modules/" + key, policy.at("scope") == "saves" ? "saves" : "sessions")
+                    .toString();
+            time.setChecked(policy.at("scope") != "saves" && (choice == "sessions" || choice == "both"));
+            saves.setChecked(policy.at("scope") != "sessions" && (choice == "saves" || choice == "both"));
         }
         auto result = service.Status(name());
         if (const auto* error = std::get_if<Error>(&result))
@@ -705,6 +729,70 @@ class SyncPanel final : public TaskDialog
             populate();
         }
         filter();
+        if (!initialGames.empty())
+        {
+            ApplySelection();
+        }
+    }
+
+    void LoadHistory()
+    {
+        recentRuns.clear();
+        if (!logs.isChecked() || target.currentIndex() < 0)
+        {
+            return;
+        }
+        YearFilter query;
+        query.year = QDate::currentDate().year();
+        query.offsetMinutes = QDateTime::currentDateTime().offsetFromUtc() / 60;
+        const auto report = TransferReport(Library(file), query, name());
+        if (const auto* error = std::get_if<Error>(&report))
+        {
+            recentRuns.addItem(ErrorText(*error));
+            return;
+        }
+        for (const auto& entry : std::get<Json>(report).at("targets"))
+        {
+            const auto& days = entry.at("days");
+            for (auto day = days.rbegin(); day != days.rend(); ++day)
+            {
+                recentRuns.addItem(QString(Ui("%1    操作 %2    失败 %3    重试 %4",
+                                              "%1    Runs %2    Failed %3    Retries %4",
+                                              "%1    操作 %2    失敗 %3    再試行 %4"))
+                                       .arg(QString::fromStdString(day.key()))
+                                       .arg(day->at("operations").get<qint64>())
+                                       .arg(day->at("failures").get<qint64>())
+                                       .arg(day->at("retries").get<qint64>()));
+            }
+        }
+        if (recentRuns.count() == 0)
+        {
+            recentRuns.addItem(
+                Ui("今年暂无可见传输记录", "No visible transfers this year", "今年の転送履歴はありません"));
+        }
+    }
+
+    void ApplySelection()
+    {
+        search.clear();
+        scope.setCurrentIndex(scope.findData("games"));
+        toggle.setChecked(true);
+        QItemSelection ranges;
+        for (int i = 0; i < table.rowCount(); ++i)
+        {
+            if (initialGames.contains(rows.at(i).at("game_id").get<std::string>()))
+            {
+                ranges.select(table.model()->index(i, 0), table.model()->index(i, table.columnCount() - 1));
+            }
+        }
+        table.selectionModel()->select(ranges, QItemSelectionModel::ClearAndSelect);
+        initialGames.clear();
+        // 取消选择或者没有匹配行时禁止执行，不能降级成全库同步。
+        UpdateControls();
+        if (!ranges.isEmpty())
+        {
+            table.scrollTo(ranges.first().topLeft());
+        }
     }
 
     void reload(QString prefer)
@@ -776,6 +864,14 @@ class SyncPanel final : public TaskDialog
     }
 
   public:
+    void SelectGames(const std::vector<std::string>& ids)
+    {
+        initialGames = std::set<std::string>(ids.begin(), ids.end());
+        if (target.currentIndex() >= 0)
+        {
+            ApplySelection();
+        }
+    }
     SyncPanel(QWidget& parent, const std::filesystem::path& database, bool embedded)
         : TaskDialog(&parent), file(database), service(database)
     {
@@ -796,10 +892,15 @@ class SyncPanel final : public TaskDialog
         layout.addWidget(heading);
         target.setAccessibleName(Ui("同步目标", "Sync target", "同期先"));
         target.setObjectName("syncTarget");
-        add.setText(Ui("添加目标", "Add target", "同期先を追加"));
+        add.setText(Ui("添加同步服务", "Add service", "同期先を追加"));
         configure.setText(Ui("同步策略", "Settings", "同期設定"));
         unlink.setText(Ui("解除关联", "Unlink", "連携解除"));
-        advanced.setText(Ui("检查与导入", "Inspect and import", "確認・取り込み"));
+        advanced.setText(Ui("恢复与导入", "Restore and import", "復元・取り込み"));
+        SyncProviders(provider);
+        provider.setObjectName("syncProvider");
+        provider.setAccessibleName(Ui("选择同步服务", "Choose provider", "サービスを選択"));
+        provider.setCurrentIndex(provider.findText("GitHub"));
+        header.addWidget(&provider, 1);
         header.addWidget(&target, 1);
         header.addWidget(&add);
         header.addWidget(&configure);
@@ -811,6 +912,14 @@ class SyncPanel final : public TaskDialog
             label->setWordWrap(true);
             label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         }
+        auto* state = new QHBoxLayout;
+        connection.setObjectName("caption");
+        connection.setTextFormat(Qt::PlainText);
+        state->addWidget(&connection, 1);
+        test.setText(Ui("测试连接", "Test connection", "接続テスト"));
+        test.setObjectName("probeTarget");
+        state->addWidget(&test);
+        layout.addLayout(state);
         layout.addWidget(&status);
         dataPanel.setLayout(&contents);
         contents.setContentsMargins(0, 0, 0, 0);
@@ -900,12 +1009,58 @@ class SyncPanel final : public TaskDialog
         toggle.setCheckable(true);
         review.setObjectName("previewSync");
         run.setObjectName("primary");
+        logs.setText(Ui("同步历史", "History", "同期履歴"));
+        logs.setObjectName("syncHistory");
+        logs.setCheckable(true);
+        recentRuns.setMinimumHeight(100);
+        recentRuns.hide();
+        layout.addWidget(&recentRuns);
+        bottom.addWidget(&logs);
         bottom.addWidget(&toggle);
         bottom.addStretch();
         bottom.addWidget(&review);
         bottom.addWidget(&run);
         bottom.addWidget(&close);
         layout.addLayout(&bottom);
+        if (embedded)
+        {
+            layout.addStretch(1);
+            close.hide();
+        }
+        connect(&logs, &QPushButton::toggled, this,
+                [this](bool show)
+                {
+                    recentRuns.setVisible(show);
+                    LoadHistory();
+                });
+        connect(&test, &QPushButton::clicked, this,
+                [this]
+                {
+                    const auto remote = name();
+                    setEnabled(false);
+                    connection.setText(Ui("正在读取远端…", "Checking remote…", "接続確認中…"));
+                    RunAsync(
+                        *this,
+                        [service = service, remote]
+                        {
+                            return service.Inspect(remote);
+                        },
+                        [this](const Result<Json>& result)
+                        {
+                            setEnabled(true);
+                            if (const auto* error = std::get_if<Error>(&result))
+                            {
+                                connection.setText(Ui("连接失败", "Connection failed", "接続失敗"));
+                                status.setText(ErrorText(*error));
+                            }
+                            else
+                            {
+                                display();
+                                connection.setText(Ui("连接成功 · 只读检查", "Connected · read check",
+                                                      "接続成功・読取確認"));
+                            }
+                        });
+                });
 
         // 只在展开时为每个版本建立表格项。快速同步仍用原始状态核对绑定。
 
@@ -929,6 +1084,16 @@ class SyncPanel final : public TaskDialog
                 const QSize preferred(show ? qMax(width(), 970) : width(), show ? 640 : sizeHint().height());
                 resize(preferred.boundedTo(screen()->availableGeometry().size() - QSize(32, 64)));
             });
+        for (auto* option : {&time, &saves})
+        {
+            connect(
+                option, &QCheckBox::clicked, this,
+                [this]
+                {
+                    QSettings preferences(PathText(file.parent_path() / "desktop.ini"), QSettings::IniFormat);
+                    preferences.setValue("sync/modules/" + activeTarget, QString::fromStdString(modules()));
+                });
+        }
         QObject::connect(&time, &QCheckBox::clicked, this,
                          [this]
                          {
@@ -1004,7 +1169,12 @@ class SyncPanel final : public TaskDialog
         QObject::connect(&add, &QPushButton::clicked, this,
                          [this]
                          {
-                             reload(AddSyncTarget(*this, service));
+                             const auto created =
+                                 AddSyncTarget(*this, service, target.count() ? 0 : provider.currentIndex());
+                             if (!created.isEmpty())
+                             {
+                                 reload(created);
+                             }
                          });
         QObject::connect(&configure, &QPushButton::clicked, this,
                          [this]
@@ -1034,6 +1204,7 @@ class SyncPanel final : public TaskDialog
         QObject::connect(&advanced, &QPushButton::clicked, this,
                          [this]
                          {
+                             setProperty("changed", true);
                              ManageSync(*this, file, "", "", "", name());
                              reload(target.currentText());
                          });
@@ -1047,6 +1218,7 @@ class SyncPanel final : public TaskDialog
                          [this]
                          {
                              const auto& row = rows.at(table.currentRow());
+                             setProperty("changed", true);
                              ManageSync(*this, file, instance.currentData().toString().toStdString(),
                                         row.at("edition_id"), row.at("game_id"), name(), modules());
                              reload(target.currentText());
@@ -1133,6 +1305,11 @@ class SyncPanel final : public TaskDialog
     }
 };
 } // namespace
+void SelectSyncGames(QWidget& page, const std::vector<std::string>& games)
+{
+    static_cast<SyncPanel&>(page).SelectGames(games);
+}
+
 QWidget* CreateSyncPage(QWidget& parent, const std::filesystem::path& file)
 {
     return new SyncPanel(parent, file, true);

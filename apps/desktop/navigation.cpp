@@ -70,6 +70,12 @@ class NavigationButton final : public QPushButton
         {
             painter.drawText(rect().adjusted(43, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, text());
         }
+        if (icon_ == Icon::Sync && property("attention").toBool())
+        {
+            painter.setBrush(palette().color(QPalette::Accent));
+            painter.setPen(Qt::NoPen);
+            painter.drawEllipse(QPoint(width() - 9, 8), 4, 4);
+        }
         painter.translate(compact ? (width() - 20) / 2 : 12, (height() - 20) / 2);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -502,7 +508,6 @@ void LibraryWindow::Navigate(Page page, bool remember)
         }
         history_.push_back(page_);
     }
-    const auto previous = page_;
     page_ = page;
     const bool library = page == Page::Library;
     const bool home = page == Page::Home;
@@ -517,7 +522,9 @@ void LibraryWindow::Navigate(Page page, bool remember)
     {
         const auto stamp = library_.ActivityStamp();
         const auto* current = std::get_if<std::string>(&stamp);
-        if (!current || (!libraryStamp_.empty() && libraryStamp_ != *current) || previous == Page::Sync)
+        auto* sync = pages_.contains(Page::Sync) ? pages_.at(Page::Sync) : nullptr;
+        const bool synced = sync && sync->property("changed").toBool();
+        if (!current || (!libraryStamp_.empty() && libraryStamp_ != *current) || synced)
         {
             Refresh("", true);
         }
@@ -572,4 +579,30 @@ void LibraryWindow::UpdateHeader()
     back_->setVisible(!detail && (!history_.empty() || page_ != Page::Library));
     search_->setVisible(browse);
     header_->findChild<QToolButton*>("addGame")->setVisible(browse);
+}
+
+void LibraryWindow::OpenSync(bool selected)
+{
+    if (SyncBusy())
+    {
+        Navigate(Page::Sync);
+        return;
+    }
+    std::vector<std::string> ids;
+    if (selected)
+    {
+        for (const auto& row : items_->Selection())
+        {
+            ids.push_back(row.id);
+        }
+        if (ids.empty())
+        {
+            return;
+        }
+    }
+    Navigate(Page::Sync);
+    if (selected && page_ == Page::Sync)
+    {
+        SelectSyncGames(*pages_.at(page_), ids);
+    }
 }

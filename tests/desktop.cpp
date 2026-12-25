@@ -538,6 +538,16 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                                auto* dialog = QApplication::activeModalWidget();
                                if (center && !all)
                                {
+                                   // 同一目标沿用上次选择。恢复仅时间，再比较两个入口的计划。
+                                   auto* time = dialog->findChild<QCheckBox*>("syncPlaytime");
+                                   auto* saves = dialog->findChild<QCheckBox*>("syncSaves");
+                                   if (!saves->isChecked() || time->isChecked())
+                                   {
+                                       dialog->close();
+                                       return;
+                                   }
+                                   saves->click();
+                                   time->click();
                                    auto* table = dialog->findChild<QTableWidget*>("syncStateTable");
                                    auto* scope = dialog->findChild<QComboBox*>("syncSelection");
                                    scope->setCurrentIndex(scope->findData("installation"));
