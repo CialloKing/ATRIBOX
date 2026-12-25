@@ -709,7 +709,7 @@ void LibraryWindow::ShowDetails()
         return;
     }
     const bool saved = !collections_.empty() && collections_.front().Contains(game->id);
-    favorite_->setIcon(Symbol(*this, Glyph::Star));
+    favorite_->setIcon(Symbol(*this, saved ? Glyph::Saved : Glyph::Star));
     favorite_->setText(saved ? Ui("已收藏", "Saved", "お気に入り済") : Ui("收藏", "Favorite", "お気に入り"));
     const auto title = Text(game->display_title.empty() ? game->title : game->display_title);
     const auto subtitle = Text(game->subtitle);

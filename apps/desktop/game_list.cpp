@@ -151,10 +151,10 @@ class GameDelegate : public QStyledItemDelegate
         }
         const auto inner = ItemContents(option.rect);
         const bool compact = list_->Compact();
-        const auto sync = index.data(SyncState).toString();
         const bool minimal = grid && list_->CaptionHeight() == 26;
         const bool detailed = grid && list_->CaptionHeight() > 48;
-        const int extra = sync.isEmpty() || compact || minimal ? 0 : 18;
+        const auto sync = !grid || detailed ? index.data(SyncState).toString() : QString();
+        const int extra = sync.isEmpty() || compact ? 0 : 18;
         const auto art = grid ? inner.adjusted(0, 0, 0, -list_->CaptionHeight() - extra) : ListCover(inner);
         if (!compact)
         {
@@ -647,7 +647,7 @@ bool GameList::viewportEvent(QEvent* event)
                 star_->setIcon(Symbol(*this, saved ? Glyph::Saved : Glyph::Star));
                 star_->setProperty("saved", saved);
             }
-            const int extra = density_ != 0 && hovered_.data(SyncState).isValid() ? 18 : 0;
+            const int extra = density_ == 2 && hovered_.data(SyncState).isValid() ? 18 : 0;
             quick_->move(inner.x() + (inner.width() - quick_->width()) / 2,
                          inner.bottom() - CaptionHeight() - 6 - extra - quick_->height());
             quick_->show();

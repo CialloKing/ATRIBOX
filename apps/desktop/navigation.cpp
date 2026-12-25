@@ -279,7 +279,12 @@ QWidget* LibraryWindow::Header()
     connect(search_, &QLineEdit::returnPressed, this,
             [this]
             {
-                if (items_->isVisible())
+                if (!items_->isEnabled())
+                {
+                    // 回车可能早于后台检索完成，只有焦点仍在输入框时才移交给新结果。
+                    search_->setProperty("focusResults", true);
+                }
+                else if (items_->isVisible())
                 {
                     items_->setFocus(Qt::ShortcutFocusReason);
                 }
@@ -319,6 +324,7 @@ QWidget* LibraryWindow::Header()
             {
                 pageGame_.clear();
                 Navigate(Page::Library);
+                search_->setProperty("focusResults", false);
                 ++searchVersion_;
                 searchDelay_->start(18);
                 items_->setEnabled(false);
@@ -342,7 +348,7 @@ QWidget* LibraryWindow::Navigation()
     auto* pages = new QButtonGroup(sidebar);
     homeButton_ = new NavigationButton(Icon::Home, Ui("首页", "Home", "ホーム"), "openHome");
     libraryButton_ =
-        new NavigationButton(Icon::Library, Ui("全部作品", "All games", "すべての作品"), "openLibrary");
+        new NavigationButton(Icon::Library, Ui("游戏库", "Library", "ライブラリ"), "openLibrary");
     homeButton_->setProperty("command", "ui.home");
     libraryButton_->setProperty("command", "game.list");
     homeButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));

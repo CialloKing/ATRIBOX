@@ -20,7 +20,6 @@
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDateTime>
-#include <QFileInfo>
 #include <QFocusEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -103,7 +102,7 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 }
             });
     Rebuild();
-    if (!items_->count() && !Filtered() && !QFileInfo::exists(directory_ + "/atri.db"))
+    if (!items_->count() && !Filtered() && !emptyAction_->isHidden())
     {
         Navigate(Page::Home, false);
     }
@@ -758,13 +757,18 @@ void LibraryWindow::DisplayGames(LibraryRows rows, const std::string& id, bool p
                                    : Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
     if (!filtered && !collection_.empty())
     {
-        emptyMessage_->setText(Ui("暂无作品，在全部作品中选择收藏或分类",
-                                  "No games yet. Add games from All games.",
-                                  "すべての作品から追加してください"));
+        emptyMessage_->setText(Ui("暂无作品，在游戏库中选择收藏或分类",
+                                  "No games yet. Add games from the library.",
+                                  "ライブラリから追加してください"));
         emptyAction_->setText(libraryButton_->text());
     }
     emptyAction_->show();
     ShowDetails();
+    if (search_->property("focusResults").toBool() && search_->hasFocus() && items_->isVisible())
+    {
+        items_->setFocus(Qt::ShortcutFocusReason);
+    }
+    search_->setProperty("focusResults", false);
 }
 
 void LibraryWindow::Report(const Error& error)

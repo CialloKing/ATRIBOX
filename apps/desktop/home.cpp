@@ -38,6 +38,24 @@ QLabel* Heading(const QString& text)
     label->setObjectName("heading");
     return label;
 }
+class HomeGameButton final : public QPushButton
+{
+  public:
+    explicit HomeGameButton(const QString& title)
+    {
+        setAccessibleName(title);
+        setToolTip(Qt::convertFromPlainText(title));
+    }
+
+  private:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QPushButton::resizeEvent(event);
+        const int available = qMax(0, width() - iconSize().width() - 36);
+        setText(fontMetrics().elidedText(accessibleName(), Qt::ElideRight, available).replace("&", "&&"));
+    }
+};
+
 // 依照年度统计拆分跨午夜的会话。年初的周可能同时覆盖两份年报。
 std::pair<qint64, qint64> WeekTotals(const Library& library, int offset)
 {
@@ -240,6 +258,7 @@ void LibraryWindow::ShowHome()
         art->setStyleSheet("border:none; padding:0; background:transparent;");
         art->setCursor(Qt::PointingHandCursor);
         art->setAccessibleName(Ui("打开作品主页", "Game page", "作品ページ"));
+        art->setToolTip(art->accessibleName());
         row->addWidget(art);
         auto* info = new QVBoxLayout;
         auto* choice = new QComboBox;
@@ -345,14 +364,12 @@ void LibraryWindow::ShowHome()
         for (const auto* entry : entries)
         {
             const auto& game = *entry;
-            auto* open = new QPushButton;
+            auto* open = new HomeGameButton(Title(game));
             open->setObjectName("homeGame");
             open->setStyleSheet("text-align: left; padding: 6px 12px;");
             open->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             open->setIcon(QIcon(ScaledCover(directory_, game, ThumbnailSize)));
             open->setIconSize(QSize(40, 52));
-            open->setText(Title(game).replace("&", "&&"));
-            open->setToolTip(Qt::convertFromPlainText(Title(game)));
             connect(open, &QPushButton::clicked, this,
                     [this, id = game.id]
                     {

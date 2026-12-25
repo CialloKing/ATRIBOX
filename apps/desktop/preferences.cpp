@@ -229,7 +229,7 @@ QWidget* LibraryWindow::Preferences()
                              }),
             Ui("外部账号", "External accounts", "外部アカウント"));
     auto* appearance = options(Ui("外观与标题", "Appearance", "外観とタイトル"));
-    auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プロファイルとプライバシー"));
+    auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プライバシー"));
     auto* library = options(Ui("游戏库", "Library", "ライブラリ"));
     auto* launch = options(Ui("游戏启动", "Launch", "ゲーム起動"));
     auto* metadata = options(Ui("作品资料", "Metadata", "作品情報"));
