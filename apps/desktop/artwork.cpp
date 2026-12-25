@@ -1,5 +1,7 @@
 #include "artwork.hpp"
+#include "application/journal.hpp"
 #include "application/library.hpp"
+#include "ui.hpp"
 
 #include <QBuffer>
 #include <QDir>
@@ -353,4 +355,38 @@ void PaintCover(QPainter& painter, const QRect& rect, const QPixmap& image, qrea
 QIcon BrandIcon()
 {
     return QIcon(":/icons/carrot.png");
+}
+
+QPixmap GameBackdrop(const QString& directory, const QString& id, const QSettings& settings)
+{
+    using namespace atri;
+    if (BlurCover(settings, id))
+    {
+        return {};
+    }
+    const Journal journal(FilePath(directory + "/atri.db"));
+    QPixmap backdrop;
+    const auto gallery = journal.Gallery(id.toStdString());
+    if (const auto* result = std::get_if<Journal::Json>(&gallery))
+    {
+        for (const auto& shot : result->at("items"))
+        {
+            if (shot.value("background", false) && shot.contains("id"))
+            {
+                try
+                {
+                    backdrop = QPixmap::fromImage(ReadCover(PathText(journal.Picture(shot.at("id")))));
+                }
+                catch (const Error&)
+                {
+                    // 不可信路径使用封面回退。
+                }
+                catch (const std::filesystem::filesystem_error&)
+                {
+                }
+                break;
+            }
+        }
+    }
+    return backdrop;
 }

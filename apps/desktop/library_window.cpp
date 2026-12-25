@@ -104,6 +104,10 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 }
             });
     Rebuild();
+    if (!items_->count() && !Filtered() && !QFileInfo::exists(directory_ + "/atri.db"))
+    {
+        Navigate(Page::Home, false);
+    }
     // CLI 可以在桌面打开时隐藏作品。先关闭仍持有旧内容的对话框，再刷新列表和计数。
     auto* privacy = new QTimer(this);
     connect(privacy, &QTimer::timeout, this,
@@ -212,6 +216,13 @@ void LibraryWindow::FillReceivedWorks()
 
 bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::Resize && watched == home_ && home_->widget())
+    {
+        if (auto* activity = home_->widget()->findChild<QWidget*>("recentActivity"))
+        {
+            activity->setVisible(home_->width() >= 960);
+        }
+    }
     // 滚动详情时不应顺手改写作品状态。下拉列表仍可正常滚动。
     if (event->type() == QEvent::Wheel && watched == status_)
     {
@@ -291,6 +302,7 @@ void LibraryWindow::Rebuild()
     body->addWidget(Navigation());
     home_ = new QScrollArea;
     home_->setWidgetResizable(true);
+    home_->installEventFilter(this);
     home_->setObjectName("home");
     body->addWidget(home_, 1);
     home_->hide();

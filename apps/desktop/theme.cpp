@@ -53,6 +53,8 @@ const auto libraryStyle = R"qss(
     #settingsTabs QPushButton:disabled, #useMetadataCover:disabled { color: @muted; background: @window; }
     #notification { background: @accent; color: @onAccent; padding: 10px 20px; border-radius: 8px; }
     #brand { font: bold 23px "Segoe UI"; color: @text; }
+    #metric { background: @base; border-radius: 10px; border: 1px solid @border; }
+    #metricValue { color: @accent; font-size: 18px; font-weight: bold; }
     #heading { font-size: 22px; font-weight: bold; }
     #title { font-size: 20px; font-weight: bold; }
     #caption { color: @muted; font-size: 13px; }

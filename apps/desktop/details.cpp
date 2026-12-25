@@ -685,28 +685,7 @@ void LibraryWindow::ShowDetails()
             personal_->setVisible(!lines.isEmpty());
         }
     }
-    const auto gallery = journal.Gallery(game->id);
-    if (const auto* result = std::get_if<Journal::Json>(&gallery))
-    {
-        for (const auto& shot : result->at("items"))
-        {
-            if (shot.value("background", false) && !BlurCover(settings_, Text(game->id)))
-            {
-                try
-                {
-                    backdrop.load(PathText(journal.Picture(shot.at("id"))));
-                }
-                catch (const Error&)
-                {
-                    // 不可信路径使用封面回退。
-                }
-                catch (const std::filesystem::filesystem_error&)
-                {
-                }
-                break;
-            }
-        }
-    }
+    backdrop = GameBackdrop(directory_, Text(game->id), settings_);
     PaintCover(painter, art_->rect(), backdrop.isNull() ? Cover(directory_, Text(game->id)) : backdrop,
                backdrop.isNull() ? CoverOpacity(*game) : 1.0, !backdrop.isNull());
     painter.end();

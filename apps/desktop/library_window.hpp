@@ -120,11 +120,12 @@ class LibraryWindow : public QWidget
     QAction* favorite_;
     QLabel* manualOrder_;
     void ShowHome();
+    void ResumeGame(const std::string& id);
     void OpenGame(const std::string& id);
     std::string homeStamp_;
     QPushButton* homeButton_;
     QPushButton* libraryButton_;
-    QScrollArea* home_;
+    QScrollArea* home_ = nullptr;
     QWidget* browser_;
     QWidget* BatchPanel();
     void EditBatch();
@@ -187,7 +188,6 @@ class LibraryWindow : public QWidget
     QComboBox* launchPresets_;
     QPushButton* reviewPreset_;
     void AfterLaunch(const std::string& game);
-    void ResumeGame(const std::string& id);
     struct SaveWatch;
     std::map<std::string, std::shared_ptr<SaveWatch>> saveWatches_;
     QPushButton* saveMonitor_;

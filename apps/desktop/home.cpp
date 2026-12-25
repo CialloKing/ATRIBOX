@@ -1,9 +1,15 @@
 #include "library_window.hpp"
 
 #include "application/sessions.hpp"
+#include "application/statistics.hpp"
 #include "artwork.hpp"
+#include "async.hpp"
 #include "history.hpp"
 #include "ui.hpp"
+#include <QGridLayout>
+#include <QListWidget>
+#include <QPainter>
+#include <QTimer>
 
 #include <QComboBox>
 #include <QFileInfo>
@@ -14,6 +20,7 @@
 #include <QTextDocument>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
 
 namespace
 {
@@ -31,6 +38,56 @@ QLabel* Heading(const QString& text)
     label->setObjectName("heading");
     return label;
 }
+class Banner final : public QWidget
+{
+  public:
+    QPixmap image;
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(palette().base());
+        painter.drawRoundedRect(rect(), 10, 10);
+        if (!image.isNull())
+        {
+            PaintCover(painter, rect(), image, 0.24, true);
+        }
+    }
+};
+
+// 依照年度统计拆分跨午夜的会话。年初的周可能同时覆盖两份年报。
+std::pair<qint64, qint64> WeekTotals(const Library& library, int offset)
+{
+    const auto date = QDateTime::currentDateTimeUtc().addSecs(offset * 60).date();
+    const auto monday = date.addDays(1 - date.dayOfWeek());
+    std::pair<qint64, qint64> totals;
+    for (int year = monday.year(); year <= date.year(); ++year)
+    {
+        YearFilter query;
+        query.offsetMinutes = offset;
+        query.year = year;
+        auto result = Statistics(library, query);
+        if (const auto* report = std::get_if<nlohmann::json>(&result))
+        {
+            const auto& days = report->at("days");
+            for (auto day = monday; day <= date; day = day.addDays(1))
+            {
+                const auto seconds = days.value(day.toString(Qt::ISODate).toStdString(), qint64(0));
+                totals.second += seconds;
+                if (day == date)
+                {
+                    totals.first += seconds;
+                }
+            }
+        }
+        else
+        {
+            return {-1, -1};
+        }
+    }
+    return totals;
+}
 } // namespace
 
 void LibraryWindow::ShowHome()
@@ -46,8 +103,9 @@ void LibraryWindow::ShowHome()
     auto* column = new QVBoxLayout(page);
     column->setContentsMargins(24, 22, 24, 24);
     column->setSpacing(18);
-    const auto played = library_.List("", "", settings_.value("primary").toString().toStdString(), "",
-                                      LibraryView("-last_played"));
+    const auto played =
+        library_.List("", "", settings_.value("primary").toString().toStdString(),
+                      settings_.value("secondary").toString().toStdString(), LibraryView("-last_played"));
     if (const auto* error = std::get_if<Error>(&played))
     {
         Report(*error);
@@ -89,6 +147,13 @@ void LibraryWindow::ShowHome()
         actions->addStretch();
         actions->addWidget(add);
         actions->addWidget(scan);
+        auto* steam = new QPushButton(Ui("导入 Steam…", "Import Steam…", "Steam から追加…"));
+        connect(steam, &QPushButton::clicked, this,
+                [this]
+                {
+                    Scan({}, true);
+                });
+        actions->addWidget(steam);
         actions->addStretch();
         column->addLayout(actions);
         column->addWidget(restore, 0, Qt::AlignCenter);
@@ -97,7 +162,11 @@ void LibraryWindow::ShowHome()
     }
 
     constexpr std::size_t limit = 5;
-    std::vector<const Game*> recent, added;
+    const auto enabled = [this](const char* key)
+    {
+        return settings_.value(QString("home/") + key, true).toBool();
+    };
+    std::vector<const Game*> recent, added, favorites;
     added.reserve(games.size());
     std::int64_t seconds = 0;
     for (const auto& game : games)
@@ -106,6 +175,10 @@ void LibraryWindow::ShowHome()
         if (!game.last_played.empty() && recent.size() < limit)
         {
             recent.push_back(&game);
+        }
+        if (favorites.size() < limit && !collections_.empty() && collections_.front().Contains(game.id))
+        {
+            favorites.push_back(&game);
         }
         added.push_back(&game);
     }
@@ -120,15 +193,6 @@ void LibraryWindow::ShowHome()
     added.resize(count);
     auto* bar = new QHBoxLayout;
     bar->addWidget(Heading(Ui("首页", "Home", "ホーム")));
-    bar->addSpacing(12);
-    auto* summary = new QLabel(
-        QString(Ui("%1 部作品    ·    累计时长 %2",
-                   games.size() == 1 ? "%1 game    ·    Play time %2" : "%1 games    ·    Play time %2",
-                   "%1 作品    ·    合計 %2"))
-            .arg(games.size())
-            .arg(history::Duration(seconds)));
-    summary->setObjectName("caption");
-    bar->addWidget(summary);
     bar->addStretch();
     auto* random = new QPushButton(Ui("随机挑选", "Pick a game", "ランダムに選ぶ"));
     random->setObjectName("randomGame");
@@ -138,62 +202,160 @@ void LibraryWindow::ShowHome()
             {
                 OpenGame(id);
             });
+    random->setVisible(enabled("random"));
     bar->addWidget(random);
     column->addLayout(bar);
 
-    const auto& latest = games.front();
-    if (!latest.last_played.empty())
+    if (enabled("stats"))
     {
-        auto* hero = new QWidget;
-        hero->setObjectName("header");
-        auto* row = new QHBoxLayout(hero);
-        row->setContentsMargins(18, 16, 24, 16);
-        row->setSpacing(20);
-        auto* art = new QPushButton;
-        const auto cover = ScaledCover(directory_, latest, QSize(160, 160));
-        art->setIcon(QIcon(cover));
-        art->setIconSize(cover.size());
-        art->setStyleSheet("border: none; padding: 0;");
-        art->setCursor(Qt::PointingHandCursor);
-        art->setAccessibleName(Ui("打开作品主页", "Open game page", "作品ページを開く"));
-        connect(art, &QPushButton::clicked, this,
-                [this, id = latest.id]
+        auto* totals = new QHBoxLayout;
+        const auto metric = [totals](const char* text, const QString& value)
+        {
+            auto* card = new QWidget;
+            card->setObjectName("metric");
+            auto* layout = new QVBoxLayout(card);
+            layout->setContentsMargins(14, 10, 14, 10);
+            auto* label = new QLabel(text);
+            label->setObjectName("caption");
+            layout->addWidget(label);
+            auto* number = Heading(value);
+            number->setObjectName("metricValue");
+            layout->addWidget(number);
+            totals->addWidget(card, 1);
+            return number;
+        };
+        metric(Ui("作品总数", "Games", "作品数"), QString::number(games.size()));
+        metric(Ui("累计时长", "Play time", "累計"), history::Duration(seconds));
+        auto* today = metric(Ui("今日", "Today", "今日"), "—");
+        auto* week = metric(Ui("本周", "This week", "今週"), "—");
+        const int offset =
+            settings_.value("offset", QDateTime::currentDateTime().offsetFromUtc() / 60).toInt();
+        RunAsync(
+            *page,
+            [library = library_, offset]
+            {
+                return WeekTotals(library, offset);
+            },
+            [today, week](const std::pair<qint64, qint64>& result)
+            {
+                if (result.first >= 0)
                 {
-                    OpenGamePage(id);
-                });
+                    today->setText(history::Duration(result.first));
+                    week->setText(history::Duration(result.second));
+                }
+            });
+        column->addLayout(totals);
+    }
+
+    if (!recent.empty())
+    {
+        auto* hero = new Banner;
+        hero->setObjectName("continuePlaying");
+        auto* row = new QHBoxLayout(hero);
+        row->setContentsMargins(20, 18, 24, 18);
+        row->setSpacing(22);
+        auto* art = new QPushButton;
+        art->setStyleSheet("border:none; padding:0; background:transparent;");
+        art->setCursor(Qt::PointingHandCursor);
+        art->setAccessibleName(Ui("打开作品主页", "Game page", "作品ページ"));
         row->addWidget(art);
         auto* info = new QVBoxLayout;
-        auto* name = Heading(Title(latest));
-        name->setToolTip(Qt::convertFromPlainText(Title(latest)));
+        auto* choice = new QComboBox;
+        choice->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        choice->setAccessibleName(Ui("切换最近游玩", "Choose a recent game", "最近の作品を選択"));
+        auto entries = std::make_shared<Games>();
+        for (const auto* game : recent)
+        {
+            entries->push_back(*game);
+            choice->addItem(Title(*game), QString::fromStdString(game->id));
+        }
+        info->addWidget(choice);
+        choice->setVisible(recent.size() > 1);
+        auto* name = Heading({});
         name->setWordWrap(true);
         name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         info->addWidget(name);
-        auto* time =
-            new QLabel(QString(Ui("上次游玩 %1    ·    累计时长 %2", "Last played %1    ·    Play time %2",
-                                  "最終プレイ %1    ·    合計 %2"))
-                           .arg(history::Time(latest.last_played), history::Duration(latest.play_seconds)));
-        time->setWordWrap(true);
+        auto* subtitle = new QLabel;
+        subtitle->setTextFormat(Qt::PlainText);
+        subtitle->setWordWrap(true);
+        info->addWidget(subtitle);
+        auto* time = new QLabel;
         time->setObjectName("caption");
+        time->setWordWrap(true);
         info->addWidget(time);
         auto* actions = new QHBoxLayout;
-#ifdef Q_OS_WIN
-        auto* resume = new QPushButton(Ui("继续游玩", "Continue playing", "続きをプレイ"));
+        auto* resume = new QPushButton;
         resume->setObjectName("primary");
-        resume->setMinimumWidth(146);
-        connect(resume, &QPushButton::clicked, this,
-                [this, id = latest.id]
-                {
-                    ResumeGame(id);
-                });
+        resume->setMinimumHeight(42);
         actions->addWidget(resume);
-#endif
-        auto* details = new QPushButton(Ui("作品主页", "Game page", "作品ページ"));
-        connect(details, &QPushButton::clicked, art, &QPushButton::click);
-        actions->addWidget(details);
+        auto* open = new QPushButton(Ui("作品主页", "Game page", "作品ページ"));
+        actions->addWidget(open);
         actions->addStretch();
         info->addLayout(actions);
         row->addLayout(info, 1);
         column->addWidget(hero);
+        const auto running = [this, entries, choice, resume]
+        {
+            const auto& game = entries->at(choice->currentIndex());
+            bool active = false;
+            for (const auto& edition : game.editions)
+            {
+                for (const auto& instance : edition.installations)
+                {
+                    const auto result = GameState(library_, instance.id);
+                    const auto* state = std::get_if<RunState>(&result);
+                    active |= state && *state == RunState::Running;
+                }
+            }
+            resume->setText(active ? Ui("运行中", "Running", "プレイ中")
+                                   : Ui("继续游玩", "Continue playing", "続きをプレイ"));
+        };
+        const auto render = [this, entries, choice, name, subtitle, art, time, hero, running]
+        {
+            const auto& game = entries->at(choice->currentIndex());
+            name->setText(Title(game));
+            subtitle->setText(QString::fromStdString(game.subtitle));
+            subtitle->setVisible(!game.subtitle.empty());
+            const auto image = ScaledCover(directory_, game, QSize(156, 184));
+            art->setIcon(image);
+            art->setIconSize(image.size());
+            if (settings_.value("home/background", true).toBool())
+            {
+                hero->image = GameBackdrop(directory_, QString::fromStdString(game.id), settings_);
+                if (hero->image.isNull())
+                {
+                    hero->image = image.scaled(14, 12, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                }
+                hero->update();
+            }
+            time->setText(QString(Ui("上次游玩 %1    ·    累计 %2", "Last played %1    ·    Total %2",
+                                     "最終プレイ %1    ·    合計 %2"))
+                              .arg(history::Time(game.last_played), history::Duration(game.play_seconds)));
+            running();
+        };
+        render();
+        connect(choice, &QComboBox::currentIndexChanged, hero, render);
+        connect(art, &QPushButton::clicked, hero,
+                [this, choice]
+                {
+                    OpenGamePage(choice->currentData().toString().toStdString());
+                });
+        connect(open, &QPushButton::clicked, art, &QPushButton::click);
+        connect(resume, &QPushButton::clicked, hero,
+                [this, choice]
+                {
+                    ResumeGame(choice->currentData().toString().toStdString());
+                });
+        auto* poll = new QTimer(hero);
+        connect(poll, &QTimer::timeout, hero,
+                [hero, running]
+                {
+                    if (hero->isVisible())
+                    {
+                        running();
+                    }
+                });
+        poll->start(3000);
     }
 
     auto* sections = new QHBoxLayout;
@@ -228,8 +390,44 @@ void LibraryWindow::ShowHome()
     {
         section(Ui("最近游玩", "Recently played", "最近プレイ"), recent);
     }
-    section(Ui("最近添加", "Recently added", "最近追加"), added);
+    if (enabled("added"))
+    {
+        section(Ui("最近添加", "Recently added", "最近追加"), added);
+    }
+    if (enabled("activity") && !recent.empty())
+    {
+        auto* activity = new QWidget;
+        auto* events = new QVBoxLayout(activity);
+        events->setContentsMargins(0, 0, 0, 0);
+        events->addWidget(Heading(Ui("最近活动", "Recent activity", "最近のアクティビティ")));
+        for (const auto* game : recent)
+        {
+            auto* event = new QLabel(Title(*game) + "\n" + history::Time(game->last_played));
+            event->setTextFormat(Qt::PlainText);
+            event->setToolTip(Qt::convertFromPlainText(event->text()));
+            event->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            event->setMinimumHeight(62);
+            events->addWidget(event);
+        }
+        events->addStretch();
+        sections->addWidget(activity, 1);
+        activity->setVisible(home_->width() >= 960);
+        activity->setObjectName("recentActivity");
+    }
     column->addLayout(sections);
+    if (enabled("random") || (enabled("favorites") && !favorites.empty()))
+    {
+        sections = new QHBoxLayout;
+        if (enabled("random"))
+        {
+            section(Ui("随机推荐", "Discover", "おすすめ"), {&games[index]});
+        }
+        if (enabled("favorites") && !favorites.empty())
+        {
+            section(Ui("收藏作品", "Favorites", "お気に入り"), favorites);
+        }
+        column->addLayout(sections);
+    }
     column->addStretch();
 }
 
@@ -241,7 +439,6 @@ void LibraryWindow::OpenGame(const std::string& id)
     Refresh(id);
 }
 
-#ifdef Q_OS_WIN
 void LibraryWindow::ResumeGame(const std::string& id)
 {
     OpenGame(id);
@@ -292,4 +489,3 @@ void LibraryWindow::ResumeGame(const std::string& id)
     }
     StartGame();
 }
-#endif

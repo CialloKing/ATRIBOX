@@ -277,6 +277,15 @@ QWidget* LibraryWindow::Preferences()
            true);
     option(appearance, "cards/pin", Ui("收藏置顶", "Pin favorites first", "お気に入りを先頭に表示"));
     option(profile, "blurAll", Ui("模糊所有作品封面", "Blur all game covers", "すべての表紙をぼかす"));
+    auto* home = options(Ui("首页", "Home", "ホーム"));
+    option(home, "home/stats", Ui("统计卡片", "Summary cards", "統計カード"), true);
+    option(home, "home/added", Ui("最近添加", "Recently added", "最近追加"), true);
+    option(home, "home/activity",
+           Ui("宽屏最近活动", "Activity on wide screens", "ワイド画面のアクティビティ"), true);
+    option(home, "home/random", Ui("随机推荐", "Discover", "おすすめ"), true);
+    option(home, "home/favorites", Ui("收藏作品", "Favorites", "お気に入り"), true);
+    option(home, "home/background", Ui("继续游玩背景", "Continue playing background", "プレイ再開の背景"),
+           true);
     auto* effects =
         option(appearance, "animation", Ui("图片过渡", "Image transitions", "画像の切り替え効果"), true);
     auto* performance =

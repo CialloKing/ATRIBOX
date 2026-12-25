@@ -13,6 +13,7 @@ struct Game;
 inline constexpr QSize ThumbnailSize(300, 400);
 
 class QSettings;
+QPixmap GameBackdrop(const QString& directory, const QString& id, const QSettings& settings);
 bool BlurCover(const QSettings& settings, const QString& id);
 QIcon BrandIcon();
 qreal CoverOpacity(const atri::Game& game);
