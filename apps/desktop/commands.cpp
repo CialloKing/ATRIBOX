@@ -164,10 +164,11 @@ void LibraryWindow::ShowCommands()
     add("game.search", search_->accessibleName(), QKeySequence::Find,
         [this]
         {
+            Navigate(Page::Library);
             search_->setFocus(Qt::ShortcutFocusReason);
             search_->selectAll();
         });
-    const bool single = items_->CanActivate();
+    const bool single = page_ == Page::Library && items_->CanActivate();
     for (auto* button : content_->findChildren<QPushButton*>())
     {
         const auto id = button->property("command").toString();

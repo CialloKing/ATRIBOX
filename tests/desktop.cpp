@@ -248,34 +248,33 @@ bool CheckLanguage(const QString& directory)
     window.show();
     for (int step = 0; step < 2; ++step)
     {
-        bool translated = false;
-        QTimer::singleShot(0, &window,
-                           [&]
-                           {
-                               auto* dialog = QApplication::activeModalWidget();
-                               auto* language = dialog->findChild<QComboBox*>("language");
-                               auto* choice = dialog->findChild<QComboBox*>("closeAction");
-                               auto* buttons = dialog->findChild<QDialogButtonBox*>();
-                               auto* save = buttons->button(QDialogButtonBox::Save);
-                               auto* cancel = buttons->button(QDialogButtonBox::Cancel);
-                               translated = language->currentText() == (step == 0 ? "简体中文" : "English") &&
-                                            choice->currentData() == "tray" && choice->count() == 3 &&
-                                            save->text() == (step == 0 ? "保存" : "Save") &&
-                                            cancel->text() == (step == 0 ? "取消" : "Cancel") &&
-                                            CheckAccounts(*dialog);
-#ifdef Q_OS_WIN
-                               auto* monitor = dialog->findChild<QCheckBox*>("autoSaveMonitor");
-                               translated = translated && monitor && monitor->isChecked() == (step == 0);
-                               if (monitor)
-                               {
-                                   monitor->toggle();
-                               }
-#endif
-                               language->setCurrentText(step == 0 ? "English" : "简体中文");
-                               choice->setCurrentIndex(choice->findData(step == 0 ? "tray" : "quit"));
-                               (step == 0 ? save : cancel)->click();
-                           });
         window.findChild<QAction*>("ui.settings")->trigger();
+        QApplication::processEvents();
+        auto* dialog = window.findChild<QWidget*>("settingsPage");
+        if (!dialog || !dialog->isVisible() || QApplication::activeModalWidget())
+        {
+            return false;
+        }
+        auto* language = dialog->findChild<QComboBox*>("language");
+        auto* choice = dialog->findChild<QComboBox*>("closeAction");
+        auto* buttons = dialog->findChild<QDialogButtonBox*>();
+        auto* save = buttons->button(QDialogButtonBox::Save);
+        auto* cancel = buttons->button(QDialogButtonBox::Cancel);
+        bool translated = language->currentText() == (step == 0 ? "简体中文" : "English") &&
+                          choice->currentData() == "tray" && choice->count() == 3 &&
+                          save->text() == (step == 0 ? "保存" : "Save") &&
+                          cancel->text() == (step == 0 ? "取消" : "Cancel") && CheckAccounts(*dialog);
+#ifdef Q_OS_WIN
+        auto* monitor = dialog->findChild<QCheckBox*>("autoSaveMonitor");
+        translated = translated && monitor && monitor->isChecked() == (step == 0);
+        if (monitor)
+        {
+            monitor->toggle();
+        }
+#endif
+        language->setCurrentText(step == 0 ? "English" : "简体中文");
+        choice->setCurrentIndex(choice->findData(step == 0 ? "tray" : "quit"));
+        (step == 0 ? save : cancel)->click();
         // 保存会重建主窗口，等旧操作销毁后检查新界面。
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         if (!translated || window.findChild<QAction*>("ui.settings")->text() != "Settings" ||
@@ -452,26 +451,26 @@ bool CheckInstallations(const QString& directory, const QString& cli)
             return false;
         }
         LibraryWindow window(profile);
-        bool accessible = false;
-        QTimer::singleShot(0, &window,
-                           [&]
-                           {
-                               auto* dialog = QApplication::activeModalWidget();
-                               auto* table = dialog->findChild<QTableWidget*>("syncStateTable");
-                               auto* time = dialog->findChild<QCheckBox*>("syncPlaytime");
-                               auto* saves = dialog->findChild<QCheckBox*>("syncSaves");
-                               auto* run = dialog->findChild<QPushButton*>("primary");
-                               accessible = table && !table->isVisible() && time && time->isChecked() &&
-                                            saves && !saves->isChecked() && run->isEnabled();
-                               time->click();
-                               accessible &= !run->isEnabled();
-                               saves->click();
-                               accessible &= run->isEnabled() && !time->isChecked();
-                               dialog->findChild<QPushButton*>("syncDetails")->click();
-                               accessible &= table->isVisible() && table->rowCount() == 1;
-                               dialog->close();
-                           });
+        window.show();
         window.findChild<QPushButton*>("openSyncCenter")->click();
+        auto* dialog = window.findChild<QWidget*>("syncCenter");
+        if (!dialog || !dialog->isVisible() || QApplication::activeModalWidget())
+        {
+            return false;
+        }
+        auto* table = dialog->findChild<QTableWidget*>("syncStateTable");
+        auto* time = dialog->findChild<QCheckBox*>("syncPlaytime");
+        auto* saves = dialog->findChild<QCheckBox*>("syncSaves");
+        auto* run = dialog->findChild<QPushButton*>("primary");
+        bool accessible = table && !table->isVisible() && time && time->isChecked() && saves &&
+                          !saves->isChecked() && run->isEnabled();
+        time->click();
+        accessible &= !run->isEnabled();
+        saves->click();
+        accessible &= run->isEnabled() && !time->isChecked();
+        dialog->findChild<QPushButton*>("syncDetails")->click();
+        accessible &= table->isVisible() && table->rowCount() == 1;
+        window.findChild<QPushButton*>("navigateBack")->click();
         if (!accessible)
         {
             return false;

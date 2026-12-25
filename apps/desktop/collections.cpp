@@ -68,8 +68,9 @@ QWidget* LibraryWindow::CollectionPanel()
     auto select = [this](QListWidgetItem* item)
     {
         const auto id = item->data(Qt::UserRole).toString().toStdString();
-        if (id != collection_)
+        if (page_ != Page::Library || id != collection_)
         {
+            Navigate(Page::Library);
             developer_.clear();
             collection_ = id;
             ClearFilters();
@@ -128,8 +129,9 @@ QWidget* LibraryWindow::CollectionPanel()
     const auto selectDeveloper = [this](QListWidgetItem* item)
     {
         const auto name = item->data(Qt::UserRole).toString().toStdString();
-        if (developer_ != name)
+        if (page_ != Page::Library || developer_ != name)
         {
+            Navigate(Page::Library);
             collection_.clear();
             ClearFilters();
             developer_ = name;
@@ -193,19 +195,9 @@ void LibraryWindow::UpdateCollections()
     }
     UpdateDevelopers();
     const bool manual = SelectedCollection() != nullptr;
-    const bool grouped = manual || !developer_.empty() || !ruleId_.isEmpty();
-    if (!grouped && !homeButton_->isChecked())
+    if (!manual)
     {
         collection_.clear();
-        libraryButton_->setChecked(true);
-    }
-    if (grouped)
-    {
-        auto* group = libraryButton_->group();
-        group->setExclusive(false);
-        libraryButton_->setChecked(false);
-        homeButton_->setChecked(false);
-        group->setExclusive(true);
     }
     for (const auto& entry : collections_)
     {

@@ -141,31 +141,45 @@ bool SaveSettings(QWidget* parent, QSettings& settings, const QString& closeActi
 }
 } // namespace
 
-void LibraryWindow::Preferences()
+QWidget* LibraryWindow::Preferences()
 {
-    QDialog dialog(this);
+    struct Controls final : QWidget
+    {
+        QLineEdit search;
+        QLabel empty;
+        QTabWidget tabs;
+        QComboBox language, metadataLanguage, theme, primary, secondary;
+        QHBoxLayout themes;
+        QPushButton customize;
+        QList<QCheckBox*> preferences;
+#ifdef Q_OS_WIN
+        QCheckBox login;
+#endif
+        QComboBox closeAction;
+        CustomTheme custom;
+    };
+    auto& dialog = *new Controls;
+    dialog.setObjectName("settingsPage");
     dialog.setWindowTitle(Ui("设置", "Settings", "設定"));
-    QVBoxLayout layout(&dialog);
+    auto& layout = *new QVBoxLayout(&dialog);
     layout.setContentsMargins(16, 16, 16, 16);
-    QLineEdit search;
-    search.setObjectName("settingsSearch");
-    search.setClearButtonEnabled(true);
-    search.setPlaceholderText(
+    dialog.search.setObjectName("settingsSearch");
+    dialog.search.setClearButtonEnabled(true);
+    dialog.search.setPlaceholderText(
         Ui("搜索设置、选项或服务名", "Search settings, options or services", "設定・項目・サービスを検索"));
-    search.setAccessibleName(search.placeholderText());
-    layout.addWidget(&search);
-    QLabel empty(Ui("没有匹配的设置", "No matching settings", "該当する設定はありません"));
-    empty.hide();
-    layout.addWidget(&empty, 1, Qt::AlignCenter);
-    QTabWidget tabs;
-    tabs.setObjectName("settingsTabs");
-    layout.addWidget(&tabs, 1);
+    dialog.search.setAccessibleName(dialog.search.placeholderText());
+    layout.addWidget(&dialog.search);
+    dialog.empty.setText(Ui("没有匹配的设置", "No matching settings", "該当する設定はありません"));
+    dialog.empty.hide();
+    layout.addWidget(&dialog.empty, 1, Qt::AlignCenter);
+    dialog.tabs.setObjectName("settingsTabs");
+    layout.addWidget(&dialog.tabs, 1);
     auto addPage = [&](QWidget* content, const QString& title)
     {
         auto* scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
         scroll->setWidget(content);
-        tabs.addTab(scroll, title);
+        dialog.tabs.addTab(scroll, title);
     };
     const auto options = [&](const char* title)
     {
@@ -185,28 +199,28 @@ void LibraryWindow::Preferences()
             Ui("外部账号", "External accounts", "外部アカウント"));
     auto* appearance = options(Ui("外观与标题", "Appearance", "外観とタイトル"));
     auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プロファイルとプライバシー"));
-    QComboBox language, metadataLanguage, theme, primary, secondary;
-    language.addItems(QStringList() << "简体中文" << "English" << "日本語");
-    language.setCurrentIndex(uiLanguage);
-    metadataLanguage.setObjectName("metadataLanguage");
-    metadataLanguage.addItem(Ui("来源默认", "Provider default", "取得元の既定値"), "");
-    metadataLanguage.addItem("简体中文", "zh-Hans");
-    metadataLanguage.addItem("English", "en");
-    metadataLanguage.addItem("日本語", "ja");
-    metadataLanguage.setCurrentIndex(qMax(0, metadataLanguage.findData(settings_.value("metadataLanguage"))));
-    metadataLanguage.setToolTip(
+    dialog.language.addItems(QStringList() << "简体中文" << "English" << "日本語");
+    dialog.language.setCurrentIndex(uiLanguage);
+    dialog.metadataLanguage.setObjectName("metadataLanguage");
+    dialog.metadataLanguage.addItem(Ui("来源默认", "Provider default", "取得元の既定値"), "");
+    dialog.metadataLanguage.addItem("简体中文", "zh-Hans");
+    dialog.metadataLanguage.addItem("English", "en");
+    dialog.metadataLanguage.addItem("日本語", "ja");
+    dialog.metadataLanguage.setCurrentIndex(
+        qMax(0, dialog.metadataLanguage.findData(settings_.value("metadataLanguage"))));
+    dialog.metadataLanguage.setToolTip(
         Ui("用于后续资料查询。来源不支持时保留可用资料。",
            "Applies to future lookups. Providers may return another language.",
            "次回の検索から適用します。対応していない場合は取得できる情報を使います。"));
-    theme.addItems(QStringList() << Ui("浅色", "Light", "ライト") << Ui("深色", "Dark", "ダーク")
-                                 << Ui("跟随系统", "System", "システム")
-                                 << Ui("自定义", "Custom", "カスタム"));
+    dialog.theme.addItems(QStringList()
+                          << Ui("浅色", "Light", "ライト") << Ui("深色", "Dark", "ダーク")
+                          << Ui("跟随系统", "System", "システム") << Ui("自定义", "Custom", "カスタム"));
     const int mode = settings_.value("theme", 0).toInt();
-    theme.setCurrentIndex(mode >= 0 && mode < theme.count() ? mode : 0);
-    auto custom = CustomTheme::Decode(settings_.value("customTheme").toByteArray()).value_or(CustomTheme());
-    primary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "");
-    secondary.addItem(Ui("不显示", "Off", "表示しない"), "");
-    secondary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "title");
+    dialog.theme.setCurrentIndex(mode >= 0 && mode < dialog.theme.count() ? mode : 0);
+    dialog.custom = CustomTheme::Decode(settings_.value("customTheme").toByteArray()).value_or(CustomTheme());
+    dialog.primary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "");
+    dialog.secondary.addItem(Ui("不显示", "Off", "表示しない"), "");
+    dialog.secondary.addItem(Ui("登记标题", "Library title", "登録タイトル"), "title");
     auto titles = [&](QComboBox& box, const char* key)
     {
         box.addItem(Ui("原文", "Original", "原題"), "original");
@@ -215,22 +229,21 @@ void LibraryWindow::Preferences()
         box.setCurrentIndex(qMax(0, box.findData(settings_.value(key, ""))));
         box.setObjectName(key);
     };
-    titles(primary, "primary");
-    titles(secondary, "secondary");
-    language.setObjectName("language");
-    theme.setObjectName("theme");
-    form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &language);
-    appearance->addRow(Ui("主标题", "Title", "メインタイトル"), &primary);
-    appearance->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &secondary);
-    form->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &metadataLanguage);
-    QHBoxLayout themes;
-    themes.addWidget(&theme, 1);
-    QPushButton customize(Ui("调色…", "Colors…", "配色…"));
-    customize.setObjectName("themeEditor");
-    themes.addWidget(&customize);
-    appearance->addRow(Ui("主题", "Theme", "テーマ"), &themes);
-    connect(&customize, &QPushButton::clicked, &dialog,
-            [&]
+    titles(dialog.primary, "primary");
+    titles(dialog.secondary, "secondary");
+    dialog.language.setObjectName("language");
+    dialog.theme.setObjectName("theme");
+    form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &dialog.language);
+    appearance->addRow(Ui("主标题", "Title", "メインタイトル"), &dialog.primary);
+    appearance->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &dialog.secondary);
+    form->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &dialog.metadataLanguage);
+    dialog.themes.addWidget(&dialog.theme, 1);
+    dialog.customize.setText(Ui("调色…", "Colors…", "配色…"));
+    dialog.customize.setObjectName("themeEditor");
+    dialog.themes.addWidget(&dialog.customize);
+    appearance->addRow(Ui("主题", "Theme", "テーマ"), &dialog.themes);
+    connect(&dialog.customize, &QPushButton::clicked, &dialog,
+            [this, &dialog]
             {
                 QImage cover;
                 // 使用作品的实际取景。占位画和已被其他入口隐藏的作品不参与取色。
@@ -241,19 +254,18 @@ void LibraryWindow::Preferences()
                     cover = CropCover(ReadCover(CoverPath(directory_, id)),
                                       settings_.value("crop/" + id).toMap());
                 }
-                if (EditTheme(dialog, custom, cover))
+                if (EditTheme(dialog, dialog.custom, cover))
                 {
-                    theme.setCurrentIndex(3);
+                    dialog.theme.setCurrentIndex(3);
                 }
             });
-    QList<QCheckBox*> preferences;
     auto option = [&](QFormLayout* group, const char* key, const char* label, bool initial = false)
     {
         auto* check = new QCheckBox(label);
         check->setObjectName(key);
         check->setChecked(settings_.value(key, initial).toBool());
         group->addRow(check);
-        preferences.append(check);
+        dialog.preferences.append(check);
         return check;
     };
     auto* effects =
@@ -283,31 +295,32 @@ void LibraryWindow::Preferences()
            Ui("新截图默认标记为剧透", "Mark new screenshots as spoilers", "新しい画像をネタバレにする"));
     const auto shortcut = LoginShortcut::ForProfile(directory_);
     const auto state = shortcut.State();
-    QCheckBox login(Ui("登录 Windows 时启动", "Start when I sign in to Windows", "Windows ログオン時に起動"));
-    login.setObjectName("login");
-    login.setChecked(state == LoginState::On || state == LoginState::AllUsers);
-    login.setEnabled(state == LoginState::Off || state == LoginState::On);
+    dialog.login.setText(
+        Ui("登录 Windows 时启动", "Start when I sign in to Windows", "Windows ログオン時に起動"));
+    dialog.login.setObjectName("login");
+    dialog.login.setChecked(state == LoginState::On || state == LoginState::AllUsers);
+    dialog.login.setEnabled(state == LoginState::Off || state == LoginState::On);
     if (state == LoginState::AllUsers)
     {
-        login.setText(Ui("登录启动由整机安装管理", "Sign-in launch is managed for all users",
-                         "ログオン時の起動は全ユーザー共通の設定です"));
+        dialog.login.setText(Ui("登录启动由整机安装管理", "Sign-in launch is managed for all users",
+                                "ログオン時の起動は全ユーザー共通の設定です"));
     }
     else if (state == LoginState::Unavailable)
     {
-        login.setText(Ui("登录启动不可用，请检查已有快捷方式",
-                         "Sign-in launch unavailable. Check existing shortcut.",
-                         "ログオン設定を利用できません。ショートカットを確認してください"));
+        dialog.login.setText(Ui("登录启动不可用，请检查已有快捷方式",
+                                "Sign-in launch unavailable. Check existing shortcut.",
+                                "ログオン設定を利用できません。ショートカットを確認してください"));
     }
-    form->addRow(&login);
+    form->addRow(&dialog.login);
 #endif
     option(form, "startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
-    QComboBox closeAction;
-    closeAction.setObjectName("closeAction");
-    closeAction.addItem(Ui("每次询问", "Ask every time", "毎回確認する"), "ask");
-    closeAction.addItem(TrayLabel(), "tray");
-    closeAction.addItem(QuitLabel(), "quit");
-    closeAction.setCurrentIndex(qMax(0, closeAction.findData(CloseAction(settings_))));
-    form->addRow(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"), &closeAction);
+    dialog.closeAction.setObjectName("closeAction");
+    dialog.closeAction.addItem(Ui("每次询问", "Ask every time", "毎回確認する"), "ask");
+    dialog.closeAction.addItem(TrayLabel(), "tray");
+    dialog.closeAction.addItem(QuitLabel(), "quit");
+    dialog.closeAction.setCurrentIndex(qMax(0, dialog.closeAction.findData(CloseAction(settings_))));
+    form->addRow(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"),
+                 &dialog.closeAction);
 #ifdef Q_OS_WIN
     option(form, "hideOnLaunch",
            Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
@@ -320,7 +333,7 @@ void LibraryWindow::Preferences()
         new QPushButton(Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"));
     profile->addRow(imports);
     connect(imports, &QPushButton::clicked, &dialog,
-            [&]
+            [this, &dialog]
             {
                 ManageSync(dialog, library_.File(), "", "");
                 Refresh();
@@ -329,7 +342,7 @@ void LibraryWindow::Preferences()
     devices->setObjectName("manageDevices");
     profile->addRow(devices);
     connect(devices, &QPushButton::clicked, &dialog,
-            [&]
+            [this, &dialog]
             {
                 if (ChooseDevice(&dialog, library_.File()))
                 {
@@ -340,85 +353,93 @@ void LibraryWindow::Preferences()
         new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
     profile->addRow(backups);
     connect(backups, &QPushButton::clicked, &dialog,
-            [&]
+            [this, &dialog]
             {
                 ManageBackups(&dialog, library_.File());
             });
     connect(privacy, &QPushButton::clicked, &dialog,
-            [&]
+            [this]
             {
-                dialog.done(2);
+                Unlock();
             });
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
     buttons->button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
     // 高缩放时只滚动选项，保留底部保存和取消按钮。
     layout.addWidget(buttons);
-    connect(&search, &QLineEdit::textChanged, &dialog,
-            [&](const QString& text)
+    connect(&dialog.search, &QLineEdit::textChanged, &dialog,
+            [&dialog](const QString& text)
             {
-                const bool found = FilterSettings(tabs, text.trimmed());
-                tabs.setVisible(found);
-                empty.setVisible(!found);
+                const bool found = FilterSettings(dialog.tabs, text.trimmed());
+                dialog.tabs.setVisible(found);
+                dialog.empty.setVisible(!found);
             });
     // 在搜索框按回车进入结果，不能触发默认的保存按钮。
     for (auto key : {Qt::Key_Return, Qt::Key_Enter})
     {
-        auto* enter = new QShortcut(QKeySequence(key), &search);
+        auto* enter = new QShortcut(QKeySequence(key), &dialog.search);
         enter->setContext(Qt::WidgetShortcut);
-        connect(enter, &QShortcut::activated, &tabs,
-                [&tabs]
+        connect(enter, &QShortcut::activated, &dialog.tabs,
+                [&dialog]
                 {
-                    tabs.setFocus(Qt::ShortcutFocusReason);
+                    dialog.tabs.setFocus(Qt::ShortcutFocusReason);
                 });
     }
-    dialog.ensurePolished();
-    const auto preferred = form->sizeHint() + QSize(64, 184);
-    dialog.resize(preferred.expandedTo(QSize(600, 600))
-                      .boundedTo(screen()->availableGeometry().size() - QSize(48, 88)));
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    const auto action = dialog.exec();
-    if (action == 2)
-    {
-        Unlock();
-    }
-    else if (action == QDialog::Accepted)
-    {
-        settings_.setValue("language", language.currentIndex());
-        settings_.setValue("metadataLanguage", metadataLanguage.currentData());
-        settings_.setValue("theme", theme.currentIndex());
-        settings_.setValue("customTheme", custom.Encode());
-        settings_.setValue("primary", primary.currentData());
-        settings_.setValue("secondary", secondary.currentData());
-        // 只保存本档案的选项。登录启动和外部账号各自管理。
-        for (auto* check : preferences)
-        {
-            settings_.setValue(check->objectName(), check->isChecked());
-        }
-        [[maybe_unused]] const bool saved =
-            SaveSettings(this, settings_, closeAction.currentData().toString());
+    connect(buttons, &QDialogButtonBox::rejected, &dialog,
+            [this]
+            {
+                ForgetPage(Page::Settings);
+                Back();
+            });
+    connect(buttons, &QDialogButtonBox::accepted, &dialog,
 #ifdef Q_OS_WIN
-        if (saved && login.isEnabled() && login.isChecked() != (state == LoginState::On) &&
-            !shortcut.SetEnabled(login.isChecked()))
-        {
-            QMessageBox::warning(
-                this, brandName,
-                Ui("登录启动设置失败，请检查启动文件夹与已有快捷方式。",
-                   "Could not update sign-in launch. Check the Startup folder and shortcut.",
-                   "ログオン設定を更新できません。スタートアップフォルダーを確認してください。"));
-        }
-        if (!settings_.value("autoSaveMonitor", true).toBool())
-        {
-            saveWatches_.clear();
-        }
+            [this, &dialog, shortcut, state]
+#else
+    [this,&dialog]
 #endif
-        Rebuild();
-        if (saved)
-        {
-            Notify(*this, Ui("设置已保存", "Settings saved", "設定を保存しました"));
-        }
-    }
+            {
+                if (SyncBusy())
+                {
+                    Notify(*this, Ui("请在同步完成后保存", "Save after synchronization finishes",
+                                     "同期終了後に保存してください"));
+                    return;
+                }
+                settings_.setValue("language", dialog.language.currentIndex());
+                settings_.setValue("metadataLanguage", dialog.metadataLanguage.currentData());
+                settings_.setValue("theme", dialog.theme.currentIndex());
+                settings_.setValue("customTheme", dialog.custom.Encode());
+                settings_.setValue("primary", dialog.primary.currentData());
+                settings_.setValue("secondary", dialog.secondary.currentData());
+                // 只保存本档案的选项。登录启动和外部账号各自管理。
+                for (auto* check : dialog.preferences)
+                {
+                    settings_.setValue(check->objectName(), check->isChecked());
+                }
+                [[maybe_unused]] const bool saved =
+                    SaveSettings(this, settings_, dialog.closeAction.currentData().toString());
+#ifdef Q_OS_WIN
+                if (saved && dialog.login.isEnabled() &&
+                    dialog.login.isChecked() != (state == LoginState::On) &&
+                    !shortcut.SetEnabled(dialog.login.isChecked()))
+                {
+                    QMessageBox::warning(
+                        this, brandName,
+                        Ui("登录启动设置失败，请检查启动文件夹与已有快捷方式。",
+                           "Could not update sign-in launch. Check the Startup folder and shortcut.",
+                           "ログオン設定を更新できません。スタートアップフォルダーを確認してください。"));
+                }
+                if (!settings_.value("autoSaveMonitor", true).toBool())
+                {
+                    saveWatches_.clear();
+                }
+#endif
+                Rebuild();
+                if (saved)
+                {
+                    Notify(*this, Ui("设置已保存", "Settings saved", "設定を保存しました"));
+                }
+            });
+    return &dialog;
 }
 
 void LibraryWindow::UpdateTray()
@@ -483,8 +504,11 @@ void LibraryWindow::UpdateTray()
                     [this]
                     {
                         // 托盘菜单已明确要求退出，跳过主窗口关闭按钮的询问和最小化逻辑。
-                        tray_.hide();
-                        QCoreApplication::exit();
+                        if (!SyncBusy())
+                        {
+                            tray_.hide();
+                            QCoreApplication::exit();
+                        }
                     });
     tray_.setIcon(BrandIcon());
     tray_.setToolTip(brandName);
@@ -508,6 +532,12 @@ void LibraryWindow::closeEvent(QCloseEvent* event)
     if (qApp->isSavingSession())
     {
         QWidget::closeEvent(event);
+        return;
+    }
+    if (SyncBusy())
+    {
+        Notify(*this, Ui("同步仍在进行", "Synchronization in progress", "同期中です"));
+        event->ignore();
         return;
     }
     auto action = CloseAction(settings_);

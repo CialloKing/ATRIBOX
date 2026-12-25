@@ -301,7 +301,7 @@ bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     }
-    if (!pageGame_.empty() && event->type() == QEvent::MouseButtonPress &&
+    if (event->type() == QEvent::MouseButtonPress &&
         static_cast<QMouseEvent*>(event)->button() == Qt::BackButton)
     {
         // 全局事件过滤器也会收到其他档案和弹窗的事件。
@@ -309,7 +309,7 @@ bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
         if (widget && widget->window() == this && !QApplication::activeModalWidget() &&
             !QApplication::activePopupWidget())
         {
-            pageButton_->click();
+            Back();
             return true;
         }
     }
@@ -352,7 +352,13 @@ void LibraryWindow::Rebuild()
     auto* layout = new QVBoxLayout(content_);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(Header());
+    page_ = Page::Library;
+    pages_.clear();
+    history_.clear();
+    buttons_.clear();
+    pageGame_.clear();
+    header_ = Header();
+    layout->addWidget(header_);
     auto* body = new QHBoxLayout;
     body->setSpacing(0);
     browser_ = Browser();
@@ -361,6 +367,15 @@ void LibraryWindow::Rebuild()
     home_->setWidgetResizable(true);
     home_->setObjectName("home");
     body->addWidget(home_, 1);
+    home_->hide();
+    extra_ = new QScrollArea;
+    extra_->setWidgetResizable(true);
+    extraPanel_ = new QWidget;
+    auto* pages = new QVBoxLayout(extraPanel_);
+    pages->setContentsMargins(0, 0, 0, 0);
+    extra_->setWidget(extraPanel_);
+    extra_->hide();
+    body->addWidget(extra_, 1);
     panes_ = new QSplitter;
     panes_->setObjectName("libraryPanes");
     panes_->setChildrenCollapsible(false);
@@ -986,32 +1001,44 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
                 ClearFilters();
             }
             QPixmapCache::clear();
+            history_.clear();
+            ForgetPage(Page::Statistics);
+            ForgetPage(Page::Sync);
+            if (page_ == Page::Sync || page_ == Page::Statistics)
+            {
+                Navigate(Page::Library, false);
+            }
         }
         privacyGeneration_ = *revision;
     }
-    if (!selectId.empty() && homeButton_->isChecked())
+    if (!selectId.empty() && page_ != Page::Library)
     {
-        collection_.clear();
-        libraryButton_->setChecked(true);
+        libraryStamp_.clear();
+        Navigate(Page::Library);
     }
     UpdateRules();
     UpdateCollections();
     advanced_->setChecked(Filtered());
-    const bool home = homeButton_->isChecked();
-    home_->setVisible(home);
-    panes_->setVisible(!home);
     if (auto* page = home_->takeWidget())
     {
         page->hide();
         page->deleteLater();
     }
-    if (home)
+    if (page_ == Page::Home)
     {
-        items_->SetGames(Games(), "");
-        ShowDetails();
         ShowHome();
-        return;
     }
+    if (page_ != Page::Statistics)
+    {
+        ForgetPage(Page::Statistics);
+    }
+    if (page_ != Page::Sync)
+    {
+        syncDirty_ = true;
+    }
+    const auto stamp = library_.ActivityStamp();
+    libraryStamp_ = std::holds_alternative<std::string>(stamp) ? std::get<std::string>(stamp) : "";
+    homeStamp_ = libraryStamp_;
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
     direction_->setIcon(Symbol(*this, direction_->isChecked() ? Glyph::Down : Glyph::Up));
     direction_->setText(direction_->isChecked() ? Ui("降序", "Desc", "降順") : Ui("升序", "Asc", "昇順"));
@@ -1093,8 +1120,8 @@ void LibraryWindow::ShowDetails()
     description_->clear();
     description_->hide();
     const auto selected = items_->selectedItems().size();
-    fillSelected_->setEnabled(selected > 0);
-    batch_->setVisible(selected > 1);
+    fillSelected_->setEnabled(page_ == Page::Library && selected > 0);
+    batch_->setVisible(page_ == Page::Library && selected > 1);
     if (selected > 1)
     {
         selection_->setText(QString(Ui("已选 %1 / %2 部作品", "%1 of %2 selected", "%2 件中 %1 件を選択"))

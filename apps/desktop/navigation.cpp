@@ -8,12 +8,18 @@
 #include "ui.hpp"
 
 #include <QButtonGroup>
+#include <QComboBox>
+#include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
+#include <QSplitter>
+
 #include <QStyleOptionButton>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -128,6 +134,14 @@ QWidget* LibraryWindow::Header()
     auto* row = new QHBoxLayout(header);
     row->setContentsMargins(16, 10, 16, 10);
     row->setSpacing(8);
+    back_ = new QPushButton(Symbol(*this, Glyph::Back), QString());
+    back_->setObjectName("navigateBack");
+    back_->setAccessibleName(Ui("返回", "Back", "戻る"));
+    back_->setToolTip(back_->accessibleName());
+    back_->setFixedWidth(38);
+    back_->hide();
+    row->addWidget(back_);
+    connect(back_, &QPushButton::clicked, this, &LibraryWindow::Back);
     auto* icon = new QLabel;
     icon->setPixmap(BrandIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
     row->addWidget(icon);
@@ -206,6 +220,14 @@ QWidget* LibraryWindow::Header()
     connect(new QShortcut(QKeySequence::Find, header), &QShortcut::activated, search_,
             [this]()
             {
+                if (page_ == Page::Settings)
+                {
+                    auto* input = pages_.at(page_)->findChild<QLineEdit*>("settingsSearch");
+                    input->setFocus();
+                    input->selectAll();
+                    return;
+                }
+                Navigate(Page::Library);
                 search_->setFocus();
                 search_->selectAll();
             });
@@ -222,9 +244,9 @@ QWidget* LibraryWindow::Header()
     connect(back, &QShortcut::activated, this,
             [this]
             {
-                if (!pageGame_.empty())
+                if (page_ != Page::Library || !pageGame_.empty())
                 {
-                    pageButton_->click();
+                    Back();
                 }
                 else if (items_->selectedItems().size() > 1)
                 {
@@ -248,10 +270,7 @@ QWidget* LibraryWindow::Header()
             [this]()
             {
                 pageGame_.clear();
-                if (homeButton_->isChecked())
-                {
-                    libraryButton_->setChecked(true);
-                }
+                Navigate(Page::Library);
                 Refresh();
             });
     return header;
@@ -274,55 +293,25 @@ QWidget* LibraryWindow::Navigation()
     libraryButton_->setProperty("command", "game.list");
     homeButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
     libraryButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_2));
-    QList<QPushButton*> buttons;
-    buttons << homeButton_ << libraryButton_;
-    for (auto* button : buttons)
-    {
-        pages->addButton(button);
-        button->setCheckable(true);
-        column->addWidget(button);
-        connect(button, &QPushButton::clicked, this,
-                [this]
-                {
-                    collection_.clear();
-                    developer_.clear();
-                    ClearFilters();
-                    Refresh();
-                    if (homeButton_->isChecked())
-                    {
-                        homeButton_->setFocus(Qt::ShortcutFocusReason);
-                    }
-                    else
-                    {
-                        (items_->isVisible() ? static_cast<QWidget*>(items_) : search_)
-                            ->setFocus(Qt::ShortcutFocusReason);
-                    }
-                });
-    }
-    libraryButton_->setChecked(true);
+    buttons_[Page::Library] = libraryButton_;
+    buttons_[Page::Home] = homeButton_;
+    column->addWidget(homeButton_);
+    column->addWidget(libraryButton_);
     const auto actionButton =
-        [&](Icon icon, const QString& text, const QString& id, const QString& name, auto fn)
+        [&](Page page, Icon icon, const QString& text, const QString& id, const QString& name)
     {
         auto* action = new QAction(text, sidebar);
         action->setObjectName(id);
         content_->addAction(action);
         auto* button = new NavigationButton(icon, text, name);
+        buttons_[page] = button;
         column->addWidget(button);
-        connect(button, &QPushButton::clicked, action, &QAction::trigger);
-        connect(action, &QAction::triggered, this, fn);
+        connect(action, &QAction::triggered, button, &QPushButton::click);
     };
-    actionButton(Icon::Stats, Ui("统计", "Stats", "統計"), "stats.year", "openStats",
-                 &LibraryWindow::ShowStatistics);
-    auto* center =
-        new NavigationButton(Icon::Sync, Ui("同步中心", "Sync center", "同期センター"), "openSyncCenter");
-    center->setProperty("command", "ui.sync");
-    column->addWidget(center);
-    connect(center, &QPushButton::clicked, this,
-            [this]
-            {
-                SyncCenter(*this, library_.File());
-                Refresh("", true);
-            });
+    actionButton(Page::Statistics, Icon::Stats, Ui("统计", "Stats", "統計"), "stats.year", "openStats");
+    actionButton(Page::Sync, Icon::Sync, Ui("同步中心", "Sync center", "同期センター"), "ui.sync",
+                 "openSyncCenter");
+    syncButton_ = buttons_.at(Page::Sync);
     column->addSpacing(8);
     auto* groups =
         new NavigationButton(Icon::Collections, Ui("分类", "Collections", "分類"), "toggleCollections");
@@ -333,11 +322,32 @@ QWidget* LibraryWindow::Navigation()
     column->addWidget(collections, 1);
     const int spacer = column->count();
     column->addStretch();
-    actionButton(Icon::Settings, Ui("设置", "Settings", "設定"), "ui.settings", "openSettings",
-                 &LibraryWindow::Preferences);
+    actionButton(Page::Settings, Icon::Settings, Ui("设置", "Settings", "設定"), "ui.settings",
+                 "openSettings");
+    for (const auto& [key, button] : buttons_)
+    {
+        pages->addButton(button);
+        button->setCheckable(true);
+        connect(button, &QPushButton::clicked, this,
+                [this, page = key]
+                {
+                    if (page == Page::Library && page_ == page)
+                    {
+                        collection_.clear();
+                        ClearFilters();
+                        Refresh();
+                    }
+                    else
+                    {
+                        Navigate(page);
+                    }
+                });
+    }
+    libraryButton_->setChecked(true);
     const auto arrange = [=](bool compact)
     {
-        sidebar->setFixedWidth(compact ? 64 : 184);
+        sidebar->setFixedWidth(compact ? 64
+                                       : qBound(176, settings_.value("navigation/width", 184).toInt(), 256));
         const auto label = compact ? Ui("展开侧栏", "Expand sidebar", "サイドバーを展開")
                                    : Ui("收起侧栏", "Collapse sidebar", "サイドバーを畳む");
         toggle->setText(label);
@@ -396,5 +406,125 @@ void LibraryWindow::FillMetadata(bool selection)
     {
         ReviewBatch(this, library_, targets, true, ImportSources(PreferredLanguage(settings_)));
         Refresh("", true);
+    }
+}
+
+bool LibraryWindow::SyncBusy() const
+{
+    const auto it = pages_.find(Page::Sync);
+    return it != pages_.end() && !it->second->isEnabled();
+}
+
+void LibraryWindow::ForgetPage(Page page)
+{
+    const auto found = pages_.find(page);
+    if (found != pages_.end())
+    {
+        found->second->hide();
+        found->second->deleteLater();
+        pages_.erase(found);
+    }
+}
+
+void LibraryWindow::Back()
+{
+    if (page_ == Page::Library && !pageGame_.empty())
+    {
+        pageButton_->click();
+        return;
+    }
+    if (!history_.empty())
+    {
+        const auto page = history_.back();
+        history_.pop_back();
+        Navigate(page, false);
+    }
+    else if (page_ != Page::Library)
+    {
+        Navigate(Page::Library, false);
+    }
+}
+
+void LibraryWindow::Navigate(Page page, bool remember)
+{
+    buttons_.at(page)->setChecked(true);
+    if (page_ == page)
+    {
+        return;
+    }
+    if (page_ == Page::Library)
+    {
+        libraryScroll_ = items_->verticalScrollBar()->value();
+    }
+    if (remember)
+    {
+        if (history_.size() == 32)
+        {
+            history_.erase(history_.begin());
+        }
+        history_.push_back(page_);
+    }
+    const auto previous = page_;
+    page_ = page;
+    const bool library = page == Page::Library;
+    const bool home = page == Page::Home;
+    back_->setVisible(!history_.empty() || !library);
+    search_->setVisible(library || home);
+    header_->findChild<QToolButton*>("addGame")->setVisible(library || home);
+    fillSelected_->setEnabled(library && !items_->selectedItems().isEmpty());
+    batch_->setVisible(library && items_->selectedItems().size() > 1);
+    panes_->setVisible(library);
+    home_->setVisible(home);
+    extra_->setVisible(!home && !library);
+    // 作品数据不变时直接复用已有控件，搜索、手工排序和滚动位置一起保留。
+    if (library || home)
+    {
+        const auto stamp = library_.ActivityStamp();
+        const auto* current = std::get_if<std::string>(&stamp);
+        if (!current || (!libraryStamp_.empty() && libraryStamp_ != *current) || previous == Page::Sync)
+        {
+            Refresh("", true);
+        }
+        if (home && !home_->widget())
+        {
+            ShowHome();
+        }
+        if (library)
+        {
+            items_->verticalScrollBar()->setValue(libraryScroll_);
+            (items_->isVisible() ? static_cast<QWidget*>(items_) : search_)
+                ->setFocus(Qt::ShortcutFocusReason);
+        }
+        return;
+    }
+    if (page == Page::Sync && syncDirty_ && !SyncBusy())
+    {
+        ForgetPage(page);
+        syncDirty_ = false;
+    }
+    if (!pages_.contains(page))
+    {
+        auto* view = page == Page::Statistics ? StatisticsPage()
+                     : page == Page::Settings ? Preferences()
+                                              : CreateSyncPage(*this, library_.File());
+        if (!view)
+        {
+            Back();
+            return;
+        }
+        pages_[page] = view;
+        extraPanel_->layout()->addWidget(view);
+        if (page == Page::Sync)
+        {
+            connect(static_cast<QDialog*>(view), &QDialog::finished, this,
+                    [this]
+                    {
+                        Back();
+                    });
+        }
+    }
+    for (auto& [key, view] : pages_)
+    {
+        view->setVisible(page == key);
     }
 }

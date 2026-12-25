@@ -88,7 +88,7 @@ void LibraryWindow::LoadRule(const QVariantMap& rule)
     collection_.clear();
     developer_ = rule.value("developer").toString().toStdString();
     criteria_ = Criteria(rule);
-    libraryButton_->setChecked(true);
+    Navigate(Page::Library);
     Refresh();
 }
 

@@ -107,98 +107,108 @@ void ShowTransfers(QTreeWidget& table, const Json& report)
 }
 } // namespace
 
-void LibraryWindow::ShowStatistics()
+QWidget* LibraryWindow::StatisticsPage()
 {
     const auto library = library_.List();
     if (const auto* error = std::get_if<Error>(&library))
     {
         Report(*error);
-        return;
+        return nullptr;
     }
-    QDialog dialog(this);
+    struct Controls final : QWidget
+    {
+        QSpinBox year, offset;
+        QListWidget exclude;
+        QTabWidget tabs;
+        QScrollArea scroll;
+        QWidget calendarPage;
+        QCalendarWidget calendar;
+        QLabel dayTotal;
+        Json daily;
+        QPlainTextEdit details;
+        QWidget storagePage;
+        QPushButton scan;
+        QTableWidget usage;
+        QWidget transfersPage;
+        QTreeWidget transfers;
+        QLabel* preview = nullptr;
+        int generation = 0;
+    };
+    auto& dialog = *new Controls;
     dialog.setProperty("libraryReport", true);
     dialog.setWindowTitle(Ui("年度统计", "Annual report", "年間統計"));
-    dialog.resize(1035, 765);
+    dialog.setObjectName("statisticsPage");
     auto* box = new QVBoxLayout(&dialog);
     auto* tools = new QHBoxLayout;
-    QSpinBox year, offset;
-    year.setKeyboardTracking(false);
-    offset.setKeyboardTracking(false);
-    year.setRange(1000, 9998);
-    year.setValue(QDate::currentDate().year());
-    offset.setRange(-720, 840);
-    offset.setSuffix(" min");
-    offset.setSingleStep(15);
-    offset.setValue(settings_.value("offset", QDateTime::currentDateTime().offsetFromUtc() / 60).toInt());
-    tools->addWidget(&year);
+    dialog.year.setKeyboardTracking(false);
+    dialog.offset.setKeyboardTracking(false);
+    dialog.year.setRange(1000, 9998);
+    dialog.year.setValue(QDate::currentDate().year());
+    dialog.offset.setRange(-720, 840);
+    dialog.offset.setSuffix(" min");
+    dialog.offset.setSingleStep(15);
+    dialog.offset.setValue(
+        settings_.value("offset", QDateTime::currentDateTime().offsetFromUtc() / 60).toInt());
+    tools->addWidget(&dialog.year);
     tools->addWidget(new QLabel("UTC"));
-    tools->addWidget(&offset);
+    tools->addWidget(&dialog.offset);
     tools->addStretch();
     box->addLayout(tools);
     auto* body = new QHBoxLayout;
     box->addLayout(body, 1);
     auto* panel = new QVBoxLayout;
     panel->addWidget(new QLabel(Ui("排除作品", "Exclude games", "作品を除外")));
-    QListWidget exclude;
-    exclude.setMaximumWidth(210);
+    dialog.exclude.setMaximumWidth(210);
     for (const auto& game : std::get<Games>(library))
     {
         const auto id = QString::fromStdString(game.id);
         const auto title = QString::fromStdString(game.title);
-        auto* row = new QListWidgetItem(title + "  ·  " + id.left(8), &exclude);
+        auto* row = new QListWidgetItem(title + "  ·  " + id.left(8), &dialog.exclude);
         row->setToolTip(Qt::convertFromPlainText(title + "\n" + id));
         row->setCheckState(Qt::Unchecked);
         row->setData(Qt::UserRole, id);
     }
-    panel->addWidget(&exclude);
+    panel->addWidget(&dialog.exclude);
     body->addLayout(panel);
-    QTabWidget tabs;
-    body->addWidget(&tabs, 1);
-    QScrollArea scroll;
-    auto* preview = new QLabel;
-    scroll.setWidget(preview);
-    scroll.setAlignment(Qt::AlignHCenter);
-    tabs.addTab(&scroll, Ui("概览", "Overview", "概要"));
-    QWidget calendarPage;
-    auto* calendarLayout = new QVBoxLayout(&calendarPage);
-    QCalendarWidget calendar;
-    calendar.setLocale(QLocale(Ui("zh_CN", "en_US", "ja_JP")));
-    calendar.setFirstDayOfWeek(Qt::Monday);
-    calendar.setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
-    calendarLayout->addWidget(&calendar);
-    QLabel dayTotal;
-    dayTotal.setTextFormat(Qt::PlainText);
-    dayTotal.setAlignment(Qt::AlignCenter);
-    calendarLayout->addWidget(&dayTotal);
-    tabs.addTab(&calendarPage, Ui("日历", "Calendar", "カレンダー"));
-    Json daily;
-    const auto showDay = [&]
+    body->addWidget(&dialog.tabs, 1);
+    dialog.preview = new QLabel;
+    dialog.scroll.setWidget(dialog.preview);
+    dialog.scroll.setAlignment(Qt::AlignHCenter);
+    dialog.tabs.addTab(&dialog.scroll, Ui("概览", "Overview", "概要"));
+    auto* calendarLayout = new QVBoxLayout(&dialog.calendarPage);
+    dialog.calendar.setLocale(QLocale(Ui("zh_CN", "en_US", "ja_JP")));
+    dialog.calendar.setFirstDayOfWeek(Qt::Monday);
+    dialog.calendar.setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
+    calendarLayout->addWidget(&dialog.calendar);
+    dialog.dayTotal.setTextFormat(Qt::PlainText);
+    dialog.dayTotal.setAlignment(Qt::AlignCenter);
+    calendarLayout->addWidget(&dialog.dayTotal);
+    dialog.tabs.addTab(&dialog.calendarPage, Ui("日历", "Calendar", "カレンダー"));
+    const auto showDay = [&dialog]
     {
-        const auto date = calendar.selectedDate().toString(Qt::ISODate);
-        const auto it = daily.find(date.toStdString());
-        dayTotal.setText(date + "    " +
-                         (it == daily.end() ? QString(Ui("没有游玩记录", "No playtime", "プレイ記録なし"))
-                                            : ReportDuration(*it)));
+        const auto date = dialog.calendar.selectedDate().toString(Qt::ISODate);
+        const auto it = dialog.daily.find(date.toStdString());
+        dialog.dayTotal.setText(date + "    " +
+                                (it == dialog.daily.end()
+                                     ? QString(Ui("没有游玩记录", "No playtime", "プレイ記録なし"))
+                                     : ReportDuration(*it)));
     };
-    connect(&calendar, &QCalendarWidget::selectionChanged, &calendarPage, showDay);
-    QPlainTextEdit details;
-    details.setReadOnly(true);
-    tabs.addTab(&details, Ui("分布与明细", "Breakdown", "内訳"));
-    QWidget storagePage;
-    auto* storageLayout = new QVBoxLayout(&storagePage);
-    QPushButton scan(Ui("扫描安装目录并统计本体", "Scan installed game files", "インストール先を集計"));
-    storageLayout->addWidget(&scan);
-    QTableWidget usage;
-    usage.setColumnCount(5);
-    usage.setHorizontalHeaderLabels(
+    connect(&dialog.calendar, &QCalendarWidget::selectionChanged, &dialog.calendarPage, showDay);
+    dialog.details.setReadOnly(true);
+    dialog.tabs.addTab(&dialog.details, Ui("分布与明细", "Breakdown", "内訳"));
+    auto* storageLayout = new QVBoxLayout(&dialog.storagePage);
+    dialog.scan.setText(Ui("扫描安装目录并统计本体", "Scan installed game files", "インストール先を集計"));
+    storageLayout->addWidget(&dialog.scan);
+    dialog.usage.setColumnCount(5);
+    dialog.usage.setHorizontalHeaderLabels(
         QStringList() << Ui("当前作品", "Game", "作品") << Ui("本体", "Game files", "本体")
                       << Ui("存档", "Saves", "セーブ") << Ui("存档去重", "Unique saves", "セーブ重複除外")
                       << Ui("截图", "Screenshots", "スクリーンショット"));
-    usage.setEditTriggers(QAbstractItemView::NoEditTriggers);
-    usage.verticalHeader()->hide();
-    usage.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    usage.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    storageLayout->addWidget(&usage);
+    dialog.usage.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    dialog.usage.verticalHeader()->hide();
+    dialog.usage.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    dialog.usage.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    storageLayout->addWidget(&dialog.usage);
     auto* note = new QLabel(Ui("显示当前占用。扫描会跳过存档和私密设置，目录重叠或不可读时本体大小未知。",
                                "Current sizes. Scans skip saves and private settings. Shared or unreadable "
                                "folders have unknown size.",
@@ -206,20 +216,18 @@ void LibraryWindow::ShowStatistics()
                                "ォルダーは不明と表示します。"));
     note->setWordWrap(true);
     storageLayout->addWidget(note);
-    tabs.addTab(&storagePage, Ui("本机存储", "Local storage", "ローカル容量"));
-    QWidget transfersPage;
-    auto* transfersLayout = new QVBoxLayout(&transfersPage);
-    QTreeWidget transfers;
-    transfers.setObjectName("transferHistory");
-    transfers.setHeaderLabels(
+    dialog.tabs.addTab(&dialog.storagePage, Ui("本机存储", "Local storage", "ローカル容量"));
+    auto* transfersLayout = new QVBoxLayout(&dialog.transfersPage);
+    dialog.transfers.setObjectName("transferHistory");
+    dialog.transfers.setHeaderLabels(
         QStringList() << Ui("同步目标 / 日期", "Target / date", "同期先 / 日付")
                       << Ui("已测上传", "Uploaded", "送信量") << Ui("已测下载", "Downloaded", "受信量")
                       << Ui("操作", "Runs", "操作") << Ui("失败", "Failed", "失敗")
                       << Ui("重试", "Retries", "再試行") << Ui("未计量", "Unmeasured", "未計測"));
-    transfers.header()->setStretchLastSection(false);
-    transfers.header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    transfers.header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    transfersLayout->addWidget(&transfers);
+    dialog.transfers.header()->setStretchLastSection(false);
+    dialog.transfers.header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    dialog.transfers.header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    transfersLayout->addWidget(&dialog.transfers);
     auto* legend =
         new QLabel(Ui("按完成日期统计，展开目标查看每日记录。流量含校验回读，仅汇总实测字节。Git "
                       "流量未知。涉及隐藏或排除作品的整次操作不显示。",
@@ -229,85 +237,86 @@ void LibraryWindow::ShowStatistics()
                       "の転送量は不明です。非表示・除外作品を含む操作は表示しません。"));
     legend->setWordWrap(true);
     transfersLayout->addWidget(legend);
-    tabs.addTab(&transfersPage, Ui("同步流量", "Transfers", "転送量"));
-    auto selection = [&]
+    dialog.tabs.addTab(&dialog.transfersPage, Ui("同步流量", "Transfers", "転送量"));
+    auto selection = [&dialog]
     {
         YearFilter query;
-        query.year = year.value();
-        query.offsetMinutes = offset.value();
-        for (int i = 0; i < exclude.count(); ++i)
+        query.year = dialog.year.value();
+        query.offsetMinutes = dialog.offset.value();
+        for (int i = 0; i < dialog.exclude.count(); ++i)
         {
-            if (exclude.item(i)->checkState() == Qt::Checked)
+            if (dialog.exclude.item(i)->checkState() == Qt::Checked)
             {
-                query.exclude.push_back(exclude.item(i)->data(Qt::UserRole).toString().toStdString());
+                query.exclude.push_back(dialog.exclude.item(i)->data(Qt::UserRole).toString().toStdString());
             }
         }
         return query;
     };
-    int generation = 0;
-    auto loadStorage = [&](bool measure)
+
+    auto loadStorage = [this, &dialog, selection](bool measure)
     {
-        const auto current = ++generation;
-        usage.setRowCount(0);
-        scan.setEnabled(false);
+        const auto current = ++dialog.generation;
+        dialog.usage.setRowCount(0);
+        dialog.scan.setEnabled(false);
         RunAsync(
-            storagePage,
+            dialog.storagePage,
             [file = library_.File(), query = selection(), measure]
             {
                 return StorageReport(Library(file), query, measure);
             },
-            [&, current](const Result<Json>& result)
+            [this, &dialog, current](const Result<Json>& result)
             {
-                if (current != generation)
+                if (current != dialog.generation)
                 {
                     return;
                 }
-                scan.setEnabled(true);
+                dialog.scan.setEnabled(true);
                 if (const auto* error = std::get_if<Error>(&result))
                 {
                     Report(*error);
                     return;
                 }
-                ShowStorage(usage, std::get<Json>(result));
+                ShowStorage(dialog.usage, std::get<Json>(result));
             });
     };
-    connect(&scan, &QPushButton::clicked, &dialog,
-            [&]
+    connect(&dialog.scan, &QPushButton::clicked, &dialog,
+            [loadStorage]
             {
                 loadStorage(true);
             });
-    auto refreshStorage = [&]
+    auto refreshStorage = [&dialog, loadStorage]
     {
-        if (tabs.currentWidget() == &storagePage)
+        if (dialog.tabs.currentWidget() == &dialog.storagePage)
         {
             loadStorage(false);
         }
     };
-    connect(&tabs, &QTabWidget::currentChanged, &dialog, refreshStorage);
-    connect(&exclude, &QListWidget::itemChanged, &dialog, refreshStorage);
-    auto refreshTransfers = [&]
+    connect(&dialog.tabs, &QTabWidget::currentChanged, &dialog, refreshStorage);
+    connect(&dialog.exclude, &QListWidget::itemChanged, &dialog, refreshStorage);
+    auto refreshTransfers = [this, &dialog, selection]
     {
-        if (tabs.currentWidget() != &transfersPage)
+        if (dialog.tabs.currentWidget() != &dialog.transfersPage)
         {
             return;
         }
-        transfers.clear();
+        dialog.transfers.clear();
         const auto result = TransferReport(library_, selection());
         if (const auto* error = std::get_if<Error>(&result))
         {
             Report(*error);
             return;
         }
-        ShowTransfers(transfers, std::get<Json>(result));
+        ShowTransfers(dialog.transfers, std::get<Json>(result));
     };
-    connect(&tabs, &QTabWidget::currentChanged, &dialog, refreshTransfers);
-    auto render = [&](const QString& format = QString())
+    connect(&dialog.tabs, &QTabWidget::currentChanged, &dialog, refreshTransfers);
+    auto render = [this, &dialog, selection, showDay](const QString& format = QString())
     {
         QString path;
         if (!format.isEmpty())
         {
-            path = QFileDialog::getSaveFileName(&dialog, format, "ATRIBOX-" + year.text() + "." + format,
-                                                format + " (*." + format + ")");
+            path =
+                QFileDialog::getSaveFileName(&dialog, format, "ATRIBOX-" + dialog.year.text() + "." + format,
+                                             format + " (*." + format + ")");
             if (path.isEmpty())
             {
                 return;
@@ -318,33 +327,33 @@ void LibraryWindow::ShowStatistics()
         auto result = Statistics(library_, query);
         if (auto* error = std::get_if<Error>(&result))
         {
-            preview->clear();
-            daily.clear();
-            dayTotal.clear();
-            calendar.setDateTextFormat(QDate(), QTextCharFormat());
-            details.clear();
+            dialog.preview->clear();
+            dialog.daily.clear();
+            dialog.dayTotal.clear();
+            dialog.calendar.setDateTextFormat(QDate(), QTextCharFormat());
+            dialog.details.clear();
             Report(*error);
             return;
         }
         const auto& report = std::get<Json>(result);
         if (format.isEmpty())
         {
-            preview->setPixmap(QPixmap::fromImage(ReportPreview(report)));
-            preview->adjustSize();
+            dialog.preview->setPixmap(QPixmap::fromImage(ReportPreview(report)));
+            dialog.preview->adjustSize();
             // 日历和热力图共用本次过滤后的逐日合计，浏览日期不再查询整个游戏库。
-            daily = report.at("days");
-            const QSignalBlocker guard(calendar);
-            calendar.setDateTextFormat(QDate(), QTextCharFormat());
-            calendar.setDateRange(QDate(query.year, 1, 1), QDate(query.year, 12, 31));
-            for (const auto& [date, value] : daily.items())
+            dialog.daily = report.at("days");
+            const QSignalBlocker guard(dialog.calendar);
+            dialog.calendar.setDateTextFormat(QDate(), QTextCharFormat());
+            dialog.calendar.setDateRange(QDate(query.year, 1, 1), QDate(query.year, 12, 31));
+            for (const auto& [date, value] : dialog.daily.items())
             {
                 const auto seconds = value.get<qint64>();
                 QTextCharFormat cell;
                 cell.setBackground(ReportDayColor(seconds));
                 cell.setForeground(QColor(seconds >= 3600 ? "#ffffff" : "#102e50"));
                 cell.setFontWeight(QFont::Bold);
-                calendar.setDateTextFormat(QDate::fromString(QString::fromStdString(date), Qt::ISODate),
-                                           cell);
+                dialog.calendar.setDateTextFormat(
+                    QDate::fromString(QString::fromStdString(date), Qt::ISODate), cell);
             }
             showDay();
             QString lines = QString(Ui("完整排行", "All games", "全作品の順位")) + "\n";
@@ -370,7 +379,7 @@ void LibraryWindow::ShowStatistics()
             section("months", Ui("月份", "Months", "月別"));
             section("weeks", Ui("周一开始", "Weeks from Monday", "週別・月曜始まり"));
             section("days", Ui("日期", "Days", "日別"));
-            details.setPlainText(lines);
+            dialog.details.setPlainText(lines);
             return;
         }
         QSaveFile output(path);
@@ -389,14 +398,14 @@ void LibraryWindow::ShowStatistics()
             QMessageBox::warning(&dialog, brandName, output.errorString());
         }
     };
-    const auto refresh = [&]
+    const auto refresh = [render, refreshTransfers]
     {
         render();
         refreshTransfers();
     };
-    connect(&year, &QSpinBox::valueChanged, &dialog, refresh);
-    connect(&offset, &QSpinBox::valueChanged, &dialog, refresh);
-    connect(&exclude, &QListWidget::itemChanged, &dialog, refresh);
+    connect(&dialog.year, &QSpinBox::valueChanged, &dialog, refresh);
+    connect(&dialog.offset, &QSpinBox::valueChanged, &dialog, refresh);
+    connect(&dialog.exclude, &QListWidget::itemChanged, &dialog, refresh);
     auto* reload = new QPushButton(Ui("刷新", "Refresh", "更新"));
     tools->addWidget(reload);
     connect(reload, &QPushButton::clicked, &dialog, refresh);
@@ -407,12 +416,16 @@ void LibraryWindow::ShowStatistics()
         auto* save = new QPushButton(format.toUpper());
         tools->addWidget(save);
         connect(save, &QPushButton::clicked, &dialog,
-                [&, format]
+                [render, format]
                 {
                     render(format);
                 });
     }
     render();
-    dialog.exec();
-    settings_.setValue("offset", offset.value());
+    connect(&dialog.offset, &QSpinBox::valueChanged, &dialog,
+            [this](int value)
+            {
+                settings_.setValue("offset", value);
+            });
+    return &dialog;
 }

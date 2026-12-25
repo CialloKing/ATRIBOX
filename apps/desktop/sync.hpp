@@ -13,6 +13,7 @@ class QWidget;
 class QString;
 QString AddSyncTarget(QWidget& parent, const atri::Sync& service);
 void ConfigureSyncTarget(QWidget& parent, const atri::Sync& service, const atri::Sync::Json& target);
+QWidget* CreateSyncPage(QWidget& parent, const std::filesystem::path& file);
 void SyncCenter(QWidget& parent, const std::filesystem::path& file);
 void AddSyncModules(QComboBox& modules);
 QString SyncRouteLabel(const atri::Sync::Json& options);

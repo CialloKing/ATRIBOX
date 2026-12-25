@@ -2,7 +2,7 @@
 
 #include <QDialog>
 
-class TaskDialog final : public QDialog
+class TaskDialog : public QDialog
 {
   public:
     using QDialog::QDialog;

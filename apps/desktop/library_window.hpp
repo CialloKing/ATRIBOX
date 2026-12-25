@@ -9,8 +9,8 @@
 #include <QSystemTrayIcon>
 #include <QWidget>
 
-#ifdef Q_OS_WIN
 #include <map>
+#ifdef Q_OS_WIN
 #include <memory>
 #endif
 
@@ -59,7 +59,33 @@ class LibraryWindow : public QWidget
 
     void Rebuild();
     void Appearance();
-    void Preferences();
+    enum class Page
+    {
+        Library,
+        Home,
+        Statistics,
+        Sync,
+        Settings
+    };
+    void Navigate(Page page, bool remember = true);
+    void Back();
+    void ForgetPage(Page page);
+    QWidget* Preferences();
+    QWidget* StatisticsPage();
+    void OpenSync(bool selected = false);
+    QScrollArea* extra_;
+    QWidget* extraPanel_;
+    QWidget* header_;
+    QPushButton* back_;
+    QPushButton* syncButton_;
+    std::map<Page, QPushButton*> buttons_;
+    std::map<Page, QWidget*> pages_;
+    std::vector<Page> history_;
+    Page page_ = Page::Library;
+    int libraryScroll_ = 0;
+    std::string libraryStamp_;
+    bool syncDirty_ = false;
+    bool SyncBusy() const;
     void UpdateTray();
     void ShowJournal();
     void EditReview();
@@ -67,7 +93,7 @@ class LibraryWindow : public QWidget
     QWidget* pageInfo_;
     QLabel* personal_;
     void ShowGallery(const std::string& filter = "");
-    void ShowStatistics();
+
     void HideGame();
     void Unlock();
     QWidget* Header();
