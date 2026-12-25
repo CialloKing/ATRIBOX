@@ -278,11 +278,13 @@ QWidget* LibraryWindow::Preferences()
                   "Proxy settings follow the system or HTTPS_PROXY, ALL_PROXY and NO_PROXY.",
                   "プロキシはシステムまたは HTTPS_PROXY、ALL_PROXY、NO_PROXY の設定に従います。"));
 #ifdef Q_OS_WIN
-    help(launch, Ui("启动方案、参数、转区工具和辅助程序按安装实例保存。可在作品主页的启动菜单中审阅，使用 "
+    help(launch, Ui("启动方案、参数、转区工具和辅助程序按安装实例保存。可在作品主页的启动菜单中新建参数方案并"
+                    "审阅，复杂方案使用 "
                     "preset import 导入。",
                     "Arguments, locale tools and helpers belong to the installation. Review launch presets "
-                    "on the game page. Import with preset import.",
-                    "引数、ロケール変換や補助ツールはインストール先ごとに設定します。作品ページで確認し、pres"
+                    "or add arguments on the game page. Use preset import for advanced settings.",
+                    "引数、ロケール変換や補助ツールはインストール先ごとに設定します。作品ページで引数を追加で"
+                    "きます。詳細設定は pres"
                     "et import で追加できます。"));
 #else
     help(launch,
