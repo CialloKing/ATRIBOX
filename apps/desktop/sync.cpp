@@ -25,6 +25,7 @@
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QVBoxLayout>
 
 using namespace atri;
@@ -939,7 +940,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
 
 void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::string& installation,
                 const std::string& edition, const std::string& gameId, const std::string& selectedTarget,
-                const std::string& selectedModules)
+                const std::string& selectedModules, const std::string& selectedSnapshot)
 {
     TaskDialog dialog(&parent);
     const bool importing = installation.empty();
@@ -1387,6 +1388,19 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                 QString::fromStdString(id));
                         }
                     }
+                    // 来自时间线的快照需要重新检查。远端已变化时不能默认下载另一份快照。
+                    if (!selectedSnapshot.empty() && target.currentText().toStdString() == selectedTarget)
+                    {
+                        const auto index = tags.findData(QString::fromStdString(selectedSnapshot));
+                        tags.setCurrentIndex(index);
+                        if (index < 0)
+                        {
+                            download.setEnabled(false);
+                            status.setText(Ui("快照已变化，请重新检查。", "Snapshot changed. Check again.",
+                                              "保存内容が変わりました。再確認してください。"));
+                            return;
+                        }
+                    }
                     status.setText(QString(Ui("本机版本  %1    ·    每个版本保留 %2 份自动快照",
                                               "Local edition  %1    ·    Keep %2 auto snapshots per edition",
                                               "ローカル版  %1    ·    各版の自動保存を %2 件保持"))
@@ -1421,6 +1435,11 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         }
         if (single)
         {
+            if (tags.currentIndex() < 0)
+            {
+                return;
+            }
+            request.expectedTarget = targets.at(target.currentIndex()).at("id");
             request.tag = tags.currentData().toString().toStdString();
         }
         if (cleanup)
@@ -1672,5 +1691,9 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                      });
     QObject::connect(&close, &QPushButton::clicked, &dialog, &QDialog::accept);
     reload(QString::fromStdString(selectedTarget));
+    if (!selectedSnapshot.empty() && target.currentText().toStdString() == selectedTarget)
+    {
+        QTimer::singleShot(0, &inspect, &QPushButton::click);
+    }
     dialog.exec();
 }

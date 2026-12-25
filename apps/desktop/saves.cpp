@@ -25,6 +25,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <memory>
 
 using namespace atri;
 
@@ -663,6 +664,84 @@ void LibraryWindow::OpenSaveFolder()
     }
 }
 
+namespace
+{
+// 只把已关联版本的快照按稳定 ID 合并，兼容版本和未经核对的目标不推测远端状态。
+void FillTimeline(QTableWidget* table, const Json& localRows, const Json* archive, const QString& edition)
+{
+    QMap<QString, const Json*> remote;
+    if (archive)
+    {
+        for (const auto& row : archive->at("snapshots"))
+        {
+            if (Text(row, "edition_id") == edition)
+            {
+                remote.insert(Text(row, "id"), &row);
+            }
+        }
+    }
+    const auto append = [&](const Json& row, bool local, const Json* match)
+    {
+        QStringList states;
+        if (match && match->at("conflict"))
+        {
+            states << Ui("存在冲突", "Conflict", "競合あり");
+        }
+        if (!local)
+        {
+            states << Ui("仅远端", "Remote only", "同期先のみ");
+        }
+        else if (match)
+        {
+            states << Ui("已同步", "Synced", "同期済み");
+        }
+        else if (archive && !row.at("shared").get<bool>())
+        {
+            states << Ui("仅本地", "Local only", "ローカルのみ");
+        }
+        else
+        {
+            for (const auto& saved : row.at("sync"))
+            {
+                states << Text(saved, "remote") + " · " +
+                              (saved.at("state") == "present"   ? Ui("已同步", "Synced", "同期済み")
+                               : saved.at("state") == "deleted" ? Ui("已删除", "Deleted", "削除済み")
+                                                                : Ui("已淘汰", "Expired", "期限切れ"));
+            }
+        }
+        const int i = table->rowCount();
+        table->insertRow(i);
+        auto* time = new QTableWidgetItem(history::Time(row.at("created_at")));
+        if (local)
+        {
+            time->setData(Qt::UserRole, Text(row, "id"));
+        }
+        if (match)
+        {
+            time->setData(Qt::UserRole + 1, Text(*match, "id"));
+        }
+        table->setItem(i, 0, time);
+        table->setItem(i, 1, new QTableWidgetItem(QLocale().formattedDataSize(row.at("size").get<qint64>())));
+        auto* state = new QTableWidgetItem(
+            states.isEmpty()
+                ? QString(Ui("本地 · 远端未核对", "Local · remote unchecked", "ローカル・未確認"))
+                : states.join(" / "));
+        state->setToolTip(state->text().toHtmlEscaped());
+        table->setItem(i, 2, state);
+        table->setItem(i, 3, new QTableWidgetItem(local ? Text(row, "name") : Text(row, "id").left(8)));
+    };
+    for (const auto& row : localRows)
+    {
+        append(row, true, remote.take(Text(row, "id")));
+    }
+    for (const auto* row : remote)
+    {
+        append(*row, false, row);
+    }
+    table->sortItems(0, Qt::DescendingOrder);
+}
+} // namespace
+
 void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
 {
     auto* column = new QVBoxLayout(&page);
@@ -713,6 +792,7 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     auto* backup = action(Ui("立即备份", "Back up now", "今すぐ保存"), SaveAction::Backup);
     backup->setObjectName("primary");
     auto* restore = action(Ui("恢复备份", "Restore", "復元"), SaveAction::Restore);
+    restore->setObjectName("restoreTimeline");
     restore->setEnabled(false);
     auto* open = new QPushButton(Ui("打开存档目录", "Open folder", "保存先"));
     tools->addWidget(open, 0, 2);
@@ -726,40 +806,8 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     const auto* info = std::get_if<Json>(&rules);
     const bool configured = info && !info->at("rules").is_null() && info->at("recovery_installation") == "";
     backup->setEnabled(configured);
-    const auto result = saves.List(installation);
-    if (const auto* rows = std::get_if<Json>(&result))
-    {
-        for (const auto& snapshot : *rows)
-        {
-            QStringList states;
-            for (const auto& target : snapshot.at("sync"))
-            {
-                states << Text(target, "remote") + " · " +
-                              (target.at("state") == "present"   ? Ui("已同步", "Synced", "同期済み")
-                               : target.at("state") == "deleted" ? Ui("已删除", "Deleted", "削除済み")
-                                                                 : Ui("已淘汰", "Expired", "期限切れ"));
-            }
-            const int i = table->rowCount();
-            table->insertRow(i);
-            auto* time = new QTableWidgetItem(history::Time(snapshot.at("created_at")));
-            time->setData(Qt::UserRole, Text(snapshot, "id"));
-            table->setItem(i, 0, time);
-            table->setItem(
-                i, 1, new QTableWidgetItem(QLocale().formattedDataSize(snapshot.at("size").get<qint64>())));
-            auto* state = new QTableWidgetItem(
-                states.isEmpty()
-                    ? QString(Ui("本地 · 远端未核对", "Local · remote unchecked", "ローカル・未確認"))
-                    : states.join(" / "));
-            state->setToolTip(state->text().toHtmlEscaped());
-            table->setItem(i, 2, state);
-            table->setItem(i, 3, new QTableWidgetItem(Text(snapshot, "name")));
-        }
-        restore->setEnabled(configured && !rows->empty());
-        if (!rows->empty())
-        {
-            table->selectRow(0);
-        }
-    }
+    auto result = saves.List(installation);
+    auto* local = std::get_if<Json>(&result);
     auto* hint = new QLabel;
     hint->setTextFormat(Qt::PlainText);
     hint->setWordWrap(true);
@@ -768,4 +816,100 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
                   : std::holds_alternative<Error>(result) ? ErrorText(std::get<Error>(result))
                                                           : Summary(*info));
     column->addWidget(hint);
+    if (!local || !info)
+    {
+        return;
+    }
+    const auto game = info->at("game_id").get<std::string>();
+    const auto edition = info->at("edition_id").get<std::string>();
+    const Sync service(library_.File());
+    auto* target = new QComboBox;
+    target->setObjectName("timelineTarget");
+    target->setAccessibleName(Ui("检查已关联的存档目标", "Inspect linked saves", "連携先のセーブを確認"));
+    target->addItem(Ui("本地记录", "Local history", "ローカル履歴"));
+    const auto status = service.Status("", game);
+    if (const auto* entries = std::get_if<Json>(&status))
+    {
+        for (const auto& entry : *entries)
+        {
+            const auto& state = entry.at("saves").at("state");
+            if (entry.at("edition_id") == edition && entry.at("remote_edition") != "" &&
+                state != "disabled" && state != "identity_conflict")
+            {
+                target->addItem(Text(entry, "remote"), Text(entry, "remote_edition"));
+            }
+        }
+    }
+    auto* check = new QPushButton(Ui("核对远端", "Check remote", "同期先を確認"));
+    check->setObjectName("inspectTimeline");
+    auto* transfer = new QPushButton(Ui("处理所选快照…", "Review transfer…", "選択した保存を確認…"));
+    tools->addWidget(target, 2, 0);
+    tools->addWidget(check, 2, 1);
+    tools->addWidget(transfer, 2, 2);
+    const bool linked = target->count() > 1;
+    target->setVisible(linked);
+    check->setVisible(linked);
+    transfer->setVisible(linked);
+    const auto render = [table, localRows = std::make_shared<const Json>(std::move(*local)), target, restore,
+                         transfer, check](const Json* archive)
+    {
+        table->setRowCount(0);
+        check->setEnabled(target->currentIndex() > 0);
+        restore->setEnabled(false);
+        transfer->setEnabled(false);
+        FillTimeline(table, *localRows, archive, target->currentData().toString());
+        if (table->rowCount())
+        {
+            table->selectRow(0);
+        }
+    };
+    connect(table, &QTableWidget::currentCellChanged, table,
+            [=]
+            {
+                const auto* row = table->item(table->currentRow(), 0);
+                restore->setEnabled(configured && row && row->data(Qt::UserRole).isValid());
+                transfer->setEnabled(row && row->data(Qt::UserRole + 1).isValid());
+            });
+    const auto summary = hint->text();
+    connect(target, &QComboBox::currentIndexChanged, table,
+            [=]
+            {
+                render(nullptr);
+                hint->setText(summary);
+            });
+    connect(check, &QPushButton::clicked, table,
+            [=]
+            {
+                target->setEnabled(false);
+                check->setEnabled(false);
+                transfer->setEnabled(false);
+                hint->setText(Ui("正在核对远端快照…", "Checking snapshots…", "同期先を確認中…"));
+                RunAsync(
+                    *table,
+                    [service, name = target->currentText().toStdString()]
+                    {
+                        return service.Inspect(name);
+                    },
+                    [=](const Result<Json>& response)
+                    {
+                        target->setEnabled(true);
+                        const auto* archive = std::get_if<Json>(&response);
+                        render(archive);
+                        hint->setText(archive ? summary : ErrorText(std::get<Error>(response)));
+                    });
+            });
+    connect(transfer, &QPushButton::clicked, table,
+            [this, table, target, installation, edition, game]
+            {
+                const auto* item = table->item(table->currentRow(), 0);
+                if (item && item->data(Qt::UserRole + 1).isValid() && Current() && Current()->id == game &&
+                    programs_->currentData().toString().toStdString() == installation)
+                {
+                    ManageSync(*this, library_.File(), installation, edition, game,
+                               target->currentText().toStdString(), "saves",
+                               item->data(Qt::UserRole + 1).toString().toStdString());
+                    Refresh(game);
+                }
+            });
+    render(nullptr);
 }

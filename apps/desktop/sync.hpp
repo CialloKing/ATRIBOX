@@ -29,7 +29,8 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
                     const std::string& selected = "");
 void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::string& installation,
                 const std::string& edition, const std::string& gameId = "",
-                const std::string& selectedTarget = "", const std::string& selectedModules = "");
+                const std::string& selectedTarget = "", const std::string& selectedModules = "",
+                const std::string& selectedSnapshot = "");
 void SyncLibrary(QWidget& parent, const std::filesystem::path& file, const std::string& remote,
                  const std::string& edition, bool canList);
 #ifdef _WIN32
