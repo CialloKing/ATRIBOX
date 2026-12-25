@@ -536,6 +536,10 @@ void LibraryWindow::Navigate(Page page, bool remember)
         const bool synced = sync && sync->property("changed").toBool();
         if (!current || (!libraryStamp_.empty() && libraryStamp_ != *current) || synced)
         {
+            if (synced)
+            {
+                sync->setProperty("changed", false);
+            }
             Refresh("", true);
         }
         if (home && !home_->widget())

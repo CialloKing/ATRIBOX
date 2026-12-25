@@ -369,6 +369,18 @@ void RunSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest r
             }
             const auto summary = Preview(plan);
             status.setText(summary);
+            const bool routine =
+                immediate && request.modules == "sessions" && rows && RoutinePlaytime(plan, *rows);
+            if (!routine && !dialog.isWindow() && !dialog.isVisible())
+            {
+                // 切到别页后不弹出旧计划，回到同步页时必须重新核对目标与版本。
+                const auto label =
+                    Ui("同步需要确认，请返回同步中心重新预览", "Review sync again in Sync center",
+                       "同期センターで再度確認してください");
+                status.setText(QString(label) + "\n" + summary);
+                Notify(*dialog.window(), label);
+                return;
+            }
             if (std::ranges::none_of(items,
                                      [](const Json& item)
                                      {
@@ -385,7 +397,7 @@ void RunSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest r
                 return;
             }
 
-            if (!immediate || request.modules != "sessions" || !rows || !RoutinePlaytime(plan, *rows))
+            if (!routine)
             {
                 const auto mode = !request.installation.empty() ? "installation"
                                   : !request.edition.empty()    ? "edition"
@@ -452,6 +464,13 @@ void RunSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest r
                     dialog.setEnabled(true);
                     dialog.setProperty("changed", true);
                     reload();
+                    if (!dialog.isWindow() && !dialog.isVisible())
+                    {
+                        Notify(*dialog.window(),
+                               Ui("同步已结束，请在同步中心查看结果",
+                                  "Sync finished. Check Sync center for details.",
+                                  "同期が終了しました。同期センターで結果を確認してください。"));
+                    }
                     status.setText(std::holds_alternative<Error>(response)
                                        ? ErrorText(std::get<Error>(response))
                                        : Preview(std::get<Json>(response)));
@@ -478,7 +497,7 @@ class SyncPanel final : public TaskDialog
     QHBoxLayout header;
     QWidget dataPanel, panel;
     QComboBox target, scope, collection, instance, provider;
-    QPushButton test, logs;
+    QPushButton test, logs, personal;
     QListWidget recentRuns;
     QLabel connection;
     std::set<std::string> initialGames;
@@ -558,6 +577,11 @@ class SyncPanel final : public TaskDialog
         advanced.setVisible(hasTarget);
         recentRuns.setVisible(hasTarget && logs.isChecked());
         dataPanel.setVisible(hasTarget);
+        const bool standard = hasTarget && targets.at(target.currentIndex()).at("kind") != "git";
+        personal.setVisible(standard);
+        personal.setEnabled(ready);
+        history.setText(standard ? Ui("存档、冲突与本体", "Saves and game files", "セーブ・競合・本体")
+                                 : Ui("存档与分叉", "Save forks", "セーブ分岐"));
         target.setVisible(hasTarget);
         configure.setVisible(hasTarget);
         toggle.setVisible(hasTarget);
@@ -935,6 +959,28 @@ class SyncPanel final : public TaskDialog
         saves.setObjectName("syncSaves");
         contents.addWidget(&time);
         contents.addWidget(&saves);
+        // 独立的资料预览不能混入普通时间同步。Git 不提供这些内容，也不能显示可执行入口。
+        personal.setObjectName("syncPersonal");
+        personal.setText(Ui("资料与截图…", "Metadata and screenshots…", "作品情報・画像…"));
+        contents.addWidget(&personal);
+        connect(&personal, &QPushButton::clicked, this,
+                [this]
+                {
+                    const auto index = target.currentIndex();
+                    if (!ready || index < 0 || targets.at(index).at("kind") == "git")
+                    {
+                        return;
+                    }
+                    const auto edition =
+                        table.currentRow() >= 0 && table.selectionModel()->selectedRows().size() == 1
+                            ? rows.at(table.currentRow()).at("edition_id").get<std::string>()
+                            : std::string();
+                    const auto remote = target.currentText();
+                    const bool canList = targets.at(index).at("options").at("direction") != "upload";
+                    SyncLibrary(*this, file, remote.toStdString(), edition, canList);
+                    setProperty("changed", true);
+                    reload(remote);
+                });
         contents.addStretch();
         contents.addWidget(new QLabel(Ui("作品范围", "Scope", "対象")));
         scope.setAccessibleName(Ui("作品范围", "Scope", "対象"));
@@ -975,7 +1021,6 @@ class SyncPanel final : public TaskDialog
         expanded.addWidget(&instance);
         routes.setText(Ui("作品策略", "Game policy", "作品設定"));
         link.setText(Ui("核对身份", "Match identity", "識別を確認"));
-        history.setText(Ui("存档与分叉", "Save forks", "セーブ分岐"));
         actions.addWidget(&routes);
         actions.addWidget(&link);
         actions.addWidget(&history);
