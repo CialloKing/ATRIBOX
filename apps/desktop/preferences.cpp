@@ -1,10 +1,16 @@
 #include "accounts.hpp"
 #include "application/sessions.hpp"
 #include "artwork.hpp"
+#include "core/formats.hpp"
 #include "library_window.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
+#include <QDesktopServices>
+#include <QListWidget>
+#include <QSpinBox>
+#include <QTabBar>
+#include <QUrl>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -20,6 +26,7 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QTabWidget>
 #include <QTimer>
@@ -147,7 +154,9 @@ QWidget* LibraryWindow::Preferences()
     {
         QLineEdit search;
         QLabel empty;
+        QListWidget categories;
         QTabWidget tabs;
+        QSpinBox width;
         QComboBox language, metadataLanguage, theme, primary, secondary;
         QHBoxLayout themes;
         QPushButton customize;
@@ -173,12 +182,35 @@ QWidget* LibraryWindow::Preferences()
     dialog.empty.hide();
     layout.addWidget(&dialog.empty, 1, Qt::AlignCenter);
     dialog.tabs.setObjectName("settingsTabs");
-    layout.addWidget(&dialog.tabs, 1);
+    auto* body = new QHBoxLayout;
+    dialog.categories.setObjectName("settingsCategories");
+    dialog.categories.setAccessibleName(Ui("设置分类", "Categories", "設定項目"));
+    dialog.categories.setFixedWidth(166);
+    dialog.categories.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    body->addWidget(&dialog.categories);
+    body->addWidget(&dialog.tabs, 1);
+    layout.addLayout(body, 1);
+    dialog.tabs.tabBar()->hide();
+    connect(&dialog.categories, &QListWidget::currentRowChanged, &dialog.tabs,
+            [&dialog](int index)
+            {
+                if (index >= 0 && dialog.tabs.isTabVisible(index))
+                {
+                    dialog.tabs.setCurrentIndex(index);
+                }
+            });
+    connect(&dialog.tabs, &QTabWidget::currentChanged, &dialog.categories,
+            [&dialog](int index)
+            {
+                dialog.categories.setCurrentRow(index);
+            });
     auto addPage = [&](QWidget* content, const QString& title)
     {
         auto* scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
         scroll->setWidget(content);
+        dialog.categories.addItem(title);
+        dialog.categories.item(dialog.categories.count() - 1)->setToolTip(title);
         dialog.tabs.addTab(scroll, title);
     };
     const auto options = [&](const char* title)
@@ -199,6 +231,97 @@ QWidget* LibraryWindow::Preferences()
             Ui("外部账号", "External accounts", "外部アカウント"));
     auto* appearance = options(Ui("外观与标题", "Appearance", "外観とタイトル"));
     auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プロファイルとプライバシー"));
+    auto* library = options(Ui("游戏库", "Library", "ライブラリ"));
+    auto* launch = options(Ui("游戏启动", "Launch", "ゲーム起動"));
+    auto* metadata = options(Ui("作品资料", "Metadata", "作品情報"));
+    auto* sync = options(Ui("同步与备份", "Sync and backup", "同期とバックアップ"));
+    auto* advanced = options(Ui("高级", "Advanced", "詳細"));
+    auto* about = options(Ui("关于", "About", "このアプリについて"));
+    auto help = [](QFormLayout* group, const QString& text)
+    {
+        auto* label = new QLabel(text);
+        label->setWordWrap(true);
+        label->setTextFormat(Qt::PlainText);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        group->addRow(label);
+    };
+    const auto link = [&dialog](QFormLayout* group, const char* label, auto callback)
+    {
+        auto* button = new QPushButton(label);
+        group->addRow(button);
+        connect(button, &QPushButton::clicked, &dialog, callback);
+    };
+    dialog.width.setRange(176, 256);
+    dialog.width.setValue(settings_.value("navigation/width", 184).toInt());
+    dialog.width.setSuffix(" px");
+    appearance->addRow(Ui("侧栏宽度", "Sidebar width", "サイドバーの幅"), &dialog.width);
+    link(library, Ui("扫描与导入…", "Scan and import…", "スキャンと登録…"),
+         [this]
+         {
+             Scan({});
+         });
+    link(library, Ui("导入 Steam…", "Import Steam…", "Steam から追加…"),
+         [this]
+         {
+             Scan({}, true);
+         });
+    link(metadata, Ui("补全全部可见作品资料…", "Fill visible games…", "表示作品の情報補完…"),
+         [this]
+         {
+             FillMetadata(false);
+         });
+    link(sync, Ui("同步中心与同步范围", "Sync center and scope", "同期センターと範囲"),
+         [this]
+         {
+             OpenSync();
+         });
+    help(sync, Ui("代理沿用系统或 HTTPS_PROXY、ALL_PROXY 与 NO_PROXY 的设置。",
+                  "Proxy settings follow the system or HTTPS_PROXY, ALL_PROXY and NO_PROXY.",
+                  "プロキシはシステムまたは HTTPS_PROXY、ALL_PROXY、NO_PROXY の設定に従います。"));
+#ifdef Q_OS_WIN
+    help(launch, Ui("启动方案、参数、转区工具和辅助程序按安装实例保存。可在作品主页的启动菜单中审阅，使用 "
+                    "preset import 导入。",
+                    "Arguments, locale tools and helpers belong to the installation. Review launch presets "
+                    "on the game page. Import with preset import.",
+                    "引数、ロケール変換や補助ツールはインストール先ごとに設定します。作品ページで確認し、pres"
+                    "et import で追加できます。"));
+#else
+    help(launch,
+         Ui("本机程序启动前会显示程序与工作目录。", "Check the program and working directory before launch.",
+            "起動前にプログラムと作業ディレクトリを確認します。"));
+#endif
+    link(launch, Ui("在游戏库选择作品", "Choose a game in the library", "ライブラリで作品を選ぶ"),
+         [this]
+         {
+             Navigate(Page::Library);
+         });
+    link(advanced, Ui("清空图片内存缓存", "Clear image memory cache", "画像メモリキャッシュを消去"),
+         [this]
+         {
+             QPixmapCache::clear();
+             Notify(*this, Ui("已清空图片缓存", "Image cache cleared", "画像キャッシュを消去しました"));
+         });
+    help(advanced, QString(Ui("Agent API v%1 · MCP 与授权由本机 CLI 管理。",
+                              "Agent API v%1 · Manage MCP and access through the local CLI.",
+                              "Agent API v%1 · MCP と権限はローカル CLI で管理します。"))
+                       .arg(atri::agent_api_version));
+    help(about, QString("ATRIBOX " ATRIBOX_VERSION "    ·    Qt %1    ·    GPL v3").arg(qVersion()));
+    help(about,
+         QString(Ui("数据库 %1    快照 %2    同步协议 %3", "Database %1    Snapshot %2    Sync protocol %3",
+                    "データベース %1    スナップショット %2    同期プロトコル %3"))
+             .arg(atri::database_schema_version)
+             .arg(atri::snapshot_schema_version)
+             .arg(atri::sync_protocol_version));
+    link(about, Ui("查看版本更新…", "View releases…", "更新を確認…"),
+         []
+         {
+             QDesktopServices::openUrl(QUrl("https://github.com/CialloKing/ATRIBOX/releases"));
+         });
+    link(about, Ui("查看许可证…", "License…", "ライセンス…"),
+         []
+         {
+             QDesktopServices::openUrl(QUrl("https://github.com/CialloKing/ATRIBOX/blob/main/LICENSE"));
+         });
     dialog.language.addItems(QStringList() << "简体中文" << "English" << "日本語");
     dialog.language.setCurrentIndex(uiLanguage);
     dialog.metadataLanguage.setObjectName("metadataLanguage");
@@ -236,7 +359,7 @@ QWidget* LibraryWindow::Preferences()
     form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &dialog.language);
     appearance->addRow(Ui("主标题", "Title", "メインタイトル"), &dialog.primary);
     appearance->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &dialog.secondary);
-    form->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &dialog.metadataLanguage);
+    metadata->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &dialog.metadataLanguage);
     dialog.themes.addWidget(&dialog.theme, 1);
     dialog.customize.setText(Ui("调色…", "Colors…", "配色…"));
     dialog.customize.setObjectName("themeEditor");
@@ -295,7 +418,7 @@ QWidget* LibraryWindow::Preferences()
     effects->setDisabled(performance->isChecked());
     connect(performance, &QCheckBox::toggled, effects, &QCheckBox::setDisabled);
 #ifdef Q_OS_WIN
-    option(form, "autoSaveMonitor",
+    option(launch, "autoSaveMonitor",
            Ui("未设置存档位置时，启动游戏自动申请管理员权限监控存档",
               "Ask for admin access to find saves on launch when no rules are set",
               "保存先が未設定なら、ゲーム起動時に管理者権限を求めてセーブを監視"),
@@ -340,7 +463,7 @@ QWidget* LibraryWindow::Preferences()
     form->addRow(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"),
                  &dialog.closeAction);
 #ifdef Q_OS_WIN
-    option(form, "hideOnLaunch",
+    option(launch, "hideOnLaunch",
            Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
               "プレイ中に隠し、終了後に再表示"));
 #endif
@@ -349,7 +472,7 @@ QWidget* LibraryWindow::Preferences()
     profile->addRow(privacy);
     auto* imports =
         new QPushButton(Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"));
-    profile->addRow(imports);
+    sync->addRow(imports);
     connect(imports, &QPushButton::clicked, &dialog,
             [this, &dialog]
             {
@@ -358,7 +481,7 @@ QWidget* LibraryWindow::Preferences()
             });
     auto* devices = new QPushButton(Ui("便携档案与设备…", "Profile devices…", "プロファイルと端末…"));
     devices->setObjectName("manageDevices");
-    profile->addRow(devices);
+    advanced->addRow(devices);
     connect(devices, &QPushButton::clicked, &dialog,
             [this, &dialog]
             {
@@ -369,7 +492,7 @@ QWidget* LibraryWindow::Preferences()
             });
     auto* backups =
         new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
-    profile->addRow(backups);
+    sync->addRow(backups);
     connect(backups, &QPushButton::clicked, &dialog,
             [this, &dialog]
             {
@@ -389,6 +512,28 @@ QWidget* LibraryWindow::Preferences()
             [&dialog](const QString& text)
             {
                 const bool found = FilterSettings(dialog.tabs, text.trimmed());
+                const QSignalBlocker guard(dialog.categories);
+                dialog.tabs.tabBar()->hide();
+                int first = -1;
+                for (int i = 0; i < dialog.tabs.count(); ++i)
+                {
+                    const bool visible = dialog.tabs.isTabVisible(i);
+                    dialog.categories.setRowHidden(i, !visible);
+                    if (visible && first < 0)
+                    {
+                        first = i;
+                    }
+                    if (visible)
+                    {
+                        static_cast<QScrollArea*>(dialog.tabs.widget(i))->verticalScrollBar()->setValue(0);
+                    }
+                }
+                if (first >= 0 && !text.trimmed().isEmpty())
+                {
+                    dialog.tabs.setCurrentIndex(first);
+                }
+                dialog.categories.setCurrentRow(dialog.tabs.currentIndex());
+                dialog.categories.setVisible(found);
                 dialog.tabs.setVisible(found);
                 dialog.empty.setVisible(!found);
             });
@@ -400,7 +545,7 @@ QWidget* LibraryWindow::Preferences()
         connect(enter, &QShortcut::activated, &dialog.tabs,
                 [&dialog]
                 {
-                    dialog.tabs.setFocus(Qt::ShortcutFocusReason);
+                    dialog.categories.setFocus(Qt::ShortcutFocusReason);
                 });
     }
     connect(buttons, &QDialogButtonBox::rejected, &dialog,
@@ -422,6 +567,7 @@ QWidget* LibraryWindow::Preferences()
                                      "同期終了後に保存してください"));
                     return;
                 }
+                settings_.setValue("navigation/width", dialog.width.value());
                 settings_.setValue("cards/density", dialog.density.currentIndex());
                 QPixmapCache::clear();
                 settings_.setValue("language", dialog.language.currentIndex());

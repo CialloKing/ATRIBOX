@@ -45,6 +45,9 @@ const auto libraryStyle = R"qss(
     #detailTabs QListWidget { background: @base; }
     #detailTabs QListWidget::item { padding: 6px; }
     #launchOptions { padding: 0; background: @tint; }
+    #settingsCategories { border-right: 1px solid @border; padding-right: 7px; }
+    #settingsCategories::item { padding: 9px; border-radius: 6px; }
+    #settingsCategories::item:hover, #settingsCategories::item:selected { color: @accent; background: @tint; }
     #settingsTabs::pane { border: none; }
     #settingsTabs QTabBar::tab { color: @muted; padding: 8px 16px; border-bottom: 2px solid @border; }
     #settingsTabs QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }

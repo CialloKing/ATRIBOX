@@ -62,12 +62,20 @@ QWidget* LibraryWindow::CollectionPanel()
     folders_->EnableOrder(
         [this](const std::string& id, const std::string& before)
         {
-            MoveItem(id, "", before);
+            MoveItem(id, "", before.starts_with("status:") ? "" : before);
         });
     column->addWidget(folders_, 1);
     auto select = [this](QListWidgetItem* item)
     {
         const auto id = item->data(Qt::UserRole).toString().toStdString();
+        if (id.starts_with("status:"))
+        {
+            Navigate(Page::Library);
+            collection_.clear();
+            ClearFilters();
+            filter_->setCurrentIndex(filter_->findData(QString::fromStdString(id.substr(7))));
+            return;
+        }
         if (page_ != Page::Library || id != collection_)
         {
             Navigate(Page::Library);
@@ -89,7 +97,7 @@ QWidget* LibraryWindow::CollectionPanel()
                     return;
                 }
                 const auto id = item->data(Qt::UserRole).toString().toStdString();
-                if (id == "favorites")
+                if (id == "favorites" || id.starts_with("status:"))
                 {
                     return;
                 }
@@ -211,6 +219,16 @@ void LibraryWindow::UpdateCollections()
             row->setFlags(row->flags() & ~Qt::ItemIsDragEnabled);
         }
         if (entry.id == collection_)
+        {
+            folders_->setCurrentItem(row);
+        }
+    }
+    for (const auto* code : {"playing", "wishlist", "completed", "paused"})
+    {
+        auto* row = new QListWidgetItem(StatusFor(code).name, folders_);
+        row->setData(Qt::UserRole, "status:" + QString(code));
+        row->setFlags(row->flags() & ~Qt::ItemIsDragEnabled);
+        if (!manual && filter_->currentData() == code)
         {
             folders_->setCurrentItem(row);
         }

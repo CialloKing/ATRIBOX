@@ -30,6 +30,7 @@ foreach(site IN ITEMS NEXTMOE HIKARINAGI)
     endif()
     list(APPEND oauth_definitions ATRIBOX_${site}_CLIENT_ID="${client_id}")
 endforeach()
+set_property(SOURCE preferences.cpp APPEND PROPERTY COMPILE_DEFINITIONS ATRIBOX_VERSION="${PROJECT_VERSION}")
 set_property(SOURCE oauth.cpp APPEND PROPERTY COMPILE_DEFINITIONS ${oauth_definitions})
 qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
