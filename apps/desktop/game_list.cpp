@@ -54,7 +54,9 @@ enum DataRole
     EditionName,
     PlayTime,
     Favorite,
-    SyncState
+    SyncState,
+    MoreInfo,
+    Recent
 };
 
 QRect ItemContents(const QRect& cell)
@@ -141,8 +143,10 @@ class GameDelegate : public QStyledItemDelegate
         const auto inner = ItemContents(option.rect);
         const bool compact = list_->Compact();
         const auto sync = index.data(SyncState).toString();
-        const int extra = sync.isEmpty() || compact ? 0 : 18;
-        const auto art = grid ? inner.adjusted(0, 0, 0, -48 - extra) : ListCover(inner);
+        const bool minimal = grid && list_->CaptionHeight() == 26;
+        const bool detailed = grid && list_->CaptionHeight() > 48;
+        const int extra = sync.isEmpty() || compact || minimal ? 0 : 18;
+        const auto art = grid ? inner.adjusted(0, 0, 0, -list_->CaptionHeight() - extra) : ListCover(inner);
         if (!compact)
         {
             const auto pixels = art.size() * painter->device()->devicePixelRatioF();
@@ -150,7 +154,7 @@ class GameDelegate : public QStyledItemDelegate
             PaintCover(*painter, art, Cover(directory_, index.data(GameId).toString(), small),
                        list_->ArtworkOpacity(index.row()));
         }
-        if (grid && index.data(Favorite).toBool())
+        if (grid && !minimal && index.data(Favorite).toBool())
         {
             const QRect badge(art.right() - 32, art.top() + 6, 26, 26);
             painter->setBrush(option.palette.color(QPalette::Accent));
@@ -169,7 +173,7 @@ class GameDelegate : public QStyledItemDelegate
         painter->setPen(option.palette.text().color());
         painter->drawText(QRect(x, y, width, 22), Qt::AlignVCenter,
                           painter->fontMetrics().elidedText(index.data().toString(), Qt::ElideRight, width));
-        if (compact)
+        if (compact || minimal)
         {
             painter->restore();
             return;
@@ -177,10 +181,22 @@ class GameDelegate : public QStyledItemDelegate
         font.setBold(false);
         font.setPixelSize(12);
         painter->setFont(font);
+        if (detailed)
+        {
+            painter->setPen(option.palette.text().color());
+            int line = y + 43;
+            for (const auto role : {MoreInfo, Recent})
+            {
+                painter->drawText(
+                    QRect(x, line, width, 18), Qt::AlignVCenter,
+                    painter->fontMetrics().elidedText(index.data(role).toString(), Qt::ElideRight, width));
+                line += 18;
+            }
+        }
         if (!sync.isEmpty())
         {
             painter->setPen(option.palette.text().color());
-            painter->drawText(QRect(x, y + 43, width, 18), Qt::AlignVCenter,
+            painter->drawText(QRect(x, y + (detailed ? 79 : 43), width, 18), Qt::AlignVCenter,
                               painter->fontMetrics().elidedText(sync, Qt::ElideRight, width));
         }
         const auto time = history::Duration(index.data(PlayTime).toLongLong());
@@ -399,6 +415,7 @@ qreal GameList::ArtworkOpacity(int row)
 void GameList::SetLayout(const QString& view)
 {
     view_ = view;
+    density_ = settings_.value("cards/density", 1).toInt();
     const bool enabled = view == "covers";
     const auto value = settings_.value(view + "/extent", enabled ? 166 : 80).toInt();
     extent_ = enabled ? std::clamp(value, 128, 292) : std::clamp(value, 76, 144);
@@ -419,6 +436,18 @@ void GameList::resizeEvent(QResizeEvent* event)
     ResizeCells();
 }
 
+bool GameList::OpenOnClick() const
+{
+    return !pressedMultiple_ && viewMode() == IconMode &&
+           QApplication::keyboardModifiers() == Qt::NoModifier &&
+           settings_.value("cards/singleClick", true).toBool();
+}
+
+int GameList::CaptionHeight() const
+{
+    return density_ == 0 ? 26 : density_ == 2 ? 84 : 48;
+}
+
 void GameList::ResizeCells()
 {
     if (quick_)
@@ -436,10 +465,11 @@ void GameList::ResizeCells()
                                : style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, bar);
         const int width = std::max(1, area.width() - gutter - 1);
         // 窄窗口只剩一列时，不能为填满横向空白把标题挤到可视区以外。
-        const int visible = std::max(128, 24 + (area.height() - 72) * 3 / 4);
+        const int padding = 24 + CaptionHeight();
+        const int visible = std::max(128, 24 + (area.height() - padding) * 3 / 4);
         const int columns = std::max(1, width / extent_);
         const int cell = std::min(visible, width / columns);
-        setGridSize(QSize(cell, (cell - 24) * 4 / 3 + 72));
+        setGridSize(QSize(cell, (cell - 24) * 4 / 3 + padding));
     }
     else
     {
@@ -484,9 +514,9 @@ bool GameList::viewportEvent(QEvent* event)
                 star_->setIcon(Symbol(*this, saved ? Glyph::Saved : Glyph::Star));
                 star_->setProperty("saved", saved);
             }
-            const int extra = hovered_.data(SyncState).isValid() ? 18 : 0;
+            const int extra = density_ != 0 && hovered_.data(SyncState).isValid() ? 18 : 0;
             quick_->move(inner.x() + (inner.width() - quick_->width()) / 2,
-                         inner.bottom() - 54 - extra - quick_->height());
+                         inner.bottom() - CaptionHeight() - 6 - extra - quick_->height());
             quick_->show();
         }
         else
@@ -566,6 +596,18 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
         // 先填好各字段再加入模型，避免每次 setData 都通知视图重排。
         auto* item = new QListWidgetItem(
             QString::fromStdString(game.display_title.empty() ? game.title : game.display_title));
+        if (density_ == 2)
+        {
+            const auto rating =
+                game.rating.empty() ? QString() : QString::fromStdString(game.rating) + "  ·  ";
+            const auto maker = game.developer.empty()
+                                   ? QString(Ui("开发商未知", "Unknown developer", "ブランド不明"))
+                                   : QString::fromStdString(game.developer).simplified();
+            item->setData(MoreInfo, rating + maker);
+            item->setData(Recent, game.last_played.empty()
+                                      ? QString(Ui("暂无记录", "No sessions", "プレイ履歴なし"))
+                                      : history::Time(game.last_played));
+        }
         item->setData(PlayTime, static_cast<qlonglong>(game.play_seconds));
         if (saved.contains(game.id))
         {
@@ -640,7 +682,8 @@ bool GameList::CanActivate() const
 
 void GameList::mousePressEvent(QMouseEvent* event)
 {
-    pressedMultiple_ = selectedItems().size() > 1;
+    pressedMultiple_ = selectedItems().size() > 1 || event->modifiers() != Qt::NoModifier ||
+                       event->button() != Qt::LeftButton;
     const auto index = indexAt(event->position().toPoint());
     if (event->button() == Qt::LeftButton && index.isValid() &&
         event->modifiers().testFlag(Qt::ShiftModifier))

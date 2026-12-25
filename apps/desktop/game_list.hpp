@@ -43,6 +43,8 @@ class GameList : public OrderedList
     GameList(const QString& directory, QSettings& settings);
     void SetLayout(const QString& view);
     bool Compact() const;
+    int CaptionHeight() const;
+    bool OpenOnClick() const;
     qreal ArtworkOpacity(int row);
     void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false,
                   const std::vector<std::string>& favorites = {});
@@ -72,4 +74,5 @@ class GameList : public OrderedList
     QSettings& settings_;
     QString view_;
     int extent_ = 166;
+    int density_ = 1;
 };

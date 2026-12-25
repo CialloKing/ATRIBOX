@@ -120,6 +120,11 @@ QPixmap Landscape(const QString& id)
 }
 } // namespace
 
+bool BlurCover(const QSettings& settings, const QString& id)
+{
+    return settings.value("blurAll", false).toBool() || settings.value("blur/" + id, false).toBool();
+}
+
 QPixmap Cover(const QString& directory, const QString& id, bool thumbnail)
 {
     const auto path = CoverPath(directory, id);
@@ -139,7 +144,13 @@ QPixmap Cover(const QString& directory, const QString& id, bool thumbnail)
         if (!source.isNull())
         {
             QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
-            image = QPixmap::fromImage(CropCover(source, settings.value("crop/" + id).toMap()));
+            auto cropped = CropCover(source, settings.value("crop/" + id).toMap());
+            if (BlurCover(settings, id))
+            {
+                cropped = cropped.scaled(7, 9, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+                              .scaled(cropped.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            }
+            image = QPixmap::fromImage(cropped);
         }
         if (image.isNull())
         {

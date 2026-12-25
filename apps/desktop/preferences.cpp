@@ -155,7 +155,7 @@ QWidget* LibraryWindow::Preferences()
 #ifdef Q_OS_WIN
         QCheckBox login;
 #endif
-        QComboBox closeAction;
+        QComboBox closeAction, density;
         CustomTheme custom;
     };
     auto& dialog = *new Controls;
@@ -268,6 +268,15 @@ QWidget* LibraryWindow::Preferences()
         dialog.preferences.append(check);
         return check;
     };
+    dialog.density.addItems(
+        {Ui("极简", "Minimal", "シンプル"), Ui("标准", "Standard", "標準"), Ui("详细", "Detailed", "詳細")});
+    dialog.density.setCurrentIndex(qBound(0, settings_.value("cards/density", 1).toInt(), 2));
+    appearance->addRow(Ui("封面墙信息", "Card details", "表紙の情報量"), &dialog.density);
+    option(appearance, "cards/singleClick",
+           Ui("单击封面打开作品主页", "Open cards with a single click", "表紙のクリックで作品ページを開く"),
+           true);
+    option(appearance, "cards/pin", Ui("收藏置顶", "Pin favorites first", "お気に入りを先頭に表示"));
+    option(profile, "blurAll", Ui("模糊所有作品封面", "Blur all game covers", "すべての表紙をぼかす"));
     auto* effects =
         option(appearance, "animation", Ui("图片过渡", "Image transitions", "画像の切り替え効果"), true);
     auto* performance =
@@ -404,6 +413,8 @@ QWidget* LibraryWindow::Preferences()
                                      "同期終了後に保存してください"));
                     return;
                 }
+                settings_.setValue("cards/density", dialog.density.currentIndex());
+                QPixmapCache::clear();
                 settings_.setValue("language", dialog.language.currentIndex());
                 settings_.setValue("metadataLanguage", dialog.metadataLanguage.currentData());
                 settings_.setValue("theme", dialog.theme.currentIndex());

@@ -542,6 +542,14 @@ QWidget* LibraryWindow::Browser()
                 Refresh();
             });
     connect(games, &QListWidget::itemSelectionChanged, this, &LibraryWindow::ShowDetails);
+    connect(games, &QListWidget::itemClicked, this,
+            [this]
+            {
+                if (items_->OpenOnClick() && items_->CanActivate())
+                {
+                    OpenGamePage();
+                }
+            });
     connect(games, &QListWidget::itemDoubleClicked, this,
             [this]
             {
@@ -729,6 +737,24 @@ QScrollArea* LibraryWindow::Details()
     gallery->setObjectName("screenshot.list");
     menu->addSeparator();
     auto* info = menu->addMenu(Ui("资料与封面", "Metadata and cover", "作品情報と表紙"));
+    auto* blur = info->addAction(Ui("模糊此作品封面", "Blur this cover", "この表紙をぼかす"));
+    blur->setCheckable(true);
+    connect(info, &QMenu::aboutToShow, this,
+            [this, blur]
+            {
+                blur->setChecked(Current() && settings_.value("blur/" + Text(Current()->id), false).toBool());
+            });
+    connect(blur, &QAction::triggered, this,
+            [this](bool checked)
+            {
+                if (const auto* game = Current())
+                {
+                    const auto id = Text(game->id);
+                    settings_.setValue("blur/" + id, checked);
+                    InvalidateCover(CoverPath(directory_, id));
+                    Refresh("", true);
+                }
+            });
     info->addAction(Ui("补全资料…", "Fill metadata…", "資料補完…"), this,
                     [this]
                     {
@@ -1044,6 +1070,7 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     direction_->setText(direction_->isChecked() ? Ui("降序", "Desc", "降順") : Ui("升序", "Asc", "昇順"));
     LibraryView view;
     view.include_activity = true;
+    view.include_details = settings_.value("cards/density", 1).toInt() == 2;
     view.developer = developer_;
     view.filter = criteria_;
     view.sort = (direction_->isChecked() ? "-" : "") + sort_->currentData().toString().toStdString();
@@ -1074,6 +1101,17 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     if (const auto* folder = SelectedCollection())
     {
         games = folder->Select(std::move(games), !search_->text().isEmpty());
+    }
+    else if (!collections_.empty() && settings_.value("cards/pin", false).toBool())
+    {
+        // 手工分类有独立顺序。置顶只对普通结果做稳定分组。
+        const auto& favorites = collections_.front().games;
+        const std::set<std::string_view> saved(favorites.begin(), favorites.end());
+        std::stable_partition(games.begin(), games.end(),
+                              [&](const Game& game)
+                              {
+                                  return saved.contains(game.id);
+                              });
     }
     const std::vector<std::string> emptyFavorites;
     items_->SetGames(std::move(games), id, preserveSelection,
@@ -1263,7 +1301,7 @@ void LibraryWindow::ShowDetails()
     {
         for (const auto& shot : result->at("items"))
         {
-            if (shot.value("background", false))
+            if (shot.value("background", false) && !BlurCover(settings_, Text(game->id)))
             {
                 try
                 {

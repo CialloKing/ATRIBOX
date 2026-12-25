@@ -12,6 +12,8 @@ struct Game;
 
 inline constexpr QSize ThumbnailSize(300, 400);
 
+class QSettings;
+bool BlurCover(const QSettings& settings, const QString& id);
 QIcon BrandIcon();
 qreal CoverOpacity(const atri::Game& game);
 QPixmap ScaledCover(const QString& directory, const atri::Game& game, const QSize& bounds);
