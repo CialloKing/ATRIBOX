@@ -5,6 +5,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "cover_preview.hpp"
+#include "game_list.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
 #include "program.hpp"
@@ -44,6 +45,11 @@ class ImportDialog : public QDialog
     ImportDialog(QWidget* parent, const Library& library, QSettings& settings, const ImportSources& sources);
     void Select(const QString& path, const QString& program = {});
     ImportResult outcome;
+    void Manual()
+    {
+        ShowProgram(Candidate());
+        title_.setFocus();
+    }
 
   private:
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -84,7 +90,9 @@ class ImportDialog : public QDialog
     QImage image_;
     // 子控件成员须先于所属容器析构，避免 Qt 重复释放。
     QWidget lookup_, results_, details_, fields_;
-    QPushButton selectSites_;
+    QPushButton selectSites_, advanced_;
+    QComboBox state_;
+    QCheckBox saveRules_;
     QCheckBox reviewed_;
     QLabel heading_, hint_, status_, warning_;
     CoverPreview art_;
@@ -174,11 +182,19 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     query_.setInsertPolicy(QComboBox::NoInsert);
     query_.setCompleter(nullptr);
     query_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    query_.lineEdit()->setPlaceholderText(Ui("检索词", "Search term", "検索語"));
+    query_.lineEdit()->setPlaceholderText(Ui("标题或 #条目ID", "Title or #ID", "タイトル・#ID"));
+    query_.setToolTip(Ui("选择单一来源后输入 #123 或 #v123 可按条目 ID 查询",
+                         "Choose one provider and enter #123 or #v123 for a direct lookup",
+                         "取得元を選んで #123 または #v123 で検索"));
     search_.setText(Ui("搜索", "Search", "検索"));
     lookup->addWidget(&query_, 2);
     lookup->addWidget(&search_);
+    advanced_.setObjectName("advancedImport");
+    advanced_.setText(Ui("更换匹配与高级选项", "Change match and options", "候補変更と詳細設定"));
+    advanced_.setCheckable(true);
+    page->addWidget(&advanced_, 0, Qt::AlignLeft);
     page->addWidget(&lookup_);
+    lookup_.hide();
     progress_.setTextFormat(Qt::PlainText);
     progress_.setWordWrap(true);
     progress_.setObjectName("importProgress");
@@ -217,7 +233,27 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     fields->setContentsMargins(0, 0, 0, 0);
     fields->addWidget(new QLabel(Ui("作品标题", "Game title", "タイトル")));
     fields->addWidget(&title_, 3);
-    fields->addWidget(new QLabel(Ui("版本", "Edition", "バージョン")));
+    auto* version = new QLabel(Ui("版本", "Edition", "バージョン"));
+    fields->addWidget(version);
+    AddStatuses(state_);
+    state_.setAccessibleName(Ui("游玩状态", "Play status", "プレイ状態"));
+    saveRules_.setText(Ui("添加后设置存档路径", "Set save paths after adding", "追加後に保存先を設定"));
+    auto* extra = new QHBoxLayout;
+    extra->addWidget(&state_);
+    extra->addWidget(&saveRules_);
+    extra->addStretch();
+    page->addLayout(extra);
+    auto visibility = [this, version](bool open)
+    {
+        lookup_.setVisible(open && (!manual_.isHidden() || !program_.isEmpty()));
+        edition_.setVisible(open);
+        version->setVisible(open);
+        state_.setVisible(open);
+        saveRules_.setVisible(open && !program_.isEmpty());
+        ShowProgress();
+    };
+    connect(&advanced_, &QPushButton::toggled, this, visibility);
+    visibility(false);
     fields->addWidget(&edition_, 1);
     page->addWidget(&fields_);
     fields_.hide();
@@ -375,7 +411,7 @@ void ImportDialog::Select(const QString& path, const QString& program)
     const bool scanning = folder && program.isEmpty();
     autoSearch_ = false;
     program_.clear();
-    lookup_.show();
+    lookup_.setVisible(advanced_.isChecked());
     choose_.show();
     folder_.show();
     heading_.setText(scanning ? Ui("查找启动程序", "Finding programs", "プログラムを検索")
@@ -498,7 +534,8 @@ void ImportDialog::ShowProgram(const Candidate& item)
     choose_.setVisible(!manual);
     folder_.setVisible(!manual);
     programs_.setVisible(!manual && programs_.count() > 1);
-    lookup_.setVisible(!manual);
+    lookup_.setVisible(!manual && advanced_.isChecked());
+    saveRules_.setVisible(!manual && advanced_.isChecked());
     if (!manual)
     {
         choose_.setText(Ui("更换程序…", "Change program…", "プログラムを変更…"));
@@ -700,6 +737,22 @@ void ImportDialog::Search()
                        "検索中… ローカルのみ追加もできます。"));
     search_.setEnabled(false);
     const auto term = query_.currentText().trimmed().toStdString();
+    if (!Mixed() && query_.lineEdit()->isModified() && term.starts_with("#"))
+    {
+        const auto source = source_.currentData().toString().toStdString();
+        const auto id = ParseExternalId(source, term.substr(1));
+        search_.setEnabled(true);
+        if (!ValidExternalId(source, id))
+        {
+            status_.setText(
+                Ui("请核对来源与条目 ID", "Check the provider and ID", "取得元と ID を確認してください"));
+            return;
+        }
+        hits_.emplace_back(source, id);
+        matches_.addItem(SourceName(source) + " · " + Text(id));
+        ShowResults();
+        return;
+    }
     const auto sites = Mixed() ? SelectedSites() : QStringList(source_.currentData().toString());
     // 单核环境也允许各站独立完成，详情与图片继续用默认线程池。
     static QThreadPool searches;
@@ -972,25 +1025,44 @@ void ImportDialog::Save(bool link)
     }
     outcome.id = std::get<Game>(result).id;
     outcome.cover = cover;
+    outcome.saveRules = saveRules_.isChecked() && !program_.isEmpty();
+    if (state_.currentIndex() > 0)
+    {
+        GameChanges changes;
+        changes.status = state_.currentData().toString().toStdString();
+        changes.expected_revision = std::get<Game>(result).revision;
+        const auto updated = library_.Update(outcome.id, changes);
+        if (const auto* error = std::get_if<Error>(&updated))
+        {
+            QMessageBox::warning(
+                this, brandName,
+                Ui("已添加，状态未保存。", "Game added without status. ", "追加済み、状態は未保存です。") +
+                    ErrorText(*error));
+        }
+    }
     accept();
 }
 } // namespace
 
 ImportResult ImportGame(QWidget* parent, const Library& library, QSettings& settings, const QString& path,
-                        const ImportSources& sources)
+                        const ImportSources& sources, bool manual)
 {
     ImportDialog dialog(parent, library, settings, sources);
-    if (!path.isEmpty())
+    if (manual)
+    {
+        dialog.Manual();
+    }
+    else if (!path.isEmpty())
     {
         dialog.Select(path);
     }
     return dialog.exec() == QDialog::Accepted ? dialog.outcome : ImportResult();
 }
 
-void LibraryWindow::AddGame(const QString& path)
+void LibraryWindow::AddGame(const QString& path, bool manual)
 {
     const auto result =
-        ImportGame(this, library_, settings_, path, ImportSources(PreferredLanguage(settings_)));
+        ImportGame(this, library_, settings_, path, ImportSources(PreferredLanguage(settings_)), manual);
     if (!result.existingId.empty())
     {
         OpenGame(result.existingId);
@@ -1013,5 +1085,9 @@ void LibraryWindow::AddGame(const QString& path)
                         "作品は追加されましたが、表紙を保存できません。フォルダーを確認してください。")));
     }
     OpenGame(result.id);
+    if (result.saveRules && Current() && Current()->id == result.id)
+    {
+        ShowSaves("", SaveAction::Rules);
+    }
     Notify(*this, Ui("已添加作品", "Game added", "作品を追加しました"));
 }

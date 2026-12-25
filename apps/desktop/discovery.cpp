@@ -133,7 +133,7 @@ void LibraryWindow::dropEvent(QDropEvent* event)
     }
 }
 
-void LibraryWindow::Scan(const QString& root)
+void LibraryWindow::Scan(const QString& root, bool steamMode)
 {
     auto games = library_.List();
     if (const auto* error = std::get_if<Error>(&games))
@@ -846,6 +846,7 @@ void LibraryWindow::Scan(const QString& root)
                                    .arg(failed));
             });
     updateAction();
+    steam.setChecked(steamMode);
     dialog.EnablePathDrops();
     dialog.exec();
     if (!selected.empty())

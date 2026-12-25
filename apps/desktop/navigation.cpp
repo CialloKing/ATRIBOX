@@ -3,9 +3,11 @@
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
 #include "game_list.hpp"
+#include "program.hpp"
 #include "subject.hpp"
 #include "sync.hpp"
 #include "ui.hpp"
+#include <QFileDialog>
 
 #include <QButtonGroup>
 #include <QComboBox>
@@ -179,6 +181,27 @@ QWidget* LibraryWindow::Header()
     add->setDefaultAction(game);
     add->setToolTip(Ui("添加作品，展开菜单可扫描游戏库", "Add a game or open the menu to scan",
                        "作品を追加、メニューからスキャン"));
+    create->removeAction(game);
+    content_->addAction(game);
+    create->addAction(Ui("选择游戏程序…", "Choose program…", "プログラムを選択…"), this,
+                      [this]
+                      {
+                          const auto path = QFileDialog::getOpenFileName(
+                              this, brandName, {}, ScanFilter(), nullptr, QFileDialog::DontResolveSymlinks);
+                          if (!path.isEmpty())
+                          {
+                              AddGame(path);
+                          }
+                      });
+    create->addAction(Ui("选择游戏文件夹…", "Choose folder…", "フォルダーを選択…"), this,
+                      [this]
+                      {
+                          const auto path = QFileDialog::getExistingDirectory(this, brandName);
+                          if (!path.isEmpty())
+                          {
+                              AddGame(path);
+                          }
+                      });
     create
         ->addAction(Ui("扫描游戏库…", "Scan library…", "ライブラリをスキャン…"), this,
                     [this]
@@ -186,6 +209,16 @@ QWidget* LibraryWindow::Header()
                         Scan(QString());
                     })
         ->setObjectName("library.scan");
+    create->addAction(Ui("导入 Steam…", "Import Steam…", "Steam から追加…"), this,
+                      [this]
+                      {
+                          Scan({}, true);
+                      });
+    create->addAction(Ui("手动建档…", "Add manually…", "手動で追加…"), this,
+                      [this]
+                      {
+                          AddGame({}, true);
+                      });
     row->addWidget(add);
     auto* more = new QPushButton(Ui("更多", "More", "その他"));
     auto* options = new QMenu(more);

@@ -36,7 +36,7 @@ class LibraryWindow : public QWidget
 {
   public:
     explicit LibraryWindow(const std::filesystem::path& directory);
-    void Scan(const QString& root);
+    void Scan(const QString& root, bool steamMode = false);
 
 #ifdef Q_OS_WIN
     ~LibraryWindow() override;
@@ -209,7 +209,7 @@ class LibraryWindow : public QWidget
 #ifdef _WIN32
     void UninstallProgram();
 #endif
-    void AddGame(const QString& path = QString());
+    void AddGame(const QString& path = QString(), bool manual = false);
     void EditGame(Action action, const QString& initialPath = {});
     void RemoveGame();
     void ClearFilters();
