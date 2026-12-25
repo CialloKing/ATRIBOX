@@ -17,7 +17,6 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QScreen>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -488,7 +487,7 @@ void PreviewSync(QDialog& dialog, QLabel& status, const Sync& service, SyncReque
 
 namespace
 {
-// 对话框和主窗口页面共用同一个控制器。面板先于子控件构造，异步回调只持有本页状态。
+// 各入口复用主窗口里的同一个面板，异步回调只持有本页状态。
 class SyncPanel final : public TaskDialog
 {
     const std::filesystem::path file;
@@ -524,7 +523,6 @@ class SyncPanel final : public TaskDialog
     QPushButton toggle;
     QPushButton review;
     QPushButton run;
-    QPushButton close;
     Json targets, rows;
     QString activeTarget;
     bool ready = false;
@@ -896,16 +894,12 @@ class SyncPanel final : public TaskDialog
             ApplySelection();
         }
     }
-    SyncPanel(QWidget& parent, const std::filesystem::path& database, bool embedded)
+    SyncPanel(QWidget& parent, const std::filesystem::path& database)
         : TaskDialog(&parent), file(database), service(database)
     {
-        if (embedded)
-        {
-            setWindowFlags(Qt::Widget);
-        }
+        setWindowFlags(Qt::Widget);
         setObjectName("syncCenter");
         setWindowTitle(Ui("同步中心", "Sync center", "同期センター"));
-        resize(790, 300);
         setLayout(&layout);
         layout.setContentsMargins(20, 18, 20, 18);
         layout.setSpacing(12);
@@ -1049,7 +1043,6 @@ class SyncPanel final : public TaskDialog
         toggle.setText(Ui("作品与版本明细", "Games and editions", "作品と版の詳細"));
         review.setText(Ui("预览同步", "Preview sync", "同期を確認"));
         run.setText(Ui("立即同步", "Sync now", "今すぐ同期"));
-        close.setText(Ui("关闭", "Close", "閉じる"));
         toggle.setObjectName("syncDetails");
         toggle.setCheckable(true);
         review.setObjectName("previewSync");
@@ -1065,13 +1058,8 @@ class SyncPanel final : public TaskDialog
         bottom.addStretch();
         bottom.addWidget(&review);
         bottom.addWidget(&run);
-        bottom.addWidget(&close);
         layout.addLayout(&bottom);
-        if (embedded)
-        {
-            layout.addStretch(1);
-            close.hide();
-        }
+        layout.addStretch(1);
         connect(&logs, &QPushButton::toggled, this,
                 [this](bool show)
                 {
@@ -1109,26 +1097,19 @@ class SyncPanel final : public TaskDialog
 
         // 只在展开时为每个版本建立表格项。快速同步仍用原始状态核对绑定。
 
-        QObject::connect(
-            &toggle, &QPushButton::toggled, this,
-            [this](bool show)
-            {
-                if (show)
-                {
-                    populate();
-                    filter();
-                }
-                panel.setVisible(show);
-                toggle.setText(show ? Ui("收起明细", "Hide details", "詳細を閉じる")
-                                    : Ui("作品与版本明细", "Games and editions", "作品と版の詳細"));
-                if (!isWindow())
-                {
-                    return;
-                }
-                layout.activate();
-                const QSize preferred(show ? qMax(width(), 970) : width(), show ? 640 : sizeHint().height());
-                resize(preferred.boundedTo(screen()->availableGeometry().size() - QSize(32, 64)));
-            });
+        QObject::connect(&toggle, &QPushButton::toggled, this,
+                         [this](bool show)
+                         {
+                             if (show)
+                             {
+                                 populate();
+                                 filter();
+                             }
+                             panel.setVisible(show);
+                             toggle.setText(
+                                 show ? Ui("收起明细", "Hide details", "詳細を閉じる")
+                                      : Ui("作品与版本明细", "Games and editions", "作品と版の詳細"));
+                         });
         for (auto* option : {&time, &saves})
         {
             connect(
@@ -1149,7 +1130,6 @@ class SyncPanel final : public TaskDialog
                          {
                              UpdateControls();
                          });
-        QObject::connect(&close, &QPushButton::clicked, this, &QDialog::accept);
         QObject::connect(&check, &QPushButton::clicked, this,
                          [this]
                          {
@@ -1301,6 +1281,12 @@ class SyncPanel final : public TaskDialog
                             status.setText(ErrorText(*error));
                             return;
                         }
+                        if (!isVisible())
+                        {
+                            status.setText(Ui("请重新核对作品身份。", "Check the game identity again.",
+                                              "作品を再度照合してください。"));
+                            return;
+                        }
                         const auto& plan = std::get<Json>(result);
                         QStringList choices, ids;
                         if (plan.contains("remote_title") && plan.at("identity_match") != "new")
@@ -1341,12 +1327,6 @@ class SyncPanel final : public TaskDialog
                     });
             });
         reload({});
-
-        if (!embedded)
-        {
-            resize(QSize(width(), sizeHint().height())
-                       .boundedTo(parent.screen()->availableGeometry().size() - QSize(32, 64)));
-        }
     }
 };
 } // namespace
@@ -1357,10 +1337,5 @@ void SelectSyncGames(QWidget& page, const std::vector<std::string>& games)
 
 QWidget* CreateSyncPage(QWidget& parent, const std::filesystem::path& file)
 {
-    return new SyncPanel(parent, file, true);
-}
-void SyncCenter(QWidget& parent, const std::filesystem::path& file)
-{
-    SyncPanel dialog(parent, file, false);
-    dialog.exec();
+    return new SyncPanel(parent, file);
 }

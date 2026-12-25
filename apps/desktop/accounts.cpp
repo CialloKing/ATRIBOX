@@ -3,7 +3,6 @@
 #include "application/bangumi.hpp"
 #include "async.hpp"
 #include "oauth.hpp"
-#include "sync.hpp"
 #include "ui.hpp"
 
 #include <QDesktopServices>
@@ -549,7 +548,8 @@ class AccountPanel final : public QFrame
 };
 } // namespace
 
-QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function<void()>& refresh)
+QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function<void()>& refresh,
+                          const std::function<void()>& openSync)
 {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
@@ -582,11 +582,6 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
                    "はシステムの認証を使用します。WebDAV、S3、SFTP は同期先ごとに資格情報名を指定します。")));
     layout->addWidget(sync);
     layout->addStretch();
-    QObject::connect(manage, &QPushButton::clicked, page,
-                     [page, file, refresh]
-                     {
-                         SyncCenter(*page, file);
-                         refresh();
-                     });
+    QObject::connect(manage, &QPushButton::clicked, page, openSync);
     return page;
 }

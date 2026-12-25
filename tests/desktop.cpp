@@ -174,16 +174,16 @@ bool CheckAccounts(QWidget& dialog)
             return false;
         }
     }
-    bool center = false;
-    QTimer::singleShot(0, tabs,
-                       [&]
-                       {
-                           auto* target = QApplication::activeModalWidget();
-                           center = target->objectName() == "syncCenter";
-                           target->close();
-                       });
+    auto* window = dialog.window();
     tabs->findChild<QPushButton*>("manageTargets")->click();
-    return center && tabs->findChild<QPushButton*>("bangumiCollection");
+    auto* center = window->findChild<QWidget*>("syncCenter");
+    if (!center || !center->isVisible() || QApplication::activeModalWidget())
+    {
+        return false;
+    }
+    window->findChild<QPushButton*>("navigateBack")->click();
+    return dialog.isVisible() && tabs->currentIndex() == 1 &&
+           tabs->findChild<QPushButton*>("bangumiCollection");
 }
 
 bool InTrayOrMinimized(const LibraryWindow& window)
@@ -511,7 +511,8 @@ bool CheckInstallations(const QString& directory, const QString& cli)
     // 两个入口用同一安装实例预览时间。即使没有配置存档，也应得到相同计划且取消不建立关联。
     const auto preview = [&](bool center, bool all = false)
     {
-        QWidget parent;
+        QDialog parent;
+        auto* page = center ? CreateSyncPage(parent, library.File()) : nullptr;
         QString summary;
         QTimer watch;
         QObject::connect(&watch, &QTimer::timeout, &parent,
@@ -528,7 +529,7 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                                  }
                                  prompt->reject();
                              }
-                             else if (active && active->isEnabled())
+                             else if (active && active->isEnabled() && (!page || page->isEnabled()))
                              {
                                  active->close();
                              }
@@ -560,7 +561,7 @@ bool CheckInstallations(const QString& directory, const QString& cli)
                            });
         if (center)
         {
-            SyncCenter(parent, library.File());
+            parent.exec();
         }
         else
         {

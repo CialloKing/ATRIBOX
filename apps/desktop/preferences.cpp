@@ -222,11 +222,17 @@ QWidget* LibraryWindow::Preferences()
         return form;
     };
     auto* form = options(Ui("常规", "General", "一般"));
-    addPage(ExternalAccounts(library_.File(),
-                             [this]
-                             {
-                                 Refresh();
-                             }),
+    const auto openSync = [this]
+    {
+        OpenSync();
+    };
+    addPage(ExternalAccounts(
+                library_.File(),
+                [this]
+                {
+                    Refresh();
+                },
+                openSync),
             Ui("外部账号", "External accounts", "外部アカウント"));
     auto* appearance = options(Ui("外观与标题", "Appearance", "外観とタイトル"));
     auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プライバシー"));
@@ -269,11 +275,7 @@ QWidget* LibraryWindow::Preferences()
          {
              FillMetadata(false);
          });
-    link(sync, Ui("同步中心与同步范围", "Sync center and scope", "同期センターと範囲"),
-         [this]
-         {
-             OpenSync();
-         });
+    link(sync, Ui("同步中心与同步范围", "Sync center and scope", "同期センターと範囲"), openSync);
     help(sync, Ui("代理沿用系统或 HTTPS_PROXY、ALL_PROXY 与 NO_PROXY 的设置。",
                   "Proxy settings follow the system or HTTPS_PROXY, ALL_PROXY and NO_PROXY.",
                   "プロキシはシステムまたは HTTPS_PROXY、ALL_PROXY、NO_PROXY の設定に従います。"));
