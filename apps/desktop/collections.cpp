@@ -58,7 +58,6 @@ QWidget* LibraryWindow::CollectionPanel()
     folders_->setObjectName("collections");
     folders_->setAccessibleName(Ui("分类", "Collections", "分類"));
     folders_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    folders_->setStyleSheet("QListWidget::item { padding: 9px 5px; border-radius: 6px; }");
     folders_->EnableOrder(
         [this](const std::string& id, const std::string& before)
         {
@@ -132,7 +131,6 @@ QWidget* LibraryWindow::CollectionPanel()
     developers_->setObjectName("developers");
     developers_->setAccessibleName(developerHeading_->text());
     developers_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    developers_->setStyleSheet(folders_->styleSheet());
     column->addWidget(developers_, 1);
     const auto selectDeveloper = [this](QListWidgetItem* item)
     {

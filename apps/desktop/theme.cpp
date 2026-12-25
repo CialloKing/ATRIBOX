@@ -21,6 +21,12 @@ const auto libraryStyle = R"qss(
     #header { background: @base; border-bottom: 1px solid @border; }
     #sidebar { background: @base; border-right: 1px solid @border; }
     #sidebar QListWidget { background: transparent; }
+    /* Qt 默认按文字区域画焦点框。整行预留边框，切换焦点时文字和行高保持不变。 */
+    #sidebar QListWidget:focus, #settingsCategories:focus { outline: none; }
+    #sidebar QListWidget::item, #settingsCategories::item {
+        padding: 8px 4px; border: 1px solid transparent; border-radius: 6px;
+    }
+    #sidebar QListWidget::item:focus, #settingsCategories::item:focus { border-color: @accent; }
     QPushButton[navigation="true"], #toggleCollections {
         text-align: left; border-color: transparent; background: transparent; min-height: 36px;
     }
@@ -46,7 +52,7 @@ const auto libraryStyle = R"qss(
     #detailTabs QListWidget::item { padding: 6px; }
     #launchOptions { padding: 0; background: @tint; }
     #settingsCategories { border-right: 1px solid @border; padding-right: 7px; }
-    #settingsCategories::item { padding: 9px; border-radius: 6px; }
+    #settingsCategories::item { padding: 8px; }
     #settingsCategories::item:hover, #settingsCategories::item:selected { color: @accent; background: @tint; }
     #settingsTabs::pane { border: none; }
     #settingsTabs QTabBar::tab { color: @muted; padding: 8px 16px; border-bottom: 2px solid @border; }
