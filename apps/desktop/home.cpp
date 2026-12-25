@@ -281,7 +281,7 @@ void LibraryWindow::ResumeGame(const std::string& id)
         if (programs_->count() > 1 || version < 0)
         {
             programs_->setCurrentIndex(-1);
-            programs_->showPopup();
+            launchOptions_->click();
             return;
         }
     }

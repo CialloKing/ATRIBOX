@@ -89,6 +89,26 @@ void FillCast(QListWidget& list, const Metadata& info, const std::string& source
 }
 } // namespace
 
+void LibraryWindow::CastSummary(QListWidget& list)
+{
+    const auto result = library_.GetMetadata(pageGame_);
+    if (const auto* info = std::get_if<Metadata>(&result))
+    {
+        for (const auto* field : {"characters", "cast"})
+        {
+            if (const auto value = info->fields.find(field); value != info->fields.end())
+            {
+                FillCast(list, *info, value->second.source);
+                return;
+            }
+        }
+    }
+    else
+    {
+        list.addItem(ErrorText(std::get<Error>(result)));
+    }
+}
+
 void LibraryWindow::ShowCast()
 {
     if (!Current())

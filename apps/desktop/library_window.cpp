@@ -807,7 +807,7 @@ void LibraryWindow::UpdateLaunch()
     primary_->setEnabled(id.empty() || launch_->isEnabled());
     primary_->setText(!id.empty() ? launch_->text()
                       : programs_->currentIndex() < 0
-                          ? Ui("选择安装实例…", "Choose installation…", "インストール先の選択…")
+                          ? Ui("选择启动版本…", "Choose edition…", "起動する版を選択…")
                           : Ui("关联程序…", "Link program…", "プログラムの登録…"));
 }
 
@@ -914,6 +914,7 @@ void LibraryWindow::LaunchConfirmed(const std::string& gameId, const LaunchReque
                 return;
             }
             const auto& launched = std::get<LaunchInfo>(result);
+            RememberProgram(launched.game_id, id);
             if (launched.monitoring)
             {
 #ifdef Q_OS_WIN

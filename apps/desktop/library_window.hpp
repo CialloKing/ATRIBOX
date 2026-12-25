@@ -19,6 +19,7 @@ class QBoxLayout;
 class QComboBox;
 class QScrollArea;
 class QSplitter;
+class QTabWidget;
 class QLabel;
 class QLineEdit;
 class QMenu;
@@ -69,6 +70,7 @@ class LibraryWindow : public QWidget
     };
     void Navigate(Page page, bool remember = true);
     void Back();
+    void UpdateHeader();
     void ForgetPage(Page page);
     QWidget* Preferences();
     QWidget* StatisticsPage();
@@ -146,6 +148,15 @@ class LibraryWindow : public QWidget
     QSplitter* panes_;
     QString view_;
     void ShowDetails();
+    void LoadDetailTab(int index);
+    void CastSummary(QListWidget& list);
+    void ResetDetailTabs();
+    void OpenSaveFolder();
+    void SaveTimeline(QWidget& page, const std::string& installation);
+    QTabWidget* detailTabs_;
+    QPushButton* launchOptions_;
+    QMenu* launchMenu_;
+    void PopulateLaunchMenu();
     void ShowMetadata(const QString& query, const QString& source, bool related);
     void ShowProgram();
     static constexpr int editionRole = Qt::UserRole + 1;
@@ -154,7 +165,15 @@ class LibraryWindow : public QWidget
     void EditMetadata();
     void ShowCast();
     void ShowSessions();
-    void ShowSaves(const std::string& initial = "");
+    enum class SaveAction
+    {
+        Browse,
+        Backup,
+        Restore,
+        Rules,
+        Sync
+    };
+    void ShowSaves(const std::string& initial = "", SaveAction action = SaveAction::Browse);
     void PreviewCover();
     void ShowCommands();
     QMenu* gameMenu_;

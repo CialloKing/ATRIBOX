@@ -10,16 +10,20 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 using namespace atri;
@@ -151,7 +155,7 @@ Json EditDetails(QWidget& parent, const Json& row)
 }
 } // namespace
 
-void LibraryWindow::ShowSaves(const std::string& initial)
+void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
 {
     const auto installation = programs_->currentData().toString().toStdString();
     if (!Current() || installation.empty())
@@ -594,7 +598,174 @@ void LibraryWindow::ShowSaves(const std::string& initial)
             });
     if (reload(initial))
     {
+        // 从时间线直达原操作，恢复仍须重新选中同一快照，并核对差异计划。
+        if (shortcut == SaveAction::Restore && restore.isEnabled() && selected() == initial)
+        {
+            QTimer::singleShot(0, &restore, &QPushButton::click);
+        }
+        else if (shortcut == SaveAction::Backup)
+        {
+            QTimer::singleShot(0, &backup, &QPushButton::click);
+        }
+        else if (shortcut == SaveAction::Rules)
+        {
+            QTimer::singleShot(0, &rules, &QPushButton::click);
+        }
+        else if (shortcut == SaveAction::Sync)
+        {
+            QTimer::singleShot(0, &syncButton, &QPushButton::click);
+        }
         dialog.exec();
     }
     Refresh(game.id);
+}
+
+void LibraryWindow::OpenSaveFolder()
+{
+    const auto installation = programs_->currentData().toString().toStdString();
+    if (!Current() || installation.empty())
+    {
+        return;
+    }
+    const auto result = Saves(library_.File()).Rules(installation);
+    if (const auto* error = std::get_if<Error>(&result))
+    {
+        Report(*error);
+        return;
+    }
+    QStringList paths;
+    for (const auto& root : std::get<Json>(result).at("resolved"))
+    {
+        if (root.at("kind") == "registry")
+        {
+            continue;
+        }
+        const QFileInfo location(Text(root, "location"));
+        const auto path = root.at("kind") == "file" ? location.absolutePath() : location.absoluteFilePath();
+        if (location.isAbsolute() && QFileInfo(path).isDir() && !paths.contains(path))
+        {
+            paths << path;
+        }
+    }
+    if (paths.isEmpty())
+    {
+        Notify(*this, Ui("没有可打开的存档目录，请检查存档规则", "No save folder found. Check save rules.",
+                         "保存ルールを確認してください"));
+        return;
+    }
+    const auto path = paths.size() == 1
+                          ? paths.front()
+                          : QInputDialog::getItem(this, brandName, Ui("存档目录", "Save folder", "保存先"),
+                                                  paths, 0, false);
+    if (!path.isEmpty() && !QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+    {
+        Notify(*this, Ui("无法打开存档目录", "Cannot open save folder", "保存先を開けません"));
+    }
+}
+
+void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
+{
+    auto* column = new QVBoxLayout(&page);
+    if (installation.empty())
+    {
+        column->addWidget(
+            new QLabel(Ui("先选择本机安装实例或关联程序。", "Choose an installation or link a program.",
+                          "インストール先を選択してください。")));
+        auto* choose = new QPushButton(Ui("选择版本", "Choose edition", "版を選択"));
+        connect(choose, &QPushButton::clicked, launchOptions_, &QPushButton::click);
+        column->addWidget(choose, 0, Qt::AlignLeft);
+        column->addStretch();
+        return;
+    }
+    auto* toolbar = new QWidget;
+    auto* tools = new QGridLayout(toolbar);
+    tools->setContentsMargins(0, 0, 0, 0);
+    column->addWidget(toolbar);
+    auto* table = new QTableWidget;
+    table->setObjectName("saveTimeline");
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setAlternatingRowColors(true);
+    table->setColumnCount(4);
+    table->setHorizontalHeaderLabels({Ui("快照时间", "Snapshot", "作成時刻"), Ui("大小", "Size", "サイズ"),
+                                      Ui("同步状态", "Sync status", "同期状況"), Ui("名称", "Name", "名前")});
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table->verticalHeader()->hide();
+    column->addWidget(table, 1);
+    auto action = [&](const char* label, SaveAction mode)
+    {
+        auto* button = new QPushButton(label);
+        const int pos = tools->count();
+        tools->addWidget(button, pos / 3, pos % 3);
+        connect(button, &QPushButton::clicked, table,
+                [this, table, installation, mode]
+                {
+                    if (programs_->currentData().toString().toStdString() == installation)
+                    {
+                        const auto* item = table->item(table->currentRow(), 0);
+                        ShowSaves(item ? item->data(Qt::UserRole).toString().toStdString() : "", mode);
+                    }
+                });
+        return button;
+    };
+    auto* backup = action(Ui("立即备份", "Back up now", "今すぐ保存"), SaveAction::Backup);
+    backup->setObjectName("primary");
+    auto* restore = action(Ui("恢复备份", "Restore", "復元"), SaveAction::Restore);
+    restore->setEnabled(false);
+    auto* open = new QPushButton(Ui("打开存档目录", "Open folder", "保存先"));
+    tools->addWidget(open, 0, 2);
+    connect(open, &QPushButton::clicked, this, &LibraryWindow::OpenSaveFolder);
+    action(Ui("存档设置", "Rules", "設定"), SaveAction::Rules);
+    action(Ui("上传与下载", "Transfers", "送受信"), SaveAction::Sync);
+    action(Ui("管理", "Manage", "管理"), SaveAction::Browse);
+    table->setMinimumHeight(164);
+    const Saves saves(library_.File());
+    const auto rules = saves.Rules(installation);
+    const auto* info = std::get_if<Json>(&rules);
+    const bool configured = info && !info->at("rules").is_null() && info->at("recovery_installation") == "";
+    backup->setEnabled(configured);
+    const auto result = saves.List(installation);
+    if (const auto* rows = std::get_if<Json>(&result))
+    {
+        for (const auto& snapshot : *rows)
+        {
+            QStringList states;
+            for (const auto& target : snapshot.at("sync"))
+            {
+                states << Text(target, "remote") + " · " +
+                              (target.at("state") == "present"   ? Ui("已同步", "Synced", "同期済み")
+                               : target.at("state") == "deleted" ? Ui("已删除", "Deleted", "削除済み")
+                                                                 : Ui("已淘汰", "Expired", "期限切れ"));
+            }
+            const int i = table->rowCount();
+            table->insertRow(i);
+            auto* time = new QTableWidgetItem(history::Time(snapshot.at("created_at")));
+            time->setData(Qt::UserRole, Text(snapshot, "id"));
+            table->setItem(i, 0, time);
+            table->setItem(
+                i, 1, new QTableWidgetItem(QLocale().formattedDataSize(snapshot.at("size").get<qint64>())));
+            auto* state = new QTableWidgetItem(
+                states.isEmpty()
+                    ? QString(Ui("本地 · 远端未核对", "Local · remote unchecked", "ローカル・未確認"))
+                    : states.join(" / "));
+            state->setToolTip(state->text().toHtmlEscaped());
+            table->setItem(i, 2, state);
+            table->setItem(i, 3, new QTableWidgetItem(Text(snapshot, "name")));
+        }
+        restore->setEnabled(configured && !rows->empty());
+        if (!rows->empty())
+        {
+            table->selectRow(0);
+        }
+    }
+    auto* hint = new QLabel;
+    hint->setTextFormat(Qt::PlainText);
+    hint->setWordWrap(true);
+    hint->setObjectName("caption");
+    hint->setText(!info                                   ? ErrorText(std::get<Error>(rules))
+                  : std::holds_alternative<Error>(result) ? ErrorText(std::get<Error>(result))
+                                                          : Summary(*info));
+    column->addWidget(hint);
 }

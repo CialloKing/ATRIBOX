@@ -228,6 +228,11 @@ QWidget* LibraryWindow::Header()
                     return;
                 }
                 Navigate(Page::Library);
+                if (!pageGame_.empty())
+                {
+                    pageGame_.clear();
+                    ShowDetails();
+                }
                 search_->setFocus();
                 search_->selectAll();
             });
@@ -468,9 +473,7 @@ void LibraryWindow::Navigate(Page page, bool remember)
     page_ = page;
     const bool library = page == Page::Library;
     const bool home = page == Page::Home;
-    back_->setVisible(!history_.empty() || !library);
-    search_->setVisible(library || home);
-    header_->findChild<QToolButton*>("addGame")->setVisible(library || home);
+    UpdateHeader();
     fillSelected_->setEnabled(library && !items_->selectedItems().isEmpty());
     batch_->setVisible(library && items_->selectedItems().size() > 1);
     panes_->setVisible(library);
@@ -527,4 +530,13 @@ void LibraryWindow::Navigate(Page page, bool remember)
     {
         view->setVisible(page == key);
     }
+}
+
+void LibraryWindow::UpdateHeader()
+{
+    const bool detail = page_ == Page::Library && !pageGame_.empty();
+    const bool browse = page_ == Page::Home || (page_ == Page::Library && !detail);
+    back_->setVisible(!detail && (!history_.empty() || page_ != Page::Library));
+    search_->setVisible(browse);
+    header_->findChild<QToolButton*>("addGame")->setVisible(browse);
 }

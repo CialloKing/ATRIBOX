@@ -16,7 +16,9 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QTextDocument>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QVariantAnimation>
 
@@ -189,6 +191,11 @@ QScrollArea* LibraryWindow::Details()
                                   StartGame();
                               });
     launch_->setObjectName("game.launch");
+    launchMenu_ = menu->addMenu(Ui("启动方式", "Launch options", "起動方法"));
+    connect(launchMenu_, &QMenu::aboutToShow, this, &LibraryWindow::PopulateLaunchMenu);
+    menu->addAction(Ui("打开存档目录", "Open save folder", "セーブ先を開く"), this,
+                    &LibraryWindow::OpenSaveFolder)
+        ->setObjectName("ui.saveFolder");
     menu->addAction(Ui("打开游戏目录", "Open game folder", "ゲームフォルダーを開く"), this,
                     &LibraryWindow::OpenGameFolder)
         ->setObjectName("ui.gameFolder");
@@ -269,7 +276,8 @@ QScrollArea* LibraryWindow::Details()
                         EditGame(Action::Edit);
                     })
         ->setObjectName("game.update");
-    auto* programs = menu->addMenu(Ui("管理程序", "Manage programs", "プログラムの管理"));
+    auto* manage = menu->addMenu(Ui("更多操作", "More actions", "その他の操作"));
+    auto* programs = manage->addMenu(Ui("管理程序", "Manage programs", "プログラムの管理"));
     programs
         ->addAction(Ui("重新定位所选程序…", "Locate program…", "プログラムの再指定…"), this,
                     &LibraryWindow::RelocateProgram)
@@ -291,8 +299,7 @@ QScrollArea* LibraryWindow::Details()
                         EditGame(Action::Install);
                     })
         ->setObjectName("game.install");
-    menu->addSeparator();
-    auto* manage = menu->addMenu(Ui("更多操作", "More actions", "その他の操作"));
+    manage->addSeparator();
     manage->addAction(Ui("隐藏作品…", "Hide game…", "作品を非表示…"), this, &LibraryWindow::HideGame);
     manage
         ->addAction(Ui("移出游戏库…", "Remove from library…", "ライブラリから外す…"), this,
@@ -363,13 +370,27 @@ QScrollArea* LibraryWindow::Details()
     path_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     primary_ = Button("", "primary");
     primary_->setFixedHeight(42);
-    layout->addWidget(primary_);
+    auto* playRow = new QHBoxLayout;
+    playRow->setSpacing(2);
+    playRow->addWidget(primary_, 1);
+    launchOptions_ = Button("", "launchOptions");
+    launchOptions_->setAccessibleName(launchMenu_->title());
+    launchOptions_->setToolTip(launchMenu_->title());
+    launchOptions_->setFixedSize(40, 42);
+    playRow->addWidget(launchOptions_);
+    layout->addLayout(playRow);
+    connect(launchOptions_, &QPushButton::clicked, this,
+            [this]
+            {
+                launchMenu_->popup(launchOptions_->mapToGlobal(launchOptions_->rect().bottomRight()) -
+                                   QPoint(launchMenu_->sizeHint().width(), 0));
+            });
     connect(primary_, &QPushButton::clicked, this,
             [this]
             {
                 if (programs_->currentIndex() < 0)
                 {
-                    programs_->showPopup();
+                    launchOptions_->click();
                 }
                 else if (programs_->currentData().toString().isEmpty())
                 {
@@ -388,8 +409,12 @@ QScrollArea* LibraryWindow::Details()
     connect(saveMonitor_, &QPushButton::clicked, this, &LibraryWindow::ReviewSaveMonitor);
 #endif
     auto* history = new QHBoxLayout;
-    history->addWidget(ActionButton(sessions));
-    history->addWidget(ActionButton(saves));
+    for (auto* action : {sessions, saves})
+    {
+        auto* button = ActionButton(action);
+        button->setObjectName("sideAction");
+        history->addWidget(button);
+    }
     layout->addLayout(history);
     auto* summary = new QHBoxLayout;
     status_ = new QComboBox;
@@ -400,6 +425,7 @@ QScrollArea* LibraryWindow::Details()
     summary->addWidget(status_);
     summary->addStretch();
     auto* metadata = Button(Ui("资料与来源", "Metadata", "作品情報"), "link");
+    metadata->setObjectName("sideAction");
     summary->addWidget(metadata);
     layout->addLayout(summary);
     connect(metadata, &QPushButton::clicked, this, &LibraryWindow::EditMetadata);
@@ -407,17 +433,32 @@ QScrollArea* LibraryWindow::Details()
     auto* favorite = ActionButton(favorite_);
     organize->addWidget(favorite);
     organize->addStretch();
-    organize->addWidget(ActionButton(membership));
+    auto* member = ActionButton(membership);
+    member->setObjectName("sideAction");
+    organize->addWidget(member);
     layout->addLayout(organize);
     items_->QuickActions(primary_, favorite, menu);
+    detailTabs_ = new QTabWidget;
+    detailTabs_->setObjectName("detailTabs");
+    detailTabs_->setUsesScrollButtons(true);
+    detailTabs_->setMinimumHeight(260);
+    outer->addWidget(detailTabs_, 1);
     pageInfo_ = new QWidget;
+    detailTabs_->addTab(pageInfo_, Ui("概览", "Overview", "概要"));
+    for (auto* label :
+         {Ui("角色", "Cast", "キャラクター"), Ui("记录", "History", "履歴"), Ui("存档", "Saves", "セーブ"),
+          Ui("笔记", "Notes", "メモ"), Ui("截图", "Screenshots", "画像")})
+    {
+        detailTabs_->addTab(new QWidget, label);
+    }
+    connect(detailTabs_, &QTabWidget::currentChanged, this, &LibraryWindow::LoadDetailTab);
     auto* full = new QVBoxLayout(pageInfo_);
     full->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(pageInfo_);
+
     pageSummary_ = Label("");
     pageSummary_->setWordWrap(true);
     pageSummary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    full->addWidget(pageSummary_);
+    layout->addWidget(pageSummary_);
     relatedPanel_ = new QWidget(panel);
     relatedLayout_ = new QVBoxLayout(relatedPanel_);
     relatedLayout_->setContentsMargins(0, 0, 0, 0);
@@ -430,10 +471,6 @@ QScrollArea* LibraryWindow::Details()
     personal_ = Label("");
     personal_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     full->addWidget(personal_);
-    auto* notes = new QHBoxLayout;
-    notes->addWidget(ActionButton(routes));
-    notes->addWidget(ActionButton(gallery));
-    full->addLayout(notes);
     description_ = Label("", "gameDescription");
     description_->setWordWrap(true);
     description_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -452,6 +489,7 @@ QScrollArea* LibraryWindow::Details()
     technical->addWidget(path_);
     added_ = Label("");
     full->addWidget(added_);
+    full->addStretch();
     identity_ = Label("", "small");
     identity_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     identity_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -483,7 +521,17 @@ void LibraryWindow::ShowDetails()
     {
         LayoutDetails();
     }
-    pageInfo_->setVisible(page);
+    UpdateHeader();
+    detailTabs_->setVisible(page);
+    for (auto* button : details_->findChildren<QPushButton*>("sideAction"))
+    {
+        button->setVisible(!page);
+    }
+    if (!page || detailTabs_->property("game").toString() != Text(pageGame_))
+    {
+        detailTabs_->setCurrentIndex(0);
+        detailTabs_->setProperty("game", Text(pageGame_));
+    }
     pageSummary_->clear();
     pageSummary_->hide();
     description_->clear();
@@ -544,18 +592,23 @@ void LibraryWindow::ShowDetails()
         }
         if (const auto* info = std::get_if<Metadata>(&metadata))
         {
-            for (const auto* key : {"developer", "released"})
+            for (const auto* key : {"developer", "released", "rating"})
             {
                 if (const auto it = info->fields.find(key); it != info->fields.end())
                 {
                     summary << Text(it->second.value).simplified();
                 }
             }
-            if (const auto it = info->fields.find("description"); it != info->fields.end())
+            QStringList overview;
+            for (auto* field : {"tags", "description"})
             {
-                description_->setText(Text(it->second.value));
-                description_->show();
+                if (const auto it = info->fields.find(field); it != info->fields.end())
+                {
+                    overview << Text(it->second.value);
+                }
             }
+            description_->setText(overview.join("\n\n"));
+            description_->setVisible(!overview.isEmpty());
         }
         pageSummary_->setText(summary.join("   ·   "));
         pageSummary_->setVisible(!summary.isEmpty());
@@ -693,6 +746,23 @@ void LibraryWindow::ShowDetails()
             }
         }
         // 列表顺序和程序名都可能重复或改变，只按档案中的稳定 ID 恢复选择。
+        if (programIndex < 0 && programs_->count() > 1)
+        {
+            int valid = -1;
+            for (int i = 0; i < programs_->count(); ++i)
+            {
+                if (QFileInfo(programs_->itemData(i, Qt::ToolTipRole).toString()).isFile())
+                {
+                    if (valid >= 0)
+                    {
+                        valid = -1;
+                        break;
+                    }
+                    valid = i;
+                }
+            }
+            programIndex = valid;
+        }
         programs_->setCurrentIndex(programs_->count() == 1 ? 0 : programIndex);
     }
     ShowProgram();
@@ -709,7 +779,10 @@ void LibraryWindow::ShowProgram()
     path_->setToolTip(Qt::convertFromPlainText(path));
     path_->setText(path_->fontMetrics().elidedText(path, Qt::ElideMiddle, 256));
     path_->setVisible(!path.isEmpty());
-    programs_->setVisible(programs_->count() > 1 || programs_->currentIndex() < 0);
+    // 版本选择器保留稳定 ID 和角色数据，界面只显示一组启动按钮。
+    programs_->hide();
+    launchOptions_->setIcon(Symbol(*this, Glyph::Down));
+    launchOptions_->setVisible(programs_->count() > 0);
     primary_->setToolTip(Qt::convertFromPlainText(programs_->currentText() + "\n" + path));
     missingProgram_ = !path.isEmpty() && !QFileInfo(path).isFile();
     const auto installation = programs_->currentData().toString().toStdString();
@@ -717,7 +790,7 @@ void LibraryWindow::ShowProgram()
     {
         if (action->objectName() == "save.list" || action->objectName() == "game.relocate" ||
             action->objectName() == "game.unlink" || action->objectName() == "game.uninstall" ||
-            action->objectName() == "ui.gameFolder")
+            action->objectName() == "ui.gameFolder" || action->objectName() == "ui.saveFolder")
         {
             action->setEnabled(!installation.empty());
         }
@@ -787,12 +860,13 @@ void LibraryWindow::ShowProgram()
         }
     }
     // 只有直接启动时无需常驻方案选择器，审阅仍可从管理程序打开。
-    const bool choose = launchPresets_->count() > 1 || !launchPresets_->isEnabled();
+    const bool choose = !launchPresets_->isEnabled();
     launchPresets_->setVisible(choose);
     reviewPreset_->setVisible(choose);
     gameMenu_->findChild<QAction*>("ui.reviewLaunch")->setEnabled(reviewPreset_->isEnabled());
 #endif
     UpdateLaunch();
+    ResetDetailTabs();
 }
 
 void LibraryWindow::PreviewCover()
@@ -822,4 +896,58 @@ void LibraryWindow::PreviewCover()
     name->setAlignment(Qt::AlignCenter);
     layout->addWidget(name, 0, Qt::AlignHCenter);
     preview.exec();
+}
+
+void LibraryWindow::PopulateLaunchMenu()
+{
+    launchMenu_->clear();
+    if (!Current())
+    {
+        return;
+    }
+    const auto id = Current()->id;
+    for (int i = 0; i < programs_->count(); ++i)
+    {
+        const auto installation = programs_->itemData(i);
+        const auto edition = programs_->itemData(i, editionRole);
+        auto* action = launchMenu_->addAction(programs_->itemText(i).replace("&", "&&"));
+        action->setCheckable(true);
+        action->setChecked(i == programs_->currentIndex());
+        action->setToolTip(programs_->itemData(i, Qt::ToolTipRole).toString());
+        connect(action, &QAction::triggered, this,
+                [this, id, installation, edition, i]
+                {
+                    // 菜单打开时后台可能刷新，不能再按旧行号启动。
+                    if (Current() && Current()->id == id && programs_->itemData(i) == installation &&
+                        programs_->itemData(i, editionRole) == edition)
+                    {
+                        programs_->setCurrentIndex(i);
+                        primary_->click();
+                    }
+                });
+    }
+    launchMenu_->addSeparator();
+#ifdef Q_OS_WIN
+    if (launchPresets_->count() > 1)
+    {
+        auto* presets = launchMenu_->addMenu(Ui("启动方案", "Launch preset", "起動設定"));
+        for (int i = 0; i < launchPresets_->count(); ++i)
+        {
+            auto* action = presets->addAction(launchPresets_->itemText(i));
+            action->setCheckable(true);
+            action->setChecked(i == launchPresets_->currentIndex());
+            connect(action, &QAction::triggered, this,
+                    [this, i, id, key = launchPresets_->itemData(i)]
+                    {
+                        if (Current() && Current()->id == id && launchPresets_->itemData(i) == key)
+                        {
+                            launchPresets_->setCurrentIndex(i);
+                        }
+                    });
+        }
+    }
+    launchMenu_->addAction(gameMenu_->findChild<QAction*>("ui.reviewLaunch"));
+#endif
+    launchMenu_->addAction(gameMenu_->findChild<QAction*>("game.install"));
+    launchMenu_->addAction(gameMenu_->findChild<QAction*>("game.relocate"));
 }

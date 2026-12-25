@@ -39,6 +39,12 @@ const auto libraryStyle = R"qss(
     QSplitter::handle { background: @border; }
     QSplitter::handle:hover { background: @accent; }
     #panel { background: @base; border-left: 1px solid @border; }
+    #detailTabs::pane { border: none; background: @base; }
+    #detailTabs QTabBar::tab { color: @muted; padding: 8px 14px; border-bottom: 2px solid @border; }
+    #detailTabs QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
+    #detailTabs QListWidget { background: @base; }
+    #detailTabs QListWidget::item { padding: 6px; }
+    #launchOptions { padding: 0; background: @tint; }
     #settingsTabs::pane { border: none; }
     #settingsTabs QTabBar::tab { color: @muted; padding: 8px 16px; border-bottom: 2px solid @border; }
     #settingsTabs QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
@@ -52,7 +58,7 @@ const auto libraryStyle = R"qss(
     #caption { color: @muted; font-size: 13px; }
     #small { color: @muted; font: 12px "Consolas"; }
     #empty { color: @muted; font-size: 16px; }
-    #link, #gamePage, #editCover { color: @accent; border: none; padding: 0 4px; min-height: 26px; }
+    #sideAction, #link, #gamePage, #editCover { color: @accent; border: none; padding: 0 4px; min-height: 26px; }
     #link:hover, #gamePage:hover, #editCover:hover { background: @tint; }
     QMenu { background: @base; border: 1px solid @border; padding: 4px; }
     QMenu::item { padding: 7px 18px; }
