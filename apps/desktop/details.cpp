@@ -6,8 +6,11 @@
 #include "library_window.hpp"
 #ifdef Q_OS_WIN
 #include "login.hpp"
+#include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QStandardPaths>
 #endif
 #include "theme.hpp"
@@ -48,6 +51,54 @@ QPushButton* ActionButton(QAction* action)
     return button;
 }
 
+#ifdef Q_OS_WIN
+QString CreateArgumentPreset(QWidget& parent, const LaunchPresets& presets, std::int64_t revision)
+{
+    QDialog dialog(&parent);
+    dialog.setWindowTitle(Ui("新建启动参数方案", "New launch preset", "起動引数の設定を追加"));
+    auto* form = new QFormLayout(&dialog);
+    QLineEdit name;
+    form->addRow(Ui("方案名称", "Preset name", "設定名"), &name);
+    QPlainTextEdit arguments;
+    arguments.setPlaceholderText(Ui("每行一个参数，含空格时无需加引号。",
+                                    "One argument per line. Spaces need no quotes.",
+                                    "引数は一行に一つ。空白の引用符は不要です。"));
+    form->addRow(Ui("启动参数", "Arguments", "起動引数"), &arguments);
+    auto* hint = Label(Ui(
+        "参数保存在本机，请勿填写密码或令牌。首次启动前仍需审阅并信任方案。",
+        "Arguments are stored locally. Do not enter secrets. Review and trust the preset before first use.",
+        "引数は端末に保存されます。秘密情報を入力しないでください。初回起動前に確認が必要です。"));
+    hint->setWordWrap(true);
+    form->addRow(hint);
+    QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    form->addRow(&buttons);
+    QString selected;
+    QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog,
+                     [&]
+                     {
+                         // 每行直接对应一个参数，禁止按 shell 命令二次解释。保存不会信任、覆盖或执行方案。
+                         LaunchPresets::Json definition;
+                         definition["name"] = name.text().trimmed().toStdString();
+                         auto& args = definition["arguments"] = LaunchPresets::Json::array();
+                         for (const auto& arg : arguments.toPlainText().split('\n', Qt::SkipEmptyParts))
+                         {
+                             args.push_back(arg.toStdString());
+                         }
+                         const auto result = presets.Import(definition, revision);
+                         if (const auto* error = std::get_if<Error>(&result))
+                         {
+                             hint->setText(ErrorText(*error));
+                             return;
+                         }
+                         selected = Text(std::get<LaunchPresets::Json>(result).at("id"));
+                         dialog.accept();
+                     });
+    dialog.resize(460, 320);
+    dialog.exec();
+    return selected;
+}
+#endif
 } // namespace
 class LibraryWindow::DetailCover final : public QWidget
 {
@@ -419,6 +470,28 @@ QScrollArea* LibraryWindow::Details()
         ->addAction(Ui("审阅启动方案…", "Review launch preset…", "起動設定の確認…"), reviewPreset_,
                     &QPushButton::click)
         ->setObjectName("ui.reviewLaunch");
+    programs
+        ->addAction(
+            Ui("新建启动参数方案…", "New launch preset…", "起動引数の設定を追加…"), this,
+            [this]
+            {
+                const auto installation = programs_->currentData().toString().toStdString();
+                if (!Current() || installation.empty())
+                {
+                    return;
+                }
+                const auto preset =
+                    CreateArgumentPreset(*this, LaunchPresets(library_, installation), Current()->revision);
+                if (!preset.isEmpty() && programs_->currentData().toString().toStdString() == installation)
+                {
+                    ShowProgram();
+                    launchPresets_->setCurrentIndex(launchPresets_->findData(preset));
+                    Notify(*this,
+                           Ui("已选中新方案，首次启动前请审阅", "Preset selected. Review before launch.",
+                              "新規設定を選択しました。起動前に確認してください。"));
+                }
+            })
+        ->setObjectName("ui.launchArguments");
     presetRow->addWidget(launchPresets_, 1);
     presetRow->addWidget(reviewPreset_);
     layout->addLayout(presetRow);
@@ -856,6 +929,8 @@ void LibraryWindow::ShowProgram()
         identity_->setToolTip(ids);
     }
 #ifdef Q_OS_WIN
+    auto* arguments = gameMenu_->findChild<QAction*>("ui.launchArguments");
+    arguments->setEnabled(false);
     launchPresets_->clear();
     launchPresets_->setEnabled(true);
     reviewPreset_->setEnabled(!installation.empty());
@@ -873,6 +948,7 @@ void LibraryWindow::ShowProgram()
         else
         {
             const auto& info = std::get<LaunchPresets::Json>(result);
+            arguments->setEnabled(info.at("steam_app_id") == "");
             const auto defaultPreset = info.at("default_preset").get<std::string>();
             const auto lastPreset = info.at("last_preset").get<std::string>();
             QString direct = Ui("直接启动", "Direct", "直接起動");
@@ -990,6 +1066,7 @@ void LibraryWindow::PopulateLaunchMenu()
                     });
         }
     }
+    launchMenu_->addAction(gameMenu_->findChild<QAction*>("ui.launchArguments"));
     launchMenu_->addAction(gameMenu_->findChild<QAction*>("ui.reviewLaunch"));
 #endif
     launchMenu_->addAction(gameMenu_->findChild<QAction*>("game.install"));

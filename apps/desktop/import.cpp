@@ -12,6 +12,7 @@
 #include "subject.hpp"
 #include "ui.hpp"
 
+#include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -93,6 +94,9 @@ class ImportDialog : public QDialog
     QPushButton selectSites_, advanced_;
     QComboBox state_;
     QCheckBox saveRules_;
+#ifdef Q_OS_WIN
+    QCheckBox arguments_;
+#endif
     QCheckBox reviewed_;
     QLabel heading_, hint_, status_, warning_;
     CoverPreview art_;
@@ -241,6 +245,11 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     auto* extra = new QHBoxLayout;
     extra->addWidget(&state_);
     extra->addWidget(&saveRules_);
+#ifdef Q_OS_WIN
+    arguments_.setText(
+        Ui("添加后设置启动参数", "Set launch arguments after adding", "追加後に起動引数を設定"));
+    extra->addWidget(&arguments_);
+#endif
     extra->addStretch();
     page->addLayout(extra);
     auto visibility = [this, version](bool open)
@@ -250,6 +259,9 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
         version->setVisible(open);
         state_.setVisible(open);
         saveRules_.setVisible(open && !program_.isEmpty());
+#ifdef Q_OS_WIN
+        arguments_.setVisible(open && !program_.isEmpty());
+#endif
         ShowProgress();
     };
     connect(&advanced_, &QPushButton::toggled, this, visibility);
@@ -536,6 +548,9 @@ void ImportDialog::ShowProgram(const Candidate& item)
     programs_.setVisible(!manual && programs_.count() > 1);
     lookup_.setVisible(!manual && advanced_.isChecked());
     saveRules_.setVisible(!manual && advanced_.isChecked());
+#ifdef Q_OS_WIN
+    arguments_.setVisible(!manual && advanced_.isChecked());
+#endif
     if (!manual)
     {
         choose_.setText(Ui("更换程序…", "Change program…", "プログラムを変更…"));
@@ -1026,6 +1041,9 @@ void ImportDialog::Save(bool link)
     outcome.id = std::get<Game>(result).id;
     outcome.cover = cover;
     outcome.saveRules = saveRules_.isChecked() && !program_.isEmpty();
+#ifdef Q_OS_WIN
+    outcome.launchArguments = arguments_.isChecked() && !program_.isEmpty();
+#endif
     if (state_.currentIndex() > 0)
     {
         GameChanges changes;
@@ -1089,5 +1107,11 @@ void LibraryWindow::AddGame(const QString& path, bool manual)
     {
         ShowSaves("", SaveAction::Rules);
     }
+#ifdef Q_OS_WIN
+    if (result.launchArguments && Current() && Current()->id == result.id)
+    {
+        gameMenu_->findChild<QAction*>("ui.launchArguments")->trigger();
+    }
+#endif
     Notify(*this, Ui("已添加作品", "Game added", "作品を追加しました"));
 }

@@ -17,6 +17,9 @@ struct ImportResult
     std::string existingId;
     QString program;
     bool saveRules = false;
+#ifdef _WIN32
+    bool launchArguments = false;
+#endif
 };
 
 ImportResult ImportGame(QWidget* parent, const atri::Library& library, QSettings& settings,
