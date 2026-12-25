@@ -289,9 +289,6 @@ QScrollArea* LibraryWindow::Details()
         menu->addAction(Ui("分类…", "Collections…", "分類…"), this, &LibraryWindow::Membership);
     membership->setObjectName("ui.collections");
     menu->addSeparator();
-    auto* sessions = menu->addAction(Ui("游玩记录与计时", "Play history", "プレイ履歴"), this,
-                                     &LibraryWindow::ShowSessions);
-    sessions->setObjectName("session.list");
     auto* saves = menu->addAction(Ui("存档与快照", "Saves", "セーブ"), this,
                                   [this]
                                   {
@@ -299,6 +296,9 @@ QScrollArea* LibraryWindow::Details()
                                   });
     saves->setObjectName("save.list");
     auto* journal = menu->addMenu(Ui("记录与截图", "Journal", "記録・スクリーンショット"));
+    auto* sessions = journal->addAction(Ui("游玩记录与计时", "Play history", "プレイ履歴"), this,
+                                        &LibraryWindow::ShowSessions);
+    sessions->setObjectName("session.list");
     review_ = journal->addAction(QString(), this, &LibraryWindow::EditReview);
     review_->setObjectName("review.show");
     auto* routes = journal->addAction(Ui("路线与笔记", "Routes and notes", "ルート・メモ"), this,
