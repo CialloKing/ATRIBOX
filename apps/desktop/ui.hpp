@@ -29,3 +29,19 @@ inline const char* Ui(const char* chinese, const char* english, const char* japa
 {
     return uiLanguage == 1 ? english : uiLanguage == 2 ? japanese : chinese;
 }
+
+class QWidget;
+class QIcon;
+enum class Glyph
+{
+    Back,
+    Up,
+    Down,
+    More,
+    Plus,
+    Play,
+    Star,
+    Saved
+};
+QIcon Symbol(const QWidget& widget, Glyph glyph);
+void Notify(QWidget& window, const QString& message);

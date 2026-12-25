@@ -414,6 +414,10 @@ void LibraryWindow::Preferences()
         }
 #endif
         Rebuild();
+        if (saved)
+        {
+            Notify(*this, Ui("设置已保存", "Settings saved", "設定を保存しました"));
+        }
     }
 }
 

@@ -570,7 +570,8 @@ void LibraryWindow::LayoutDetails()
     const bool split = items_->Compact();
     // 主页复用同一组作品操作。隐藏浏览区时保留筛选、选中项和滚动位置。
     browser_->setVisible(!page);
-    pageButton_->setText(page ? Ui("← 返回", "← Back", "← 戻る") : Ui("作品主页", "Game page", "作品ページ"));
+    pageButton_->setIcon(page ? Symbol(*this, Glyph::Back) : QIcon());
+    pageButton_->setText(page ? Ui("返回", "Back", "戻る") : Ui("作品主页", "Game page", "作品ページ"));
     art_->setToolTip(page ? QString()
                           : Ui("双击进入作品主页", "Double-click to open the game page",
                                "ダブルクリックで作品ページを開く"));
@@ -656,7 +657,8 @@ QScrollArea* LibraryWindow::Details()
                 }
             });
     actions->addStretch();
-    auto* more = Button("•••", "link");
+    auto* more = Button("", "link");
+    more->setIcon(Symbol(*this, Glyph::More));
     more->setAccessibleName(Ui("更多作品操作", "More actions", "その他の操作"));
     more->setToolTip(more->accessibleName());
     auto* cover = Button(Ui("封面…", "Cover…", "表紙…"), "editCover");
@@ -1011,8 +1013,8 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
         return;
     }
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
-    direction_->setText(direction_->isChecked() ? Ui("↓ 降序", "↓ Desc", "↓ 降順")
-                                                : Ui("↑ 升序", "↑ Asc", "↑ 昇順"));
+    direction_->setIcon(Symbol(*this, direction_->isChecked() ? Glyph::Down : Glyph::Up));
+    direction_->setText(direction_->isChecked() ? Ui("降序", "Desc", "降順") : Ui("升序", "Asc", "昇順"));
     LibraryView view;
     view.include_activity = true;
     view.developer = developer_;

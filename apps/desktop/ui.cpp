@@ -2,6 +2,9 @@
 #include "core/result.hpp"
 
 #include <QApplication>
+#include <QLabel>
+#include <QPainter>
+#include <QTimer>
 #include <QTranslator>
 #include <string_view>
 
@@ -275,4 +278,72 @@ QString ErrorText(const atri::Error& error)
         }
     }
     return describe(detail);
+}
+
+// 和侧栏共用逻辑坐标与主题色，不依赖系统字体的特殊符号或额外的图像插件。
+QIcon Symbol(const QWidget& widget, Glyph glyph)
+{
+    QPixmap pixmap(40, 40);
+    pixmap.setDevicePixelRatio(2);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const auto color = widget.palette().color(QPalette::ButtonText);
+    painter.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    switch (glyph)
+    {
+    case Glyph::More:
+        painter.setBrush(color);
+        for (int x : {4, 10, 16})
+        {
+            painter.drawEllipse(QPointF(x, 10), 0.8, 0.8);
+        }
+        break;
+    case Glyph::Play:
+        painter.setBrush(color);
+        painter.drawPolygon(QPolygon() << QPoint(5, 3) << QPoint(16, 10) << QPoint(5, 17));
+        break;
+    case Glyph::Star:
+    case Glyph::Saved:
+        if (glyph == Glyph::Saved)
+        {
+            painter.setBrush(color);
+        }
+        painter.drawPolygon(QPolygon() << QPoint(10, 2) << QPoint(13, 7) << QPoint(18, 8) << QPoint(14, 12)
+                                       << QPoint(15, 18) << QPoint(10, 15) << QPoint(5, 18) << QPoint(6, 12)
+                                       << QPoint(2, 8) << QPoint(7, 7));
+        break;
+    case Glyph::Plus:
+        painter.drawLine(10, 3, 10, 17);
+        painter.drawLine(3, 10, 17, 10);
+        break;
+    default:
+        painter.translate(10, 10);
+        painter.rotate(glyph == Glyph::Back ? -90 : glyph == Glyph::Down ? 180 : 0);
+        painter.drawLine(0, -7, 0, 7);
+        painter.drawPolyline(QPolygon() << QPoint(-6, -1) << QPoint(0, -7) << QPoint(6, -1));
+    }
+    painter.end();
+    return QIcon(pixmap);
+}
+
+void Notify(QWidget& window, const QString& message)
+{
+    auto* bar = window.findChild<QLabel*>("notification", Qt::FindDirectChildrenOnly);
+    if (!bar)
+    {
+        bar = new QLabel(&window);
+        bar->setObjectName("notification");
+        bar->setTextFormat(Qt::PlainText);
+        bar->setAttribute(Qt::WA_TransparentForMouseEvents);
+        auto* timer = new QTimer(bar);
+        timer->setSingleShot(true);
+        QObject::connect(timer, &QTimer::timeout, bar, &QWidget::hide);
+    }
+    bar->setText(message);
+    bar->adjustSize();
+    bar->move((window.width() - bar->width()) / 2, window.height() - bar->height() - 22);
+    bar->show();
+    bar->raise();
+    bar->findChild<QTimer*>()->start(2400);
 }

@@ -1013,4 +1013,5 @@ void LibraryWindow::AddGame(const QString& path)
                         "作品は追加されましたが、表紙を保存できません。フォルダーを確認してください。")));
     }
     OpenGame(result.id);
+    Notify(*this, Ui("已添加作品", "Game added", "作品を追加しました"));
 }

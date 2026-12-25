@@ -87,7 +87,7 @@ class CardButton final : public QPushButton
     void paintEvent(QPaintEvent* event) override
     {
         QPushButton::paintEvent(event);
-        if (!text().isEmpty())
+        if (!icon().isNull())
         {
             return;
         }
@@ -333,8 +333,9 @@ void GameList::QuickActions(QPushButton* play, QPushButton* favorite, QMenu* men
     auto* start =
         button(QString(), Ui("启动或选择程序", "Play or choose program", "起動またはプログラム選択"));
     start->setObjectName("quickPlay");
-    star_ = button("☆", Ui("切换收藏", "Toggle favorite", "お気に入りを切り替え"));
-    auto* more = button("•••", Ui("更多作品操作", "More actions", "その他の操作"));
+    star_ = button({}, Ui("切换收藏", "Toggle favorite", "お気に入りを切り替え"));
+    auto* more = button({}, Ui("更多作品操作", "More actions", "その他の操作"));
+    more->setIcon(Symbol(*this, Glyph::More));
     quick_->setFixedSize(row->sizeHint());
     const auto select = [this]
     {
@@ -478,7 +479,11 @@ bool GameList::viewportEvent(QEvent* event)
         {
             const auto inner = ItemContents(visualRect(hovered_));
             const bool saved = hovered_.data(Favorite).toBool();
-            star_->setText(saved ? "★" : "☆");
+            if (star_->icon().isNull() || star_->property("saved").toBool() != saved)
+            {
+                star_->setIcon(Symbol(*this, saved ? Glyph::Saved : Glyph::Star));
+                star_->setProperty("saved", saved);
+            }
             const int extra = hovered_.data(SyncState).isValid() ? 18 : 0;
             quick_->move(inner.x() + (inner.width() - quick_->width()) / 2,
                          inner.bottom() - 54 - extra - quick_->height());
