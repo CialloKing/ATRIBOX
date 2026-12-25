@@ -82,7 +82,7 @@ reachable_bytes_before 与 reachable_bytes_after 使用本机 Git 对象布局�
 
 ## 新设备导入作品
 
-桌面打开“同步中心 → 检查与导入”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。
+桌面打开“同步中心 → 恢复与导入”，添加或选择目标，检查后选择作品并预览。也可运行以下命令，确认后将 --dry-run 替换为 --yes。
 
 ~~~powershell
 & $cli sync import --remote private --remote-game $game --dry-run --json
