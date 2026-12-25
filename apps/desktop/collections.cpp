@@ -236,7 +236,12 @@ void LibraryWindow::UpdateCollections()
     batchCollection_->setCurrentIndex(qMax(0, batchCollection_->findData(selected)));
     sort_->setVisible(!manual);
     direction_->setVisible(!manual);
-    const bool reorder = manual && search_->text().isEmpty();
+    UpdateCollectionOrder();
+}
+
+void LibraryWindow::UpdateCollectionOrder()
+{
+    const bool reorder = SelectedCollection() && search_->text().isEmpty();
     manualOrder_->setVisible(reorder);
     if (reorder)
     {

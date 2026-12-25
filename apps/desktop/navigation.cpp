@@ -23,6 +23,7 @@
 #include <QSplitter>
 
 #include <QStyleOptionButton>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -310,12 +311,21 @@ QWidget* LibraryWindow::Header()
                     homeButton_->click();
                 }
             });
+    searchDelay_ = new QTimer(header);
+    searchDelay_->setSingleShot(true);
+    connect(searchDelay_, &QTimer::timeout, this, &LibraryWindow::SearchGames);
     connect(search_, &QLineEdit::textChanged, this,
             [this]()
             {
                 pageGame_.clear();
                 Navigate(Page::Library);
-                Refresh();
+                ++searchVersion_;
+                searchDelay_->start(18);
+                items_->setEnabled(false);
+                details_->setEnabled(false);
+                batch_->hide();
+                fillSelected_->setEnabled(false);
+                count_->setText(Ui("搜索中…", "Searching…", "検索中…"));
             });
     return header;
 }

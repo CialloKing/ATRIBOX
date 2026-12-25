@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/batch_edit.hpp"
+#include "application/sync.hpp"
 
 #include <QListWidget>
 #include <functional>
@@ -47,7 +48,7 @@ class GameList : public OrderedList
     bool OpenOnClick() const;
     qreal ArtworkOpacity(int row);
     void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false,
-                  const std::vector<std::string>& favorites = {});
+                  const std::vector<std::string>& favorites = {}, const atri::SyncSummaries& summaries = {});
     void QuickActions(QPushButton* play, QPushButton* favorite, QMenu* menu);
     const atri::Game* Current() const;
     std::vector<atri::EditTarget> Selection() const;

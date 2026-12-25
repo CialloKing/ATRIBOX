@@ -23,6 +23,7 @@
 #include <QBuffer>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDeadlineTimer>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -1591,19 +1592,29 @@ int main(int argc, char** argv)
             button->click();
         }
     }
+    const auto settled = [&]
+    {
+        QDeadlineTimer limit(3000);
+        while (!items->isEnabled() && !limit.hasExpired())
+        {
+            app.processEvents(QEventLoop::WaitForMoreEvents, 10);
+        }
+        return items->isEnabled();
+    };
+    search->setText("无匹配");
     search->setText("ｘＫ");
-    if (items->count() != 1 || title->text() != "星空")
+    if (!settled() || items->count() != 1 || title->text() != "星空")
     {
         return 17;
     }
     search->setText("无匹配");
-    if (items->count() != 0 || title->isVisible())
+    if (!settled() || items->count() != 0 || title->isVisible())
     {
         return 4;
     }
     search->clear();
     const auto* program = window.findChild<QComboBox*>("installations");
-    if (items->viewMode() != QListView::ListMode || !title->isVisible() ||
+    if (!settled() || items->viewMode() != QListView::ListMode || !title->isVisible() ||
         !program->currentText().contains(QFileInfo(cli).fileName()))
     {
         return 5;

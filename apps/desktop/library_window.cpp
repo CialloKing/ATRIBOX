@@ -550,6 +550,8 @@ bool LibraryWindow::Filtered() const
 
 void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
 {
+    ++searchVersion_;
+    searchDelay_->stop();
     const auto visibility = PrivacyGeneration(library_.File());
     if (const auto* revision = std::get_if<std::int64_t>(&visibility))
     {
@@ -613,6 +615,30 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
     direction_->setIcon(Symbol(*this, direction_->isChecked() ? Glyph::Down : Glyph::Up));
     direction_->setText(direction_->isChecked() ? Ui("降序", "Desc", "降順") : Ui("升序", "Asc", "昇順"));
+    LoadGames(id, preserveSelection, false);
+}
+
+struct LibraryWindow::LibraryRows
+{
+    Result<Games> games;
+    SyncSummaries summaries;
+};
+
+void LibraryWindow::SearchGames()
+{
+    // 仅保留最后一次输入。编辑窗口可能持有当前作品指针，关闭前不能替换列表。
+    if (searching_ || QApplication::activeModalWidget() || QApplication::activePopupWidget())
+    {
+        searchDelay_->start(30);
+        return;
+    }
+    advanced_->setChecked(Filtered());
+    UpdateCollectionOrder();
+    LoadGames(Current() ? Current()->id : "", false, true);
+}
+
+void LibraryWindow::LoadGames(const std::string& id, bool preserveSelection, bool background)
+{
     LibraryView view;
     view.include_activity = true;
     view.include_details = settings_.value("cards/density", 1).toInt() == 2;
@@ -623,10 +649,65 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     {
         view.sort = "title";
     }
-    auto result =
-        library_.List(search_->text().toStdString(), filter_->currentData().toString().toStdString(),
-                      settings_.value("primary").toString().toStdString(),
-                      settings_.value("secondary").toString().toStdString(), view);
+    auto read = [library = library_, view, query = search_->text().toStdString(),
+                 status = filter_->currentData().toString().toStdString(),
+                 primary = settings_.value("primary").toString().toStdString(),
+                 secondary = settings_.value("secondary").toString().toStdString()]
+    {
+        LibraryRows rows;
+        rows.games = library.List(query, status, primary, secondary, view);
+        if (const auto* games = std::get_if<Games>(&rows.games))
+        {
+            std::vector<std::string> ids;
+            ids.reserve(games->size());
+            for (const auto& game : *games)
+            {
+                ids.push_back(game.id);
+            }
+            auto states = Sync(library.File()).Summaries(ids);
+            if (auto* summaries = std::get_if<SyncSummaries>(&states))
+            {
+                rows.summaries = std::move(*summaries);
+            }
+        }
+        return rows;
+    };
+    if (!background)
+    {
+        DisplayGames(read(), id, preserveSelection);
+        return;
+    }
+    searching_ = true;
+    RunAsync(*this, std::move(read),
+             [this, version = searchVersion_, id](LibraryRows rows)
+             {
+                 searching_ = false;
+                 if (version != searchVersion_)
+                 {
+                     return;
+                 }
+                 if (QApplication::activeModalWidget() || QApplication::activePopupWidget())
+                 {
+                     searchDelay_->start(50);
+                     return;
+                 }
+                 // 外部命令可能在查询期间隐藏作品，不能把旧标题、封面和计数写回界面。
+                 const auto visibility = PrivacyGeneration(library_.File());
+                 const auto* revision = std::get_if<std::int64_t>(&visibility);
+                 if (!revision || *revision != privacyGeneration_)
+                 {
+                     Refresh();
+                     return;
+                 }
+                 DisplayGames(std::move(rows), id, false);
+             });
+}
+
+void LibraryWindow::DisplayGames(LibraryRows rows, const std::string& id, bool preserveSelection)
+{
+    items_->setEnabled(true);
+    details_->setEnabled(true);
+    auto& result = rows.games;
     if (const auto* error = std::get_if<Error>(&result))
     {
         // 刷新失败后不能继续操作上一次读到的安装实例。
@@ -660,7 +741,7 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     }
     const std::vector<std::string> emptyFavorites;
     items_->SetGames(std::move(games), id, preserveSelection,
-                     collections_.empty() ? emptyFavorites : collections_.front().games);
+                     collections_.empty() ? emptyFavorites : collections_.front().games, rows.summaries);
     syncButton_->setProperty("attention", items_->property("syncAttention"));
     syncButton_->update();
     count_->setText(QString(Ui("%1 部作品", items_->count() == 1 ? "%1 game" : "%1 games", "%1 作品"))

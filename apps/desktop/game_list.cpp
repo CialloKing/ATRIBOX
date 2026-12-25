@@ -692,7 +692,7 @@ bool GameList::viewportEvent(QEvent* event)
 }
 
 void GameList::SetGames(atri::Games games, const std::string& selectId, bool preserveSelection,
-                        const std::vector<std::string>& favorites)
+                        const std::vector<std::string>& favorites, const atri::SyncSummaries& summaries)
 {
     const std::unordered_set<std::string_view> saved(favorites.begin(), favorites.end());
     QSet<QString> ids;
@@ -710,14 +710,6 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
     clear();
     games_ = std::move(games);
     opacities_.assign(games_.size(), 0.0);
-    std::vector<std::string> matches;
-    matches.reserve(games_.size());
-    for (const auto& game : games_)
-    {
-        matches.push_back(game.id);
-    }
-    const auto states = atri::Sync(file_).Summaries(matches);
-    const auto* summaries = std::get_if<atri::SyncSummaries>(&states);
     bool attention = false;
     int selected = -1;
     for (const auto& game : games_)
@@ -747,9 +739,9 @@ void GameList::SetGames(atri::Games games, const std::string& selectId, bool pre
         {
             item->setData(Favorite, true);
         }
-        if (summaries && summaries->contains(game.id))
+        if (summaries.contains(game.id))
         {
-            const auto& summary = summaries->at(game.id);
+            const auto& summary = summaries.at(game.id);
             for (const auto* state : {&summary.sessions, &summary.saves})
             {
                 attention |= *state == "identity_conflict" || *state == "fork" || *state == "failed";
