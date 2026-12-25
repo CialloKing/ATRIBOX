@@ -10,6 +10,8 @@ enum class LoginState
     Unavailable
 };
 
+bool CreateGameShortcut(const QString& path, const QString& directory, const QString& id);
+
 struct LoginShortcut
 {
     QString user;

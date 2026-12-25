@@ -4,6 +4,12 @@
 #include "game_list.hpp"
 #include "history.hpp"
 #include "library_window.hpp"
+#ifdef Q_OS_WIN
+#include "login.hpp"
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QStandardPaths>
+#endif
 #include "theme.hpp"
 #include "ui.hpp"
 #include "widgets.hpp"
@@ -108,6 +114,21 @@ void LibraryWindow::LayoutDetails()
     {
         panes_->setSizes(QList<int>() << 520 << (split ? 460 : 316));
     }
+}
+
+void LibraryWindow::ShowGamePage(const QString& id)
+{
+    // 仅从启动时加载的可见列表中选择，隐藏、移出或不存在的作品使用同一提示。
+    for (int i = 0; i < items_->count(); ++i)
+    {
+        if (items_->item(i)->data(Qt::UserRole).toString() == id)
+        {
+            items_->setCurrentRow(i);
+            OpenGamePage();
+            return;
+        }
+    }
+    Notify(*this, Ui("此作品不可用", "Game unavailable", "作品を開けません"));
 }
 
 void LibraryWindow::OpenGamePage(const std::string& homeGame)
@@ -299,6 +320,37 @@ QScrollArea* LibraryWindow::Details()
                         EditGame(Action::Install);
                     })
         ->setObjectName("game.install");
+#ifdef Q_OS_WIN
+    manage
+        ->addAction(
+            Ui("创建作品主页快捷方式…", "Create game page shortcut…", "作品ページのショートカット…"), this,
+            [this]
+            {
+                if (!Current())
+                {
+                    return;
+                }
+                const auto id = Current()->id;
+                const auto folder = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+                const auto name = folder + "/ATRIBOX-" + Text(id).left(8) + ".lnk";
+                const auto path = QFileDialog::getSaveFileName(this, brandName, name, "Windows (*.lnk)");
+                if (path.isEmpty())
+                {
+                    return;
+                }
+                if (std::holds_alternative<Game>(library_.Show(id)) &&
+                    CreateGameShortcut(path, directory_, Text(id)))
+                {
+                    Notify(*this, Ui("已创建快捷方式", "Shortcut created", "ショートカットを作成しました"));
+                    return;
+                }
+                QMessageBox::warning(this, brandName,
+                                     Ui("无法创建快捷方式，请使用新的文件名。",
+                                        "Cannot create shortcut. Choose a new file name.",
+                                        "作成できません。別のファイル名を指定してください。"));
+            })
+        ->setObjectName("ui.createShortcut");
+#endif
     manage->addSeparator();
     manage->addAction(Ui("同步此作品…", "Sync this game…", "この作品を同期…"), this,
                       [this]

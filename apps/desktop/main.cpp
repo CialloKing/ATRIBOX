@@ -24,6 +24,7 @@ int main(int argc, char** argv)
     parser.addHelpOption();
     parser.addOption(QCommandLineOption("data-dir", "本地数据目录", "directory"));
     parser.addOption(QCommandLineOption("import", "预填扫描路径，等待用户确认", "path"));
+    parser.addOption(QCommandLineOption("game", "打开可见作品主页，不启动游戏", "id"));
     parser.addOption(QCommandLineOption("show", "直接显示主窗口"));
     parser.addOption(QCommandLineOption("choose-device", "在打开已有游戏库前核对并选择本机设备"));
     parser.process(app);
@@ -60,9 +61,13 @@ int main(int argc, char** argv)
     }
     LibraryWindow window(folder);
     if (!window.property("startInTray").toBool() || parser.isSet("show") || parser.isSet("import") ||
-        parser.isSet("choose-device"))
+        parser.isSet("choose-device") || parser.isSet("game"))
     {
         window.show();
+    }
+    if (parser.isSet("game"))
+    {
+        window.ShowGamePage(parser.value("game"));
     }
     if (parser.isSet("import"))
     {

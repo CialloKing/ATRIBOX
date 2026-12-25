@@ -1366,6 +1366,13 @@ int main(int argc, char** argv)
     {
         return 36;
     }
+    const auto link = profile.filePath("game.lnk");
+    const auto id = QStringLiteral("24b200e3-cdaf-4cac-adaf-07eab6091131");
+    if (!CreateGameShortcut(link, profile.path(), id) || CreateGameShortcut(link, profile.path(), id) ||
+        CreateGameShortcut(profile.filePath("bad.lnk"), profile.path(), "bad"))
+    {
+        return 36;
+    }
     auto other = login;
     other.arguments.clear();
     if (other.SetEnabled(false) || !QFile::copy(login.user, login.common) || !login.SetEnabled(false) ||

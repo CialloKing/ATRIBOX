@@ -37,6 +37,7 @@ class LibraryWindow : public QWidget
 {
   public:
     explicit LibraryWindow(const std::filesystem::path& directory);
+    void ShowGamePage(const QString& id);
     void Scan(const QString& root, bool steamMode = false);
 
 #ifdef Q_OS_WIN

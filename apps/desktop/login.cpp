@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <memory>
 
 #include <shlobj.h>
@@ -62,7 +63,27 @@ bool Shortcut(const QString& path, const QString& arguments, bool create)
            executable.compare(QString::fromWCharArray(target.c_str()), Qt::CaseInsensitive) == 0 &&
            arguments == QString::fromWCharArray(options.c_str());
 }
+bool WriteShortcut(const QString& path, const QString& arguments)
+{
+    QTemporaryDir temp;
+    const auto staged = temp.filePath("ATRIBOX.lnk");
+    return temp.isValid() && Shortcut(staged, arguments, true) && Shortcut(staged, arguments, false) &&
+           QFile::rename(staged, path);
+}
 } // namespace
+
+bool CreateGameShortcut(const QString& path, const QString& directory, const QString& id)
+{
+    // 快捷方式只保存档案和作品身份，打开时重新检查可见性，不保存程序路径或启动参数。
+    const auto uuid = QUuid::fromString(id);
+    if (uuid.isNull() || !path.endsWith(".lnk", Qt::CaseInsensitive) || QFile::exists(path))
+    {
+        return false;
+    }
+    const auto args =
+        "--data-dir \"" + QDir(directory).absolutePath() + "\" --game " + uuid.toString(QUuid::WithoutBraces);
+    return WriteShortcut(path, args);
+}
 
 LoginShortcut LoginShortcut::ForProfile(const QString& directory)
 {
@@ -108,8 +129,5 @@ bool LoginShortcut::SetEnabled(bool enabled) const
     {
         return state == LoginState::On || state == LoginState::AllUsers;
     }
-    QTemporaryDir temp;
-    const auto staged = temp.filePath("ATRIBOX.lnk");
-    return temp.isValid() && Shortcut(staged, arguments, true) && Shortcut(staged, arguments, false) &&
-           QFile::rename(staged, user);
+    return WriteShortcut(user, arguments);
 }
