@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -410,12 +411,14 @@ QWidget* LibraryWindow::StatisticsPage()
     tools->addWidget(reload);
     connect(reload, &QPushButton::clicked, &dialog, refresh);
     connect(reload, &QPushButton::clicked, &dialog, refreshStorage);
+    auto* save = new QPushButton(Ui("导出", "Export", "出力"));
+    auto* menu = new QMenu(save);
+    save->setMenu(menu);
+    tools->addWidget(save);
     const QStringList formats = QStringList() << "png" << "html" << "json" << "csv";
     for (const auto& format : formats)
     {
-        auto* save = new QPushButton(format.toUpper());
-        tools->addWidget(save);
-        connect(save, &QPushButton::clicked, &dialog,
+        connect(menu->addAction(format.toUpper()), &QAction::triggered, &dialog,
                 [render, format]
                 {
                     render(format);
