@@ -47,6 +47,7 @@ class GameList : public OrderedList
     int CaptionHeight() const;
     bool OpenOnClick() const;
     qreal ArtworkOpacity(int row);
+    int HoverInset(const QModelIndex& index) const;
     void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false,
                   const std::vector<std::string>& favorites = {}, const atri::SyncSummaries& summaries = {});
     void QuickActions(QPushButton* play, QPushButton* favorite, QMenu* menu);
@@ -67,6 +68,7 @@ class GameList : public OrderedList
     QWidget* quick_ = nullptr;
     QPushButton* star_ = nullptr;
     QPersistentModelIndex hovered_;
+    double lift_ = 0;
     QPersistentModelIndex anchor_;
     bool pressedMultiple_ = false;
     atri::Games games_;

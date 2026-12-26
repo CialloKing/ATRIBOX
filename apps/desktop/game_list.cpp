@@ -1,4 +1,5 @@
 #include "game_list.hpp"
+#include "motion.hpp"
 
 #include "application/sync.hpp"
 #include "artwork.hpp"
@@ -155,10 +156,14 @@ class GameDelegate : public QStyledItemDelegate
         const bool detailed = grid && list_->CaptionHeight() > 48;
         const auto sync = !grid || detailed ? index.data(SyncState).toString() : QString();
         const int extra = sync.isEmpty() || compact ? 0 : 18;
-        const auto art = grid ? inner.adjusted(0, 0, 0, -list_->CaptionHeight() - extra) : ListCover(inner);
+        const int lift = grid ? list_->HoverInset(index) : 0;
+        // 只扩大图片的绘制范围，标题、快捷按钮、命中区域和缩略图缓存键保持稳定。
+        const auto bounds =
+            grid ? inner.adjusted(0, 0, 0, -list_->CaptionHeight() - extra) : ListCover(inner);
+        const auto art = bounds.adjusted(-lift, -lift * 2, lift, 0);
         if (!compact)
         {
-            const auto pixels = art.size() * painter->device()->devicePixelRatioF();
+            const auto pixels = bounds.size() * painter->device()->devicePixelRatioF();
             const bool small = pixels.boundedTo(ThumbnailSize) == pixels;
             const auto key = CoverKey(directory_, index.data(GameId).toString(), small);
             QPixmap cover;
@@ -626,20 +631,44 @@ void GameList::wheelEvent(QWheelEvent* event)
     event->accept();
 }
 
+int GameList::HoverInset(const QModelIndex& index) const
+{
+    return index == hovered_ ? qRound(4 * lift_) : 0;
+}
+
 bool GameList::viewportEvent(QEvent* event)
 {
+    const auto repaintCover = [this](double value)
+    {
+        lift_ = value;
+        if (hovered_.isValid())
+        {
+            viewport()->update(visualRect(hovered_));
+        }
+    };
     if (quick_ && (event->type() == QEvent::Leave || event->type() == QEvent::MouseButtonPress))
     {
         quick_->hide();
+        motion::Animate(*this, 160, lift_, 0, repaintCover);
     }
     if (quick_ && event->type() == QEvent::MouseMove && viewMode() == IconMode)
     {
         const auto* mouse = static_cast<QMouseEvent*>(event);
-        hovered_ = indexAt(mouse->position().toPoint());
+        const auto target = indexAt(mouse->position().toPoint());
+        const bool changed = hovered_ != target;
+        if (changed)
+        {
+            repaintCover(0);
+            hovered_ = target;
+        }
         const auto ranges = selectionModel()->selection();
         if (hovered_.isValid() && mouse->buttons() == Qt::NoButton && mouse->modifiers() == Qt::NoModifier &&
             (ranges.isEmpty() || (ranges.size() == 1 && ranges.front().height() == 1)))
         {
+            if (changed || quick_->isHidden())
+            {
+                motion::Animate(*this, 160, lift_, 1, repaintCover);
+            }
             const auto inner = ItemContents(visualRect(hovered_));
             const bool saved = hovered_.data(Favorite).toBool();
             if (star_->icon().isNull() || star_->property("saved").toBool() != saved)
@@ -654,6 +683,10 @@ bool GameList::viewportEvent(QEvent* event)
         }
         else
         {
+            if (changed || !quick_->isHidden())
+            {
+                motion::Animate(*this, 160, lift_, 0, repaintCover);
+            }
             quick_->hide();
         }
     }

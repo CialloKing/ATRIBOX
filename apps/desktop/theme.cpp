@@ -1,4 +1,5 @@
 #include "theme.hpp"
+#include "motion.hpp"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -68,6 +69,16 @@ class ControlStyle final : public QProxyStyle
             }
         }
         return false;
+    }
+
+    int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+                  QStyleHintReturn* data) const override
+    {
+        if (!motion::Enabled() && (hint == SH_Widget_Animate || hint == SH_Widget_Animation_Duration))
+        {
+            return 0;
+        }
+        return QProxyStyle::styleHint(hint, option, widget, data);
     }
 
     int pixelMetric(PixelMetric metric, const QStyleOption* option, const QWidget* widget) const override
@@ -184,7 +195,8 @@ const auto libraryStyle = R"qss(
     QTabBar { background: transparent; }
     QTabBar::tab { color: @muted; padding: 8px 14px; border-bottom: 3px solid @border; }
     QTabBar::tab:hover { color: @text; background: @tint; }
-    QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
+    QTabBar::tab:selected { color: @accent; font-weight: bold; }
+    #tabIndicator { background: @accent; border-radius: 1px; }
     QTabBar::tab:disabled { color: @muted; }
     #detailTabs QListWidget { background: @base; }
     #detailTabs QListWidget::item { padding: 6px; }
@@ -389,6 +401,8 @@ void ApplyTheme(const QSettings& settings)
     {
         qApp->setStyle(new ControlStyle);
     }
+    const bool performance = settings.value("performance", false).toBool();
+    motion::Configure(!performance && settings.value("animation", true).toBool());
     const auto mode = settings.value("theme", 0).toInt();
     auto* hints = qApp->styleHints();
     CustomTheme theme;
@@ -430,5 +444,5 @@ void ApplyTheme(const QSettings& settings)
     {
         qApp->setStyleSheet(style);
     }
-    QPixmapCache::setCacheLimit((settings.value("performance", false).toBool() ? 12 : 48) * 1024);
+    QPixmapCache::setCacheLimit((performance ? 12 : 48) * 1024);
 }

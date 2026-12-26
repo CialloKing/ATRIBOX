@@ -3,6 +3,7 @@
 #include "artwork.hpp"
 #include "core/formats.hpp"
 #include "library_window.hpp"
+#include "motion.hpp"
 #include "reports.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
@@ -399,6 +400,17 @@ QWidget* LibraryWindow::Preferences()
         check->setObjectName(key);
         check->setProperty("settingSwitch", true);
         check->setChecked(settings_.value(key, initial).toBool());
+        connect(check, &QCheckBox::toggled, check,
+                [check](bool checked)
+                {
+                    const auto current = check->property("switchPosition");
+                    motion::Animate(*check, 150, current.isValid() ? current.toDouble() : !checked, checked,
+                                    [check](double position)
+                                    {
+                                        check->setProperty("switchPosition", position);
+                                        check->update();
+                                    });
+                });
         group->addRow(check);
         dialog.preferences.append(check);
         return check;
@@ -422,7 +434,7 @@ QWidget* LibraryWindow::Preferences()
     option(home, "home/background", Ui("继续游玩背景", "Continue playing background", "プレイ再開の背景"),
            true);
     auto* effects =
-        option(appearance, "animation", Ui("图片过渡", "Image transitions", "画像の切り替え効果"), true);
+        option(appearance, "animation", Ui("界面动效", "Interface animations", "画面アニメーション"), true);
     auto* performance =
         option(appearance, "performance",
                Ui("性能模式 · 停用动效并缩减缓存", "Performance mode · less cache, no effects",

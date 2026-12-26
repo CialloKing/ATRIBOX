@@ -13,6 +13,7 @@
 #include <QPlainTextEdit>
 #include <QStandardPaths>
 #endif
+#include "motion.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
 #include "widgets.hpp"
@@ -29,7 +30,6 @@
 #include <QTextDocument>
 #include <QToolButton>
 #include <QVBoxLayout>
-#include <QVariantAnimation>
 
 using namespace atri;
 using namespace desktop;
@@ -103,39 +103,28 @@ QString CreateArgumentPreset(QWidget& parent, const LaunchPresets& presets, std:
 class LibraryWindow::DetailCover final : public QWidget
 {
   public:
-    DetailCover()
+    void SetImage(const QPixmap& image)
     {
-        fade_.setDuration(150);
-        fade_.setStartValue(0.35);
-        fade_.setEndValue(1.0);
-        connect(&fade_, &QVariantAnimation::valueChanged, this, qOverload<>(&QWidget::update));
-    }
-
-    void SetImage(const QPixmap& image, bool animate = false)
-    {
-        fade_.stop();
         image_ = image;
-        if (animate)
-        {
-            fade_.start();
-        }
-        update();
+        motion::Animate(*this, 150, image.isNull() ? 1.0 : 0.35, 1.0,
+                        [this](double value)
+                        {
+                            opacity_ = value;
+                            update();
+                        });
     }
 
   protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        if (fade_.state() == QAbstractAnimation::Running)
-        {
-            painter.setOpacity(fade_.currentValue().toReal());
-        }
+        painter.setOpacity(opacity_);
         painter.drawPixmap(0, 0, image_);
     }
 
   private:
     QPixmap image_;
-    QVariantAnimation fade_;
+    double opacity_ = 1.0;
 };
 
 void LibraryWindow::LayoutDetails()
@@ -822,9 +811,7 @@ void LibraryWindow::ShowDetails()
     }
     PaintCover(painter, art_->rect(), cover, CoverOpacity(*game));
     painter.end();
-    const bool animate = isVisible() && settings_.value("animation", true).toBool() &&
-                         !settings_.value("performance", false).toBool();
-    static_cast<DetailCover*>(art_)->SetImage(banner, animate);
+    static_cast<DetailCover*>(art_)->SetImage(banner);
 
     {
         const QSignalBlocker block(programs_);

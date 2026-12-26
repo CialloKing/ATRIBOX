@@ -1,5 +1,6 @@
 #include "ui.hpp"
 #include "core/result.hpp"
+#include "motion.hpp"
 
 #include <QApplication>
 #include <QIconEngine>
@@ -378,8 +379,13 @@ void Notify(QWidget& window, const QString& message)
     }
     bar->setText(message);
     bar->adjustSize();
-    bar->move((window.width() - bar->width()) / 2, window.height() - bar->height() - 22);
+    const QPoint position((window.width() - bar->width()) / 2, window.height() - bar->height() - 22);
     bar->show();
     bar->raise();
+    motion::Animate(*bar, 200, 22, 0,
+                    [bar, position](double offset)
+                    {
+                        bar->move(position + QPoint(0, qRound(offset)));
+                    });
     bar->findChild<QTimer*>()->start(2400);
 }

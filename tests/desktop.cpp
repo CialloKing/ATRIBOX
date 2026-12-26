@@ -53,6 +53,7 @@
 #include <QTimer>
 #include <QTreeWidget>
 #include <QUrlQuery>
+#include <QVariantAnimation>
 #include <QWheelEvent>
 #include <atomic>
 #include <cmath>
@@ -280,6 +281,20 @@ bool CheckLanguage(const QString& directory)
             monitor->toggle();
         }
 #endif
+        auto* effects = dialog->findChild<QCheckBox*>("animation");
+        auto* toggle = window.findChild<QPushButton*>("toggleNavigation");
+        auto* sidebar = window.findChild<QWidget*>("sidebar");
+        if (!effects || effects->isChecked() != (step == 0))
+        {
+            return false;
+        }
+        effects->toggle();
+        toggle->click();
+        const auto* slide = sidebar->findChild<QVariantAnimation*>("uiMotion", Qt::FindDirectChildrenOnly);
+        if (step == 0 ? !slide || slide->duration() != 200 : slide || sidebar->width() != 184)
+        {
+            return false;
+        }
         language->setCurrentText(step == 0 ? "English" : "简体中文");
         choice->setCurrentIndex(choice->findData(step == 0 ? "tray" : "quit"));
         (step == 0 ? save : cancel)->click();

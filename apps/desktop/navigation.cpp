@@ -3,6 +3,7 @@
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
 #include "game_list.hpp"
+#include "motion.hpp"
 #include "program.hpp"
 #include "subject.hpp"
 #include "sync.hpp"
@@ -407,8 +408,12 @@ QWidget* LibraryWindow::Navigation()
     libraryButton_->setChecked(true);
     const auto arrange = [=](bool compact)
     {
-        sidebar->setFixedWidth(compact ? 64
-                                       : qBound(176, settings_.value("navigation/width", 184).toInt(), 256));
+        const int width = compact ? 64 : qBound(176, settings_.value("navigation/width", 184).toInt(), 256);
+        motion::Animate(*sidebar, 200, sidebar->width(), width,
+                        [sidebar](double value)
+                        {
+                            sidebar->setFixedWidth(qRound(value));
+                        });
         const auto label = compact ? Ui("展开侧栏", "Expand sidebar", "サイドバーを展開")
                                    : Ui("收起侧栏", "Collapse sidebar", "サイドバーを畳む");
         toggle->setText(label);
@@ -559,6 +564,16 @@ void LibraryWindow::Navigate(Page page, bool remember)
             (items_->isVisible() ? static_cast<QWidget*>(items_) : search_)
                 ->setFocus(Qt::ShortcutFocusReason);
         }
+        if (home)
+        {
+            motion::ShowPage(*home_);
+        }
+        else
+        {
+            // 分隔器会自动把子控件加入布局，过渡层挂到两侧的内容上。
+            motion::ShowPage(*browser_);
+            motion::ShowPage(*details_);
+        }
         return;
     }
     if (page == Page::Sync && syncDirty_ && !SyncBusy())
@@ -591,6 +606,7 @@ void LibraryWindow::Navigate(Page page, bool remember)
     {
         view->setVisible(page == key);
     }
+    motion::ShowPage(*extra_);
 }
 
 void LibraryWindow::UpdateHeader()
