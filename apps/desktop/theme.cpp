@@ -180,8 +180,10 @@ const auto libraryStyle = R"qss(
     QPushButton[navigation="true"]:pressed, #toggleCollections:hover { background: @tint; }
     QPushButton[navigation="true"][keyboardFocus="true"]:focus { border: 2px solid @accent; min-height: 34px; }
     #toggleCollections:checked { background: transparent; border-color: transparent; }
-    #cardTools QPushButton { min-height: 0; padding: 0; border-radius: 15px; font-weight: bold; }
-    #cardTools QPushButton:hover, #cardTools #quickPlay { background: @accent; color: @onAccent; border-color: @accent; }
+    /* 样式表会重设按钮的最小高度。28px 内容加两侧边框与 30px 的宽度一致。 */
+    #cardTools QPushButton { min-height: 28px; padding: 0; border-radius: 15px; }
+    #cardTools QPushButton:hover { background: @tint; border-color: @accent; }
+    #cardTools #quickPlay { background: @accent; color: @onAccent; border-color: @accent; }
     #cardTools #quickPlay:hover { background: @hover; }
     #addGame { background: @accent; color: @onAccent; border: none; border-radius: 7px;
                padding: 0 26px 0 12px; min-height: 36px; font-weight: bold; }

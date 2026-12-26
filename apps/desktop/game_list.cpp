@@ -89,21 +89,6 @@ class CardButton final : public QPushButton
         }
         QPushButton::mousePressEvent(event);
     }
-
-    void paintEvent(QPaintEvent* event) override
-    {
-        QPushButton::paintEvent(event);
-        if (!icon().isNull())
-        {
-            return;
-        }
-        // 系统字体不一定带播放符号，按钮背景和状态仍交给主题。
-        QPainter painter(this);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setBrush(palette().buttonText());
-        painter.setPen(Qt::NoPen);
-        painter.drawPolygon(QPolygon() << QPoint(11, 8) << QPoint(22, 15) << QPoint(11, 22));
-    }
 };
 
 class GameDelegate : public QStyledItemDelegate
@@ -472,10 +457,11 @@ void GameList::QuickActions(QPushButton* play, QPushButton* favorite, QMenu* men
     auto* row = new QHBoxLayout(quick_);
     row->setSpacing(3);
     row->setContentsMargins(0, 0, 0, 0);
-    const auto button = [row](const QString& icon, const QString& label)
+    const auto button = [row](const QIcon& icon, const QString& label)
     {
-        auto* tool = new CardButton(icon);
+        auto* tool = new CardButton(icon, QString());
         tool->setFixedSize(30, 30);
+        tool->setIconSize(QSize(18, 18));
         tool->setAccessibleName(label);
         tool->setToolTip(label);
         tool->setCursor(Qt::PointingHandCursor);
@@ -484,12 +470,11 @@ void GameList::QuickActions(QPushButton* play, QPushButton* favorite, QMenu* men
         row->addWidget(tool);
         return tool;
     };
-    auto* start =
-        button(QString(), Ui("启动或选择程序", "Play or choose program", "起動またはプログラム選択"));
+    auto* start = button(Symbol(Glyph::Play, true),
+                         Ui("启动或选择程序", "Play or choose program", "起動またはプログラム選択"));
     start->setObjectName("quickPlay");
-    star_ = button({}, Ui("切换收藏", "Toggle favorite", "お気に入りを切り替え"));
-    auto* more = button({}, Ui("更多作品操作", "More actions", "その他の操作"));
-    more->setIcon(Symbol(Glyph::More));
+    star_ = button(Symbol(Glyph::Star), Ui("切换收藏", "Toggle favorite", "お気に入りを切り替え"));
+    auto* more = button(Symbol(Glyph::More), Ui("更多作品操作", "More actions", "その他の操作"));
     quick_->setFixedSize(row->sizeHint());
     const auto select = [this]
     {

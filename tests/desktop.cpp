@@ -1801,7 +1801,9 @@ int main(int argc, char** argv)
                       Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(items->viewport(), &hover);
     auto* quickPlay = items->findChild<QPushButton*>("quickPlay");
-    if (!quickPlay || !quickPlay->isVisible())
+    if (!quickPlay || !quickPlay->isVisible() || quickPlay->icon().isNull() ||
+        quickPlay->width() != quickPlay->height() ||
+        quickPlay->height() > quickPlay->parentWidget()->height())
     {
         return 27;
     }
