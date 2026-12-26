@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
@@ -27,6 +28,17 @@ using namespace atri;
 QString Text(const std::string& value)
 {
     return QString::fromStdString(value);
+}
+
+QImage ReadBatchCover(const MetadataValue& image, const ImportSources& sources)
+{
+    if (image.locked || !BatchSourceAvailable(image.source))
+    {
+        return QImage();
+    }
+    const auto bytes = sources.cover(image.value);
+    const auto* data = std::get_if<std::string>(&bytes);
+    return data ? DecodeCover(*data) : QImage();
 }
 
 QString FieldName(const std::string& key)
@@ -845,17 +857,14 @@ void BatchDialog::Preview()
     cover_.setText(Ui("正在获取封面…", "Loading cover…", "表紙を取得中…"));
     RunAsync(
         *this,
-        [library = library_, game = items_[i].game, revision = row.current.revision, fetch = sources_.cover,
-         url = image.value, site = image.source]
+        [library = library_, game = items_[i].game, revision = row.current.revision, sources = sources_,
+         image]
         {
-            if (!BatchSourceAvailable(site) ||
-                (!game.empty() && std::holds_alternative<Error>(library.Show(game, revision))))
+            if (!game.empty() && std::holds_alternative<Error>(library.Show(game, revision)))
             {
                 return QImage();
             }
-            const auto bytes = fetch(url);
-            const auto* data = std::get_if<std::string>(&bytes);
-            return data ? DecodeCover(*data) : QImage();
+            return ReadBatchCover(image, sources);
         },
         [this, i, token = imageRequest_](const QImage& image)
         {
@@ -943,4 +952,39 @@ bool ReviewBatch(QWidget* parent, const Library& library, std::vector<BatchItem>
 {
     BatchDialog dialog(parent, library, items, fill, sources, quickSite);
     return dialog.exec() == QDialog::Accepted;
+}
+
+void ImportCovers::LoadNext(QWidget& owner, qsizetype index) const
+{
+    if (index >= games.size())
+    {
+        return;
+    }
+    const auto directory = PathText(library.File().parent_path());
+    RunAsync(
+        owner,
+        [library = library, sources = sources, directory, entry = games.at(index)]
+        {
+            const auto& [id, revision] = entry;
+            const auto result = library.GetMetadata(id);
+            const auto* info = std::get_if<atri::Metadata>(&result);
+            if (!info || info->revision != revision || !info->fields.contains("cover") ||
+                QFileInfo::exists(CoverPath(directory, Text(id))))
+            {
+                return QImage();
+            }
+            return ReadBatchCover(info->fields.at("cover"), sources);
+        },
+        [*this, &owner, index, directory](const QImage& image)
+        {
+            // 请求期间玩家可能已经隐藏作品或自选了封面。窗口关闭时不再分派下一张。
+            const auto& [id, revision] = games.at(index);
+            if (!image.isNull() && !QFileInfo::exists(CoverPath(directory, Text(id))) &&
+                std::holds_alternative<atri::Game>(library.Show(id, revision)) &&
+                SaveCover(directory, Text(id), image))
+            {
+                saved();
+            }
+            LoadNext(owner, index + 1);
+        });
 }

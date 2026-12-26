@@ -1116,6 +1116,28 @@ bool CheckMetadataCovers(const QString& directory)
         return PreviewPng(url == "new" ? QSize(160, 90) : QSize(90, 120),
                           url == "green" ? Qt::green : Qt::red);
     };
+    // 扫描入库后逐张补图，已有封面和过期的修订都不应发出请求。
+    Subject cover("bangumi", "2");
+    cover.fields["cover"] = "red";
+    const auto imported = std::get<Game>(library.Add("星夜", "默认版", {}, {}, cover));
+    QEventLoop done;
+    QWidget owner;
+    ImportCovers queue(library, sources,
+                       [&done]
+                       {
+                           done.quit();
+                       });
+    queue.games.emplaceBack(game.id, info.revision);
+    queue.games.emplaceBack(imported.id, imported.revision + 1);
+    queue.games.emplaceBack(imported.id, imported.revision);
+    queue.LoadNext(owner);
+    QTimer::singleShot(2500, &done, &QEventLoop::quit);
+    done.exec();
+    if (calls->exchange(0) != 1 ||
+        Cover(directory, QString::fromStdString(imported.id)).toImage().pixelColor(0, 0) != Qt::red)
+    {
+        return false;
+    }
     int step = 0;
     QTimer check;
     QObject::connect(

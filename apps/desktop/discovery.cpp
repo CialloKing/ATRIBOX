@@ -977,6 +977,11 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
             {
                 const auto rows = visibleRows();
                 int added = 0, linked = 0, failed = 0, pending = 0;
+                ImportCovers covers(library_, ImportSources(),
+                                    [this]
+                                    {
+                                        metadataChanged_ = true;
+                                    });
                 const auto enabled = [&](int row)
                 {
                     return table.item(row, 0)->flags().testFlag(Qt::ItemIsEnabled);
@@ -1091,6 +1096,15 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                         setResult(row, Ui("已新建 · 展示封面保存失败", "Added · cover not saved",
                                           "追加済み・表紙未保存"));
                     }
+                    else if (create && review && review->cover.isNull() &&
+                             std::ranges::any_of(subjects,
+                                                 [](const Subject& item)
+                                                 {
+                                                     return item.fields.contains("cover");
+                                                 }))
+                    {
+                        covers.games.emplaceBack(game.id, game.revision);
+                    }
                     reviews.erase(row);
                     offline.remove(row);
                     destination->setEnabled(false);
@@ -1103,6 +1117,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                         table.item(row, col)->setFlags(Qt::NoItemFlags);
                     }
                 }
+                covers.LoadNext(*this);
                 table.clearSelection();
                 filterRows();
                 status.setText(QString(Ui("新增 %1 · 关联 %2 · 跳过 %3 · 待确认 %4 · 失败 %5",

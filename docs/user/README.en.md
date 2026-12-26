@@ -22,7 +22,7 @@ Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **
 
 ATRIBOX prefers a unique filename containing `CHS` (case-insensitive), then a unique Chinese filename. It asks you to choose when the result is ambiguous. You can change the selection before adding the game.
 
-Open **Add game → Scan library** and choose or drop a folder. The default depth of 1 includes the root and its immediate subfolders. **Scan and match** looks up new games with a selected executable on the chosen site. Only unique exact matches with consistent details are checked in advance. Review the proposed titles, choose **Use checked links**, then **Import reviewed**.
+Open **Add game → Scan library** and choose or drop a folder. The default depth of 1 includes the root and its immediate subfolders. **Scan and match** looks up new games with a selected executable on the chosen site. Only unique exact matches with consistent details are checked in advance. Review the proposed titles, choose **Use checked links**, then **Import reviewed**. ATRIBOX fetches missing covers for new games in the background when the approved metadata includes an image.
 
 Use **Scan only** to stay offline. The list prefers cleaned game folder names. Choose a program for unresolved rows. **Show all programs** includes maintenance tools. Use **Needs review** to focus on the remaining games.
 
