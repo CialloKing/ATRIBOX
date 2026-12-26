@@ -1265,9 +1265,10 @@ bool CheckScan(const QString& directory)
 {
     const auto folder = directory + "/Starry Sky";
     const auto alternate = folder + "/Alternate.exe";
+    const auto chinese = folder + "/Alternate_CHS.exe";
     if (!QFile::rename(folder + "/Launcher.exe", folder + "/bin/game.exe") ||
-        !QFile::copy(folder + "/Starry Sky.exe", alternate) ||
-        !QFile::copy(alternate, folder + "/bin/UnityCrashHandler64.exe"))
+        !QFile::copy(folder + "/Starry Sky.exe", chinese) ||
+        !QFile::copy(chinese, folder + "/bin/UnityCrashHandler64.exe"))
     {
         return false;
     }
@@ -1318,10 +1319,10 @@ bool CheckScan(const QString& directory)
                              else if (programs->isVisible())
                              {
                                  const bool rootOnly = programs->count() == 2 && tools->isVisible() &&
-                                                       programs->currentText() == "Starry Sky.exe";
+                                                       programs->currentText() == "Alternate_CHS.exe";
                                  tools->click();
                                  single = rootOnly && programs->count() == 4 &&
-                                          programs->currentText() == "Starry Sky.exe" &&
+                                          programs->currentText() == "Alternate_CHS.exe" &&
                                           QDir::fromNativeSeparators(programs->itemText(2)) == "bin/game.exe";
                                  dialog->close();
                              }
@@ -1394,8 +1395,8 @@ bool CheckScan(const QString& directory)
     // 同一文件夹拖到主页时只选一个程序，显式扫描时才按两个目录列出。
     if (!DropFiles(window, {QUrl::fromLocalFile(folder)}) || !single ||
         !DropFiles(window, {QUrl::fromLocalFile(folder + "/bin")}) || !automatic ||
-        !QFile::copy(alternate, folder + "/bin/Launcher.exe") || !QDir().mkpath(folder + "/tools") ||
-        !QFile::copy(alternate, folder + "/tools/setup.exe"))
+        !QFile::rename(chinese, alternate) || !QFile::copy(alternate, folder + "/bin/Launcher.exe") ||
+        !QDir().mkpath(folder + "/tools") || !QFile::copy(alternate, folder + "/tools/setup.exe"))
     {
         return false;
     }

@@ -18,7 +18,9 @@ Click **Add game** or press Ctrl+N. Use the adjacent menu to choose a program or
 
 ATRIBOX detects the title and edition, then searches Hikarinagi by default. For offline use, choose **Offline** under **Add game → Change match and options** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
-Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. By default, ATRIBOX lists only game programs at the top level of that folder and preselects one when the choice is clear. You can change the selection. Choose **Show all programs** to see executables in subfolders and possible maintenance tools by their relative paths.
+Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. By default, ATRIBOX lists only game programs at the top level of that folder. Choose **Show all programs** to see executables in subfolders and possible maintenance tools by their relative paths.
+
+ATRIBOX prefers a unique filename containing `CHS` (case-insensitive), then a unique Chinese filename. It asks you to choose when the result is ambiguous. You can change the selection before adding the game.
 
 To import a library, open **Add game → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Review or change the suggested program in **Game executable**. Rows marked **Choose program** need a selection before matching or importing. To include folders with only maintenance tools, check **Show all programs** and scan again. Use **Needs review** to focus on unresolved rows. **Import reviewed** includes confirmed matches and explicit local-only choices. It skips registered and unresolved entries.
 

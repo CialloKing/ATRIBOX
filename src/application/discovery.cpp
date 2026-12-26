@@ -145,7 +145,7 @@ bool Auxiliary(const std::string& name)
             return true;
         }
     }
-    return false;
+    return name.ends_with("游戏设置") || name.ends_with("汉化补丁") || name.ends_with("设置工具");
 }
 
 bool Alternative(std::string_view name)
@@ -170,36 +170,96 @@ bool Alternative(std::string_view name)
                                });
 }
 
-bool NeedsChoice(std::span<const Candidate> programs)
+int ChinesePreference(const fs::path& path)
 {
-    if (programs.size() < 2)
+    const auto stem = FoldAscii(Utf8(path.stem()));
+    if (stem.find("chs") != std::string::npos)
     {
-        return programs.empty();
+        return 2;
     }
+    if (stem.find("原版") != std::string::npos || stem.find("转区") != std::string::npos ||
+        stem.find("轉區") != std::string::npos)
+    {
+        return 0;
+    }
+    // 中日文共用汉字，含假名的原名不能只凭其中的汉字判为中文版。
+    bool han = false;
+    for (const auto ch : storage::TitleKey(stem))
+    {
+        if (ch >= 0x3040 && ch <= 0x30ff)
+        {
+            return 0;
+        }
+        if ((ch >= 0x3400 && ch <= 0x4dbf) || (ch >= 0x4e00 && ch <= 0x9fff) ||
+            (ch >= 0x20000 && ch <= 0x2ee5f) || (ch >= 0x30000 && ch <= 0x3347f))
+        {
+            han = true;
+        }
+    }
+    return han ? 1 : 0;
+}
+
+bool ClearLead(std::span<const Candidate> programs)
+{
     const auto& first = programs.front();
     constexpr int minimumLead = 30;
     if (first.score - programs[1].score < minimumLead)
     {
-        return true;
+        return false;
     }
-    const auto preferred = FromUtf8(first.executable);
-    const auto name = FoldAscii(Utf8(preferred.stem()));
+    const auto path = FromUtf8(first.executable);
+    const auto name = FoldAscii(Utf8(path.stem()));
     if (Alternative(name))
     {
-        return true;
+        return false;
     }
     for (std::size_t i = 1; i < programs.size(); ++i)
     {
         const auto& item = programs[i];
-        const auto path = FromUtf8(item.executable);
-        const auto stem = FoldAscii(Utf8(path.stem()));
-        if (path.parent_path() != preferred.parent_path() || item.paired_engine || Alternative(stem) ||
+        const auto other = FromUtf8(item.executable);
+        const auto stem = FoldAscii(Utf8(other.stem()));
+        if (other.parent_path() != path.parent_path() || item.paired_engine || Alternative(stem) ||
             stem.starts_with(name) || name.starts_with(stem))
         {
-            return true;
+            return false;
         }
     }
-    return false;
+    return true;
+}
+
+bool Preselect(std::span<Candidate> programs)
+{
+    if (programs.size() < 2)
+    {
+        return !programs.empty();
+    }
+    // 原版往往独占同名数据目录。先找唯一的中文入口，同级有多个时保留手选。
+    int preference = 0;
+    auto preferred = programs.end();
+    for (auto it = programs.begin(); it != programs.end(); ++it)
+    {
+        const int rank = ChinesePreference(FromUtf8(it->executable));
+        if (rank > preference)
+        {
+            preference = rank;
+            preferred = it;
+        }
+        else if (rank == preference)
+        {
+            preferred = programs.end();
+        }
+    }
+    if (preference > 0)
+    {
+        if (preferred == programs.end())
+        {
+            return false;
+        }
+        preferred->reason = preference == 2 ? "文件名包含 CHS" : "中文文件名";
+        std::rotate(programs.begin(), preferred, preferred + 1);
+        return true;
+    }
+    return ClearLead(programs);
 }
 
 class Scanner
@@ -384,16 +444,20 @@ class Scanner
             }
             return nullptr;
         }
-        // 预览优先沿用已登记路径，选项仍按原评分列出。
+        // 复扫保留已登记路径，不按文件名改写用户的选择。
         const auto best = std::ranges::max_element(programs, {},
                                                    [this](const Candidate& item)
                                                    {
                                                        return Priority(item);
                                                    });
+        if (best->Registered())
+        {
+            return &*best;
+        }
         // 展开全部只增加可手选的路径，不改变预选结果。没有可见程序时等待用户选择。
         const auto hidden = std::ranges::find_if(programs, &Candidate::HiddenByDefault);
-        best->requires_selection = !best->Registered() && NeedsChoice({programs.begin(), hidden});
-        return &*best;
+        programs.front().requires_selection = !Preselect({programs.begin(), hidden});
+        return &programs.front();
     }
 
     int Priority(const Candidate& item) const

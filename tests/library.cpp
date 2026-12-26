@@ -581,16 +581,17 @@ void CheckDiscovery(const fs::path& root)
     constexpr const char* utilities[] =
     {
         "UnityCrashHandler64.exe", "CrashReportClient.exe", "unins000.exe",
-        "VC_redist.x64.exe", "DXSETUP.exe", "setup.exe"
+        "VC_redist.x64.exe", "DXSETUP.exe", "setup.exe", "游戏设置.exe", "ATRI汉化补丁.exe"
     };
     constexpr const char* alternatives[] =
     {
-        "Launcher.exe", "LEProc.exe", "ATRI_x64.exe", "Chapter2.exe", "ATRI_FD.exe", "汉化启动.exe", "cn.exe"
+        "Launcher.exe", "LEProc.exe", "ATRI_x64.exe", "Chapter2.exe", "ATRI_FD.exe", "cn.exe",
+        "转区启动.exe", "ATRI_原版.exe"
     };
     // clang-format on
     for (const auto* tool : utilities)
     {
-        std::ofstream(folder / tool) << "fixture";
+        std::ofstream(folder / FromUtf8(tool)) << "fixture";
     }
     const auto skipped = Value(Discover(library, scan));
     Require(skipped.candidates.empty() && skipped.skip_reasons.at(Utf8(folder)) == "no_valid_program",
@@ -619,6 +620,24 @@ void CheckDiscovery(const fs::path& root)
                 "missed alternative launch program");
         fs::remove(path);
     }
+    std::ofstream(folder / u8"星の空.exe") << "fixture";
+    std::ofstream(folder / u8"星空.exe") << "fixture";
+    std::ofstream(folder / "setup_CHS.exe") << "fixture";
+    std::ofstream(folder / "ATRI_Data/game_CHS.exe") << "fixture";
+    const auto chinese = Value(DiscoverGame(library, folder, {}, true)).candidates.front();
+    Require(!chinese.requires_selection && chinese.executable.ends_with("星空.exe") &&
+                !chinese.suggested_titles.empty(),
+            "prefer the Chinese filename over the original, utilities and subfolders");
+    std::ofstream(folder / u8"汉化启动.exe") << "fixture";
+    Require(Value(DiscoverGame(library, folder)).candidates.front().requires_selection,
+            "ambiguous Chinese launchers");
+    std::ofstream(folder / "ATRIcHs64.exe") << "fixture";
+    const auto chs = Value(Discover(library, scan)).candidates.front();
+    Require(!chs.requires_selection && chs.executable.ends_with("ATRIcHs64.exe"),
+            "prefer an explicit CHS marker over Han characters");
+    std::ofstream(folder / "ATRI_CHS32.exe") << "fixture";
+    Require(Value(DiscoverGame(library, folder)).candidates.front().requires_selection,
+            "ambiguous CHS launchers");
     const auto engine = root / "engine";
     scan.root = engine;
     fs::create_directory(engine);
@@ -842,7 +861,7 @@ void CheckLibrary(const fs::path& root)
     Require(remaining.size() == 2 && remaining.front().requires_selection && remaining.front().nested &&
                 remaining.front().suggested_titles.empty() && remaining.back().auxiliary,
             "subfolders and utilities must remain available only for manual selection");
-    std::ofstream(folder / "alternate.exe") << "fixture";
+    std::ofstream(folder / "alternate_CHS.exe") << "fixture";
     scan.root = folder;
     const auto grouped = Value(Discover(library, scan)).candidates;
     Require(grouped.size() == 2 && grouped[0].programs.size() == 2 && !grouped[0].requires_selection &&
