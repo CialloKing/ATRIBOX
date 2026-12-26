@@ -443,10 +443,16 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 for (const auto& index : rows)
                 {
                     const auto row = index.row();
+                    const auto& candidate = candidates.at(row);
                     auto& item = items.emplace_back();
                     item.title = table.item(row, 0)->text().trimmed().toStdString();
                     item.edition = table.item(row, 1)->text().trimmed().toStdString();
-                    item.context = QString::fromStdString(candidates.at(row).executable) + "\n" +
+                    if (!candidate.auxiliary && item.title == candidate.title)
+                    {
+                        item.program = FromUtf8(candidate.executable);
+                        item.steam = !candidate.steam_app_id.empty();
+                    }
+                    item.context = QString::fromStdString(candidate.executable) + "\n" +
                                    table.item(row, 1)->text() + " · " + table.item(row, 2)->text();
                 }
                 const ImportSources sources(PreferredLanguage(settings_));

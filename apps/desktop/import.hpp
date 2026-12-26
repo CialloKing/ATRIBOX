@@ -3,11 +3,15 @@
 #include "application/batch_metadata.hpp"
 
 #include <QImage>
+#include <QStringList>
 
 class QSettings;
 class QWidget;
 
 using ImportSources = atri::MetadataRequests;
+
+inline constexpr int maxSearchTitles = 3;
+QStringList ImportSearchTerms(const std::vector<std::string>& titles);
 
 struct ImportResult
 {

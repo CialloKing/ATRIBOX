@@ -33,6 +33,27 @@
 
 using namespace atri;
 
+QStringList ImportSearchTerms(const std::vector<std::string>& titles)
+{
+    QStringList terms;
+    for (const auto& title : titles)
+    {
+        // Bangumi 可能把副标题前的连字符当成排除词。只处理检索副本，保留登记标题。
+        auto term = QString::fromStdString(title).replace('_', ' ');
+        if (term.contains(" -") && term.endsWith('-'))
+        {
+            term.chop(1);
+            term.replace(" -", " ");
+        }
+        term = term.simplified();
+        if (!term.isEmpty() && !terms.contains(term, Qt::CaseInsensitive))
+        {
+            terms << term;
+        }
+    }
+    return terms;
+}
+
 namespace
 {
 QString Text(const std::string& value)
@@ -637,7 +658,8 @@ void ImportDialog::ShowProgram(const Candidate& item)
         choose_.setObjectName("");
         choose_.style()->polish(&choose_);
     }
-    autoSearch_ = !item.suggested_titles.empty();
+    const auto terms = ImportSearchTerms(item.suggested_titles);
+    autoSearch_ = !terms.empty();
     localTitle_ = Text(item.title);
     title_.setText(localTitle_);
     edition_.setText(manual || item.edition == "默认版" ? Ui("默认版", "Default", "通常版")
@@ -649,17 +671,7 @@ void ImportDialog::ShowProgram(const Candidate& item)
     {
         QSignalBlocker block(query_);
         query_.clear();
-        for (const auto& suggestion : item.suggested_titles)
-        {
-            // Bangumi 搜索可能把副标题前的连字符当成排除词。只处理检索副本，保留登记标题。
-            auto term = Text(suggestion).replace('_', ' ');
-            if (term.contains(" -") && term.endsWith('-'))
-            {
-                term.chop(1);
-                term.replace(" -", " ");
-            }
-            query_.addItem(term.simplified());
-        }
+        query_.addItems(terms);
         if (!autoSearch_)
         {
             query_.setEditText(localTitle_);
@@ -833,7 +845,7 @@ void ImportDialog::Search(int attempt)
     {
         return;
     }
-    const int limit = autoSearch_ ? std::min(3, query_.count()) : 1;
+    const int limit = autoSearch_ ? std::min(maxSearchTitles, query_.count()) : 1;
     status_.setText(attempt == 0 ? Ui("正在搜索，可直接在本地添加…", "Searching… You can add locally now.",
                                       "検索中… ローカルのみ追加もできます。")
                                  : QString(Ui("正在尝试其他名称（%1/%2）…", "Trying another title (%1/%2)…",

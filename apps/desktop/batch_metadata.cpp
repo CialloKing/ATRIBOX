@@ -46,6 +46,8 @@ struct Row
 {
     Metadata current;
     Subject anchor;
+    QStringList terms;
+    int attempt = 0;
     std::vector<Choice> choices;
     Subjects patch;
     bool failed = false;
@@ -62,6 +64,8 @@ class BatchDialog final : public QDialog
     void Inspect(int index);
     void InspectPage(int first);
     void Start(bool retry);
+    void PrepareTerms(int i);
+    bool TryNextTerm(int i);
     void Next();
     void Finish(int index);
     void Preview();
@@ -305,6 +309,10 @@ void BatchDialog::Inspect(int i)
         title->setText(Text(item.title + " · " + item.game.substr(0, 8)));
     }
     row.anchor = LocalSubject(row.current, item.title);
+    if (fill_ || item.program.empty())
+    {
+        row.terms << Text(item.title);
+    }
     if (!item.edition.empty())
     {
         row.anchor.fields["edition"] = item.edition;
@@ -461,6 +469,60 @@ void BatchDialog::Start(bool retry)
     Next();
 }
 
+void BatchDialog::PrepareTerms(int i)
+{
+    const auto& item = items_[i];
+    RunAsync(
+        *this,
+        [program = item.program, steamTitle = item.steam ? item.title : std::string()]
+        {
+            return ImportSearchTerms(SuggestScanTitles(program, steamTitle)).mid(0, maxSearchTitles);
+        },
+        [this, i, token = generation_](const QStringList& terms)
+        {
+            if (token != generation_)
+            {
+                return;
+            }
+            auto& row = rows_[i];
+            row.terms = terms;
+            if (terms.empty())
+            {
+                // 只识别到通用启动器名称时留给用户改标题，避免向站点发送无意义的检索词。
+                row.failed = true;
+                ResultText(i, Ui("请在扫描清单中填写标题", "Enter a title in the scan list",
+                                 "スキャン一覧でタイトルを入力してください"));
+                while (!queue_.empty() && queue_.front().first == i)
+                {
+                    queue_.pop_front();
+                }
+            }
+            Next();
+        });
+}
+
+bool BatchDialog::TryNextTerm(int i)
+{
+    auto& row = rows_[i];
+    // 每轮共用一个名称。任何站点命中或报错都保留本轮结果，不能混入其他名称的候选。
+    if (row.attempt + 1 >= row.terms.size() || std::ranges::any_of(row.choices,
+                                                                   [](const Choice& choice)
+                                                                   {
+                                                                       return !choice.error.isEmpty() ||
+                                                                              !choice.hits.empty();
+                                                                   }))
+    {
+        return false;
+    }
+    ++row.attempt;
+    for (int j = static_cast<int>(sites_.size()) - 1; j >= 0; --j)
+    {
+        queue_.emplace_front(i, j);
+    }
+    total_ += sites_.size();
+    return true;
+}
+
 void BatchDialog::Next()
 {
     if (queue_.empty())
@@ -519,9 +581,15 @@ void BatchDialog::Next()
                            });
         return;
     }
+    if (row.terms.empty())
+    {
+        PrepareTerms(i);
+        return;
+    }
     auto& choice = row.choices[j];
     const auto& site = sites_[j];
-    BatchQuery query(site, items_[i].title, items_[i].game, row.current.revision, "");
+    const auto& term = row.terms.at(row.attempt);
+    BatchQuery query(site, term.toStdString(), items_[i].game, row.current.revision, "");
     if (choice.box->currentIndex() > 0)
     {
         query.external_id = choice.box->currentData().toString().toStdString();
@@ -531,6 +599,11 @@ void BatchDialog::Next()
         query.external_id = row.current.external_ids.at(site);
     }
     const bool searching = query.external_id.empty();
+    if (searching && !items_[i].program.empty())
+    {
+        row.anchor.fields["aliases"] = items_[i].title + "\n" + query.title;
+        progress_.setText(QString("%1  ·  %2/%3").arg(term).arg(row.attempt + 1).arg(row.terms.size()));
+    }
     ResultText(i, Ui("正在匹配…", "Matching…", "照合中…"));
     RunAsync(
         *this,
@@ -571,8 +644,6 @@ void BatchDialog::Next()
                     Next();
                     return;
                 }
-                selected.error = Ui("没有候选", "No candidates", "候補なし");
-                box->setPlaceholderText(selected.error);
             }
             else
             {
@@ -587,6 +658,19 @@ void BatchDialog::Next()
             queue_.pop_front();
             if (queue_.empty() || queue_.front().first != i)
             {
+                if (searching && TryNextTerm(i))
+                {
+                    Next();
+                    return;
+                }
+                for (auto& entry : current.choices)
+                {
+                    if (entry.box->currentIndex() < 0 && entry.error.isEmpty())
+                    {
+                        entry.error = Ui("没有候选", "No candidates", "候補なし");
+                        entry.box->setPlaceholderText(entry.error);
+                    }
+                }
                 Finish(i);
                 if (table_.currentRow() == i)
                 {
@@ -651,6 +735,10 @@ void BatchDialog::Preview()
     const auto& row = rows_[i];
     QStringList lines;
     lines << items_[i].context << table_.item(i, 1)->text();
+    if (!items_[i].program.empty() && !row.terms.empty())
+    {
+        lines << QString(Ui("检索词 · %1", "Search term · %1", "検索語 · %1")).arg(row.terms.at(row.attempt));
+    }
     for (const auto& choice : row.choices)
     {
         const auto& detail = choice.detail;

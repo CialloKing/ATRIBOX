@@ -971,8 +971,64 @@ bool CheckBatch(const QString& directory)
     tick.start(15);
     timeout.start(4000);
     ReviewBatch(nullptr, library, items, true, sources);
-    return step == 5 && *first == 1 && std::get<Game>(library.Show(items[0].game)).revision == 2 &&
-           std::get<Metadata>(library.GetMetadata(items[1].game)).fields.contains("description");
+    if (step != 5 || *first != 1 || std::get<Game>(library.Show(items[0].game)).revision != 2 ||
+        !std::get<Metadata>(library.GetMetadata(items[1].game)).fields.contains("description"))
+    {
+        return false;
+    }
+
+    // 同一批次逐行验证空结果换词、命中即停、失败不换词和手填标题。
+    std::vector<BatchItem> scan(5);
+    scan[0].title = "Original";
+    scan[0].steam = true;
+    scan[0].program =
+        FilePath(directory + "/steamapps/common/[20231224] 星空【星光汉化组】/client/星光_CHS.exe");
+    scan[1].title = "Sky";
+    scan[1].program = FilePath(directory + "/星夜/Sky.exe");
+    scan[2].title = "Failed";
+    scan[2].program = FilePath(directory + "/超时/Failed.exe");
+    scan[3].title = "手填";
+    scan[4].title = "Stars";
+    scan[4].program = FilePath(directory + "/繁星/Stars.exe");
+    auto terms = std::make_shared<QStringList>();
+    sources.search = [terms](const std::string& site, const std::string& title) -> Result<Subjects>
+    {
+        terms->append(QString::fromStdString(title));
+        if (title == "超时" && site == "bangumi")
+        {
+            return Error(15, "SOURCE_TIMEOUT", "timeout");
+        }
+        const bool found = title == "星夜" || (title == "繁星" && site == "bangumi");
+        return found ? Subjects(1, Subject(site, "1")) : Subjects();
+    };
+    QObject::disconnect(&tick, nullptr, nullptr, nullptr);
+    QObject::connect(
+        &tick, &QTimer::timeout,
+        [started = false]() mutable
+        {
+            auto* dialog = QApplication::activeModalWidget();
+            auto* apply = dialog->findChild<QPushButton*>("batchConfirm");
+            if (!started)
+            {
+                started = true;
+                for (auto* site : dialog->findChild<QMenu*>("batchSites")->actions())
+                {
+                    const auto key = site->data().toString();
+                    site->setChecked(key == "bangumi" || key == "hikarinagi");
+                }
+                dialog->findChild<QPushButton*>("batchLookup")->click();
+            }
+            else if (apply->isEnabled())
+            {
+                dialog->findChild<QTableWidget*>("batchResults")->item(1, 0)->setCheckState(Qt::Checked);
+                apply->click();
+            }
+        });
+    timeout.start(4000);
+    return ReviewBatch(nullptr, library, scan, false, sources) && scan[1].confirmed.size() == 2 &&
+           *terms == (QStringList() << "星空" << "星空" << "星光" << "星光" << "Original" << "Original"
+                                    << "星夜" << "星夜" << "超时" << "超时" << "手填" << "手填" << "繁星"
+                                    << "繁星");
 }
 
 std::string PreviewPng(const QSize& size, Qt::GlobalColor color)

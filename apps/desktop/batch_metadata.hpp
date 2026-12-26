@@ -11,6 +11,9 @@ struct BatchItem
     atri::Subjects confirmed;
     QString result;
     QImage cover;
+    // 仅未改标题的扫描项允许按所选程序生成其他检索词。
+    std::filesystem::path program;
+    bool steam = false;
 };
 
 // 扫描只返回核对过的关联。已有作品补全在对话框中逐项确认和提交。
