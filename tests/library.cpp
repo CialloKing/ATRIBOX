@@ -689,6 +689,14 @@ void CheckLibrary(const fs::path& root)
     Require(chosen.executable == Utf8(fs::canonical(bin / "start.exe")) && chosen.title == game.title &&
                 chosen.edition == game.edition && !chosen.suggested_titles.empty(),
             "nested game folder");
+    const auto localized = folder / u8"星光_CHS.exe";
+    const auto terms = SuggestTitles(localized, root / "Starry Sky.lnk", folder);
+    Require(terms == std::vector<std::string>({"星空 2 FD", "星光", "Starry Sky"}) &&
+                SuggestTitles(folder / u8"汉化启动.exe", {}, folder).size() == 1,
+            "prefer cleaned Chinese folder and executable titles, omit generic launchers");
+    Require(SuggestTitles(root / u8"Starry Sky【星光汉化组】" / u8"星空.exe", {}).front() == "星空" &&
+                SuggestTitles(root / "ATRI" / "ATRIcHs64.exe", {}) == std::vector<std::string>({"ATRI"}),
+            "classify after cleanup and deduplicate attached CHS markers");
     Subjects matches(2);
     matches[0].fields["original"] = "星空 2";
     matches[1].fields["aliases"] = "星空\n星空2-fd";

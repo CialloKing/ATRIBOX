@@ -182,21 +182,7 @@ int ChinesePreference(const fs::path& path)
     {
         return 0;
     }
-    // 中日文共用汉字，含假名的原名不能只凭其中的汉字判为中文版。
-    bool han = false;
-    for (const auto ch : storage::TitleKey(stem))
-    {
-        if (ch >= 0x3040 && ch <= 0x30ff)
-        {
-            return 0;
-        }
-        if ((ch >= 0x3400 && ch <= 0x4dbf) || (ch >= 0x4e00 && ch <= 0x9fff) ||
-            (ch >= 0x20000 && ch <= 0x2ee5f) || (ch >= 0x30000 && ch <= 0x3347f))
-        {
-            han = true;
-        }
-    }
-    return han ? 1 : 0;
+    return HasChineseName(stem) ? 1 : 0;
 }
 
 bool ClearLead(std::span<const Candidate> programs)
@@ -505,14 +491,14 @@ class Scanner
 
     void Recognize(Candidate& item, const fs::path& path, const fs::path& selected)
     {
-        auto titles = SuggestTitles(path, selected, gameFolder_);
-        if (!titles.empty())
+        auto titles = RecognizeTitles(path, selected, gameFolder_);
+        if (!titles.local.empty())
         {
-            item.title = titles.front();
-            if (!selected.empty())
-            {
-                item.suggested_titles = std::move(titles);
-            }
+            item.title = std::move(titles.local);
+        }
+        if (!selected.empty())
+        {
+            item.suggested_titles = std::move(titles.search);
         }
         if (!gameFolder_.empty() && item.edition == "默认版")
         {

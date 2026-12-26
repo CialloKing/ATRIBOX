@@ -42,7 +42,7 @@ bool Decoration(const std::string& text)
            text.ends_with("汉化补丁") || (text.size() < 64 && std::regex_match(text, marker));
 }
 
-std::string Clean(std::string text)
+std::string Clean(std::string text, bool executable)
 {
     constexpr std::string_view space = " \t\r\n_";
     while (!text.empty())
@@ -74,6 +74,19 @@ std::string Clean(std::string text)
         {
             text.erase(split);
         }
+        // CHS 可能直接拼在程序名后面。不要截断作品目录或产品名。
+        if (executable)
+        {
+            const auto stem = FoldAscii(text);
+            if (stem.ends_with("chs32") || stem.ends_with("chs64"))
+            {
+                text.resize(text.size() - 5);
+            }
+            else if (stem.ends_with("chs"))
+            {
+                text.resize(text.size() - 3);
+            }
+        }
         if (before == text.size())
         {
             break;
@@ -82,8 +95,30 @@ std::string Clean(std::string text)
     return text;
 }
 
+std::string UsableTitle(std::string text, bool executable = false)
+{
+    // clang-format off
+    static constexpr std::string_view generic[] =
+    {
+        "", "game", "games", "start", "launch", "launcher", "main", "play", "run", "bin", "win64",
+        "win32", "x64", "x86", "data", "app", "gal", "galgame", "downloads", "desktop", "游戏",
+        "游戏库", "桌面", "下载", "启动", "启动器", "游戏启动器", "启动游戏", "开始游戏", "运行游戏",
+        "汉化启动", "汉化启动器", "汉化版启动", "中文启动器", "漢化啟動", "漢化啟動器",
+        "kirikiri", "kirikiri2", "krkr", "krkrz", "siglusengine",
+        "reallive", "unity", "unityplayer", "unityplayerforwindows", "ren'py", "renpy", "nw", "nw.js",
+        "rpgmaker", "newproject", "application", "ゲーム", "吉里吉里", "吉里吉里2"
+    };
+    // clang-format on
+    auto title = Clean(std::move(text), executable);
+    if (std::ranges::find(generic, TitleKey(title)) != std::end(generic) || Decoration(title))
+    {
+        return {};
+    }
+    return title;
+}
+
 #ifdef _WIN32
-void VersionNames(const std::filesystem::path& path, std::vector<std::string>& names)
+void VersionNames(const std::filesystem::path& path, std::string& product, std::string& description)
 {
     // 只读取用户点选程序的版本资源，目录扫描不为每个文件加载版本块。
     const auto size = GetFileVersionInfoSizeW(path.c_str(), nullptr);
@@ -101,7 +136,8 @@ void VersionNames(const std::filesystem::path& path, std::vector<std::string>& n
         return;
     }
     const auto* language = static_cast<const WORD*>(translations);
-    for (const auto* field : {L"ProductName", L"FileDescription"})
+    for (const auto& [field, target] :
+         {std::pair{L"ProductName", &product}, {L"FileDescription", &description}})
     {
         wchar_t key[80];
         swprintf_s(key, L"\\StringFileInfo\\%04x%04x\\%ls", language[0], language[1], field);
@@ -113,7 +149,7 @@ void VersionNames(const std::filesystem::path& path, std::vector<std::string>& n
             if (name.find_first_of(L"/\\:\r\n") == std::wstring::npos &&
                 name.find(L'\0') == std::wstring::npos)
             {
-                names.push_back(Utf8(name));
+                *target = UsableTitle(Utf8(name));
             }
         }
     }
@@ -269,66 +305,98 @@ int MatchEvidence::Rank() const
            2 * differentEdition - differentOriginal;
 }
 
-std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
-                                       const std::filesystem::path& selected,
-                                       const std::filesystem::path& folder)
+bool HasChineseName(std::string_view name)
 {
-    std::vector<std::string> names;
+    // 中日文共用汉字，含假名的原名不能只凭其中的汉字判为中文版。
+    bool han = false;
+    for (const auto ch : storage::TitleKey(name))
+    {
+        if (ch >= 0x3040 && ch <= 0x30ff)
+        {
+            return false;
+        }
+        if ((ch >= 0x3400 && ch <= 0x4dbf) || (ch >= 0x4e00 && ch <= 0x9fff) ||
+            (ch >= 0x20000 && ch <= 0x2ee5f) || (ch >= 0x30000 && ch <= 0x3347f))
+        {
+            han = true;
+        }
+    }
+    return han;
+}
+
+RecognizedTitles RecognizeTitles(const std::filesystem::path& program, const std::filesystem::path& selected,
+                                 const std::filesystem::path& folder)
+{
+    std::string shortcut, product, description;
     if (!selected.empty() && selected != program)
     {
-        names.push_back(Utf8(selected.stem()));
+        shortcut = UsableTitle(Utf8(selected.stem()));
     }
 #ifdef _WIN32
     if (!selected.empty())
     {
-        VersionNames(program, names);
+        VersionNames(program, product, description);
     }
 #endif
-    names.push_back(Utf8(program.stem()));
-    names.push_back(Utf8(program.parent_path().filename()));
+    const auto executable = UsableTitle(Utf8(program.stem()), true);
+    auto parent = program.parent_path();
+    auto directory = UsableTitle(Utf8(parent.filename()));
+    while (directory.empty() && !folder.empty() && parent != folder && parent.has_relative_path())
+    {
+        parent = parent.parent_path();
+        directory = UsableTitle(Utf8(parent.filename()));
+    }
 
-    std::vector<std::string> titles;
-    // clang-format off
-    static constexpr std::string_view generic[] =
+    // 本地标题用于离线登记和同名关联。搜索换词不能改变本地作品身份。
+    RecognizedTitles titles;
+    const std::string_view localNames[] = {shortcut, product, description, executable, directory};
+    for (const auto name : localNames)
     {
-        "", "game", "games", "start", "launch", "launcher", "main", "play", "run", "bin", "win64",
-        "win32", "x64", "x86", "data", "app", "gal", "galgame", "downloads", "desktop", "游戏",
-        "启动", "启动游戏", "游戏启动器", "kirikiri", "kirikiri2", "krkr", "krkrz", "siglusengine",
-        "reallive", "unity", "unityplayer", "unityplayerforwindows", "ren'py", "renpy", "nw", "nw.js",
-        "rpgmaker", "newproject", "application", "ゲーム", "吉里吉里", "吉里吉里2"
+        if (!name.empty())
+        {
+            titles.local = name;
+            break;
+        }
+    }
+    const auto key = TitleKey(titles.local);
+    const auto directoryKey = TitleKey(directory);
+    if (directoryKey.size() > key.size() && directoryKey.starts_with(key))
+    {
+        titles.local = directory;
+    }
+
+    const auto root = folder.empty() || parent == folder ? directory : UsableTitle(Utf8(folder.filename()));
+    const auto add = [&](const std::string& title)
+    {
+        if (!title.empty() &&
+            std::ranges::find(titles.search, TitleKey(title), TitleKey) == titles.search.end())
+        {
+            titles.search.push_back(title);
+        }
     };
-    // clang-format on
-    // bin、x64 等目录不提供作品名。只向上查找到用户选定的游戏文件夹。
-    if (!folder.empty())
+    // 先比较清理后的中文标题，避免把汉化组名误认成标题语言。
+    const std::string* preferred[] = {&root, &executable, &product};
+    for (const auto* title : preferred)
     {
-        auto parent = program.parent_path();
-        while (parent != folder && parent.has_relative_path() &&
-               std::ranges::find(generic, TitleKey(Clean(names.back()))) != std::end(generic))
+        if (HasChineseName(*title))
         {
-            parent = parent.parent_path();
-            names.back() = Utf8(parent.filename());
+            add(*title);
         }
     }
-    for (std::size_t i = 0; i < names.size(); ++i)
-    {
-        auto title = Clean(std::move(names[i]));
-        const auto key = TitleKey(title);
-        if (std::ranges::find(generic, key) != std::end(generic) || Decoration(title) ||
-            std::ranges::find(titles, key, TitleKey) != titles.end())
-        {
-            continue;
-        }
-        // 启动器和产品名经常沿用本篇名称。目录有更完整的标题时，优先保留其中的续作标记。
-        if (i + 1 == names.size() && !titles.empty() && key.starts_with(TitleKey(titles.front())))
-        {
-            titles.insert(titles.begin(), std::move(title));
-        }
-        else
-        {
-            titles.push_back(std::move(title));
-        }
-    }
+    add(root);
+    add(product);
+    add(description);
+    add(executable);
+    add(shortcut);
+    add(directory);
     return titles;
+}
+
+std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
+                                       const std::filesystem::path& selected,
+                                       const std::filesystem::path& folder)
+{
+    return RecognizeTitles(program, selected, folder).search;
 }
 
 std::optional<std::size_t> UniqueTitleMatch(const Subjects& matches, const std::string& title)
