@@ -312,7 +312,7 @@ $plan
 - [15 Agent 与审批](docs/design/15-agent.md)
 - [16 异常恢复与诊断](docs/design/16-error-recovery.md)
 - [17 构建和发行](docs/design/17-build-release.md)
-- [18 分期交付与验收](docs/design/18-implementation-plan.md)
+- [18 分期交付与验收](docs/archive/18-implementation-plan.md)
 
 ## 贡献
 

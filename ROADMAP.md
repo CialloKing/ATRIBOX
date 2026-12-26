@@ -1,6 +1,6 @@
 # ATRIBOX 路线图
 
-以 [产品规格](docs/spec.md) 为边界，以 [分期验收表](docs/design/18-implementation-plan.md) 为检查依据。版本号表达开发目标，发布需要另外触发。
+以 [产品规格](docs/spec.md) 为边界，以 [分期验收表](docs/archive/18-implementation-plan.md) 为检查依据。版本号表达开发目标，发布需要另外触发。
 
 - [x] P0 · 0.1.0　构建、SQLite、离线作品管理与 CLI
 - [x] P1 · 0.2.0　Qt 游戏库、封面墙与启动
@@ -27,9 +27,9 @@
 - [ ] 在干净 Windows 10 x64（含最低支持版本 1809）和 Windows 11 x64 上复核三种交付物、首次启动、系统集成、升级和卸载。
 - [ ] 使用实际发布渠道验证线上升级和资料保护。
 
-桌面重构的入口、万部作品计时、离屏布局与本地验包结果见[桌面交互验收](docs/design/desktop-ui.md)。真机和发布渠道验证仍按上述清单跟踪。
+桌面重构的入口、万部作品计时、离屏布局与本地验包结果见[桌面交互验收](docs/archive/desktop-ui.md)。真机和发布渠道验证仍按上述清单跟踪。
 
-详见[跨平台验收记录](docs/design/18-implementation-plan.md#p9-跨平台验收)。各阶段最小验收之外的[功能缺口](docs/design/18-implementation-plan.md#10-候选版功能核对)另列。
+详见[跨平台验收记录](docs/archive/18-implementation-plan.md#p9-跨平台验收)。各阶段最小验收之外的[功能缺口](docs/archive/18-implementation-plan.md#10-候选版功能核对)另列。
 
 ## 跨平台桌面构建
 
@@ -40,20 +40,20 @@ GitHub 托管的 macOS ARM64 运行器容量不足，任务曾排队超时。mac
 
 ## 桌面游戏库与元数据增强
 
-以下进度独立于 P9 发行验收。详见[启动与游戏库验收记录](docs/design/18-implementation-plan.md#启动与游戏库验收记录)和[批量整理与离线检索验收记录](docs/design/18-implementation-plan.md#批量整理与离线检索验收记录)。
+以下进度独立于 P9 发行验收。详见[启动与游戏库验收记录](docs/archive/18-implementation-plan.md#启动与游戏库验收记录)和[批量整理与离线检索验收记录](docs/archive/18-implementation-plan.md#批量整理与离线检索验收记录)。
 
 - A · 已实现运行状态与重复启动保护（#82）、五种排序（#83）、首页与继续游玩（#84）。切回游戏窗口仍需在交互桌面验证。
 - B · 已实现收藏夹与自定义分类（#85）、个人评分、标签与作品笔记（#86）、多选与批量编辑（#87）、开发商自动分类（#88）。
 - C · 已实现组合筛选（#89）、智能分类（#90）、离线拼音与模糊搜索（#91）。
-- D · 已实现混合数据源搜索（#92）、跨来源匹配与关联（#93）、自定义字段来源优先级（#94）。见[多来源资料验收记录](docs/design/18-implementation-plan.md#多来源资料验收记录)。
-- E · 已实现批量扫描与联网匹配（#95）、已有作品批量补全资料（#96）。见[组合筛选与批量资料验收记录](docs/design/18-implementation-plan.md#组合筛选与批量资料验收记录)。
+- D · 已实现混合数据源搜索（#92）、跨来源匹配与关联（#93）、自定义字段来源优先级（#94）。见[多来源资料验收记录](docs/archive/18-implementation-plan.md#多来源资料验收记录)。
+- E · 已实现批量扫描与联网匹配（#95）、已有作品批量补全资料（#96）。见[组合筛选与批量资料验收记录](docs/archive/18-implementation-plan.md#组合筛选与批量资料验收记录)。
 
 ## 离线浏览与键盘操作
 
 - [x] #11 支持从本地导入封面、预览和撤销裁剪。封面墙、列表与分栏分别记住布局和排序，切换时保留选择。
 - [x] #69 支持键盘切页、连续或多项选择、预览和返回。Ctrl+K 命令面板按当前选择、安装实例和可见性显示可用操作。
 
-详见[第五批验收记录](docs/design/18-implementation-plan.md#封面浏览与键盘操作验收记录)。本机使用 Windows 离屏窗口验证，跨平台交互验收仍单独跟踪。
+详见[第五批验收记录](docs/archive/18-implementation-plan.md#封面浏览与键盘操作验收记录)。本机使用 Windows 离屏窗口验证，跨平台交互验收仍单独跟踪。
 
 ## 多启动方案与辅助动作
 
@@ -63,4 +63,4 @@ GitHub 托管的 macOS ARM64 运行器容量不足，任务曾排队超时。mac
 - [x] #10 导入方案默认未信任，本机用户审阅后可信任；辅助动作支持启动前、启动后、退出后阶段，并按本次进程身份清理。
 - [ ] Linux 和 macOS 已支持直接启动本机程序，Linux 交互桌面验收待完成。Steam、具名方案、计时及窗口切换仍限 Windows。
 
-详见[多启动方案和辅助动作验收记录](docs/design/18-implementation-plan.md#多启动方案和辅助动作验收记录)。
+详见[多启动方案和辅助动作验收记录](docs/archive/18-implementation-plan.md#多启动方案和辅助动作验收记录)。
