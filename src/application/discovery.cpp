@@ -57,28 +57,52 @@ fs::path Shortcut(const fs::path& file)
     throw Error(11, "INVALID_SHORTCUT", "无法读取指向本地程序的 Windows 快捷方式");
 }
 
-std::string Engine(const fs::path& path)
+struct EngineMatch
+{
+    std::string name;
+    bool paired = false;
+};
+
+EngineMatch Engine(const fs::path& path, const std::string& stem)
 {
     const auto folder = path.parent_path();
-    if (fs::exists(folder / "renpy"))
+    const auto dir = [](const fs::path& entry)
     {
-        return "Ren'Py";
-    }
-    if (fs::exists(folder / "data.xp3"))
+        return fs::is_directory(fs::symlink_status(entry)) && !Redirected(entry);
+    };
+    const auto file = [](const fs::path& entry)
     {
-        return "KiriKiri";
-    }
+        return fs::is_regular_file(fs::symlink_status(entry)) && !Redirected(entry);
+    };
+    // 同名数据目录和 Game.exe 的配套文件能区分同目录程序，共用运行库只能提示引擎。
     auto unityData = path.stem();
     unityData += "_Data";
-    if (fs::exists(folder / "UnityPlayer.dll") || fs::exists(folder / unityData))
+    if (dir(folder / unityData))
     {
-        return "Unity";
+        return {"Unity", true};
     }
-    if (fs::exists(folder / "www" / "js" / "rpg_core.js") || fs::exists(folder / "js" / "rmmz_core.js"))
+    if (stem == "game" && (file(folder / "Game.ini") || dir(folder / "www")))
     {
-        return "RPG Maker";
+        return {"RPG Maker", true};
     }
-    return "";
+    if (dir(folder / "renpy") && dir(folder / "game"))
+    {
+        return {"Ren'Py"};
+    }
+    if (file(folder / "data.xp3"))
+    {
+        return {"KiriKiri"};
+    }
+    if (file(folder / "UnityPlayer.dll"))
+    {
+        return {"Unity"};
+    }
+    if ((dir(folder / "www") && dir(folder / "www/js") && file(folder / "www/js/rpg_core.js")) ||
+        (dir(folder / "js") && file(folder / "js/rmmz_core.js")))
+    {
+        return {"RPG Maker"};
+    }
+    return {};
 }
 
 std::string EditionName(const std::string& title)
@@ -109,7 +133,7 @@ bool Auxiliary(const std::string& name)
     static constexpr std::string_view prefixes[] =
     {
         "unins", "setup", "install", "update", "patch", "config", "setting", "crash",
-        "unitycrash", "redist", "卸载", "更新", "设置", "补丁"
+        "unitycrash", "redist", "vc_redist", "vcredist", "dxsetup", "卸载", "更新", "设置", "补丁"
     };
     // clang-format on
     for (const auto prefix : prefixes)
@@ -122,40 +146,64 @@ bool Auxiliary(const std::string& name)
     return false;
 }
 
-std::vector<Candidate> GroupPrograms(std::vector<Candidate> programs)
+bool Alternative(std::string_view name)
 {
-    std::map<std::string, std::size_t> folders;
-    std::vector<Candidate> groups;
-    for (auto& item : programs)
+    // 这些入口可能承载语言、转区、位数或不同剧情，不能仅凭原版的同名数据目录跳过选择。
+    // clang-format off
+    static constexpr std::string_view markers[] =
     {
-        const auto key = item.steam_app_id.empty() ? storage::PathKey(FromUtf8(item.executable).parent_path())
-                                                   : item.steam_app_id;
-        const auto [it, added] = folders.try_emplace(key, groups.size());
-        if (added)
+        "launcher", "启动", "起動", "汉化", "漢化", "中文", "简体", "繁体", "原版", "chs", "cht",
+        "locale", "leproc", "lrproc", "ntlea", "转区", "轉區", "x86", "x64", "win32", "win64",
+        "32bit", "64bit", "chapter", "episode", "章节", "第", "fandisc", "fd"
+    };
+    // clang-format on
+    return name == "start" || name == "launch" || name == "play" || name == "le" || name.ends_with("_le") ||
+           name.ends_with("_cn") || name.ends_with("32") || name.ends_with("64") ||
+           std::ranges::any_of(markers,
+                               [&](auto marker)
+                               {
+                                   return name.find(marker) != std::string_view::npos;
+                               });
+}
+
+bool NeedsChoice(const std::vector<Candidate>& programs)
+{
+    const auto& first = programs.front();
+    if (first.auxiliary)
+    {
+        return true;
+    }
+    if (programs.size() == 1 || programs[1].auxiliary)
+    {
+        return false;
+    }
+    constexpr int minimumLead = 30;
+    if (first.score - programs[1].score < minimumLead)
+    {
+        return true;
+    }
+    const auto preferred = FromUtf8(first.executable);
+    const auto name = FoldAscii(Utf8(preferred.stem()));
+    if (Alternative(name))
+    {
+        return true;
+    }
+    for (std::size_t i = 1; i < programs.size(); ++i)
+    {
+        const auto& item = programs[i];
+        if (item.auxiliary)
         {
-            groups.emplace_back();
+            break;
         }
-        auto& group = groups[it->second];
-        group.programs.push_back(item.executable);
-        // 程序已按评分排序。复扫时优先显示已登记的程序，避免备用启动器变成新作品。
-        const auto priority = [](const Candidate& candidate)
+        const auto path = FromUtf8(item.executable);
+        const auto stem = FoldAscii(Utf8(path.stem()));
+        if (path.parent_path() != preferred.parent_path() || item.paired_engine || Alternative(stem) ||
+            stem.starts_with(name) || name.starts_with(stem))
         {
-            if (candidate.installation_id.empty())
-            {
-                return 0;
-            }
-            return std::ranges::find(candidate.steam_installations, candidate.installation_id) !=
-                           candidate.steam_installations.end()
-                       ? 2
-                       : 1;
-        };
-        if (added || priority(item) > priority(group))
-        {
-            item.programs = std::move(group.programs);
-            group = std::move(item);
+            return true;
         }
     }
-    return groups;
+    return false;
 }
 
 class Scanner
@@ -172,6 +220,12 @@ class Scanner
             while (paths.Step())
             {
                 privatePaths_.insert(paths.Text(0));
+            }
+            // 只有完成启动交接的本机安装实例才会记住方案。它只用于已登记路径之间的排序。
+            auto launched = db.Prepare("SELECT id FROM local_installations WHERE last_preset<>''");
+            while (launched.Step())
+            {
+                launched_.insert(launched.Text(0));
             }
             if (options_.steam)
             {
@@ -226,7 +280,8 @@ class Scanner
             }
         }
         const auto root = fs::canonical(selected);
-        if (single && fs::is_directory(root))
+        const bool directory = fs::is_directory(root);
+        if (single && directory)
         {
             gameFolder_ = root;
         }
@@ -256,15 +311,9 @@ class Scanner
         {
             Steam(FoldAscii(Utf8(root.filename())) == "steamapps" ? root : root / "steamapps");
         }
-        else if (fs::is_directory(root))
+        else if (directory)
         {
             Walk(root, options_.depth, "", "");
-            if (single && result_.candidates.size() == 1)
-            {
-                auto& item = result_.candidates.front();
-                const auto path = FromUtf8(item.executable);
-                Recognize(item, path, path);
-            }
         }
         else
         {
@@ -285,14 +334,105 @@ class Scanner
                               return a.executable != b.executable ? a.executable < b.executable
                                                                   : a.steam_app_id < b.steam_app_id;
                           });
-        if (!single)
+        if (!directory || !program.empty())
         {
-            result_.candidates = GroupPrograms(std::move(result_.candidates));
+            // 直接指定程序或快捷方式是明确选择，允许覆盖维护工具判断。
+            if (!single && !result_.candidates.empty())
+            {
+                auto& item = result_.candidates.front();
+                item.programs.push_back(item.executable);
+            }
+        }
+        else if (single || result_.candidates.empty())
+        {
+            auto* item = SelectProgram(result_.candidates, root);
+            if (item && !item->requires_selection)
+            {
+                const auto path = FromUtf8(item->executable);
+                Recognize(*item, path, path);
+            }
+        }
+        else
+        {
+            GroupPrograms();
         }
         return std::move(result_);
     }
 
   private:
+    Candidate* SelectProgram(std::vector<Candidate>& programs, const fs::path& folder)
+    {
+        if (!options_.include_tools)
+        {
+            std::erase_if(programs,
+                          [](const Candidate& item)
+                          {
+                              return item.auxiliary && item.installation_id.empty();
+                          });
+        }
+        if (programs.empty())
+        {
+            const auto path = Utf8(folder);
+            if (std::ranges::find(result_.skipped, path) == result_.skipped.end())
+            {
+                result_.skipped.push_back(path);
+                result_.skip_reasons[path] = "no_valid_program";
+            }
+            return nullptr;
+        }
+        // 预览优先沿用已登记路径，选项仍按原评分列出。
+        const auto best = std::ranges::max_element(programs, {},
+                                                   [this](const Candidate& item)
+                                                   {
+                                                       return Priority(item);
+                                                   });
+        best->requires_selection = !best->Registered() && NeedsChoice(programs);
+        return &*best;
+    }
+
+    int Priority(const Candidate& item) const
+    {
+        if (item.installation_id.empty())
+        {
+            return 0;
+        }
+        const bool sameApp = std::ranges::find(item.steam_installations, item.installation_id) !=
+                             item.steam_installations.end();
+        return 1 + 2 * sameApp + launched_.contains(item.installation_id);
+    }
+
+    void GroupPrograms()
+    {
+        std::map<std::string, std::size_t> folders;
+        std::vector<std::vector<Candidate>> groups;
+        for (auto& item : result_.candidates)
+        {
+            const auto key = item.steam_app_id.empty()
+                                 ? storage::PathKey(FromUtf8(item.executable).parent_path())
+                                 : item.steam_app_id;
+            const auto [it, added] = folders.try_emplace(key, groups.size());
+            if (added)
+            {
+                groups.emplace_back();
+            }
+            groups[it->second].push_back(std::move(item));
+        }
+        result_.candidates.clear();
+        for (auto& group : groups)
+        {
+            const auto folder = FromUtf8(group.front().executable).parent_path();
+            if (auto* best = SelectProgram(group, folder))
+            {
+                best->programs.reserve(group.size());
+                for (const auto& item : group)
+                {
+                    best->programs.push_back(item.executable);
+                }
+                result_.candidates.push_back(std::move(*best));
+            }
+        }
+    }
+
     void Recognize(Candidate& item, const fs::path& path, const fs::path& selected)
     {
         auto titles = SuggestTitles(path, selected, gameFolder_);
@@ -337,13 +477,14 @@ class Scanner
         const auto folder = Utf8(path.parent_path().filename());
         const auto stem = FoldAscii(name);
         const bool auxiliary = Auxiliary(stem);
-        if (!gameFolder_.empty() && (auxiliary || installed_.contains(key)))
+        if (!gameFolder_.empty() && installed_.contains(key))
         {
             return;
         }
         auto& item = result_.candidates.emplace_back();
         item.executable = Utf8(path);
         item.title = title.empty() ? name : title;
+        item.auxiliary = auxiliary;
         item.edition = app.empty() ? EditionName(FoldAscii(folder + " " + name)) : "Steam";
         if (item.edition == "默认版" && (fs::exists(path.parent_path() / "steam_api.dll") ||
                                          fs::exists(path.parent_path() / "steam_api64.dll")))
@@ -352,11 +493,14 @@ class Scanner
             item.edition = "Steam";
         }
         item.steam_app_id = app;
-        item.engine = Engine(path);
+        const auto engine = auxiliary ? EngineMatch() : Engine(path, stem);
+        item.engine = engine.name;
+        item.paired_engine = engine.paired;
         const bool similar = stem == FoldAscii(folder) || (!title.empty() && stem == FoldAscii(title));
         item.score = (auxiliary ? -100 : 0) + (similar ? 30 : 0) + (item.engine.empty() ? 0 : 20) +
-                     (app.empty() ? 0 : 10);
+                     (engine.paired ? 30 : 0) + (app.empty() ? 0 : 10);
         item.reason = auxiliary              ? "疑似维护工具"
+                      : engine.paired        ? "程序与引擎结构匹配"
                       : similar              ? "名称匹配"
                       : !item.engine.empty() ? "引擎特征"
                                              : "本机程序";
@@ -521,7 +665,7 @@ class Scanner
     std::map<std::string, std::vector<std::string>> titles_;
     std::map<std::string, std::set<std::string>> steamGames_;
     std::map<std::string, std::vector<std::string>> steamInstallations_;
-    std::set<std::string> privatePaths_, privateApps_;
+    std::set<std::string> privatePaths_, privateApps_, launched_;
     std::set<std::pair<std::string, std::string>> seen_;
 };
 
@@ -561,10 +705,12 @@ Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
     return Scan(library, options, false, {});
 }
 
-Result<ScanResult> DiscoverGame(const Library& library, const fs::path& root, const fs::path& program)
+Result<ScanResult> DiscoverGame(const Library& library, const fs::path& root, const fs::path& program,
+                                bool include_tools)
 {
     ScanOptions options;
     options.root = root;
+    options.include_tools = include_tools;
     return Scan(library, options, true, program);
 }
 } // namespace atri

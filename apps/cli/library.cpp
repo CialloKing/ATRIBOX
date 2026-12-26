@@ -337,6 +337,7 @@ struct Options : std::enable_shared_from_this<Options>
         scan->add_option("--root", root)->required();
         scan->add_option("--depth", options.depth, "递归层数，默认 3");
         scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
+        scan->add_flag("--include-tools", options.include_tools, "列出疑似维护工具，供手动选择");
         scan->add_flag("--steam", options.steam, "只读 Steam 库清单");
         scan->add_flag("--all-steam-libraries", options.all_steam_libraries,
                        "与 --steam 同用，同时读取清单中的其他本机库（仅所有者）");
@@ -453,6 +454,7 @@ struct Options : std::enable_shared_from_this<Options>
             Json result;
             result["steam_libraries"] = found.steam_libraries;
             result["skipped"] = found.skipped;
+            result["skip_reasons"] = found.skip_reasons;
             result["candidates"] = Json::array();
             for (const auto& candidate : found.candidates)
             {
@@ -461,6 +463,8 @@ struct Options : std::enable_shared_from_this<Options>
                 item["edition"] = candidate.edition;
                 item["executable"] = candidate.executable;
                 item["programs"] = candidate.programs;
+                item["requires_selection"] = candidate.requires_selection;
+                item["auxiliary"] = candidate.auxiliary;
                 item["steam_app_id"] = candidate.steam_app_id;
                 if (!candidate.steam_app_id.empty())
                 {

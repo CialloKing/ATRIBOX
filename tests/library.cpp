@@ -221,6 +221,13 @@ void CheckPresets(const fs::path& root)
     Require(ProcessMatches(existing.process), "pre-existing same-name helper was closed");
     StopProcess(existing.process);
 
+    ScanOptions scan;
+    scan.root = gamePath.parent_path();
+    std::ofstream(scan.root / "game.exe") << "fixture";
+    Value(library.Add("同目录", "默认版", scan.root / "game.exe"));
+    Require(Value(Discover(library, scan)).candidates.at(0).installation_id == installation,
+            "rescan ignored the installation with a successful launch");
+
     const auto originalGameDigest = HashFile(gamePath).digest;
     LaunchPresets::Json tamperDefinition;
     tamperDefinition["name"] = "前置动作修改游戏程序";
@@ -563,6 +570,60 @@ int Fixture(int argc, wchar_t** wideArgv)
 }
 #endif
 
+void CheckDiscovery(const fs::path& root)
+{
+    const Library library(root / "discovery.db");
+    ScanOptions scan;
+    const auto folder = root / "ATRI";
+    scan.root = folder;
+    fs::create_directory(folder);
+    for (const auto* tool : {"UnityCrashHandler64.exe", "CrashReportClient.exe", "unins000.exe",
+                             "VC_redist.x64.exe", "DXSETUP.exe", "setup.exe"})
+    {
+        std::ofstream(folder / tool) << "fixture";
+    }
+    const auto skipped = Value(Discover(library, scan));
+    Require(skipped.candidates.empty() && skipped.skip_reasons.at(Utf8(folder)) == "no_valid_program",
+            "tools-only folder");
+    scan.include_tools = true;
+    const auto tools = Value(Discover(library, scan)).candidates.at(0);
+    Require(tools.programs.size() == 6 && tools.requires_selection &&
+                Value(DiscoverGame(library, folder, folder / "setup.exe")).candidates.at(0).auxiliary,
+            "tools must remain available for explicit selection only");
+    scan.include_tools = false;
+    std::ofstream(folder / "ATRI.exe") << "fixture";
+    const auto only = Value(Discover(library, scan)).candidates.at(0);
+    Require(!only.requires_selection && only.programs.size() == 1 && only.executable.ends_with("ATRI.exe"),
+            "maintenance tools blocked the game");
+    std::ofstream(folder / "Other.exe") << "fixture";
+    fs::create_directory(folder / "ATRI_Data");
+    const auto single = Value(DiscoverGame(library, folder)).candidates;
+    Require(single.size() == 2 && !single.front().requires_selection && single.front().engine == "Unity" &&
+                !single.front().suggested_titles.empty() && single.back().suggested_titles.empty(),
+            "recognize only the preselected game");
+    for (const auto* alternate :
+         {"Launcher.exe", "LEProc.exe", "ATRI_x64.exe", "Chapter2.exe", "ATRI_FD.exe", "汉化启动.exe"})
+    {
+        const auto path = folder / FromUtf8(alternate);
+        std::ofstream(path) << "fixture";
+        Require(Value(Discover(library, scan)).candidates.at(0).requires_selection,
+                "missed alternative launch program");
+        fs::remove(path);
+    }
+    const auto engine = root / "engine";
+    scan.root = engine;
+    fs::create_directory(engine);
+    std::ofstream(engine / "Game.exe") << "fixture";
+    std::ofstream(engine / "Other.exe") << "fixture";
+    std::ofstream(engine / "UnityPlayer.dll") << "fixture";
+    Require(Value(Discover(library, scan)).candidates.at(0).requires_selection, "shared DLL chose an exe");
+    std::ofstream(engine / "Game.ini") << "fixture";
+    const auto rpg = Value(Discover(library, scan)).candidates.at(0);
+    Require(rpg.engine == "RPG Maker" && !rpg.requires_selection && rpg.executable.ends_with("Game.exe") &&
+                !fs::exists(library.File()),
+            "paired engine detection must be read-only");
+}
+
 void CheckLibrary(const fs::path& root)
 {
     const auto file = root / "atri.db";
@@ -771,7 +832,7 @@ void CheckLibrary(const fs::path& root)
     std::ofstream(folder / "alternate.exe") << "fixture";
     scan.root = folder;
     const auto grouped = Value(Discover(library, scan)).candidates;
-    Require(grouped.size() == 2 && grouped[0].programs.size() == 3 &&
+    Require(grouped.size() == 2 && grouped[0].programs.size() == 2 && !grouped[0].requires_selection &&
                 grouped[0].executable == game.executable && !grouped[0].installation_id.empty() &&
                 grouped[1].programs.size() == 1 && grouped[1].executable == chosen.executable,
             "scan by parent folder and prefer the registered program");
@@ -1536,6 +1597,7 @@ int main()
     }
     try
     {
+        CheckDiscovery(root);
         CheckLibrary(root);
         CheckSteam(root);
 #ifdef _WIN32

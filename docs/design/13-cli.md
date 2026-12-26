@@ -77,7 +77,7 @@
 | sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included、excluded 和 transfer.upload_bytes，再用 --yes 上传本体，可附 --sync-state 复核预览 |
 | sync restore-game | Windows 本机所有者，--installation、--remote、--batch，可重复 --exclude 保护额外路径，默认保留本机独有文件，--prune 才移除。先 --dry-run，再用相同参数加 --sync-state 和 --yes 确认 |
 | sync pull-game | --remote、--batch、--directory。用 --dry-run 核对数量和大小，--yes 复核并导出到新目录 |
-| library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--steam 读取指定 Steam 库。仅所有者可同时加 --all-steam-libraries 扫描清单中的其他本机库 |
+| library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--include-tools 显示疑似维护工具、--steam 读取指定 Steam 库。仅所有者可同时加 --all-steam-libraries 扫描清单中的其他本机库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
 | library watched | 列出目录监听和最近状态。pending 为每个未登记的目录返回一条代表程序路径。后台停止时返回最近一次结果 |
 | library unwatch | --id 移除该目录的监听，保留游戏库和实际文件 |
@@ -161,7 +161,9 @@ Windows 上的资料请求与 HTTPS 同步共用[系统代理](#系统代理)。
 
 `game unlink` 的 `unlink` 字段列出将随实例移除的启动方案数、跟踪程序数、存档规则修订（0 表示无规则）。Steam 启动关联也会解除。文件、版本、会话、快照和版本级同步队列保留。游戏运行、启动交接、相关会话或自动备份未结束、版本有待恢复操作时，先处理这些操作再解绑。重新登记同名版本可继续查看原快照。
 
-同一目录有多个程序时，请用户指定一个。核对标题、版本和可选的 `steam_app_id` 后，用 `game add` 新建或 `game install` 关联，将选中的路径传给 `--executable`。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。桌面添加时的自动检索不改变 CLI 的必填参数。
+未登记的候选中，`requires_selection` 为真时请用户从 `programs` 指定程序，不能直接采用预览路径。为假时可沿用预选，也可改选。`auxiliary` 标记当前预览的疑似维护工具。默认隐藏这类工具，`skip_reasons` 按跳过路径标记 `no_valid_program`（没有可用程序）。可加 `--include-tools` 复查。
+
+核对标题、版本和可选的 `steam_app_id` 后，用 `game add` 新建或 `game install` 关联，将选中的路径传给 `--executable`。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。桌面添加时的自动检索不改变 CLI 的必填参数。
 
 game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 VNDB 发行版或 Steam 商店资料不会改变启动方式。
 

@@ -4,6 +4,8 @@
 
 #include "application/library.hpp"
 
+#include <map>
+
 namespace atri
 {
 struct ScanOptions
@@ -13,6 +15,7 @@ struct ScanOptions
     std::vector<std::string> ignore;
     bool steam = false;
     bool all_steam_libraries = false;
+    bool include_tools = false;
 };
 
 struct Candidate
@@ -30,8 +33,11 @@ struct Candidate
     std::vector<std::string> steam_games;
     std::vector<std::string> steam_installations;
     std::vector<std::string> suggested_titles;
-    // 普通扫描按目录、Steam 扫描按 AppID 列出程序。executable 仅用于预览。
+    // 普通扫描按目录、Steam 扫描按 AppID 列出程序。待选时 executable 仅供预览。
     std::vector<std::string> programs;
+    bool paired_engine = false;
+    bool auxiliary = false;
+    bool requires_selection = false;
 
     bool Registered() const
     {
@@ -44,12 +50,14 @@ struct ScanResult
     std::vector<Candidate> candidates;
     std::vector<std::string> steam_libraries;
     std::vector<std::string> skipped;
+    std::map<std::string, std::string> skip_reasons;
 };
 
 ATRIBOX_API Result<ScanResult> Discover(const Library& library, const ScanOptions& options);
-// 单作品导入只对唯一或已挑选的程序做完整识别。多候选时用原目录和选中的路径再次调用。
+// 单作品导入只对预选或手选的程序做完整识别。首项 requires_selection 时用原目录和选中的路径再次调用。
 ATRIBOX_API Result<ScanResult> DiscoverGame(const Library& library, const std::filesystem::path& root,
-                                            const std::filesystem::path& program = {});
+                                            const std::filesystem::path& program = {},
+                                            bool include_tools = false);
 #ifdef _WIN32
 struct WatchedRoot
 {
