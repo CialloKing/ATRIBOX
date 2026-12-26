@@ -57,6 +57,7 @@ class ImportDialog : public QDialog
     void dropEvent(QDropEvent* event) override;
     void SetChoosingEnabled(bool enabled);
     void ShowPath(const QString& path, const QString& engine = QString());
+    void AddProgram(const QString& path, const QString& detail);
     void ShowChoices(const std::vector<Candidate>& candidates);
     void ShowProgram(const Candidate& item);
     void FillTitle(const QStringList& titles);
@@ -86,6 +87,7 @@ class ImportDialog : public QDialog
     unsigned request_ = 0;
     bool autoSearch_ = false;
     QString folderPath_, program_, localTitle_;
+    QStringList hiddenPrograms_;
     Subjects hits_;
     std::optional<Subject> subject_;
     QImage image_;
@@ -101,7 +103,7 @@ class ImportDialog : public QDialog
     QLabel heading_, hint_, status_, warning_;
     CoverPreview art_;
     QBoxLayout* detailLayout_;
-    QPushButton choose_, folder_, manual_, search_, local_, link_, skipCover_;
+    QPushButton choose_, folder_, manual_, search_, local_, link_, skipCover_, showTools_;
     QComboBox programs_, source_, query_;
     QLineEdit title_, edition_;
     QListWidget matches_;
@@ -144,7 +146,12 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     programs_.setObjectName("importPrograms");
     programs_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     programs_.hide();
-    page->addWidget(&programs_);
+    showTools_.setObjectName("importShowTools");
+    showTools_.hide();
+    auto* choices = new QHBoxLayout;
+    choices->addWidget(&programs_, 1);
+    choices->addWidget(&showTools_, 0, Qt::AlignLeft);
+    page->addLayout(choices);
 
     auto* lookup = new QHBoxLayout(&lookup_);
     lookup->setContentsMargins(0, 0, 0, 0);
@@ -330,6 +337,27 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
             {
                 Select(folderPath_, programs_.currentData().toString());
             });
+    connect(&showTools_, &QPushButton::clicked, this,
+            [this]
+            {
+                // 就地展开，保留用户已修改的标题和资料，避免重新发起检索。
+                const int current = programs_.currentIndex();
+                for (const auto& path : hiddenPrograms_)
+                {
+                    AddProgram(path, Ui("疑似维护工具", "Possible utility", "ツールの可能性"));
+                }
+                programs_.setCurrentIndex(current);
+                programs_.show();
+                programs_.setFocus();
+                if (current < 0)
+                {
+                    status_.setText(Ui("请核对程序用途后再选择。",
+                                       "Check what the program does before selecting it.",
+                                       "用途を確認してから選択してください。"));
+                }
+                hiddenPrograms_.clear();
+                showTools_.hide();
+            });
     connect(&manual_, &QPushButton::clicked, this,
             [this]
             {
@@ -401,6 +429,7 @@ void ImportDialog::SetChoosingEnabled(bool enabled)
     choose_.setEnabled(enabled);
     folder_.setEnabled(enabled);
     programs_.setEnabled(enabled);
+    showTools_.setEnabled(enabled);
     source_.setEnabled(enabled);
     selectSites_.setEnabled(enabled);
 }
@@ -419,6 +448,8 @@ void ImportDialog::Select(const QString& path, const QString& program)
         folderPath_ = folder ? path : QString();
         programs_.clear();
         programs_.hide();
+        hiddenPrograms_.clear();
+        showTools_.hide();
     }
     const bool scanning = folder && program.isEmpty();
     autoSearch_ = false;
@@ -444,7 +475,7 @@ void ImportDialog::Select(const QString& path, const QString& program)
         *this,
         [library = library_, root = FilePath(path), selected = FilePath(program)]
         {
-            return DiscoverGame(library, root, selected);
+            return DiscoverGame(library, root, selected, true);
         },
         [this, scanning](const Result<ScanResult>& result)
         {
@@ -456,24 +487,26 @@ void ImportDialog::Select(const QString& path, const QString& program)
                 return;
             }
             const auto& candidates = std::get<ScanResult>(result).candidates;
-            if (candidates.size() > 1)
+            if (scanning && !candidates.empty())
             {
-                // 游戏也可能同时提供根目录启动器和子目录主程序，交给用户选择。
                 ShowChoices(candidates);
-                return;
+                if (candidates.front().requires_selection)
+                {
+                    return;
+                }
             }
             if (candidates.empty() || !candidates.front().installation_id.empty())
             {
                 manual_.show();
                 status_.setText(
-                    scanning ? Ui("未发现可添加的启动程序。已登记的程序和维护工具会被跳过。可直接选择 .exe。",
-                                  "No new programs found. Registered programs and tools are skipped. Try "
-                                  "choosing an .exe.",
-                                  "追加できるプログラムがありません。登録済みのものとツールは除外されます。."
-                                  "exe を選択してください。")
-                             : Ui("程序已登记或不可用，请选择其他程序。",
-                                  "Already registered or unavailable. Choose another program.",
-                                  "登録済みまたは利用できません。別のプログラムを選択してください。"));
+                    scanning
+                        ? Ui("未发现可添加的启动程序。已登记的程序会被跳过。可直接选择 .exe。",
+                             "No new programs found. Registered programs are skipped. Try choosing an .exe.",
+                             "追加できるプログラムがありません。登録済みのものは除外されます。.exe "
+                             "を選択してください。")
+                        : Ui("程序已登记或不可用，请选择其他程序。",
+                             "Already registered or unavailable. Choose another program.",
+                             "登録済みまたは利用できません。別のプログラムを選択してください。"));
                 return;
             }
             ShowProgram(candidates.front());
@@ -500,25 +533,51 @@ void ImportDialog::ShowPath(const QString& path, const QString& engine)
     hint_.setToolTip(QDir::toNativeSeparators(path).toHtmlEscaped());
 }
 
+void ImportDialog::AddProgram(const QString& path, const QString& detail)
+{
+    auto label =
+        QDir::toNativeSeparators(QDir(folderPath_).relativeFilePath(QDir::fromNativeSeparators(path)));
+    if (!detail.isEmpty())
+    {
+        label += "  ·  " + detail;
+    }
+    programs_.addItem(label, path);
+    programs_.setItemData(programs_.count() - 1, path.toHtmlEscaped(), Qt::ToolTipRole);
+}
+
 void ImportDialog::ShowChoices(const std::vector<Candidate>& candidates)
 {
-    heading_.setText(Ui("选择启动程序", "Choose the game executable", "起動プログラムを選択"));
-    programs_.setPlaceholderText(
-        QString(Ui("发现 %1 个程序，请选择…", "%1 programs found. Choose one…", "%1 件のプログラムから選択…"))
-            .arg(candidates.size()));
-    const QDir root(folderPath_);
     for (const auto& item : candidates)
     {
-        const auto path = Text(item.executable);
-        auto label = QDir::toNativeSeparators(root.relativeFilePath(QDir::fromNativeSeparators(path)));
-        if (!item.engine.empty())
+        if (item.auxiliary)
         {
-            label += "  ·  " + Text(item.engine);
+            hiddenPrograms_.append(Text(item.executable));
         }
-        programs_.addItem(label, path);
-        programs_.setItemData(programs_.count() - 1, path.toHtmlEscaped(), Qt::ToolTipRole);
+        else
+        {
+            AddProgram(Text(item.executable), Text(item.engine));
+        }
     }
+    showTools_.setText(QString(Ui("显示全部程序（已隐藏 %1 个）", "Show all programs (%1 hidden)",
+                                  "すべてのプログラムを表示（非表示 %1 件）"))
+                           .arg(hiddenPrograms_.size()));
+    showTools_.setVisible(!hiddenPrograms_.empty());
+    if (!candidates.front().requires_selection)
+    {
+        programs_.setCurrentIndex(0);
+        return;
+    }
+    heading_.setText(Ui("选择启动程序", "Choose the game executable", "起動プログラムを選択"));
+    programs_.setPlaceholderText(Ui("请选择启动程序…", "Choose a program…", "起動プログラムを選択…"));
     programs_.setCurrentIndex(-1);
+    if (programs_.count() == 0)
+    {
+        manual_.show();
+        status_.setText(Ui("只发现疑似维护工具。可显示全部程序后手动选择。",
+                           "Only possible utilities found. Show all programs to select one manually.",
+                           "ツール候補のみ見つかりました。すべて表示して手動で選択できます。"));
+        return;
+    }
     programs_.show();
     programs_.setFocus();
     status_.setText(Ui("请选择这部作品的启动程序。", "Choose the program that starts this game.",
@@ -533,6 +592,7 @@ void ImportDialog::ShowProgram(const Candidate& item)
                             : Ui("核对作品信息", "Review game", "作品情報を確認"));
     if (manual)
     {
+        showTools_.hide();
         hint_.setToolTip(QString());
         hint_.setText(Ui("填写作品标题，稍后可关联程序和资料。",
                          "Enter a title. Link a program and metadata later.",

@@ -1219,7 +1219,8 @@ bool CheckScan(const QString& directory)
 {
     const auto folder = directory + "/Starry Sky";
     const auto alternate = folder + "/Alternate.exe";
-    if (!QFile::copy(folder + "/Starry Sky.exe", alternate))
+    if (!QFile::copy(folder + "/Starry Sky.exe", alternate) ||
+        !QFile::copy(alternate, folder + "/bin/UnityCrashHandler64.exe"))
     {
         return false;
     }
@@ -1227,7 +1228,7 @@ bool CheckScan(const QString& directory)
     QSettings(directory + "/scan/desktop.ini", QSettings::IniFormat).setValue("import/source", "offline");
     LibraryWindow window(profile);
     window.show();
-    bool single = false, started = false, imported = false, linked = false;
+    bool single = false, automatic = false, started = false, imported = false, linked = false;
     const auto copy = directory + "/Alternate.exe";
     QTimer check;
     QObject::connect(&check, &QTimer::timeout,
@@ -1251,7 +1252,18 @@ bool CheckScan(const QString& directory)
                          if (auto* programs =
                                  dialog ? dialog->findChild<QComboBox*>("importPrograms") : nullptr)
                          {
-                             if (programs->isVisible())
+                             auto* tools = dialog->findChild<QPushButton*>("importShowTools");
+                             if (single && tools->isVisible())
+                             {
+                                 auto* title = dialog->findChild<QLineEdit*>("importTitle");
+                                 title->setText("手填");
+                                 tools->click();
+                                 automatic = title->isVisible() && title->text() == "手填" &&
+                                             programs->count() == 2 && programs->currentIndex() == 0 &&
+                                             programs->currentText().startsWith("game.exe");
+                                 dialog->close();
+                             }
+                             else if (programs->isVisible())
                              {
                                  single = programs->count() == 3 && programs->currentIndex() == -1;
                                  dialog->close();
@@ -1275,18 +1287,37 @@ bool CheckScan(const QString& directory)
                              scan->click();
                              return;
                          }
-                         if (!started || table->rowCount() != 2)
+                         auto* all = dialog->findChild<QCheckBox*>("scanIncludeTools");
+                         if (!started || table->rowCount() != (all->isChecked() ? 3 : 2))
                          {
                              return;
                          }
                          auto* choices = qobject_cast<QComboBox*>(table->cellWidget(0, 3));
+                         auto* pending = qobject_cast<QComboBox*>(table->cellWidget(1, 3));
                          auto* apply = dialog->findChild<QPushButton*>("primary");
                          table->selectAll();
-                         if (choices && choices->count() == 2 && choices->currentIndex() == -1 &&
-                             !table->cellWidget(1, 3) && !apply->isEnabled() &&
+                         if (choices && choices->count() == 2 && choices->currentText() == "Starry Sky.exe" &&
+                             pending && pending->currentIndex() == -1 && !apply->isEnabled() &&
                              !dialog->findChild<QPushButton*>("matchSelection")->isEnabled())
                          {
+                             if (!all->isChecked() && pending->count() == 2)
+                             {
+                                 all->setChecked(true);
+                                 scan->click();
+                                 return;
+                             }
+                             auto* tool = qobject_cast<QComboBox*>(table->cellWidget(2, 3));
+                             if (pending->count() != 3 || !tool || tool->currentIndex() != -1)
+                             {
+                                 dialog->close();
+                                 return;
+                             }
                              table->selectRow(0);
+                             if (!apply->isEnabled())
+                             {
+                                 dialog->close();
+                                 return;
+                             }
                              choices->setCurrentIndex(choices->findText("Alternate.exe"));
                              choices->activated(choices->currentIndex());
                              apply->click();
@@ -1304,7 +1335,10 @@ bool CheckScan(const QString& directory)
                            }
                        });
     // 同一文件夹拖到主页时只选一个程序，显式扫描时才按两个目录列出。
-    if (!DropFiles(window, {QUrl::fromLocalFile(folder)}) || !single)
+    if (!DropFiles(window, {QUrl::fromLocalFile(folder)}) || !single ||
+        !DropFiles(window, {QUrl::fromLocalFile(folder + "/bin")}) || !automatic ||
+        !QFile::copy(alternate, folder + "/bin/Launcher.exe") || !QDir().mkpath(folder + "/tools") ||
+        !QFile::copy(alternate, folder + "/tools/setup.exe"))
     {
         return false;
     }

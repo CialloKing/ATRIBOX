@@ -8,11 +8,11 @@ A local-first visual novel manager. Each title can have several editions and dev
 
 The desktop app and CLI share one offline catalog. Scan a selected folder or Steam library, review candidates, and register editions and installations. You can relocate programs without losing installation IDs. On Windows the background process tracks playtime, watches selected folders and backs up confirmed save locations on exit. Use `daemon start` to track games launched outside ATRIBOX. Review changes before restoring a snapshot. You can resume or roll back an interrupted restore.
 
-Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. If several programs are found, choose one by its relative path, even when the programs are in different subfolders.
+Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. ATRIBOX hides maintenance tools and preselects a program when the choice is clear. You can change it or select **Show all programs** to review hidden tools. If the choice is ambiguous, pick a program by its relative path.
 
 Click **Add game** or press Ctrl+N. Use the adjacent menu to choose a program or folder, scan a library, import Steam games or add a game manually. The sidebar opens Home, Library, Stats, Sync center and Settings in the main window. Open **More** for commands, refresh or metadata updates.
 
-To import a library, open **Add game → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Each folder containing executables gets one row. If a row has several programs, choose one in **Game executable** before matching or importing. Use **Needs review** to focus on unresolved rows. **Import reviewed** includes confirmed matches and explicit local-only choices. It skips registered and unresolved entries.
+To import a library, open **Add game → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Review or change the suggested program in **Game executable**. Rows marked **Choose program** need a selection before matching or importing. To include folders with only maintenance tools, check **Show all programs** and scan again. Use **Needs review** to focus on unresolved rows. **Import reviewed** includes confirmed matches and explicit local-only choices. It skips registered and unresolved entries.
 
 ATRIBOX detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** under **Add game → Change match and options** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
