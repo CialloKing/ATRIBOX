@@ -23,6 +23,7 @@
 #include <QTimeZone>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 using namespace atri;
@@ -31,6 +32,12 @@ using Json = nlohmann::json;
 
 namespace
 {
+std::chrono::sys_days CalendarDay(QDate date)
+{
+    // 部分标准库下 Qt 不提供 toStdSysDays。日期已按统计时区划分，直接取日差，避免再次换算时区。
+    return std::chrono::sys_days(std::chrono::days(QDate(1970, 1, 1).daysTo(date)));
+}
+
 QString Duration(qint64 seconds)
 {
     if (seconds < 60 && seconds > 0)
@@ -91,9 +98,10 @@ class DayChart final : public QWidget
         areas_.clear();
         int active = 0;
         qint64 sum = 0;
+        const auto firstDay = CalendarDay(first_);
         for (int i = 0; i < count; ++i)
         {
-            const auto it = view.daily.find(first_.addDays(i).toStdSysDays());
+            const auto it = view.daily.find(firstDay + std::chrono::days(i));
             const auto seconds = it == view.daily.end() ? 0 : it->second;
             values_.append(seconds);
             active += seconds > 0;
@@ -460,7 +468,7 @@ QWidget* Dashboard(const PlayOverview& view, const QDate& through, int length, i
     layout->addLayout(metrics);
     auto* ring = new StateRing(view.statuses);
     qint64 month = 0;
-    for (auto it = view.daily.lower_bound(QDate(through.year(), through.month(), 1).toStdSysDays());
+    for (auto it = view.daily.lower_bound(CalendarDay(QDate(through.year(), through.month(), 1)));
          it != view.daily.end(); ++it)
     {
         month += it->second;
@@ -613,7 +621,7 @@ QWidget* LibraryWindow::StatisticsPage()
             *page,
             [library = library_, query, through, length]
             {
-                return Overview(library, query, through.toStdSysDays(), length);
+                return Overview(library, query, CalendarDay(through), length);
             },
             [this, page, body, loading, generation, through, length,
              query](const Result<PlayOverview>& result)
