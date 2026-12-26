@@ -16,13 +16,13 @@ Windows x64 packages include a per-user or machine installer, a portable ZIP and
 
 Click **Add game** or press Ctrl+N. Use the adjacent menu to choose a program or folder, scan a library, import Steam games or add a game manually. The sidebar opens Home, Library, Stats, Sync center and Settings in the main window. Open **More** for commands, refresh or metadata updates.
 
-ATRIBOX detects the title and edition, then searches Bangumi by default. For offline use, choose **Offline** under **Add game → Change match and options** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
+ATRIBOX detects the title and edition, then searches Hikarinagi by default. For offline use, choose **Offline** under **Add game → Change match and options** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
 Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. ATRIBOX hides maintenance tools and preselects a program when the choice is clear. You can change it or select **Show all programs** to review hidden tools. If the choice is ambiguous, pick a program by its relative path.
 
 To import a library, open **Add game → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Review or change the suggested program in **Game executable**. Rows marked **Choose program** need a selection before matching or importing. To include folders with only maintenance tools, check **Show all programs** and scan again. Use **Needs review** to focus on unresolved rows. **Import reviewed** includes confirmed matches and explicit local-only choices. It skips registered and unresolved entries.
 
-For **Mixed search**, select the sites to query. Results arrive independently. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
+For **Mixed search**, Hikarinagi and VNDB are initially selected. You can change the sites before searching. Results arrive independently. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
 
 The first result’s cover and description load automatically. Select another result to change the preview. Review the entry, then choose **Add and link**. You can choose **Add locally** while the search is running. If the local title matches, choose **Link to existing game…**, check the game ID and select or enter an edition. Only **Save** registers the program. You can also add the game separately.
 

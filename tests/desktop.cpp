@@ -1036,7 +1036,8 @@ bool CheckMetadataCovers(const QString& directory)
                 pages->setCurrentIndex(1);
                 pages->setCurrentIndex(0);
                 field->setCurrentIndex(field->findData("description"));
-                if (editor->toPlainText() != "未保存的简介")
+                auto* site = dialog->findChild<QComboBox*>("metadataSource");
+                if (editor->toPlainText() != "未保存的简介" || site->currentData() != "hikarinagi")
                 {
                     step = -1;
                     dialog->close();
@@ -1044,7 +1045,6 @@ bool CheckMetadataCovers(const QString& directory)
                 }
                 editor->setPlainText(original);
                 pages->setCurrentIndex(2);
-                auto* site = dialog->findChild<QComboBox*>("metadataSource");
                 site->setCurrentIndex(site->findData("vndb"));
             }
             else if (step == 1 && use->isEnabled() && image.pixelColor(0, 0) == Qt::green &&
@@ -1106,9 +1106,33 @@ bool CheckImport(const QString& directory)
         return false;
     }
     QSettings settings(directory + "/desktop.ini", QSettings::IniFormat);
-    settings.setValue("import/source", "offline");
-    settings.setValue("import/sites", QStringList() << "bangumi" << "steam" << "vndb");
     const atri::Library library(FilePath(directory + "/atri.db"));
+    bool initial = false;
+    QTimer::singleShot(0, &settings,
+                       [&]
+                       {
+                           auto* dialog = QApplication::activeModalWidget();
+                           auto* source = dialog->findChild<QComboBox*>("importSource");
+                           const auto* sites = dialog->findChild<QPushButton*>("importSites")->menu();
+                           QSet<QString> checked;
+                           for (const auto* site : sites->actions())
+                           {
+                               if (site->isChecked())
+                               {
+                                   checked.insert(site->data().toString());
+                               }
+                           }
+                           initial = source->currentData() == "hikarinagi" &&
+                                     checked == (QSet<QString>() << "hikarinagi" << "vndb");
+                           source->setCurrentIndex(source->findData("offline"));
+                           dialog->close();
+                       });
+    ImportGame(nullptr, library, settings, QString());
+    if (!initial || settings.value("import/source") != "offline")
+    {
+        return false;
+    }
+    settings.setValue("import/sites", QStringList() << "bangumi" << "steam" << "vndb");
     const auto slow = std::make_shared<QSemaphore>();
     auto requests = std::make_shared<std::atomic<int>>(0);
     ImportSources sources;

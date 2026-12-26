@@ -390,11 +390,7 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     {
         source.addItem(SourceName(provider.key), provider.key);
     }
-    const auto sourceIndex = related ? source.findData(*relatedSource) : -1;
-    if (sourceIndex >= 0)
-    {
-        source.setCurrentIndex(sourceIndex);
-    }
+    SelectMetadataSource(source, relatedSource.value_or(QString()));
     remote->addWidget(&source);
     auto* top = new QHBoxLayout;
     QLineEdit query(initialQuery);

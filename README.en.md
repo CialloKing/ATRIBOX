@@ -13,7 +13,7 @@ New here? Try the portable ZIP. Upgrading? Read the [preview notes](#installatio
 | Feature | What you can do |
 | --- | --- |
 | 🎮 Library | Scan a folder or import Steam games. Keep original and translated editions under one title with separate launch programs. |
-| 🖼️ Covers and metadata | Preview matches from Bangumi, compare VNDB and Steam details, and lock fields you edit. |
+| 🖼️ Covers and metadata | Preview matches from Hikarinagi, compare Bangumi, VNDB and Steam details, and lock fields you edit. |
 | ⏱️ Playtime | Track playtime on Windows, explore a heatmap and export an annual report. |
 | 💾 Save backups | Confirm your save paths, back up on exit, and name or lock a snapshot before a route splits. |
 | ☁️ Sync | Choose what to share between devices using a private Git repository, a local or shared folder, WebDAV, S3 or SFTP. |
@@ -37,7 +37,7 @@ Open **Assets** on the [release page](https://github.com/CialloKing/ATRIBOX/rele
 
 ## FAQ
 
-**Can I stay offline?** Yes. Before adding a game, choose **Add game → Change match and options → Offline**. The default search sends the title to Bangumi.
+**Can I stay offline?** Yes. Before adding a game, choose **Add game → Change match and options → Offline**. The default search sends the title to Hikarinagi.
 
 **Moved a game?** Select **More actions → Manage programs → Locate program…** to update the path and keep your history.
 

@@ -163,13 +163,13 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     source_.setObjectName("importSource");
     source_.addItem(Ui("混合搜索", "Mixed search", "複数サイト検索"), "mixed");
     source_.addItem(Ui("离线添加", "Offline", "オフライン"), "offline");
-    const auto previous = settings.value("import/source", "bangumi");
-    source_.setCurrentIndex(previous == "mixed" ? source_.findData("offline")
-                                                : std::max(0, source_.findData(previous)));
+    const auto previous = settings.value("import/source").toString();
+    SelectMetadataSource(source_, previous == "mixed" ? "offline" : previous);
     lookup->addWidget(&source_, 1);
     selectSites_.setMenu(&sites_);
     selectSites_.setObjectName("importSites");
-    const auto selected = settings.value("import/sites", QStringList() << "bangumi" << "vndb").toStringList();
+    const auto selected =
+        settings.value("import/sites", QStringList() << defaultMetadataSource << "vndb").toStringList();
     for (const auto& provider : MetadataSources())
     {
         auto* site = sites_.addAction(SourceName(provider.key));

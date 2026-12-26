@@ -4,10 +4,20 @@
 #include "application/sources.hpp"
 #include "ui.hpp"
 
+#include <QComboBox>
 #include <QSettings>
 #include <QStringList>
 
 #include <initializer_list>
+
+inline constexpr auto defaultMetadataSource = "hikarinagi";
+
+inline void SelectMetadataSource(QComboBox& sources, const QString& preferred)
+{
+    // 站点注册顺序也用于字段合并，桌面默认选择不能依赖列表首项。
+    const int index = sources.findData(preferred);
+    sources.setCurrentIndex(index >= 0 ? index : sources.findData(defaultMetadataSource));
+}
 
 inline atri::MetadataLanguage PreferredLanguage(const QSettings& settings)
 {
