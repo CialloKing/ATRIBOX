@@ -521,7 +521,7 @@ void ImportDialog::ShowPath(const QString& path, const QString& engine)
     if (!folderPath_.isEmpty() && !root.dirName().isEmpty())
     {
         display = root.dirName();
-        if (path != folderPath_ && programs_.count() == 0)
+        if (path != folderPath_ && programs_.count() < 2)
         {
             display += "/" + root.relativeFilePath(QDir::fromNativeSeparators(path));
         }

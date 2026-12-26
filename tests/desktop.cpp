@@ -1256,9 +1256,14 @@ bool CheckScan(const QString& directory)
                              if (single && tools->isVisible())
                              {
                                  auto* title = dialog->findChild<QLineEdit*>("importTitle");
+                                 bool pathShown = false;
+                                 for (auto* label : dialog->findChildren<QLabel*>())
+                                 {
+                                     pathShown |= label->isVisible() && label->text().contains("game.exe");
+                                 }
                                  title->setText("手填");
                                  tools->click();
-                                 automatic = title->isVisible() && title->text() == "手填" &&
+                                 automatic = pathShown && title->isVisible() && title->text() == "手填" &&
                                              programs->count() == 2 && programs->currentIndex() == 0 &&
                                              programs->currentText().startsWith("game.exe");
                                  dialog->close();
