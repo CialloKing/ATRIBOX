@@ -22,9 +22,11 @@ Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **
 
 ATRIBOX prefers a unique filename containing `CHS` (case-insensitive), then a unique Chinese filename. It asks you to choose when the result is ambiguous. You can change the selection before adding the game.
 
-To import a library, open **Add game → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Review or change the suggested program in **Game executable**. Rows marked **Choose program** need a selection before matching or importing. To include folders with only maintenance tools, check **Show all programs** and scan again. Use **Needs review** to focus on unresolved rows. **Import reviewed** includes confirmed matches and explicit local-only choices. It skips registered and unresolved entries.
+Open **Add game → Scan library** and choose or drop a folder. The default depth of 1 includes the root and its immediate subfolders. **Scan and match** looks up new games with a selected executable on the chosen site. Only unique exact matches with consistent details are checked in advance. Review the proposed titles, choose **Use checked links**, then **Import reviewed**.
 
-To match scanned games, choose **Match selected…**, select sites and click **Preview online**. Each game uses the same title order as **Add game**. A new name is tried only when all selected sites return empty results, up to three names per game. If you edit the title in the scan list, only that title is searched. The preview shows the search term used.
+Use **Scan only** to stay offline. The list prefers cleaned game folder names. Choose a program for unresolved rows. **Show all programs** includes maintenance tools. Use **Needs review** to focus on the remaining games.
+
+Choose **Match pending…** or select rows and choose **Match selected…**. Each game uses the same search order as **Add game**, trying up to three names. An edited title is searched on its own. For multiple sites, select **Choose sites…**, pick the sites and click **Preview online**. A new name is tried only when all selected sites return empty results.
 
 For **Mixed search**, Hikarinagi and VNDB are initially selected. You can change the sites before searching. Results arrive independently. ATRIBOX tries the next name only if every selected site returns no results without an error. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
 

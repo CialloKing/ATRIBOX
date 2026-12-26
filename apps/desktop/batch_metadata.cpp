@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <optional>
 
 namespace
 {
@@ -37,6 +38,7 @@ QString FieldName(const std::string& key)
 struct Choice
 {
     Subjects hits;
+    std::optional<std::size_t> exact;
     Subject detail;
     QString error;
     QComboBox* box = nullptr;
@@ -58,7 +60,7 @@ class BatchDialog final : public QDialog
 {
   public:
     BatchDialog(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
-                const ImportSources& sources);
+                const ImportSources& sources, const std::string& quickSite);
 
   private:
     void Inspect(int index);
@@ -78,6 +80,7 @@ class BatchDialog final : public QDialog
     std::vector<BatchItem>& items_;
     std::vector<Row> rows_;
     bool fill_;
+    bool quick_ = false;
     ImportSources sources_;
     SourceOrder order_;
     std::set<std::string> fields_;
@@ -107,7 +110,7 @@ class BatchDialog final : public QDialog
 };
 
 BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
-                         const ImportSources& sources)
+                         const ImportSources& sources, const std::string& quickSite)
     : QDialog(parent), library_(library), items_(items), rows_(items.size()), fill_(fill), sources_(sources),
       order_(ReadSourceOrder(library.File())), menu_(this)
 {
@@ -144,12 +147,18 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
                             QString(Ui("站点 (%1)", "Sites (%1)", "サイト (%1)")).arg(names.size()));
                         start_.setEnabled(!names.empty());
                     });
+            if (!fill_ && quickSite == site.key)
+            {
+                action->setChecked(true);
+                quick_ = true;
+            }
         }
     }
     tools->addWidget(&sitesButton_);
     start_.setText(Ui("联网预览", "Preview online", "オンライン確認"));
     start_.setObjectName("batchLookup");
     start_.setEnabled(false);
+    start_.setVisible(!quick_);
     tools->addWidget(&start_);
     retry_.setText(Ui("重试失败及已取消项", "Retry failed or cancelled", "失敗・中止分を再試行"));
     retry_.setObjectName("batchRetry");
@@ -221,6 +230,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     apply_.setText(fill ? Ui("确认写入勾选项", "Apply checked", "選択分を書き込む")
                         : Ui("采用勾选关联", "Use checked links", "連携を確定"));
     apply_.setObjectName("batchConfirm");
+    apply_.setProperty("role", "primary");
     actions->addWidget(&apply_);
     connect(&table_, &QTableWidget::currentCellChanged, this,
             [this]
@@ -270,6 +280,10 @@ void BatchDialog::InspectPage(int first)
                                InspectPage(end);
                            });
     }
+    else if (quick_)
+    {
+        Start(false);
+    }
 }
 
 void BatchDialog::ResultText(int i, const QString& text)
@@ -288,6 +302,7 @@ void BatchDialog::Inspect(int i)
     title->setCheckState(Qt::Unchecked);
     title->setFlags(title->flags() & ~Qt::ItemIsUserCheckable);
     auto& item = items_[i];
+    title->setText(Text(item.title));
     if (fill_)
     {
         const auto info = library_.GetMetadata(item.game);
@@ -639,8 +654,13 @@ void BatchDialog::Next()
                 }
                 if (!selected.hits.empty())
                 {
-                    // 排名只决定先预览哪一项，无法代替玩家确认。
-                    box->setCurrentIndex(1);
+                    // 和单部作品一样，唯一的精确命中优先于其他相似标题。
+                    if (quick_)
+                    {
+                        selected.exact =
+                            UniqueTitleMatch(selected.hits, current.terms.at(current.attempt).toStdString());
+                    }
+                    box->setCurrentIndex(1 + static_cast<int>(selected.exact.value_or(0)));
                     Next();
                     return;
                 }
@@ -705,8 +725,28 @@ void BatchDialog::Finish(int i)
     row.patch =
         fill_ ? SelectFill(row.current, subjects, fields_, missing_.isChecked()) : std::move(subjects);
     auto* title = table_.item(i, 0);
+    bool exact = false;
+    if (quick_)
+    {
+        title->setText(Text(items_[i].title));
+        if (Ready(i))
+        {
+            const auto& choice = row.choices.front();
+            const auto index = static_cast<std::size_t>(choice.box->currentIndex() - 1);
+            const auto& hit = choice.hits.at(index);
+            // 既要核对搜索结果和详情，也要排除与本地版本冲突的候选。
+            exact = choice.exact == index && hit.source == choice.detail.source &&
+                    hit.external_id == choice.detail.external_id &&
+                    CompareSubjects(hit, choice.detail).ConsistentTitle() &&
+                    CompareSubjects(row.anchor, choice.detail).ConsistentTitle();
+            if (!items_[i].program.empty())
+            {
+                title->setText(SubjectTitles(choice.detail, &hit, sources_.language).value(0, title->text()));
+            }
+        }
+    }
     title->setFlags(title->flags().setFlag(Qt::ItemIsUserCheckable, Ready(i)));
-    title->setCheckState(Ready(i) && bound ? Qt::Checked : Qt::Unchecked);
+    title->setCheckState(Ready(i) && (bound || exact) ? Qt::Checked : Qt::Unchecked);
     if (row.failed)
     {
         ResultText(i, errors.join("\n"));
@@ -714,6 +754,10 @@ void BatchDialog::Finish(int i)
     else if (row.patch.empty())
     {
         ResultText(i, Ui("跳过 · 无可用改动", "Skipped · no changes", "変更なし"));
+    }
+    else if (exact)
+    {
+        ResultText(i, Ui("名称吻合 · 已预选", "Exact match · checked", "完全一致・選択済み"));
     }
     else
     {
@@ -847,6 +891,7 @@ void BatchDialog::Apply()
             else
             {
                 items_[i].confirmed = row.patch;
+                items_[i].title = table_.item(i, 0)->text().trimmed().toStdString();
             }
         }
         else if (!row.done && !row.failed)
@@ -894,8 +939,8 @@ void BatchDialog::Cancel()
 } // namespace
 
 bool ReviewBatch(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
-                 const ImportSources& sources)
+                 const ImportSources& sources, const std::string& quickSite)
 {
-    BatchDialog dialog(parent, library, items, fill, sources);
+    BatchDialog dialog(parent, library, items, fill, sources, quickSite);
     return dialog.exec() == QDialog::Accepted;
 }

@@ -1026,10 +1026,55 @@ bool CheckBatch(const QString& directory)
             }
         });
     timeout.start(4000);
-    return ReviewBatch(nullptr, library, scan, false, sources) && scan[1].confirmed.size() == 2 &&
-           *terms == (QStringList() << "星空" << "星空" << "星光" << "星光" << "Original" << "Original"
-                                    << "星夜" << "星夜" << "超时" << "超时" << "手填" << "手填" << "繁星"
-                                    << "繁星");
+    if (!ReviewBatch(nullptr, library, scan, false, sources) || scan[1].confirmed.size() != 2 ||
+        *terms != (QStringList() << "星空" << "星空" << "星光" << "星光" << "Original" << "Original"
+                                 << "星夜" << "星夜" << "超时" << "超时" << "手填" << "手填" << "繁星"
+                                 << "繁星"))
+    {
+        return false;
+    }
+
+    // 快速匹配直接开始预览，同名歧义和详情冲突不能随精确匹配一起勾选。
+    std::vector<BatchItem> quick(3);
+    quick[0].title = "Sky";
+    quick[0].program = FilePath(directory + "/Sky/Launcher.exe");
+    quick[1].title = "同名";
+    quick[2].title = "星光";
+    ImportSources online(MetadataLanguage::Chinese);
+    online.search = [](const std::string& site, const std::string& title)
+    {
+        Subject hit(site, title == "Sky" ? "1" : "2");
+        hit.fields["original"] = title;
+        Subjects hits(1, hit);
+        if (title == "同名")
+        {
+            hit.external_id = "3";
+            hits.push_back(hit);
+        }
+        return hits;
+    };
+    online.fetch = [](const std::string& site, const std::string& id)
+    {
+        Subject item(site, id);
+        item.fields["original"] = id == "1" ? "Sky" : "同名";
+        item.fields["name_cn"] = "星空";
+        return item;
+    };
+    QObject::disconnect(&tick, nullptr, nullptr, nullptr);
+    QObject::connect(&tick, &QTimer::timeout,
+                     []
+                     {
+                         auto* apply =
+                             QApplication::activeModalWidget()->findChild<QPushButton*>("batchConfirm");
+                         if (apply->isEnabled())
+                         {
+                             apply->click();
+                         }
+                     });
+    timeout.start(4000);
+    return ReviewBatch(nullptr, library, quick, false, online, "hikarinagi") &&
+           quick[0].confirmed.size() == 1 && quick[0].title == "星空" && quick[1].confirmed.empty() &&
+           quick[2].confirmed.empty();
 }
 
 std::string PreviewPng(const QSize& size, Qt::GlobalColor color)
@@ -1355,114 +1400,124 @@ bool CheckScan(const QString& directory)
     QSettings(directory + "/scan/desktop.ini", QSettings::IniFormat).setValue("import/source", "offline");
     LibraryWindow window(profile);
     window.show();
-    bool single = false, automatic = false, started = false, imported = false, linked = false;
+    bool single = false, automatic = false, started = false, preview = false, imported = false,
+         linked = false;
     const auto copy = directory + "/Starry Sky.exe";
     QTimer check;
-    QObject::connect(&check, &QTimer::timeout,
-                     [&]
-                     {
-                         auto* dialog = QApplication::activeModalWidget();
-                         if (dialog && imported)
-                         {
-                             if (auto* path = dialog->findChild<QLineEdit*>("linkProgram"))
-                             {
-                                 linked = QFileInfo(path->text()) == QFileInfo(copy);
-                                 dialog->close();
-                             }
-                             else if (auto* link = dialog->findChild<QPushButton*>("linkExisting");
-                                      link && link->isVisible() && link->menu()->actions().size() == 1)
-                             {
-                                 link->menu()->actions().front()->trigger();
-                             }
-                             return;
-                         }
-                         if (auto* programs =
-                                 dialog ? dialog->findChild<QComboBox*>("importPrograms") : nullptr)
-                         {
-                             auto* tools = dialog->findChild<QPushButton*>("importShowTools");
-                             if (single && tools->isVisible())
-                             {
-                                 auto* title = dialog->findChild<QLineEdit*>("importTitle");
-                                 bool pathShown = false;
-                                 for (auto* label : dialog->findChildren<QLabel*>())
-                                 {
-                                     pathShown |= label->isVisible() && label->text().contains("game.exe");
-                                 }
-                                 title->setText("手填");
-                                 tools->click();
-                                 automatic = pathShown && title->isVisible() && title->text() == "手填" &&
-                                             programs->count() == 2 && programs->currentIndex() == 0 &&
-                                             programs->currentText().startsWith("game.exe");
-                                 dialog->close();
-                             }
-                             else if (programs->isVisible())
-                             {
-                                 const bool rootOnly = programs->count() == 2 && tools->isVisible() &&
-                                                       programs->currentText() == "Alternate_CHS.exe";
-                                 tools->click();
-                                 single = rootOnly && programs->count() == 4 &&
-                                          programs->currentText() == "Alternate_CHS.exe" &&
-                                          QDir::fromNativeSeparators(programs->itemText(2)) == "bin/game.exe";
-                                 dialog->close();
-                             }
-                             return;
-                         }
-                         auto* table = dialog ? dialog->findChild<QTableWidget*>("scanResults") : nullptr;
-                         if (!table)
-                         {
-                             return;
-                         }
-                         auto* scan = dialog->findChild<QPushButton*>("scanLibrary");
-                         if (!started && scan->isEnabled() && table->rowCount() == 0)
-                         {
-                             if (dialog->findChild<QSpinBox*>("scanDepth")->value() != 1 ||
-                                 !DropFiles(*dialog, {QUrl::fromLocalFile(folder)}))
-                             {
-                                 dialog->close();
-                                 return;
-                             }
-                             started = true;
-                             scan->click();
-                             return;
-                         }
-                         auto* all = dialog->findChild<QCheckBox*>("scanIncludeTools");
-                         if (!started || table->rowCount() != (all->isChecked() ? 3 : 2))
-                         {
-                             return;
-                         }
-                         auto* choices = qobject_cast<QComboBox*>(table->cellWidget(0, 3));
-                         auto* pending = qobject_cast<QComboBox*>(table->cellWidget(1, 3));
-                         auto* apply = dialog->findChild<QPushButton*>("primary");
-                         table->selectAll();
-                         if (choices && choices->count() == 2 && choices->currentText() == "Starry Sky.exe" &&
-                             pending && pending->currentIndex() == -1 && !apply->isEnabled() &&
-                             !dialog->findChild<QPushButton*>("matchSelection")->isEnabled())
-                         {
-                             if (!all->isChecked() && pending->count() == 2)
-                             {
-                                 all->setChecked(true);
-                                 scan->click();
-                                 return;
-                             }
-                             auto* tool = qobject_cast<QComboBox*>(table->cellWidget(2, 3));
-                             if (pending->count() != 3 || !tool || tool->currentIndex() != -1)
-                             {
-                                 dialog->close();
-                                 return;
-                             }
-                             table->selectRow(0);
-                             if (!apply->isEnabled())
-                             {
-                                 dialog->close();
-                                 return;
-                             }
-                             choices->setCurrentIndex(choices->findText("Alternate.exe"));
-                             choices->activated(choices->currentIndex());
-                             apply->click();
-                             imported = !choices->isEnabled() && table->item(0, 0)->text() == "Starry Sky";
-                         }
-                         dialog->close();
-                     });
+    QObject::connect(
+        &check, &QTimer::timeout,
+        [&]
+        {
+            auto* dialog = QApplication::activeModalWidget();
+            if (dialog && imported)
+            {
+                if (auto* path = dialog->findChild<QLineEdit*>("linkProgram"))
+                {
+                    linked = QFileInfo(path->text()) == QFileInfo(copy);
+                    dialog->close();
+                }
+                else if (auto* link = dialog->findChild<QPushButton*>("linkExisting");
+                         link && link->isVisible() && link->menu()->actions().size() == 1)
+                {
+                    link->menu()->actions().front()->trigger();
+                }
+                return;
+            }
+            if (auto* programs = dialog ? dialog->findChild<QComboBox*>("importPrograms") : nullptr)
+            {
+                auto* tools = dialog->findChild<QPushButton*>("importShowTools");
+                if (single && tools->isVisible())
+                {
+                    auto* title = dialog->findChild<QLineEdit*>("importTitle");
+                    bool pathShown = false;
+                    for (auto* label : dialog->findChildren<QLabel*>())
+                    {
+                        pathShown |= label->isVisible() && label->text().contains("game.exe");
+                    }
+                    title->setText("手填");
+                    tools->click();
+                    automatic = pathShown && title->isVisible() && title->text() == "手填" &&
+                                programs->count() == 2 && programs->currentIndex() == 0 &&
+                                programs->currentText().startsWith("game.exe");
+                    dialog->close();
+                }
+                else if (programs->isVisible())
+                {
+                    const bool rootOnly = programs->count() == 2 && tools->isVisible() &&
+                                          programs->currentText() == "Alternate_CHS.exe";
+                    tools->click();
+                    single = rootOnly && programs->count() == 4 &&
+                             programs->currentText() == "Alternate_CHS.exe" &&
+                             QDir::fromNativeSeparators(programs->itemText(2)) == "bin/game.exe";
+                    dialog->close();
+                }
+                return;
+            }
+            if (auto* batch = dialog ? dialog->findChild<QTableWidget*>("batchResults") : nullptr)
+            {
+                preview = batch->rowCount() == 1 && batch->item(0, 0)->text() == "Starry Sky";
+                dialog->close();
+                return;
+            }
+            auto* table = dialog ? dialog->findChild<QTableWidget*>("scanResults") : nullptr;
+            if (!table)
+            {
+                return;
+            }
+            auto* scan = dialog->findChild<QPushButton*>("scanLibrary");
+            if (!started && scan->isEnabled() && table->rowCount() == 0)
+            {
+                auto* source = dialog->findChild<QComboBox*>("scanSource");
+                if (dialog->findChild<QSpinBox*>("scanDepth")->value() != 1 ||
+                    source->currentData().toString() != "hikarinagi" || source->findData("mixed") < 0 ||
+                    !DropFiles(*dialog, {QUrl::fromLocalFile(folder)}))
+                {
+                    dialog->close();
+                    return;
+                }
+                started = true;
+                source->setCurrentIndex(source->findData("mixed"));
+                dialog->findChild<QPushButton*>("scanAndMatch")->click();
+                return;
+            }
+            auto* all = dialog->findChild<QCheckBox*>("scanIncludeTools");
+            if (!started || table->rowCount() != (all->isChecked() ? 3 : 2))
+            {
+                return;
+            }
+            auto* choices = qobject_cast<QComboBox*>(table->cellWidget(0, 3));
+            auto* pending = qobject_cast<QComboBox*>(table->cellWidget(1, 3));
+            auto* apply = dialog->findChild<QPushButton*>("primary");
+            table->selectAll();
+            if (choices && choices->count() == 2 && choices->currentText() == "Starry Sky.exe" && pending &&
+                pending->currentIndex() == -1 && !apply->isEnabled() &&
+                !dialog->findChild<QPushButton*>("matchSelection")->isEnabled())
+            {
+                if (!all->isChecked() && pending->count() == 2)
+                {
+                    all->setChecked(true);
+                    scan->click();
+                    return;
+                }
+                auto* tool = qobject_cast<QComboBox*>(table->cellWidget(2, 3));
+                if (pending->count() != 3 || !tool || tool->currentIndex() != -1)
+                {
+                    dialog->close();
+                    return;
+                }
+                table->selectRow(0);
+                if (!apply->isEnabled())
+                {
+                    dialog->close();
+                    return;
+                }
+                choices->setCurrentIndex(choices->findText("Alternate.exe"));
+                choices->activated(choices->currentIndex());
+                apply->click();
+                imported = !choices->isEnabled() && table->item(0, 0)->text() == "Starry Sky";
+            }
+            dialog->close();
+        });
     check.start(10);
     QTimer::singleShot(3500, &check,
                        []
@@ -1482,7 +1537,7 @@ bool CheckScan(const QString& directory)
     }
     window.Scan({});
     // 同名程序只预填关联窗口，取消后不能新增作品或安装实例。
-    if (!imported || !QFile::copy(alternate, copy) ||
+    if (!preview || !imported || !QFile::copy(alternate, copy) ||
         !QFile::setPermissions(copy, QFile::permissions(copy) | QFile::ExeOwner) ||
         !DropFiles(window, {QUrl::fromLocalFile(copy)}) || !linked)
     {

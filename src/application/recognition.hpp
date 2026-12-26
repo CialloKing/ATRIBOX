@@ -25,6 +25,12 @@ struct MatchEvidence
     Evidence release = Evidence::Unknown;
     bool differentEdition = false;
     bool differentOriginal = false;
+    bool ConsistentTitle() const
+    {
+        return title == Evidence::Same && !differentOriginal && !differentEdition &&
+               developer != Evidence::Different && release != Evidence::Different &&
+               reference != Evidence::Different && reference != Evidence::Ambiguous;
+    }
     ATRIBOX_API int Rank() const;
 };
 

@@ -1008,9 +1008,7 @@ void ImportDialog::Preview(int row)
                 // 首项只用于预览。即使检索词唯一命中，也要防止详情换成续作或不同发行版。
                 const auto match = CompareSubjects(hit, *subject_);
                 const bool exact = matches_.item(row)->data(Qt::UserRole).toBool();
-                reviewed_.setVisible(!exact || match.title != Evidence::Same || match.differentOriginal ||
-                                     match.differentEdition || match.developer == Evidence::Different ||
-                                     match.release == Evidence::Different);
+                reviewed_.setVisible(!exact || !match.ConsistentTitle());
                 status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
                                            "Review the edition and entry before linking %1  ·  %2.",
                                            "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
