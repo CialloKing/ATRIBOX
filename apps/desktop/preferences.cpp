@@ -3,6 +3,7 @@
 #include "artwork.hpp"
 #include "core/formats.hpp"
 #include "library_window.hpp"
+#include "reports.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
@@ -69,7 +70,11 @@ bool FilterSettings(QTabWidget& tabs, const QString& term)
         auto* page = scroll->widget();
         const bool all = term.isEmpty() || tabs.tabText(i).contains(term, Qt::CaseInsensitive);
         bool visible = false;
-        if (auto* form = qobject_cast<QFormLayout*>(page->layout()))
+        if (page->property("keywords").isValid())
+        {
+            visible = all || page->property("keywords").toString().contains(term, Qt::CaseInsensitive);
+        }
+        else if (auto* form = qobject_cast<QFormLayout*>(page->layout()))
         {
             for (int row = 0; row < form->rowCount(); ++row)
             {
@@ -240,6 +245,7 @@ QWidget* LibraryWindow::Preferences()
     auto* launch = options(Ui("游戏启动", "Launch", "ゲーム起動"));
     auto* metadata = options(Ui("作品资料", "Metadata", "作品情報"));
     auto* sync = options(Ui("同步与备份", "Sync and backup", "同期とバックアップ"));
+    addPage(StoragePage(library_), Ui("存储管理", "Storage", "ストレージ管理"));
     auto* advanced = options(Ui("高级", "Advanced", "詳細"));
     auto* about = options(Ui("关于", "About", "このアプリについて"));
     auto help = [](QFormLayout* group, const QString& text)

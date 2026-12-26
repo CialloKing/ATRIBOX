@@ -1,11 +1,10 @@
 #include "application/collections.hpp"
-#include "application/statistics.hpp"
 #include "application/sync.hpp"
 #include "async.hpp"
+#include "reports.hpp"
 #include "sync.hpp"
 #include "task_dialog.hpp"
 #include "ui.hpp"
-#include <QListWidget>
 #include <QSettings>
 
 #include <QCheckBox>
@@ -497,7 +496,6 @@ class SyncPanel final : public TaskDialog
     QWidget dataPanel, panel;
     QComboBox target, scope, collection, instance, provider;
     QPushButton test, logs, personal;
-    QListWidget recentRuns;
     QLabel connection;
     std::set<std::string> initialGames;
     QPushButton add;
@@ -569,11 +567,9 @@ class SyncPanel final : public TaskDialog
         collection.setVisible(mode == "collection");
         const bool hasTarget = target.currentIndex() >= 0;
         provider.setVisible(!hasTarget);
-        logs.setVisible(hasTarget);
         test.setVisible(hasTarget);
         connection.setVisible(hasTarget);
         advanced.setVisible(hasTarget);
-        recentRuns.setVisible(hasTarget && logs.isChecked());
         dataPanel.setVisible(hasTarget);
         const bool standard = hasTarget && targets.at(target.currentIndex()).at("kind") != "git";
         personal.setVisible(standard);
@@ -708,10 +704,6 @@ class SyncPanel final : public TaskDialog
         const auto& remote = targets.at(index);
         connection.setText(Text(remote.at("kind")).toUpper() + "   ·   " +
                            Ui("尚未测试连接", "Connection not tested", "接続未確認"));
-        if (logs.isChecked())
-        {
-            LoadHistory();
-        }
         const auto& last = remote.at("last_transfer");
         const auto recent = last.is_null()
                                 ? QString()
@@ -754,43 +746,6 @@ class SyncPanel final : public TaskDialog
         if (!initialGames.empty())
         {
             ApplySelection();
-        }
-    }
-
-    void LoadHistory()
-    {
-        recentRuns.clear();
-        if (!logs.isChecked() || target.currentIndex() < 0)
-        {
-            return;
-        }
-        YearFilter query;
-        query.year = QDate::currentDate().year();
-        query.offsetMinutes = QDateTime::currentDateTime().offsetFromUtc() / 60;
-        const auto report = TransferReport(Library(file), query, name());
-        if (const auto* error = std::get_if<Error>(&report))
-        {
-            recentRuns.addItem(ErrorText(*error));
-            return;
-        }
-        for (const auto& entry : std::get<Json>(report).at("targets"))
-        {
-            const auto& days = entry.at("days");
-            for (auto day = days.rbegin(); day != days.rend(); ++day)
-            {
-                recentRuns.addItem(QString(Ui("%1    操作 %2    失败 %3    重试 %4",
-                                              "%1    Runs %2    Failed %3    Retries %4",
-                                              "%1    操作 %2    失敗 %3    再試行 %4"))
-                                       .arg(QString::fromStdString(day.key()))
-                                       .arg(day->at("operations").get<qint64>())
-                                       .arg(day->at("failures").get<qint64>())
-                                       .arg(day->at("retries").get<qint64>()));
-            }
-        }
-        if (recentRuns.count() == 0)
-        {
-            recentRuns.addItem(
-                Ui("今年暂无可见传输记录", "No visible transfers this year", "今年の転送履歴はありません"));
         }
     }
 
@@ -1047,12 +1002,8 @@ class SyncPanel final : public TaskDialog
         toggle.setCheckable(true);
         review.setObjectName("previewSync");
         run.setObjectName("primary");
-        logs.setText(Ui("同步历史", "History", "同期履歴"));
+        logs.setText(Ui("同步记录", "Sync history", "同期履歴"));
         logs.setObjectName("syncHistory");
-        logs.setCheckable(true);
-        recentRuns.setMinimumHeight(100);
-        recentRuns.hide();
-        layout.addWidget(&recentRuns);
         bottom.addWidget(&logs);
         bottom.addWidget(&toggle);
         bottom.addStretch();
@@ -1060,11 +1011,10 @@ class SyncPanel final : public TaskDialog
         bottom.addWidget(&run);
         layout.addLayout(&bottom);
         layout.addStretch(1);
-        connect(&logs, &QPushButton::toggled, this,
-                [this](bool show)
+        connect(&logs, &QPushButton::clicked, this,
+                [this]
                 {
-                    recentRuns.setVisible(show);
-                    LoadHistory();
+                    ShowTransferHistory(*this, Library(file), target.currentText());
                 });
         connect(&test, &QPushButton::clicked, this,
                 [this]

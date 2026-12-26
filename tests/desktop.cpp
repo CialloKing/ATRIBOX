@@ -90,6 +90,12 @@ bool CheckAccounts(QWidget& dialog)
         return false;
     }
     auto* search = dialog.findChild<QLineEdit*>("settingsSearch");
+    search->setText(Ui("存储管理", "Storage", "ストレージ管理"));
+    auto* usage = tabs->findChild<QTableWidget*>("storageUsage");
+    if (!usage || !usage->isVisible())
+    {
+        return false;
+    }
     search->setText("GitHub");
     if (tabs->currentIndex() != 1 || !dialog.findChild<QPushButton*>("manageTargets")->isVisible() ||
         tabs->findChild<QFrame*>("bangumi")->isVisible())
@@ -1678,6 +1684,23 @@ int main(int argc, char** argv)
         return 10;
     }
     window.findChild<QPushButton*>("toggleNavigation")->click();
+    window.findChild<QPushButton*>("openStats")->click();
+    auto* stats = window.findChild<QWidget*>("statisticsPage");
+    auto* range = window.findChild<QComboBox*>("playRange");
+    if (!stats || !range || range->currentData().toInt() != 30 || stats->findChild<QTabWidget*>())
+    {
+        return 60;
+    }
+    range->setCurrentIndex(0);
+    QDeadlineTimer ready(3000);
+    while (!stats->findChild<QWidget*>("yearHeatmap") && !ready.hasExpired())
+    {
+        app.processEvents(QEventLoop::WaitForMoreEvents, 10);
+    }
+    if (!stats->findChild<QWidget*>("dailyChart") || !stats->findChild<QWidget*>("yearHeatmap"))
+    {
+        return 61;
+    }
     window.findChild<QPushButton*>("openHome")->click();
     app.processEvents();
     auto* random = window.findChild<QPushButton*>("randomGame");

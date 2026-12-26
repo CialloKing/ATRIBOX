@@ -6,7 +6,7 @@ add_library(atribox-desktop STATIC
     accounts.cpp artwork.cpp bangumi.cpp batch_edit.cpp batch_metadata.cpp cast.cpp collections.cpp commands.cpp cover_editor.cpp
     details.cpp detail_tabs.cpp devices.cpp discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
     link_review.cpp metadata.cpp metadata_covers.cpp navigation.cpp oauth.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
-    sessions.cpp statistics.cpp report_image.cpp png_rows.c sync.cpp sync_center.cpp library_sync.cpp theme.cpp theme_editor.cpp
+    sessions.cpp statistics.cpp reports.cpp report_image.cpp png_rows.c sync.cpp sync_center.cpp library_sync.cpp theme.cpp theme_editor.cpp
     ui.cpp)
 if(WIN32)
     target_sources(atribox-desktop PRIVATE batch_rules.cpp capture.cpp installation.cpp login.cpp progress.cpp save_monitor.cpp)

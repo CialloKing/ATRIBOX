@@ -64,6 +64,10 @@ const auto libraryStyle = R"qss(
     #brand { font: bold 23px "Segoe UI"; color: @text; }
     #metric { background: @base; border-radius: 10px; border: 1px solid @border; }
     #metricValue { color: @accent; font-size: 18px; font-weight: bold; }
+    #statHeading { font-size: 16px; font-weight: bold; }
+    #statNumber { font-size: 25px; font-weight: bold; color: @accent; }
+    #statisticsPage QProgressBar { border: none; border-radius: 3px; background: @tint; }
+    #statisticsPage QProgressBar::chunk { border-radius: 3px; background: @accent; }
     #heading { font-size: 22px; font-weight: bold; }
     #title { font-size: 20px; font-weight: bold; }
     #caption { color: @muted; font-size: 13px; }

@@ -573,6 +573,11 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
                 ClearFilters();
             }
             ClearArtworkCache();
+            // 设置草稿不能随隐私刷新丢弃，只清空并重读存储明细。
+            if (auto* storage = content_->findChild<QPushButton*>("storageRefresh"))
+            {
+                storage->click();
+            }
             history_.clear();
             ForgetPage(Page::Statistics);
             ForgetPage(Page::Sync);

@@ -1,386 +1,663 @@
 #include "application/statistics.hpp"
 #include "async.hpp"
+#include "game_list.hpp"
 #include "library_window.hpp"
 #include "report_image.hpp"
+#include "reports.hpp"
 #include "ui.hpp"
+#include "widgets.hpp"
 
-#include <QCalendarWidget>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
 #include <QFileDialog>
-#include <QHeaderView>
-#include <QLabel>
-#include <QListWidget>
-#include <QLocale>
+#include <QFormLayout>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPlainTextEdit>
-#include <QPushButton>
+#include <QProgressBar>
 #include <QSaveFile>
-#include <QScrollArea>
-#include <QSignalBlocker>
-#include <QSpinBox>
-#include <QTabWidget>
-#include <QTableWidget>
-#include <QTextCharFormat>
-#include <QTextDocument>
-#include <QTreeWidget>
+#include <QSettings>
+#include <QTimeZone>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
 
 using namespace atri;
+using namespace desktop;
 using Json = nlohmann::json;
 
 namespace
 {
-void ShowStorage(QTableWidget& table, const Json& report)
+QString Duration(qint64 seconds)
 {
-    table.setRowCount(0);
-    auto add = [&](const QString& title, const Json& row)
+    if (seconds < 60 && seconds > 0)
     {
-        const int index = table.rowCount();
-        table.insertRow(index);
-        table.setItem(index, 0, new QTableWidgetItem(title));
-        int column = 1;
-        for (const auto* key : {"game_bytes", "snapshot_bytes", "unique_bytes", "screenshot_bytes"})
-        {
-            const auto& bytes = row.at(key);
-            auto* cell =
-                new QTableWidgetItem(bytes.is_null() ? QString(Ui("未知", "Unknown", "不明"))
-                                                     : QLocale().formattedDataSize(bytes.get<qint64>()));
-            cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            table.setItem(index, column++, cell);
-        }
-    };
-    add(Ui("筛选合计", "Filtered total", "絞り込み合計"), report);
-    for (const auto& [id, row] : report.at("games").items())
-    {
-        add(QString::fromStdString(row.at("title")) + "  ·  " + QString::fromStdString(id).left(8), row);
+        return QString::number(seconds) + " s";
     }
+    if (seconds < 3600 && seconds > 0)
+    {
+        return QString::number(seconds / 60) + " min";
+    }
+    return QLocale().toString(seconds / 3600.0, 'f', seconds % 3600 ? 1 : 0) + " h";
 }
 
-void ShowTransfers(QTreeWidget& table, const Json& report)
+QVBoxLayout* Card(QBoxLayout* parent, const QString& title, QLabel* value = nullptr)
 {
-    auto row = [](const QString& title, const Json& flow)
+    auto* card = new QFrame;
+    card->setObjectName("metric");
+    auto* column = new QVBoxLayout(card);
+    column->setContentsMargins(18, 14, 18, 14);
+    column->setSpacing(9);
+    auto* row = new QHBoxLayout;
+    row->addWidget(Label(title, "statHeading"), 1);
+    if (value)
     {
-        const QLocale locale;
-        auto* item = new QTreeWidgetItem;
-        item->setText(0, title);
-        int column = 1;
-        for (const auto* key : {"measured_upload_bytes", "measured_download_bytes"})
+        row->addWidget(value);
+    }
+    column->addLayout(row);
+    parent->addWidget(card, 1);
+    return column;
+}
+
+QColor Strength(QColor color, qint64 seconds)
+{
+    color.setAlpha(seconds >= 7200 ? 255 : seconds >= 3600 ? 185 : seconds >= 900 ? 125 : seconds ? 70 : 25);
+    return color;
+}
+
+// 两张图按日复用命中区域。键盘、鼠标与图形读取同一份按时区拆分的有效秒数。
+class DayChart final : public QWidget
+{
+  public:
+    DayChart(bool annual, QLabel* caption) : annual_(annual), caption_(caption)
+    {
+        setObjectName(annual ? "yearHeatmap" : "dailyChart");
+        setAccessibleName(annual ? Ui("年度游玩热力图", "Annual activity", "年間ヒートマップ")
+                                 : Ui("每日游玩时长", "Daily playtime", "日別プレイ時間"));
+        setFocusPolicy(Qt::StrongFocus);
+        setMouseTracking(true);
+        setFixedHeight(annual ? 142 : 153);
+        setMinimumWidth(405);
+    }
+
+    void Load(const PlayOverview& view, const QDate& through, int length)
+    {
+        first_ = annual_ ? QDate(through.year(), 1, 1) : through.addDays(1 - length);
+        const int count = annual_ ? first_.daysInYear() : length;
+        values_.clear();
+        areas_.clear();
+        int active = 0;
+        qint64 sum = 0;
+        for (int i = 0; i < count; ++i)
         {
-            const auto bytes = flow.at(key).get<qint64>();
-            const auto known = flow.at("operations") != flow.at("unmeasured");
-            item->setText(column,
-                          known ? locale.formattedDataSize(bytes) : QString(Ui("未知", "Unknown", "不明")));
-            if (known)
+            const auto it = view.daily.find(first_.addDays(i).toStdSysDays());
+            const auto seconds = it == view.daily.end() ? 0 : it->second;
+            values_.append(seconds);
+            active += seconds > 0;
+            sum += seconds;
+        }
+        summary_ =
+            annual_
+                ? QString(Ui("%1 年   ·   游玩 %2 天", "%1   ·   %2 active days", "%1 年   ·   %2 日プレイ"))
+                      .arg(through.year())
+                      .arg(active)
+                : first_.toString("MM/dd") + " – " + through.toString("MM/dd") + "   ·   " + Duration(sum);
+        last_ = static_cast<int>(first_.daysTo(through));
+        Select(-1);
+    }
+
+  private:
+    void Select(int day)
+    {
+        selected_ = day;
+        QString text = summary_;
+        if (day >= 0)
+        {
+            const auto time = values_[day];
+            text = first_.addDays(day).toString(Qt::ISODate) + "    " +
+                   (time ? ReportDuration(time) : QString(Ui("无游玩记录", "No playtime", "プレイ記録なし")));
+        }
+        caption_->setText(text);
+        setAccessibleDescription(text);
+        update();
+    }
+
+    void mouseMoveEvent(QMouseEvent* event) override
+    {
+        const auto point = event->position();
+        for (int i = 0; i < areas_.size(); ++i)
+        {
+            if (areas_[i].contains(point))
             {
-                item->setToolTip(column, locale.toString(bytes) + " B");
+                if (i != selected_)
+                {
+                    Select(i);
+                }
+                return;
             }
-            ++column;
         }
-        for (const auto* key : {"operations", "failures", "retries", "unmeasured"})
+        if (selected_ >= 0)
         {
-            item->setText(column++, locale.toString(flow.at(key).get<qint64>()));
+            Select(-1);
         }
-        for (int i = 1; i < column; ++i)
-        {
-            item->setTextAlignment(i, Qt::AlignRight | Qt::AlignVCenter);
-        }
-        return item;
-    };
-    if (report.at("targets").empty())
+    }
+    void leaveEvent(QEvent*) override
     {
-        table.addTopLevelItem(row(Ui("没有传输记录", "No transfers", "転送履歴なし"), report));
+        Select(-1);
+    }
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        int step = 0;
+        switch (event->key())
+        {
+        case Qt::Key_Left:
+            step = annual_ ? -7 : -1;
+            break;
+        case Qt::Key_Right:
+            step = annual_ ? 7 : 1;
+            break;
+        case Qt::Key_Up:
+            step = -1;
+            break;
+        case Qt::Key_Down:
+            step = 1;
+            break;
+        case Qt::Key_Escape:
+            Select(-1);
+            return;
+        default:
+            QWidget::keyPressEvent(event);
+            return;
+        }
+        if (!values_.empty())
+        {
+            Select(qBound(0, selected_ < 0 ? last_ : selected_ + step, static_cast<int>(values_.size()) - 1));
+        }
+    }
+    void focusInEvent(QFocusEvent*) override
+    {
+        if (selected_ < 0 && !values_.empty())
+        {
+            Select(last_);
+        }
+    }
+    void focusOutEvent(QFocusEvent*) override
+    {
+        Select(-1);
+    }
+    void paintEvent(QPaintEvent*) override
+    {
+        if (values_.empty())
+        {
+            return;
+        }
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        auto f = font();
+        f.setPixelSize(12);
+        p.setFont(f);
+        areas_.clear();
+        if (annual_)
+        {
+            Heatmap(p);
+        }
+        else
+        {
+            Bars(p);
+        }
+    }
+
+    void Heatmap(QPainter& p)
+    {
+        const auto accent = palette().accent().color();
+        const int shift = first_.dayOfWeek() - 1;
+        const int weeks = (shift + static_cast<int>(values_.size()) + 6) / 7;
+        const qreal dx = (width() - 42.0) / weeks;
+        const qreal dy = 14;
+        QLocale locale(Ui("zh_CN", "en_US", "ja_JP"));
+        p.setPen(palette().placeholderText().color());
+        for (int i = 1; i <= 7; i += 2)
+        {
+            p.drawText(QRectF(0, 19 + (i - 1) * dy, 38, dy), Qt::AlignVCenter,
+                       locale.dayName(i, QLocale::ShortFormat));
+        }
+        for (int month = 1; month <= 12; ++month)
+        {
+            const auto start = first_.daysTo(QDate(first_.year(), month, 1));
+            const auto x = 42 + ((start + shift + 3) / 7) * dx;
+            if (dx >= 9 || month % 2)
+            {
+                p.drawText(QRectF(x, 0, 4 * dx, 16), Qt::AlignLeft,
+                           locale.monthName(month, QLocale::ShortFormat));
+            }
+        }
+        for (int i = 0; i < values_.size(); ++i)
+        {
+            const int index = i + shift;
+            QRectF cell(42 + index / 7 * dx, 19 + index % 7 * dy, dx, dy);
+            areas_.append(cell);
+            p.setPen(i == selected_ ? QPen(palette().text(), 1.5) : QPen(Qt::NoPen));
+            p.setBrush(Strength(accent, values_[i]));
+            p.setOpacity(i > last_ ? 0.4 : 1);
+            p.drawRoundedRect(cell.adjusted(1, 1, -1, -1), 2, 2);
+        }
+        p.setOpacity(1);
+        p.setPen(palette().placeholderText().color());
+        p.drawText(QRect(0, 122, width() - 124, 18), Qt::AlignRight | Qt::AlignVCenter,
+                   Ui("少", "Less", "少"));
+        p.drawText(QRect(width() - 40, 122, 40, 18), Qt::AlignRight | Qt::AlignVCenter,
+                   Ui("多", "More", "多"));
+        p.setPen(Qt::NoPen);
+        for (int i = 0; i < 5; ++i)
+        {
+            p.setBrush(Strength(accent, i == 0 ? 0 : i == 1 ? 1 : i == 2 ? 900 : i == 3 ? 3600 : 7200));
+            p.drawRoundedRect(QRect(width() - 116 + i * 15, 126, 11, 11), 2, 2);
+        }
+    }
+
+    void Bars(QPainter& p)
+    {
+        const auto peak = std::ranges::max(values_);
+        const auto unit = peak > 7200 ? 3600 : peak > 1800 ? 900 : peak > 180 ? 300 : 60;
+        const auto step = std::max<qint64>(1, (peak + 3 * unit - 1) / (3 * unit)) * unit;
+        const qreal base = height() - 25;
+        const qreal dy = (base - 10) / 3;
+        const qreal dx = (width() - 64.0) / values_.size();
+        const auto accent = palette().accent().color();
+        for (int i = 0; i <= 3; ++i)
+        {
+            const auto y = base - i * dy;
+            p.setPen(palette().placeholderText().color());
+            p.drawText(QRectF(0, y - 10, 52, 20), Qt::AlignVCenter, i ? Duration(i * step) : "0");
+            p.setPen(QPen(palette().alternateBase(), 1));
+            p.drawLine(QPointF(54, y), QPointF(width() - 4, y));
+        }
+        const int stride = std::max(1, static_cast<int>(std::ceil(61 / dx)));
+        for (int i = 0; i < values_.size(); ++i)
+        {
+            const qreal x = 54 + i * dx;
+            const auto seconds = values_[i];
+            const qreal h = seconds ? std::max<qreal>(3, dy * seconds / step) : 0;
+            const qreal w = std::min(36.0, dx * 0.72);
+            areas_.append(QRectF(x, 0, dx, height()));
+            p.setPen(Qt::NoPen);
+            if (i == selected_)
+            {
+                p.setBrush(palette().alternateBase());
+                p.drawRoundedRect(QRectF(x, 1, dx, base), 4, 4);
+            }
+            if (h > 0)
+            {
+                p.setBrush(Strength(accent, i == selected_ || seconds == peak ? 7200 : 3600));
+                p.drawRoundedRect(QRectF(x + (dx - w) / 2, base - h, w, h), std::min(4.0, w / 2),
+                                  std::min(4.0, h / 2));
+            }
+            if ((values_.size() - 1 - i) % stride == 0)
+            {
+                p.setPen(palette().placeholderText().color());
+                p.drawText(QRectF(std::min(width() - 56.0, x + dx / 2 - 28), base + 6, 56, 18),
+                           Qt::AlignCenter, first_.addDays(i).toString("MM/dd"));
+            }
+        }
+        if (!peak)
+        {
+            p.setPen(palette().placeholderText().color());
+            p.drawText(rect(), Qt::AlignCenter,
+                       Ui("这段时间还没有游玩记录", "No playtime in this period",
+                          "この期間のプレイ記録はありません"));
+        }
+    }
+
+    bool annual_;
+    QLabel* caption_;
+    QDate first_;
+    QString summary_;
+    QList<qint64> values_;
+    QList<QRectF> areas_;
+    int selected_ = -1, last_ = 0;
+};
+
+class StateRing final : public QWidget
+{
+  public:
+    explicit StateRing(const std::map<std::string, int>& statuses)
+    {
+        for (const auto& [code, n] : statuses)
+        {
+            if (code == "wishlist")
+            {
+                continue;
+            }
+            const auto state = StatusFor(Text(code));
+            total += n;
+            if (code == "completed")
+            {
+                completed = n;
+            }
+            parts.emplace_back(state, n);
+        }
+        setMinimumSize(224, 166);
+        setAccessibleName(
+            QString(Ui("已通关 %1 / %2", "Completed %1 of %2", "クリア %1 / %2")).arg(completed).arg(total));
+    }
+    int total = 0, completed = 0;
+
+  private:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const int size = qBound(80, width() - 158, 126);
+        const QRect ring(10, (height() - size) / 2, size, size);
+        int angle = 90 * 16;
+        int y = (height() - static_cast<int>(parts.size()) * 29) / 2;
+        p.setPen(QPen(palette().alternateBase(), 12));
+        p.drawEllipse(ring);
+        for (const auto& [state, count] : parts)
+        {
+            const int span = qRound(5760.0 * count / total);
+            const QColor color(state.color);
+            p.setPen(QPen(color, 12, Qt::SolidLine, Qt::FlatCap));
+            p.drawArc(ring, angle, -span);
+            angle -= span;
+            p.setPen(Qt::NoPen);
+            p.setBrush(color);
+            p.drawEllipse(QPoint(size + 36, y + 14), 5, 5);
+            p.setPen(palette().text().color());
+            p.drawText(QRect(size + 49, y, width() - size - 79, 28), Qt::AlignVCenter, state.name);
+            p.drawText(QRect(width() - 48, y, 48, 28), Qt::AlignRight | Qt::AlignVCenter,
+                       QString::number(count));
+            y += 29;
+        }
+        auto f = font();
+        f.setPixelSize(21);
+        f.setBold(true);
+        p.setFont(f);
+        p.setPen(palette().text().color());
+        p.drawText(ring.translated(0, -10), Qt::AlignCenter,
+                   total ? QString::number(qRound(100.0 * completed / total)) + "%" : "—");
+        p.setFont(font());
+        p.setPen(palette().placeholderText().color());
+        p.drawText(ring.translated(0, 14), Qt::AlignCenter, Ui("通关率", "Cleared", "クリア率"));
+    }
+    std::vector<std::pair<Status, int>> parts;
+};
+
+void Metric(QHBoxLayout* row, const char* name, const QString& value, const QString& hint)
+{
+    auto* tile = new QFrame;
+    tile->setObjectName("metric");
+    auto* box = new QVBoxLayout(tile);
+    box->setContentsMargins(16, 12, 16, 12);
+    box->setSpacing(4);
+    box->addWidget(Label(name));
+    auto* number = Label(value, "statNumber");
+    number->setToolTip(hint);
+    box->addWidget(number);
+    row->addWidget(tile, 1);
+}
+
+void Entries(QVBoxLayout* layout, const std::vector<PlayEntry>& entries, bool ranking, int offset)
+{
+    if (entries.empty())
+    {
+        auto* empty = Label(Ui("暂无游玩记录", "No sessions in this period", "プレイ記録はありません"));
+        empty->setAlignment(Qt::AlignCenter);
+        layout->addWidget(empty, 1);
         return;
     }
-    table.addTopLevelItem(row(Ui("筛选合计", "Filtered total", "絞り込み合計"), report));
-    for (const auto& [name, flow] : report.at("targets").items())
+    for (int i = 0; i < std::min<int>(5, static_cast<int>(entries.size())); ++i)
     {
-        auto* target = row(QString::fromStdString(name), flow);
-        table.addTopLevelItem(target);
-        const auto& days = flow.at("days");
-        for (auto day = days.rbegin(); day != days.rend(); ++day)
+        const auto& entry = entries[i];
+        auto* row = new QHBoxLayout;
+        row->setSpacing(12);
+        const auto title = Text(entry.title);
+        auto* name = Label(title, "statGame");
+        name->setMinimumHeight(26);
+        name->setToolTip(title.toHtmlEscaped());
+        name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        if (ranking)
         {
-            target->addChild(row(QString::fromStdString(day.key()), *day));
+            row->addWidget(Label(QString::number(i + 1).rightJustified(2, '0')));
+            row->addWidget(name, 3);
+            auto* bar = new QProgressBar;
+            bar->setRange(0, 1000);
+            bar->setValue(std::max(1, qRound(1000.0 * entry.seconds / entries.front().seconds)));
+            bar->setTextVisible(false);
+            bar->setFixedHeight(7);
+            bar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            bar->setAccessibleName(title);
+            row->addWidget(bar, 2);
         }
-        target->setExpanded(report.at("targets").size() == 1);
+        else
+        {
+            const auto date = QDateTime::fromSecsSinceEpoch(entry.start.time_since_epoch().count(),
+                                                            QTimeZone::fromSecondsAheadOfUtc(offset * 60));
+            row->addWidget(Label(date.toString("yyyy-MM-dd  HH:mm")));
+            row->addWidget(name, 1);
+        }
+        auto* time = Label(Duration(entry.seconds), "statGame");
+        time->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        time->setMinimumWidth(64);
+        time->setToolTip(ReportDuration(entry.seconds));
+        row->addWidget(time);
+        layout->addLayout(row);
     }
+    layout->addStretch();
+}
+
+QWidget* Dashboard(const PlayOverview& view, const QDate& through, int length, int offset)
+{
+    auto* panel = new QWidget;
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(14);
+    auto* metrics = new QHBoxLayout;
+    metrics->setSpacing(12);
+    layout->addLayout(metrics);
+    auto* ring = new StateRing(view.statuses);
+    qint64 month = 0;
+    for (auto it = view.daily.lower_bound(QDate(through.year(), through.month(), 1).toStdSysDays());
+         it != view.daily.end(); ++it)
+    {
+        month += it->second;
+    }
+    Metric(metrics, Ui("总游玩时长", "Total playtime", "総プレイ時間"), Duration(view.total),
+           ReportDuration(view.total));
+    const auto current = QDateTime::currentDateTimeUtc().addSecs(offset * 60).date();
+    Metric(metrics,
+           through == current ? Ui("本月游玩", "This month", "今月") : Ui("12 月游玩", "December", "12 月"),
+           Duration(month), ReportDuration(month));
+    Metric(metrics, Ui("已通关", "Completed", "クリア済"), QLocale().toString(ring->completed),
+           ring->accessibleName());
+    Metric(metrics, Ui("拥有游戏", "Games owned", "所持作品"), QLocale().toString(ring->total),
+           Ui("不含想玩、隐藏及排除的作品", "Excludes wishlist, hidden and excluded games",
+              "欲しい作品・非表示・除外作品は集計対象外"));
+    for (bool annual : {false, true})
+    {
+        auto* note = Label("");
+        auto* card = Card(layout,
+                          annual ? Ui("年度游玩热力图", "Annual activity", "年間ヒートマップ")
+                                 : Ui("每日游玩时长", "Daily playtime", "日別プレイ時間"),
+                          note);
+        auto* chart = new DayChart(annual, note);
+        chart->Load(view, through, length);
+        card->addWidget(chart);
+    }
+    auto* split = new QHBoxLayout;
+    split->setSpacing(14);
+    layout->addLayout(split);
+    auto* rank = Card(split, Ui("游玩时间排行", "Most played", "プレイ時間ランキング"), Label("TOP 5"));
+    Entries(rank, view.ranking, true, offset);
+    auto* status = Card(split, Ui("游戏完成状态", "Game status", "プレイ状況"));
+    status->addWidget(ring);
+    split->setStretch(0, 6);
+    split->setStretch(1, 5);
+    Entries(Card(layout, Ui("最近游玩记录", "Recent sessions", "最近のプレイ記録")), view.recent, false,
+            offset);
+    layout->addStretch();
+    return panel;
+}
+
+void ShowBreakdown(QWidget& parent, const Json& report)
+{
+    QDialog dialog(&parent);
+    dialog.setProperty("libraryReport", true);
+    dialog.setWindowTitle(
+        QString(Ui("%1 年统计详情", "%1 breakdown", "%1 年の統計詳細")).arg(report.at("year").get<int>()));
+    dialog.resize(640, 560);
+    QVBoxLayout layout(&dialog);
+    auto* details = new QPlainTextEdit;
+    details->setReadOnly(true);
+    layout.addWidget(details);
+    QString lines = QString(Ui("游玩 %1 次    最长连续 %2 天    最长单次 %3",
+                               "%1 sessions    %2 day streak    Longest session %3",
+                               "プレイ %1 回    最長 %2 日連続    最長時間 %3"))
+                        .arg(report.at("sessions").get<int>())
+                        .arg(report.at("streak_days").get<int>())
+                        .arg(ReportDuration(report.at("longest_seconds"))) +
+                    "\n\n";
+    lines += QString(Ui("完整排行", "All games", "全作品の順位")) + "\n";
+    for (const auto& game : report.at("ranking"))
+    {
+        lines += QString::fromStdString(game.at("title")) + "    " +
+                 QString(Ui("%1 次", "%1 sessions", "%1 回")).arg(game.at("sessions").get<int>()) + "    " +
+                 ReportDuration(game.at("seconds")) + "\n";
+    }
+    lines += "\n";
+    auto section = [&](const char* key, const char* label)
+    {
+        lines += QString(label) + "\n";
+        for (const auto& [name, time] : report.at(key).items())
+        {
+            lines += QString::fromStdString(name) + "    " + ReportDuration(time) + "\n";
+        }
+        lines += "\n";
+    };
+    section("devices", Ui("设备", "Devices", "デバイス"));
+    section("developers", Ui("厂商", "Developers", "メーカー"));
+    section("tags", Ui("标签", "Tags", "タグ"));
+    section("months", Ui("月份", "Months", "月別"));
+    section("weeks", Ui("周一开始", "Weeks from Monday", "週別・月曜始まり"));
+    section("days", Ui("日期", "Days", "日別"));
+
+    details->setPlainText(lines);
+    dialog.exec();
 }
 } // namespace
 
 QWidget* LibraryWindow::StatisticsPage()
 {
-    const auto library = library_.List();
-    if (const auto* error = std::get_if<Error>(&library))
+    auto* page = new QWidget;
+    page->setObjectName("statisticsPage");
+    page->setProperty("libraryReport", true);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(20, 16, 20, 22);
+    layout->setSpacing(14);
+    auto* header = new QFormLayout;
+    header->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    header->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto* title = new QWidget;
+    auto* heading = new QHBoxLayout(title);
+    heading->setContentsMargins(0, 0, 0, 0);
+    heading->addWidget(Label(Ui("游玩统计", "Play stats", "プレイ統計"), "heading"));
+    auto* range = new QComboBox;
+    range->setObjectName("playRange");
+    range->setAccessibleName(Ui("统计范围", "Period", "集計期間"));
+    for (int days : {7, 30, 90})
     {
-        Report(*error);
-        return nullptr;
+        range->addItem(QString(Ui("最近 %1 天", "Last %1 days", "直近 %1 日間")).arg(days), days);
     }
-    struct Controls final : QWidget
-    {
-        QSpinBox year, offset;
-        QListWidget exclude;
-        QTabWidget tabs;
-        QScrollArea scroll;
-        QWidget calendarPage;
-        QCalendarWidget calendar;
-        QLabel dayTotal;
-        Json daily;
-        QPlainTextEdit details;
-        QWidget storagePage;
-        QPushButton scan;
-        QTableWidget usage;
-        QWidget transfersPage;
-        QTreeWidget transfers;
-        QLabel* preview = nullptr;
-        int generation = 0;
-    };
-    auto& dialog = *new Controls;
-    dialog.setProperty("libraryReport", true);
-    dialog.setWindowTitle(Ui("年度统计", "Annual report", "年間統計"));
-    dialog.setObjectName("statisticsPage");
-    auto* box = new QVBoxLayout(&dialog);
+    range->setCurrentIndex(1);
+    heading->addWidget(range);
     auto* tools = new QHBoxLayout;
-    dialog.year.setKeyboardTracking(false);
-    dialog.offset.setKeyboardTracking(false);
-    dialog.year.setRange(1000, 9998);
-    dialog.year.setValue(QDate::currentDate().year());
-    dialog.offset.setRange(-720, 840);
-    dialog.offset.setSuffix(" min");
-    dialog.offset.setSingleStep(15);
-    dialog.offset.setValue(
-        settings_.value("offset", QDateTime::currentDateTime().offsetFromUtc() / 60).toInt());
-    tools->addWidget(&dialog.year);
-    tools->addWidget(new QLabel("UTC"));
-    tools->addWidget(&dialog.offset);
     tools->addStretch();
-    box->addLayout(tools);
-    auto* body = new QHBoxLayout;
-    box->addLayout(body, 1);
-    auto* panel = new QVBoxLayout;
-    panel->addWidget(new QLabel(Ui("排除作品", "Exclude games", "作品を除外")));
-    dialog.exclude.setMaximumWidth(210);
-    for (const auto& game : std::get<Games>(library))
+    auto* filter = new ReportFilter(library_, true);
+    tools->addWidget(filter);
+    auto* reload = Button(Ui("刷新", "Refresh", "更新"), "reloadStats");
+    tools->addWidget(reload);
+    auto* details = Button(Ui("统计详情", "Year details", "年間詳細"), "statsDetails");
+    tools->addWidget(details);
+    auto* save = Button(Ui("导出年度报告", "Export year", "年報を出力"));
+    auto* menu = new QMenu(save);
+    save->setMenu(menu);
+    tools->addWidget(save);
+    header->addRow(title, tools);
+    layout->addLayout(header);
+    auto* loading = Label(Ui("正在汇总游玩记录…", "Reading sessions…", "プレイ記録を集計中…"));
+    layout->addWidget(loading);
+    auto* body = new QVBoxLayout;
+    layout->addLayout(body, 1);
+    auto refresh = [this, page, filter, range, body, loading]
     {
-        const auto id = QString::fromStdString(game.id);
-        const auto title = QString::fromStdString(game.title);
-        auto* row = new QListWidgetItem(title + "  ·  " + id.left(8), &dialog.exclude);
-        row->setToolTip(Qt::convertFromPlainText(title + "\n" + id));
-        row->setCheckState(Qt::Unchecked);
-        row->setData(Qt::UserRole, id);
-    }
-    panel->addWidget(&dialog.exclude);
-    body->addLayout(panel);
-    body->addWidget(&dialog.tabs, 1);
-    dialog.preview = new QLabel;
-    dialog.scroll.setWidget(dialog.preview);
-    dialog.scroll.setAlignment(Qt::AlignHCenter);
-    dialog.tabs.addTab(&dialog.scroll, Ui("概览", "Overview", "概要"));
-    auto* calendarLayout = new QVBoxLayout(&dialog.calendarPage);
-    dialog.calendar.setLocale(QLocale(Ui("zh_CN", "en_US", "ja_JP")));
-    dialog.calendar.setFirstDayOfWeek(Qt::Monday);
-    dialog.calendar.setVerticalHeaderFormat(QCalendarWidget::NoVerticalHeader);
-    calendarLayout->addWidget(&dialog.calendar);
-    dialog.dayTotal.setTextFormat(Qt::PlainText);
-    dialog.dayTotal.setAlignment(Qt::AlignCenter);
-    calendarLayout->addWidget(&dialog.dayTotal);
-    dialog.tabs.addTab(&dialog.calendarPage, Ui("日历", "Calendar", "カレンダー"));
-    const auto showDay = [&dialog]
-    {
-        const auto date = dialog.calendar.selectedDate().toString(Qt::ISODate);
-        const auto it = dialog.daily.find(date.toStdString());
-        dialog.dayTotal.setText(date + "    " +
-                                (it == dialog.daily.end()
-                                     ? QString(Ui("没有游玩记录", "No playtime", "プレイ記録なし"))
-                                     : ReportDuration(*it)));
-    };
-    connect(&dialog.calendar, &QCalendarWidget::selectionChanged, &dialog.calendarPage, showDay);
-    dialog.details.setReadOnly(true);
-    dialog.tabs.addTab(&dialog.details, Ui("分布与明细", "Breakdown", "内訳"));
-    auto* storageLayout = new QVBoxLayout(&dialog.storagePage);
-    dialog.scan.setText(Ui("扫描安装目录并统计本体", "Scan installed game files", "インストール先を集計"));
-    storageLayout->addWidget(&dialog.scan);
-    dialog.usage.setColumnCount(5);
-    dialog.usage.setHorizontalHeaderLabels(
-        QStringList() << Ui("当前作品", "Game", "作品") << Ui("本体", "Game files", "本体")
-                      << Ui("存档", "Saves", "セーブ") << Ui("存档去重", "Unique saves", "セーブ重複除外")
-                      << Ui("截图", "Screenshots", "スクリーンショット"));
-    dialog.usage.setEditTriggers(QAbstractItemView::NoEditTriggers);
-    dialog.usage.verticalHeader()->hide();
-    dialog.usage.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    dialog.usage.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    storageLayout->addWidget(&dialog.usage);
-    auto* note = new QLabel(Ui("显示当前占用。扫描会跳过存档和私密设置，目录重叠或不可读时本体大小未知。",
-                               "Current sizes. Scans skip saves and private settings. Shared or unreadable "
-                               "folders have unknown size.",
-                               "現在の使用量です。セーブと個人設定はスキャン対象外です。共有または読めないフ"
-                               "ォルダーは不明と表示します。"));
-    note->setWordWrap(true);
-    storageLayout->addWidget(note);
-    dialog.tabs.addTab(&dialog.storagePage, Ui("本机存储", "Local storage", "ローカル容量"));
-    auto* transfersLayout = new QVBoxLayout(&dialog.transfersPage);
-    dialog.transfers.setObjectName("transferHistory");
-    dialog.transfers.setHeaderLabels(
-        QStringList() << Ui("同步目标 / 日期", "Target / date", "同期先 / 日付")
-                      << Ui("已测上传", "Uploaded", "送信量") << Ui("已测下载", "Downloaded", "受信量")
-                      << Ui("操作", "Runs", "操作") << Ui("失败", "Failed", "失敗")
-                      << Ui("重试", "Retries", "再試行") << Ui("未计量", "Unmeasured", "未計測"));
-    dialog.transfers.header()->setStretchLastSection(false);
-    dialog.transfers.header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    dialog.transfers.header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    transfersLayout->addWidget(&dialog.transfers);
-    auto* legend =
-        new QLabel(Ui("按完成日期统计，展开目标查看每日记录。流量含校验回读，仅汇总实测字节。Git "
-                      "流量未知。涉及隐藏或排除作品的整次操作不显示。",
-                      "Expand a target for daily totals. Measured bytes include verification reads. Git "
-                      "traffic is unknown. Runs involving hidden or excluded games are omitted.",
-                      "同期先を展開すると完了日別に表示します。実測値には検証の読み取りを含みます。Git "
-                      "の転送量は不明です。非表示・除外作品を含む操作は表示しません。"));
-    legend->setWordWrap(true);
-    transfersLayout->addWidget(legend);
-    dialog.tabs.addTab(&dialog.transfersPage, Ui("同步流量", "Transfers", "転送量"));
-    auto selection = [&dialog]
-    {
-        YearFilter query;
-        query.year = dialog.year.value();
-        query.offsetMinutes = dialog.offset.value();
-        for (int i = 0; i < dialog.exclude.count(); ++i)
+        if (body->count())
         {
-            if (dialog.exclude.item(i)->checkState() == Qt::Checked)
-            {
-                query.exclude.push_back(dialog.exclude.item(i)->data(Qt::UserRole).toString().toStdString());
-            }
+            auto* old = body->takeAt(0);
+            old->widget()->hide();
+            old->widget()->deleteLater();
+            delete old;
         }
-        return query;
-    };
-
-    auto loadStorage = [this, &dialog, selection](bool measure)
-    {
-        const auto current = ++dialog.generation;
-        dialog.usage.setRowCount(0);
-        dialog.scan.setEnabled(false);
+        loading->show();
+        const auto generation = page->property("generation").toInt() + 1;
+        page->setProperty("generation", generation);
+        const auto query = filter->query;
+        const int length = range->currentData().toInt();
+        const auto today = QDateTime::currentDateTimeUtc().addSecs(query.offsetMinutes * 60).date();
+        const auto through = today.year() == query.year ? today : QDate(query.year, 12, 31);
         RunAsync(
-            dialog.storagePage,
-            [file = library_.File(), query = selection(), measure]
+            *page,
+            [library = library_, query, through, length]
             {
-                return StorageReport(Library(file), query, measure);
+                return Overview(library, query, through.toStdSysDays(), length);
             },
-            [this, &dialog, current](const Result<Json>& result)
+            [this, page, body, loading, generation, through, length,
+             query](const Result<PlayOverview>& result)
             {
-                if (current != dialog.generation)
+                if (generation != page->property("generation").toInt())
                 {
                     return;
                 }
-                dialog.scan.setEnabled(true);
+                loading->hide();
                 if (const auto* error = std::get_if<Error>(&result))
                 {
                     Report(*error);
                     return;
                 }
-                ShowStorage(dialog.usage, std::get<Json>(result));
+                body->addWidget(
+                    Dashboard(std::get<PlayOverview>(result), through, length, query.offsetMinutes));
             });
     };
-    connect(&dialog.scan, &QPushButton::clicked, &dialog,
-            [loadStorage]
-            {
-                loadStorage(true);
-            });
-    auto refreshStorage = [&dialog, loadStorage]
-    {
-        if (dialog.tabs.currentWidget() == &dialog.storagePage)
-        {
-            loadStorage(false);
-        }
-    };
-    connect(&dialog.tabs, &QTabWidget::currentChanged, &dialog, refreshStorage);
-    connect(&dialog.exclude, &QListWidget::itemChanged, &dialog, refreshStorage);
-    auto refreshTransfers = [this, &dialog, selection]
-    {
-        if (dialog.tabs.currentWidget() != &dialog.transfersPage)
-        {
-            return;
-        }
-        dialog.transfers.clear();
-        const auto result = TransferReport(library_, selection());
-        if (const auto* error = std::get_if<Error>(&result))
-        {
-            Report(*error);
-            return;
-        }
-        ShowTransfers(dialog.transfers, std::get<Json>(result));
-    };
-    connect(&dialog.tabs, &QTabWidget::currentChanged, &dialog, refreshTransfers);
-    auto render = [this, &dialog, selection, showDay](const QString& format = QString())
+    connect(range, &QComboBox::currentIndexChanged, page, refresh);
+    connect(reload, &QPushButton::clicked, page, refresh);
+    filter->changed = refresh;
+
+    auto render = [this, page, filter](const QString& format)
     {
         QString path;
         if (!format.isEmpty())
         {
-            path =
-                QFileDialog::getSaveFileName(&dialog, format, "ATRIBOX-" + dialog.year.text() + "." + format,
-                                             format + " (*." + format + ")");
+            path = QFileDialog::getSaveFileName(
+                page, format, "ATRIBOX-" + QString::number(filter->query.year) + "." + format,
+                format + " (*." + format + ")");
             if (path.isEmpty())
             {
                 return;
             }
         }
-        const auto query = selection();
-        // 文件选择期间可能有其他入口隐藏作品。导出前重新读取，所有格式使用同一次过滤。
-        auto result = Statistics(library_, query);
+        // 导出前重新读取隐私和排除项，年度明细与所有导出格式保持同一口径。
+        auto result = Statistics(library_, filter->query);
         if (auto* error = std::get_if<Error>(&result))
         {
-            dialog.preview->clear();
-            dialog.daily.clear();
-            dialog.dayTotal.clear();
-            dialog.calendar.setDateTextFormat(QDate(), QTextCharFormat());
-            dialog.details.clear();
             Report(*error);
             return;
         }
         const auto& report = std::get<Json>(result);
         if (format.isEmpty())
         {
-            dialog.preview->setPixmap(QPixmap::fromImage(ReportPreview(report)));
-            dialog.preview->adjustSize();
-            // 日历和热力图共用本次过滤后的逐日合计，浏览日期不再查询整个游戏库。
-            dialog.daily = report.at("days");
-            const QSignalBlocker guard(dialog.calendar);
-            dialog.calendar.setDateTextFormat(QDate(), QTextCharFormat());
-            dialog.calendar.setDateRange(QDate(query.year, 1, 1), QDate(query.year, 12, 31));
-            for (const auto& [date, value] : dialog.daily.items())
-            {
-                const auto seconds = value.get<qint64>();
-                QTextCharFormat cell;
-                cell.setBackground(ReportDayColor(seconds));
-                cell.setForeground(QColor(seconds >= 3600 ? "#ffffff" : "#102e50"));
-                cell.setFontWeight(QFont::Bold);
-                dialog.calendar.setDateTextFormat(
-                    QDate::fromString(QString::fromStdString(date), Qt::ISODate), cell);
-            }
-            showDay();
-            QString lines = QString(Ui("完整排行", "All games", "全作品の順位")) + "\n";
-            for (const auto& game : report.at("ranking"))
-            {
-                lines += QString::fromStdString(game.at("title")) + "    " +
-                         QString(Ui("%1 次", "%1 sessions", "%1 回")).arg(game.at("sessions").get<int>()) +
-                         "    " + ReportDuration(game.at("seconds")) + "\n";
-            }
-            lines += "\n";
-            auto section = [&](const char* key, const char* label)
-            {
-                lines += QString(label) + "\n";
-                for (const auto& [name, time] : report.at(key).items())
-                {
-                    lines += QString::fromStdString(name) + "    " + ReportDuration(time) + "\n";
-                }
-                lines += "\n";
-            };
-            section("devices", Ui("设备", "Devices", "デバイス"));
-            section("developers", Ui("厂商", "Developers", "メーカー"));
-            section("tags", Ui("标签", "Tags", "タグ"));
-            section("months", Ui("月份", "Months", "月別"));
-            section("weeks", Ui("周一开始", "Weeks from Monday", "週別・月曜始まり"));
-            section("days", Ui("日期", "Days", "日別"));
-            dialog.details.setPlainText(lines);
+            ShowBreakdown(*page, report);
             return;
         }
         QSaveFile output(path);
@@ -396,39 +673,24 @@ QWidget* LibraryWindow::StatisticsPage()
         }
         if (!ok || !output.commit())
         {
-            QMessageBox::warning(&dialog, brandName, output.errorString());
+            QMessageBox::warning(page, brandName, output.errorString());
         }
     };
-    const auto refresh = [render, refreshTransfers]
-    {
-        render();
-        refreshTransfers();
-    };
-    connect(&dialog.year, &QSpinBox::valueChanged, &dialog, refresh);
-    connect(&dialog.offset, &QSpinBox::valueChanged, &dialog, refresh);
-    connect(&dialog.exclude, &QListWidget::itemChanged, &dialog, refresh);
-    auto* reload = new QPushButton(Ui("刷新", "Refresh", "更新"));
-    tools->addWidget(reload);
-    connect(reload, &QPushButton::clicked, &dialog, refresh);
-    connect(reload, &QPushButton::clicked, &dialog, refreshStorage);
-    auto* save = new QPushButton(Ui("导出", "Export", "出力"));
-    auto* menu = new QMenu(save);
-    save->setMenu(menu);
-    tools->addWidget(save);
+
+    connect(details, &QPushButton::clicked, page,
+            [render]
+            {
+                render(QString());
+            });
     const QStringList formats = QStringList() << "png" << "html" << "json" << "csv";
     for (const auto& format : formats)
     {
-        connect(menu->addAction(format.toUpper()), &QAction::triggered, &dialog,
+        connect(menu->addAction(format.toUpper()), &QAction::triggered, page,
                 [render, format]
                 {
                     render(format);
                 });
     }
-    render();
-    connect(&dialog.offset, &QSpinBox::valueChanged, &dialog,
-            [this](int value)
-            {
-                settings_.setValue("offset", value);
-            });
-    return &dialog;
+    refresh();
+    return page;
 }

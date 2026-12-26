@@ -16,6 +16,8 @@ QString ReportDuration(const Json& time)
     return QString("%1h %2m %3s").arg(seconds / 3600).arg(seconds / 60 % 60).arg(seconds % 60);
 }
 
+namespace
+{
 QColor ReportDayColor(qint64 seconds)
 {
     return QColor(seconds >= 7200   ? "#1355b5"
@@ -25,8 +27,6 @@ QColor ReportDayColor(qint64 seconds)
                                     : "#dfeaf7");
 }
 
-namespace
-{
 constexpr int width = 1440, header = 442, footer = 64, rowHeight = 44;
 constexpr int scale = 2;
 
@@ -164,12 +164,6 @@ struct Writer
     }
 };
 } // namespace
-
-QImage ReportPreview(const Json& report)
-{
-    const auto rows = static_cast<int>(std::min<std::size_t>(report.at("ranking").size(), 10));
-    return Card(report, 0, rows, rows);
-}
 
 bool WriteReportImage(QIODevice& output, const Json& report)
 {
