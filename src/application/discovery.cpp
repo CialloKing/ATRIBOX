@@ -63,6 +63,11 @@ struct EngineMatch
     bool paired = false;
 };
 
+bool MarkerFile(const fs::path& entry)
+{
+    return fs::is_regular_file(fs::symlink_status(entry)) && !Redirected(entry);
+}
+
 EngineMatch Engine(const fs::path& path, const std::string& stem)
 {
     const auto folder = path.parent_path();
@@ -70,39 +75,35 @@ EngineMatch Engine(const fs::path& path, const std::string& stem)
     {
         return fs::is_directory(fs::symlink_status(entry)) && !Redirected(entry);
     };
-    const auto file = [](const fs::path& entry)
-    {
-        return fs::is_regular_file(fs::symlink_status(entry)) && !Redirected(entry);
-    };
     // 同名数据目录和 Game.exe 的配套文件能区分同目录程序，共用运行库只能提示引擎。
     auto unityData = path.stem();
     unityData += "_Data";
     if (dir(folder / unityData))
     {
-        return {"Unity", true};
+        return EngineMatch("Unity", true);
     }
-    if (stem == "game" && (file(folder / "Game.ini") || dir(folder / "www")))
+    if (stem == "game" && (MarkerFile(folder / "Game.ini") || dir(folder / "www")))
     {
-        return {"RPG Maker", true};
+        return EngineMatch("RPG Maker", true);
     }
     if (dir(folder / "renpy") && dir(folder / "game"))
     {
-        return {"Ren'Py"};
+        return EngineMatch("Ren'Py");
     }
-    if (file(folder / "data.xp3"))
+    if (MarkerFile(folder / "data.xp3"))
     {
-        return {"KiriKiri"};
+        return EngineMatch("KiriKiri");
     }
-    if (file(folder / "UnityPlayer.dll"))
+    if (MarkerFile(folder / "UnityPlayer.dll"))
     {
-        return {"Unity"};
+        return EngineMatch("Unity");
     }
-    if ((dir(folder / "www") && dir(folder / "www/js") && file(folder / "www/js/rpg_core.js")) ||
-        (dir(folder / "js") && file(folder / "js/rmmz_core.js")))
+    if ((dir(folder / "www") && dir(folder / "www/js") && MarkerFile(folder / "www/js/rpg_core.js")) ||
+        (dir(folder / "js") && MarkerFile(folder / "js/rmmz_core.js")))
     {
-        return {"RPG Maker"};
+        return EngineMatch("RPG Maker");
     }
-    return {};
+    return EngineMatch();
 }
 
 std::string EditionName(const std::string& title)
@@ -153,12 +154,14 @@ bool Alternative(std::string_view name)
     static constexpr std::string_view markers[] =
     {
         "launcher", "启动", "起動", "汉化", "漢化", "中文", "简体", "繁体", "原版", "chs", "cht",
+        "chinese", "original", "简中", "繁中", "簡中",
         "locale", "leproc", "lrproc", "ntlea", "转区", "轉區", "x86", "x64", "win32", "win64",
         "32bit", "64bit", "chapter", "episode", "章节", "第", "fandisc", "fd"
     };
     // clang-format on
-    return name == "start" || name == "launch" || name == "play" || name == "le" || name.ends_with("_le") ||
-           name.ends_with("_cn") || name.ends_with("32") || name.ends_with("64") ||
+    return name == "start" || name == "launch" || name == "play" || name == "le" || name == "cn" ||
+           name == "jp" || name.ends_with("_le") || name.ends_with("_cn") || name.ends_with("32") ||
+           name.ends_with("64") ||
            std::ranges::any_of(markers,
                                [&](auto marker)
                                {
@@ -362,6 +365,11 @@ class Scanner
   private:
     Candidate* SelectProgram(std::vector<Candidate>& programs, const fs::path& folder)
     {
+        if (programs.empty() && std::ranges::find(result_.skipped, Utf8(folder)) != result_.skipped.end())
+        {
+            // 根目录读取失败时保留原有诊断，避免把访问错误误报成没有可用程序。
+            return nullptr;
+        }
         if (!options_.include_tools)
         {
             std::erase_if(programs,
@@ -373,10 +381,9 @@ class Scanner
         if (programs.empty())
         {
             const auto path = Utf8(folder);
-            if (std::ranges::find(result_.skipped, path) == result_.skipped.end())
+            if (result_.skip_reasons.try_emplace(path, "no_valid_program").second)
             {
                 result_.skipped.push_back(path);
-                result_.skip_reasons[path] = "no_valid_program";
             }
             return nullptr;
         }
@@ -481,13 +488,14 @@ class Scanner
         {
             return;
         }
-        auto& item = result_.candidates.emplace_back();
+        // Walk 会跳过读取失败的文件。检查完整后再加入候选，防止半成品被当作唯一程序预选。
+        Candidate item;
         item.executable = Utf8(path);
         item.title = title.empty() ? name : title;
         item.auxiliary = auxiliary;
         item.edition = app.empty() ? EditionName(FoldAscii(folder + " " + name)) : "Steam";
-        if (item.edition == "默认版" && (fs::exists(path.parent_path() / "steam_api.dll") ||
-                                         fs::exists(path.parent_path() / "steam_api64.dll")))
+        if (item.edition == "默认版" && (MarkerFile(path.parent_path() / "steam_api.dll") ||
+                                         MarkerFile(path.parent_path() / "steam_api64.dll")))
         {
             // DLL 仅提示发行版本，不推断启动授权或 App ID。
             item.edition = "Steam";
@@ -509,18 +517,18 @@ class Scanner
             item.installation_id = installed_.at(key);
         }
         // 先列出目录中的启动候选，确定具体程序后才读取版本资源和匹配作品。
-        if (!gameFolder_.empty() && selected.empty())
+        if (gameFolder_.empty() || !selected.empty())
         {
-            return;
+            if (title.empty() && !auxiliary)
+            {
+                Recognize(item, path, item.installation_id.empty() ? selected : fs::path());
+            }
+            else
+            {
+                Match(item);
+            }
         }
-        if (title.empty() && !auxiliary)
-        {
-            Recognize(item, path, item.installation_id.empty() ? selected : fs::path());
-        }
-        else
-        {
-            Match(item);
-        }
+        result_.candidates.push_back(std::move(item));
     }
 
     void Walk(const fs::path& folder, int remaining, const std::string& title, const std::string& app)

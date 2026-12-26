@@ -577,8 +577,18 @@ void CheckDiscovery(const fs::path& root)
     const auto folder = root / "ATRI";
     scan.root = folder;
     fs::create_directory(folder);
-    for (const auto* tool : {"UnityCrashHandler64.exe", "CrashReportClient.exe", "unins000.exe",
-                             "VC_redist.x64.exe", "DXSETUP.exe", "setup.exe"})
+    // clang-format off
+    constexpr const char* utilities[] =
+    {
+        "UnityCrashHandler64.exe", "CrashReportClient.exe", "unins000.exe",
+        "VC_redist.x64.exe", "DXSETUP.exe", "setup.exe"
+    };
+    constexpr const char* alternatives[] =
+    {
+        "Launcher.exe", "LEProc.exe", "ATRI_x64.exe", "Chapter2.exe", "ATRI_FD.exe", "汉化启动.exe", "cn.exe"
+    };
+    // clang-format on
+    for (const auto* tool : utilities)
     {
         std::ofstream(folder / tool) << "fixture";
     }
@@ -587,7 +597,7 @@ void CheckDiscovery(const fs::path& root)
             "tools-only folder");
     scan.include_tools = true;
     const auto tools = Value(Discover(library, scan)).candidates.at(0);
-    Require(tools.programs.size() == 6 && tools.requires_selection &&
+    Require(tools.programs.size() == std::size(utilities) && tools.requires_selection &&
                 Value(DiscoverGame(library, folder, folder / "setup.exe")).candidates.at(0).auxiliary,
             "tools must remain available for explicit selection only");
     scan.include_tools = false;
@@ -601,8 +611,7 @@ void CheckDiscovery(const fs::path& root)
     Require(single.size() == 2 && !single.front().requires_selection && single.front().engine == "Unity" &&
                 !single.front().suggested_titles.empty() && single.back().suggested_titles.empty(),
             "recognize only the preselected game");
-    for (const auto* alternate :
-         {"Launcher.exe", "LEProc.exe", "ATRI_x64.exe", "Chapter2.exe", "ATRI_FD.exe", "汉化启动.exe"})
+    for (const auto* alternate : alternatives)
     {
         const auto path = folder / FromUtf8(alternate);
         std::ofstream(path) << "fixture";
@@ -613,14 +622,15 @@ void CheckDiscovery(const fs::path& root)
     const auto engine = root / "engine";
     scan.root = engine;
     fs::create_directory(engine);
+    fs::create_directory(engine / "steam_api.dll");
     std::ofstream(engine / "Game.exe") << "fixture";
     std::ofstream(engine / "Other.exe") << "fixture";
     std::ofstream(engine / "UnityPlayer.dll") << "fixture";
     Require(Value(Discover(library, scan)).candidates.at(0).requires_selection, "shared DLL chose an exe");
     std::ofstream(engine / "Game.ini") << "fixture";
     const auto rpg = Value(Discover(library, scan)).candidates.at(0);
-    Require(rpg.engine == "RPG Maker" && !rpg.requires_selection && rpg.executable.ends_with("Game.exe") &&
-                !fs::exists(library.File()),
+    Require(rpg.engine == "RPG Maker" && rpg.edition == "默认版" && !rpg.requires_selection &&
+                rpg.executable.ends_with("Game.exe") && !fs::exists(library.File()),
             "paired engine detection must be read-only");
 }
 
