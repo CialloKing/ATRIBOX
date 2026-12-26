@@ -16,7 +16,7 @@ Windows x64 packages include a per-user or machine installer, a portable ZIP and
 
 Click **Add game** or press Ctrl+N. Use the adjacent menu to choose a program or folder, scan a library, import Steam games or add a game manually. The sidebar opens Home, Library, Stats, Sync center and Settings in the main window. Open **More** for commands, refresh or metadata updates.
 
-ATRIBOX detects the title and edition, then searches Hikarinagi by default. For offline use, choose **Offline** under **Add game → Change match and options** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
+ATRIBOX detects the title and edition, then searches Hikarinagi by default. It prefers the Chinese game folder name after removing known dates, release tags and translation group labels. If the search returns no results, ATRIBOX tries the next name, up to three distinct names in total. Typing or selecting a search term limits the search to that term. For offline use, choose **Offline** under **Add game → Change match and options** before selecting or dropping a folder or program. The profile remembers the source. You can also use **Add manually** without a program.
 
 Drop a game folder, `.exe` or Windows `.lnk` onto the home screen, library or **Add game** window. Each dropped folder represents one game. By default, ATRIBOX lists only game programs at the top level of that folder. Choose **Show all programs** to see executables in subfolders and possible maintenance tools by their relative paths.
 
@@ -24,7 +24,7 @@ ATRIBOX prefers a unique filename containing `CHS` (case-insensitive), then a un
 
 To import a library, open **Add game → Scan library**, choose or drop a library folder in **Scan and import**, then click **Scan**. Review or change the suggested program in **Game executable**. Rows marked **Choose program** need a selection before matching or importing. To include folders with only maintenance tools, check **Show all programs** and scan again. Use **Needs review** to focus on unresolved rows. **Import reviewed** includes confirmed matches and explicit local-only choices. It skips registered and unresolved entries.
 
-For **Mixed search**, Hikarinagi and VNDB are initially selected. You can change the sites before searching. Results arrive independently. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
+For **Mixed search**, Hikarinagi and VNDB are initially selected. You can change the sites before searching. Results arrive independently. ATRIBOX tries the next name only if every selected site returns no results without an error. Choose **Review links…** to compare IDs and release information, check the entries to link and preview the merged values. The profile remembers the checked sites. Mixed search requires an explicit choice each time.
 
 The first result’s cover and description load automatically. Select another result to change the preview. Review the entry, then choose **Add and link**. You can choose **Add locally** while the search is running. If the local title matches, choose **Link to existing game…**, check the game ID and select or enter an edition. Only **Save** registers the program. You can also add the game separately.
 

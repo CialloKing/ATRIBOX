@@ -63,7 +63,7 @@ class ImportDialog : public QDialog
     void FillTitle(const QStringList& titles);
     void ResetPreview(const Subject* match = nullptr);
     void ResetSearch();
-    void Search();
+    void Search(int attempt = 0);
     bool Mixed() const;
     QStringList SelectedSites() const;
     void ShowProgress();
@@ -381,10 +381,25 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
                     ResetSearch();
                 }
             });
-    connect(&query_, &QComboBox::editTextChanged, this, &ImportDialog::ResetSearch);
-    connect(&query_, &QComboBox::activated, this, &ImportDialog::Search);
+    connect(&query_, &QComboBox::editTextChanged, this,
+            [this]
+            {
+                autoSearch_ = false;
+                ResetSearch();
+            });
+    connect(&query_, &QComboBox::activated, this,
+            [this]
+            {
+                // 手动点选候选名也要尊重用户选词，即使选中的仍是当前项。
+                autoSearch_ = false;
+                Search();
+            });
     connect(query_.lineEdit(), &QLineEdit::returnPressed, &search_, &QPushButton::click);
-    connect(&search_, &QPushButton::clicked, this, &ImportDialog::Search);
+    connect(&search_, &QPushButton::clicked, this,
+            [this]
+            {
+                Search();
+            });
     connect(&matches_, &QListWidget::currentRowChanged, this, &ImportDialog::Preview);
     connect(&skipCover_, &QPushButton::clicked, this,
             [this]
@@ -806,15 +821,25 @@ void ImportDialog::ResetSearch()
                                  "検出したタイトルで自動検索します。パスやファイルは送信されません。"));
 }
 
-void ImportDialog::Search()
+void ImportDialog::Search(int attempt)
 {
+    if (autoSearch_)
+    {
+        const QSignalBlocker block(query_);
+        query_.setCurrentIndex(attempt);
+    }
     ResetSearch();
     if (!search_.isEnabled())
     {
         return;
     }
-    status_.setText(Ui("正在搜索，可直接在本地添加…", "Searching… You can add locally now.",
-                       "検索中… ローカルのみ追加もできます。"));
+    const int limit = autoSearch_ ? std::min(3, query_.count()) : 1;
+    status_.setText(attempt == 0 ? Ui("正在搜索，可直接在本地添加…", "Searching… You can add locally now.",
+                                      "検索中… ローカルのみ追加もできます。")
+                                 : QString(Ui("正在尝试其他名称（%1/%2）…", "Trying another title (%1/%2)…",
+                                              "別のタイトルで検索中（%1/%2）…"))
+                                       .arg(attempt + 1)
+                                       .arg(limit));
     search_.setEnabled(false);
     const auto term = query_.currentText().trimmed().toStdString();
     if (!Mixed() && query_.lineEdit()->isModified() && term.starts_with("#"))
@@ -847,7 +872,8 @@ void ImportDialog::Search()
             {
                 return search(source, typed ? term : TitleQuery(source, term));
             },
-            [this, token = batchId_, site, term](Result<Subjects> result)
+            [this, token = batchId_, site, term, attempt, limit,
+             siteCount = sites.size()](Result<Subjects> result)
             {
                 if (token != batchId_)
                 {
@@ -870,6 +896,13 @@ void ImportDialog::Search()
                     available_.insert(site);
                     auto& hits = std::get<Subjects>(result);
                     progressBySite_[site] = QString::number(hits.size());
+                    // 所有站点都成功返回空列表才换词。超时或缺少令牌不能当成没有匹配。
+                    if (hits.empty() && hits_.empty() && available_.size() == siteCount &&
+                        attempt + 1 < limit)
+                    {
+                        Search(attempt + 1);
+                        return;
+                    }
                     const auto exact = UniqueTitleMatch(hits, term);
                     for (std::size_t i = 0; i < hits.size(); ++i)
                     {

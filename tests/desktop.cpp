@@ -1135,10 +1135,16 @@ bool CheckImport(const QString& directory)
     settings.setValue("import/sites", QStringList() << "bangumi" << "steam" << "vndb");
     const auto slow = std::make_shared<QSemaphore>();
     auto requests = std::make_shared<std::atomic<int>>(0);
+    const auto terms = std::make_shared<QStringList>();
     ImportSources sources;
-    sources.search = [slow, requests](const std::string& site,
-                                      const std::string&) -> atri::Result<atri::Subjects>
+    sources.search = [slow, requests, terms](const std::string& site,
+                                             const std::string& term) -> atri::Result<atri::Subjects>
     {
+        if (site == "hikarinagi")
+        {
+            terms->append(QString::fromStdString(term));
+            return atri::Subjects();
+        }
         ++*requests;
         if (site == "steam")
         {
@@ -1168,7 +1174,7 @@ bool CheckImport(const QString& directory)
     {
         return PreviewPng(id == "1" ? QSize(120, 60) : QSize(60, 120), Qt::red);
     };
-    int step = -1;
+    int step = -3;
     QTimer check;
     QObject::connect(
         &check, &QTimer::timeout,
@@ -1184,18 +1190,34 @@ bool CheckImport(const QString& directory)
             auto* list = dialog->findChild<QListWidget*>("importMatches");
             auto* progress = dialog->findChild<QLabel*>("importProgress");
             auto* programs = dialog->findChild<QComboBox*>("importPrograms");
-            if (step == -1 && programs->isVisible() && programs->count() == 2 &&
+            auto* query = dialog->findChild<QComboBox*>("importQuery");
+            auto* search = dialog->findChild<QPushButton*>("importSearch");
+            if (step == -3 && programs->isVisible() && programs->count() == 2 &&
                 programs->currentIndex() == -1 && !title->isVisible() && !requests->load())
             {
                 ++step;
                 programs->setCurrentIndex(0);
                 programs->activated(0);
             }
-            if (step == 0 && title->isVisible() && source->currentData() == "offline" && !requests->load())
+            if (step == -2 && title->isVisible() && source->currentData() == "offline" && !requests->load())
+            {
+                ++step;
+                // 补入不同平台上不一定存在的产品名等候选，第四个名称只能手动使用。
+                query->addItems(QStringList() << "Sky" << "星空" << "第四项");
+                source->setCurrentIndex(source->findData("hikarinagi"));
+            }
+            if (step == -1 && search->isEnabled() && query->currentText() == "星空" &&
+                *terms == (QStringList() << "Starry Sky" << "Sky" << "星空"))
+            {
+                ++step;
+                query->setCurrentIndex(0);
+                query->activated(0);
+            }
+            if (step == 0 && search->isEnabled() && terms->size() == 4 && terms->back() == "Starry Sky")
             {
                 ++step;
                 source->setCurrentIndex(source->findData("mixed"));
-                dialog->findChild<QPushButton*>("importSearch")->click();
+                search->click();
             }
             for (auto* label : dialog->findChildren<QLabel*>())
             {
