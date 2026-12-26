@@ -97,6 +97,17 @@ struct SessionSpan
         // 先按原始进度求累计值再作差，跨日和修订后都不会丢失余秒或把时长分给休眠。
         return static_cast<std::int64_t>(static_cast<long double>(seconds) * position / active);
     }
+
+    template <class Visit> void EachDay(sys_days begin, sys_days end, Visit visit) const
+    {
+        for (auto day = std::max(begin, floor<days>(start)); day < end && day < finish; day += days(1))
+        {
+            if (const auto part = Elapsed(day + days(1)) - Elapsed(day))
+            {
+                visit(day, part);
+            }
+        }
+    }
 };
 
 struct Stored
@@ -288,13 +299,9 @@ struct Annual
     Json Report(const YearFilter& filter);
 };
 
-void Annual::Read(Database& db, const YearFilter& filter)
+auto RecordedSessions(Database& db)
 {
-    const sys_days begin(year(filter.year) / January / 1);
-    const sys_days end(year(filter.year + 1) / January / 1);
-    auto selected = Select(db, filter);
-
-    auto sessions = db.Prepare(R"sql(
+    return db.Prepare(R"sql(
         SELECT e.game_id,device_id,round(unixepoch(started_at,'subsec')*1000),
                round(unixepoch(checked_at,'subsec')*1000),elapsed_ms/1000,pauses,
                CASE WHEN pauses<>'[]' THEN coalesce(
@@ -303,6 +310,72 @@ void Annual::Read(Database& db, const YearFilter& filter)
           FROM sessions s JOIN editions e ON e.id=s.edition_id
          WHERE s.state<>'deleted' AND elapsed_ms>=1000
     )sql");
+}
+
+PlayOverview ReadOverview(Database& db, const YearFilter& filter, sys_days through, int length)
+{
+    const auto end = through + days(1);
+    const auto begin = end - days(length);
+    const auto first = std::min(begin, sys_days(year(filter.year) / January / 1));
+    auto selected = Select(db, filter);
+    PlayOverview view;
+    auto sessions = RecordedSessions(db);
+    while (sessions.Step())
+    {
+        const auto found = selected.find(sessions.Text(0));
+        if (found == selected.end())
+        {
+            continue;
+        }
+        Add(view.total, sessions.Number(4));
+        const SessionSpan span(sessions, filter.offsetMinutes);
+        if (span.finish <= first || span.start >= end)
+        {
+            continue;
+        }
+        span.EachDay(first, end,
+                     [&](sys_days day, std::int64_t part)
+                     {
+                         Add(view.daily[day], part);
+                     });
+        const auto amount = span.Elapsed(end) - span.Elapsed(begin);
+        if (!amount)
+        {
+            continue;
+        }
+        auto& item = found->second;
+        Add(item.seconds, amount);
+        // 只保留最近五次会话，跨边界的会话只显示窗口内的有效秒数。
+        const auto start = floor<seconds>(span.start) - minutes(filter.offsetMinutes);
+        auto& recent = view.recent;
+        const auto at = std::ranges::upper_bound(recent, start, std::greater(), &PlayEntry::start);
+        if (recent.size() < 5 || at != recent.end())
+        {
+            recent.emplace(at, item.game.title, amount, start);
+            if (recent.size() > 5)
+            {
+                recent.pop_back();
+            }
+        }
+    }
+    for (const auto& [id, item] : selected)
+    {
+        ++view.statuses[item.game.status];
+        if (item.seconds)
+        {
+            view.ranking.emplace_back(item.game.title, item.seconds, sys_seconds());
+        }
+    }
+    std::ranges::stable_sort(view.ranking, std::greater(), &PlayEntry::seconds);
+    return view;
+}
+
+void Annual::Read(Database& db, const YearFilter& filter)
+{
+    const sys_days begin(year(filter.year) / January / 1);
+    const sys_days end(year(filter.year + 1) / January / 1);
+    auto selected = Select(db, filter);
+    auto sessions = RecordedSessions(db);
     while (sessions.Step())
     {
         const auto id = sessions.Text(0);
@@ -327,18 +400,14 @@ void Annual::Read(Database& db, const YearFilter& filter)
         auto& item = selected.at(id);
         Add(item.seconds, amount);
         ++item.count;
-        for (auto day = std::max(begin, floor<days>(span.start)); day < end && day < span.finish;
-             day += days(1))
-        {
-            const auto part = span.Elapsed(day + days(1)) - span.Elapsed(day);
-            if (part)
-            {
-                const auto date = Date(day);
-                Add(daily[date], part);
-                Add(weekly[Date(day - days(weekday(day).iso_encoding() - 1))], part);
-                Add(monthly[date.substr(0, 7)], part);
-            }
-        }
+        span.EachDay(begin, end,
+                     [&](sys_days day, std::int64_t part)
+                     {
+                         const auto date = Date(day);
+                         Add(daily[date], part);
+                         Add(weekly[Date(day - days(weekday(day).iso_encoding() - 1))], part);
+                         Add(monthly[date.substr(0, 7)], part);
+                     });
     }
     const auto order = ReadSourceOrder(db.File());
     for (const auto& [id, item] : selected)
@@ -472,6 +541,28 @@ Result<Json> StorageReport(const Library& library, const GameSelection& filter, 
         error && error->code == "GAME_NOT_FOUND" && filter.game.empty())
     {
         return EmptyStorage(scan);
+    }
+    return result;
+}
+
+Result<PlayOverview> Overview(const Library& library, const YearFilter& filter, sys_days through, int length)
+{
+    if (length < 1 || length > 366 || filter.year < 1000 || filter.year > 9998 ||
+        year_month_day(through).year() != year(filter.year) || filter.offsetMinutes < -720 ||
+        filter.offsetMinutes > 840)
+    {
+        return Error(2, "INVALID_PERIOD", "请核对统计日期、天数和 UTC 偏移分钟数");
+    }
+    auto result = storage::Invoke(library.File(), Access::Read,
+                                  [&](Database& db)
+                                  {
+                                      Transaction tx(db, Access::Read);
+                                      return ReadOverview(db, filter, through, length);
+                                  });
+    if (const auto* error = std::get_if<Error>(&result);
+        error && error->code == "GAME_NOT_FOUND" && filter.game.empty())
+    {
+        return PlayOverview();
     }
     return result;
 }

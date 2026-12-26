@@ -1383,6 +1383,19 @@ void CheckSleep(const fs::path& root)
     Value(clock.Edit(Value(clock.List()).front().id, 1, 19));
     Require(totals(2025).at("seconds") == 12 && totals(2026).at("days").at("2026-01-02") == 7,
             "edited session lost time across year boundary");
+    YearFilter query;
+    query.year = 2026;
+    query.offsetMinutes = 480;
+    const sys_days through(year(2026) / January / 2);
+    auto view = Value(Overview(library, query, through, 7));
+    Require(view.total == 19 && view.daily.size() == 2 && view.daily.at(through) == 7 &&
+                view.ranking.at(0).seconds == 19 && view.recent.at(0).seconds == 19,
+            "rolling overview lost the previous year or counted sleep");
+    Require(Value(Overview(library, query, through, 1)).ranking.front().seconds == 7, "rolling range");
+    query.exclude.push_back(game.id);
+    view = Value(Overview(library, query, through, 7));
+    Require(!view.total && view.statuses.empty() && view.recent.empty() && view.daily.empty(),
+            "excluded game in overview");
 }
 
 void CheckSessions(const fs::path& root)
