@@ -1101,7 +1101,7 @@ bool CheckImport(const QString& directory)
     }
     fixture.write("fixture");
     fixture.close();
-    if (!fixture.copy(folder + "/bin/game.exe"))
+    if (!fixture.copy(folder + "/Launcher.exe"))
     {
         return false;
     }
@@ -1265,7 +1265,8 @@ bool CheckScan(const QString& directory)
 {
     const auto folder = directory + "/Starry Sky";
     const auto alternate = folder + "/Alternate.exe";
-    if (!QFile::copy(folder + "/Starry Sky.exe", alternate) ||
+    if (!QFile::rename(folder + "/Launcher.exe", folder + "/bin/game.exe") ||
+        !QFile::copy(folder + "/Starry Sky.exe", alternate) ||
         !QFile::copy(alternate, folder + "/bin/UnityCrashHandler64.exe"))
     {
         return false;
@@ -1316,7 +1317,12 @@ bool CheckScan(const QString& directory)
                              }
                              else if (programs->isVisible())
                              {
-                                 single = programs->count() == 3 && programs->currentIndex() == -1;
+                                 const bool rootOnly = programs->count() == 2 && tools->isVisible() &&
+                                                       programs->currentText() == "Starry Sky.exe";
+                                 tools->click();
+                                 single = rootOnly && programs->count() == 4 &&
+                                          programs->currentText() == "Starry Sky.exe" &&
+                                          QDir::fromNativeSeparators(programs->itemText(2)) == "bin/game.exe";
                                  dialog->close();
                              }
                              return;

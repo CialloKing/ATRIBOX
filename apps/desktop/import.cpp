@@ -87,7 +87,7 @@ class ImportDialog : public QDialog
     unsigned request_ = 0;
     bool autoSearch_ = false;
     QString folderPath_, program_, localTitle_;
-    QStringList hiddenPrograms_;
+    QList<QPair<QString, QString>> hiddenPrograms_;
     Subjects hits_;
     std::optional<Subject> subject_;
     QImage image_;
@@ -342,9 +342,9 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
             {
                 // 就地展开，保留用户已修改的标题和资料，避免重新发起检索。
                 const int current = programs_.currentIndex();
-                for (const auto& path : hiddenPrograms_)
+                for (const auto& [path, detail] : hiddenPrograms_)
                 {
-                    AddProgram(path, Ui("疑似维护工具", "Possible utility", "ツールの可能性"));
+                    AddProgram(path, detail);
                 }
                 programs_.setCurrentIndex(current);
                 programs_.show();
@@ -549,13 +549,16 @@ void ImportDialog::ShowChoices(const std::vector<Candidate>& candidates)
 {
     for (const auto& item : candidates)
     {
-        if (item.auxiliary)
+        const auto path = Text(item.executable);
+        const auto detail = item.auxiliary ? QString(Ui("疑似维护工具", "Possible utility", "ツールの可能性"))
+                                           : Text(item.engine);
+        if (item.HiddenByDefault())
         {
-            hiddenPrograms_.append(Text(item.executable));
+            hiddenPrograms_.append({path, detail});
         }
         else
         {
-            AddProgram(Text(item.executable), Text(item.engine));
+            AddProgram(path, detail);
         }
     }
     showTools_.setText(QString(Ui("显示全部程序（已隐藏 %1 个）", "Show all programs (%1 hidden)",
@@ -573,9 +576,11 @@ void ImportDialog::ShowChoices(const std::vector<Candidate>& candidates)
     if (programs_.count() == 0)
     {
         manual_.show();
-        status_.setText(Ui("只发现疑似维护工具。可显示全部程序后手动选择。",
-                           "Only possible utilities found. Show all programs to select one manually.",
-                           "ツール候補のみ見つかりました。すべて表示して手動で選択できます。"));
+        status_.setText(Ui(
+            "根目录中未找到可预选的程序。点“显示全部程序”可查看子目录程序和疑似维护工具。",
+            "No game program found at the top level. Show all programs to see subfolders and possible "
+            "utilities.",
+            "直下に起動候補がありません。すべて表示するとサブフォルダー内のプログラムやツールも選べます。"));
         return;
     }
     programs_.show();

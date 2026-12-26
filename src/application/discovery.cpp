@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <set>
+#include <span>
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -169,17 +170,13 @@ bool Alternative(std::string_view name)
                                });
 }
 
-bool NeedsChoice(const std::vector<Candidate>& programs)
+bool NeedsChoice(std::span<const Candidate> programs)
 {
+    if (programs.size() < 2)
+    {
+        return programs.empty();
+    }
     const auto& first = programs.front();
-    if (first.auxiliary)
-    {
-        return true;
-    }
-    if (programs.size() == 1 || programs[1].auxiliary)
-    {
-        return false;
-    }
     constexpr int minimumLead = 30;
     if (first.score - programs[1].score < minimumLead)
     {
@@ -194,10 +191,6 @@ bool NeedsChoice(const std::vector<Candidate>& programs)
     for (std::size_t i = 1; i < programs.size(); ++i)
     {
         const auto& item = programs[i];
-        if (item.auxiliary)
-        {
-            break;
-        }
         const auto path = FromUtf8(item.executable);
         const auto stem = FoldAscii(Utf8(path.stem()));
         if (path.parent_path() != preferred.parent_path() || item.paired_engine || Alternative(stem) ||
@@ -330,6 +323,10 @@ class Scanner
         std::ranges::sort(result_.candidates,
                           [](const Candidate& a, const Candidate& b)
                           {
+                              if (a.HiddenByDefault() != b.HiddenByDefault())
+                              {
+                                  return !a.HiddenByDefault();
+                              }
                               if (a.score != b.score)
                               {
                                   return a.score > b.score;
@@ -375,7 +372,7 @@ class Scanner
             std::erase_if(programs,
                           [](const Candidate& item)
                           {
-                              return item.auxiliary && item.installation_id.empty();
+                              return item.HiddenByDefault() && item.installation_id.empty();
                           });
         }
         if (programs.empty())
@@ -393,7 +390,9 @@ class Scanner
                                                    {
                                                        return Priority(item);
                                                    });
-        best->requires_selection = !best->Registered() && NeedsChoice(programs);
+        // 展开全部只增加可手选的路径，不改变预选结果。没有可见程序时等待用户选择。
+        const auto hidden = std::ranges::find_if(programs, &Candidate::HiddenByDefault);
+        best->requires_selection = !best->Registered() && NeedsChoice({programs.begin(), hidden});
         return &*best;
     }
 
@@ -493,6 +492,7 @@ class Scanner
         item.executable = Utf8(path);
         item.title = title.empty() ? name : title;
         item.auxiliary = auxiliary;
+        item.nested = !gameFolder_.empty() && path.parent_path() != gameFolder_;
         item.edition = app.empty() ? EditionName(FoldAscii(folder + " " + name)) : "Steam";
         if (item.edition == "默认版" && (MarkerFile(path.parent_path() / "steam_api.dll") ||
                                          MarkerFile(path.parent_path() / "steam_api64.dll")))
@@ -714,11 +714,11 @@ Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
 }
 
 Result<ScanResult> DiscoverGame(const Library& library, const fs::path& root, const fs::path& program,
-                                bool include_tools)
+                                bool show_all)
 {
     ScanOptions options;
     options.root = root;
-    options.include_tools = include_tools;
+    options.include_tools = show_all;
     return Scan(library, options, true, program);
 }
 } // namespace atri

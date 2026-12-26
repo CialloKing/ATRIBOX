@@ -661,7 +661,9 @@ void CheckLibrary(const fs::path& root)
     std::ofstream(bin / "start.exe") << "fixture";
     std::ofstream(folder / "unins000.exe") << "fixture";
     const auto choices = Value(DiscoverGame(library, folder)).candidates;
-    Require(choices.size() == 2 && choices.front().suggested_titles.empty(), "ambiguous game folder");
+    Require(choices.size() == 1 && choices.front().executable == game.executable &&
+                !choices.front().requires_selection && !choices.front().suggested_titles.empty(),
+            "nested programs must not compete with the root game");
     Require(std::get<Error>(DiscoverGame(library, folder, program)).code == "INVALID_SCAN_ROOT",
             "executable outside game folder");
     const auto chosen = Value(DiscoverGame(library, folder, bin / "start.exe")).candidates.at(0);
@@ -836,9 +838,10 @@ void CheckLibrary(const fs::path& root)
                 imported.editions.front().installations.front().steam_app_id.empty() &&
                 Value(library.GetMetadata(imported.id)).fields.at("original").value == game.title,
             "linked import changed local identity or launch permissions");
-    const auto remaining = Value(DiscoverGame(library, folder)).candidates;
-    Require(remaining.size() == 1 && remaining.front().suggested_titles == chosen.suggested_titles,
-            "ignore registered programs and maintenance tools");
+    const auto remaining = Value(DiscoverGame(library, folder, {}, true)).candidates;
+    Require(remaining.size() == 2 && remaining.front().requires_selection && remaining.front().nested &&
+                remaining.front().suggested_titles.empty() && remaining.back().auxiliary,
+            "subfolders and utilities must remain available only for manual selection");
     std::ofstream(folder / "alternate.exe") << "fixture";
     scan.root = folder;
     const auto grouped = Value(Discover(library, scan)).candidates;

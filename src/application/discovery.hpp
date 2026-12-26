@@ -38,6 +38,13 @@ struct Candidate
     bool paired_engine = false;
     bool auxiliary = false;
     bool requires_selection = false;
+    // 仅单作品文件夹导入区分根目录和子目录。普通扫描按各程序所在目录分组。
+    bool nested = false;
+
+    bool HiddenByDefault() const
+    {
+        return auxiliary || nested;
+    }
 
     bool Registered() const
     {
@@ -56,8 +63,7 @@ struct ScanResult
 ATRIBOX_API Result<ScanResult> Discover(const Library& library, const ScanOptions& options);
 // 单作品导入只对预选或手选的程序做完整识别。首项 requires_selection 时用原目录和选中的路径再次调用。
 ATRIBOX_API Result<ScanResult> DiscoverGame(const Library& library, const std::filesystem::path& root,
-                                            const std::filesystem::path& program = {},
-                                            bool include_tools = false);
+                                            const std::filesystem::path& program = {}, bool show_all = false);
 #ifdef _WIN32
 struct WatchedRoot
 {
