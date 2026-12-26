@@ -692,6 +692,7 @@ void CheckLibrary(const fs::path& root)
     const auto localized = folder / u8"星光_CHS.exe";
     const auto terms = SuggestTitles(localized, root / "Starry Sky.lnk", folder);
     Require(terms == std::vector<std::string>({"星空 2 FD", "星光", "Starry Sky"}) &&
+                SuggestScanTitles(localized) == SuggestTitles(localized, localized, folder) &&
                 SuggestTitles(folder / u8"汉化启动.exe", {}, folder).size() == 1,
             "prefer cleaned Chinese folder and executable titles, omit generic launchers");
     Require(SuggestTitles(root / u8"Starry Sky【星光汉化组】" / u8"星空.exe", {}).front() == "星空" &&
@@ -916,6 +917,10 @@ void CheckSteam(const fs::path& root)
     const auto extra = root / "extra" / "steamapps";
     const auto folder = extra / "common" / "story";
     const auto exe = folder / "bin" / "start.exe";
+    const auto localized = extra / "common" / u8"星空【星光汉化组】" / "bin" / "Star.exe";
+    Require(SuggestScanTitles(localized, "Starry Sky") ==
+                std::vector<std::string>({"星空", "Starry Sky", "Star"}),
+            "Steam search should use the game folder and preserve the manifest title");
     fs::create_directories(main);
     fs::create_directories(exe.parent_path());
     std::ofstream(exe) << "fixture";

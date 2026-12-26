@@ -1,4 +1,5 @@
 #include "application/recognition.hpp"
+#include "application/steam_manifest.hpp"
 #include "application/store.hpp"
 #include "core/path.hpp"
 
@@ -325,7 +326,7 @@ bool HasChineseName(std::string_view name)
 }
 
 RecognizedTitles RecognizeTitles(const std::filesystem::path& program, const std::filesystem::path& selected,
-                                 const std::filesystem::path& folder)
+                                 const std::filesystem::path& folder, const std::string& steamTitle)
 {
     std::string shortcut, product, description;
     if (!selected.empty() && selected != program)
@@ -383,6 +384,10 @@ RecognizedTitles RecognizeTitles(const std::filesystem::path& program, const std
             add(*title);
         }
     }
+    if (!steamTitle.empty())
+    {
+        add(UsableTitle(steamTitle));
+    }
     add(root);
     add(product);
     add(description);
@@ -397,6 +402,14 @@ std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
                                        const std::filesystem::path& folder)
 {
     return RecognizeTitles(program, selected, folder).search;
+}
+
+std::vector<std::string> SuggestScanTitles(const std::filesystem::path& program,
+                                           const std::string& steamTitle)
+{
+    // Steam 按 AppID 分组，启动程序可能在安装目录下的 bin 或其他子目录中。
+    const auto folder = steamTitle.empty() ? program.parent_path() : steam::GameFolder(program);
+    return RecognizeTitles(program, program, folder, steamTitle).search;
 }
 
 std::optional<std::size_t> UniqueTitleMatch(const Subjects& matches, const std::string& title)
