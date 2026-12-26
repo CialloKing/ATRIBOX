@@ -1,6 +1,6 @@
 # 01 产品边界与术语
 
-Windows x64 优先发行。Windows 和 Linux x64 的桌面版与无界面版由 CI 持续验证。macOS ARM64 仅按需手动验证，用户可[从源码构建](../../README.md#linux-和-macos-桌面)。
+Windows x64 优先发行。Windows 和 Linux x64 的桌面版与无界面版由 CI 持续验证。macOS ARM64 仅按需手动验证，用户可[从源码构建](../development/README.md#linux-和-macos-桌面)。
 
 玩家无需注册 ATRIBOX 账号。首次离线启动即可登记作品，网络恢复后再补资料或上传。外部服务未配置、失效或被禁用时，本地操作仍可用。
 

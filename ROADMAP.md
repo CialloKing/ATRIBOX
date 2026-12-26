@@ -36,7 +36,7 @@
 - [x] Windows x64 和 Linux x64 持续验证 Qt 桌面构建和独立的无界面构建。
 - [ ] 在 Linux 交互桌面复核窗口、输入、托盘和系统主题。
 
-GitHub 托管的 macOS ARM64 运行器容量不足，任务曾排队超时。macOS CI 默认关闭，仅在手动勾选 `macos` 时运行。官方 macOS 二进制包仍暂停发布，Apple Silicon 用户可[自行编译桌面版和无界面版](README.md#linux-和-macos-桌面)。
+GitHub 托管的 macOS ARM64 运行器容量不足，任务曾排队超时。macOS CI 默认关闭，仅在手动勾选 `macos` 时运行。官方 macOS 二进制包仍暂停发布，Apple Silicon 用户可[自行编译桌面版和无界面版](docs/development/README.md#linux-和-macos-桌面)。
 
 ## 桌面游戏库与元数据增强
 

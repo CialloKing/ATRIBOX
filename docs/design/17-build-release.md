@@ -2,11 +2,11 @@
 
 C++20、CMake Presets、Ninja 和固定基线的 vcpkg manifest。开发者用本机环境提供工具链位置，不提交绝对 SDK 路径。核心与 CLI 使用 SQLite3、CLI11、nlohmann/json、BLAKE3、Zstandard、libsodium 和 pugixml。封面同步通过 libpng 验证图片，无界面包包含它的运行库和许可证。libcurl 启用 SSH 特性，链接 libssh2 与 OpenSSL。Git 是可配置的系统程序。Windows 目标为 MSVC x64，Linux 为 GCC x64，macOS 为 Apple Clang ARM64。桌面特性使用同一 vcpkg 基线的 Qt 6.12.1 Widgets。引入新 Qt 系列前复核 Windows 10 兼容性。
 
-GitHub 托管的 macOS ARM64 运行器容量不足，任务排队可能超时，因此 macOS CI 默认关闭。官方 macOS 二进制包仍暂停发布。Apple Silicon 用户可使用 `macos-desktop` 和 `macos-release` [自行编译](../../README.md#linux-和-macos-桌面)。
+GitHub 托管的 macOS ARM64 运行器容量不足，任务排队可能超时，因此 macOS CI 默认关闭。官方 macOS 二进制包仍暂停发布。Apple Silicon 用户可使用 `macos-desktop` 和 `macos-release` [自行编译](../development/README.md#linux-和-macos-桌面)。
 
 ## 构建与质量
 
-[构建命令与预设](../../README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets、Concurrent 和 Network。Windows 两种预设都带游戏监控后台 `atriboxd.exe`。仅 Windows 桌面版包含按需申请管理员权限的存档监控程序 `atribox-monitor.exe`，与 `ATRIBOX.exe` 放在同一目录。该程序单独编译，静态链接 MSVC 运行库，仅依赖系统 DLL。在加载工具链前按桌面选项启用 vcpkg 的 `desktop` 特性，构建 Qt Base 与 Qt Image Formats。
+[构建命令与预设](../development/README.md#构建)按平台分为 `windows`、`linux`、`macos`。`-release` 构建核心和 CLI，`-desktop` 另外启用 Qt Widgets、Concurrent 和 Network。Windows 两种预设都带游戏监控后台 `atriboxd.exe`。仅 Windows 桌面版包含按需申请管理员权限的存档监控程序 `atribox-monitor.exe`，与 `ATRIBOX.exe` 放在同一目录。该程序单独编译，静态链接 MSVC 运行库，仅依赖系统 DLL。在加载工具链前按桌面选项启用 vcpkg 的 `desktop` 特性，构建 Qt Base 与 Qt Image Formats。
 
 桌面端默认内置 ATRIBOX 在 NextMoe 和 Hikarinagi 登记的公开 Client ID。发布方可在 CMake 配置时分别用 `ATRIBOX_NEXTMOE_CLIENT_ID` 和 `ATRIBOX_HIKARINAGI_CLIENT_ID` 覆盖，留空时使用默认值。使用自己的应用时，请按[浏览器登录](12-gui.md#浏览器登录)登记对应的回调地址和权限。不要将密钥或令牌传给构建系统。
 
