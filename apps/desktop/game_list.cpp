@@ -559,13 +559,6 @@ void GameList::resizeEvent(QResizeEvent* event)
     ResizeCells();
 }
 
-bool GameList::OpenOnClick() const
-{
-    return !pressedMultiple_ && viewMode() == IconMode &&
-           QApplication::keyboardModifiers() == Qt::NoModifier &&
-           settings_.value("cards/singleClick", true).toBool();
-}
-
 int GameList::CaptionHeight() const
 {
     return density_ == 0 ? 26 : density_ == 2 ? 84 : 48;
@@ -938,12 +931,6 @@ void GameList::mouseDoubleClickEvent(QMouseEvent* event)
     {
         return;
     }
-    // Qt 默认双击还会发出 activated。封面卡片和列表缩略图只打开主页，避免顺带启动游戏。
-    const auto inner = ItemContents(visualItemRect(currentItem()));
-    if (viewMode() == IconMode || (!Compact() && ListCover(inner).contains(point)))
-    {
-        itemDoubleClicked(currentItem());
-        return;
-    }
-    itemActivated(currentItem());
+    // Qt 默认双击还可能发出 activated。所有视图只打开主页，避免同时启动游戏。
+    itemDoubleClicked(currentItem());
 }

@@ -52,7 +52,7 @@ Press Ctrl+1 for Home and Ctrl+2 for Library. Ctrl+K opens the **Command palette
 
 In any view, use Ctrl-click to toggle games, Shift-click for a range or Ctrl+A for all current results. Select multiple games to change their status, favorites, collection membership or personal tags. Preview the changes before applying them. If some edits fail, select those rows to review and retry them.
 
-Click a cover card to open Overview, Cast, History, Saves, Notes and Screenshots. In List and Split, select a row to update the details pane. Use **Settings → Appearance** to adjust card details, pin favorites or switch back to double-click. **Settings → Home** controls six sections, including recent activity on wide screens.
+Click a game to select it in the library. Double-click a cover card, a row in List or Split, or a game on Home to open its game page. In List and Split, selecting a row updates the details pane. Use **Settings → Appearance** to adjust card details or pin favorites. **Settings → Home** controls six sections, including recent activity on wide screens.
 
 ## Launch and back up a game
 

@@ -14,6 +14,7 @@
 #include <QComboBox>
 #include <QFileInfo>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QScrollArea>
@@ -41,19 +42,48 @@ QLabel* Heading(const QString& text)
 class HomeGameButton final : public QPushButton
 {
   public:
-    explicit HomeGameButton(const QString& title)
+    explicit HomeGameButton(const QString& title = {}) : title_(title)
     {
         setAccessibleName(title);
-        setToolTip(Qt::convertFromPlainText(title));
+        const auto hint =
+            Ui("双击进入作品主页", "Double-click to open the game page", "ダブルクリックで作品ページを開く");
+        setToolTip(title.isEmpty() ? QString(hint) : Qt::convertFromPlainText(title + "\n" + hint));
     }
 
   private:
+    // 只拦截鼠标单击，保留键盘激活和“作品主页”按钮的点击操作。
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton)
+        {
+            setFocus(Qt::MouseFocusReason);
+            event->accept();
+            return;
+        }
+        QPushButton::mousePressEvent(event);
+    }
+
+    void mouseDoubleClickEvent(QMouseEvent* event) override
+    {
+        if (event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier)
+        {
+            event->accept();
+            click();
+        }
+    }
+
     void resizeEvent(QResizeEvent* event) override
     {
         QPushButton::resizeEvent(event);
+        if (title_.isEmpty())
+        {
+            return;
+        }
         const int available = qMax(0, width() - iconSize().width() - 36);
-        setText(fontMetrics().elidedText(accessibleName(), Qt::ElideRight, available).replace("&", "&&"));
+        setText(fontMetrics().elidedText(title_, Qt::ElideRight, available).replace("&", "&&"));
     }
+
+    const QString title_;
 };
 
 // 依照年度统计拆分跨午夜的会话。年初的周可能同时覆盖两份年报。
@@ -254,11 +284,10 @@ void LibraryWindow::ShowHome()
         auto* row = new QHBoxLayout(hero);
         row->setContentsMargins(20, 18, 24, 18);
         row->setSpacing(22);
-        auto* art = new QPushButton;
+        auto* art = new HomeGameButton;
         art->setStyleSheet("border:none; padding:0; background:transparent;");
         art->setCursor(Qt::PointingHandCursor);
         art->setAccessibleName(Ui("打开作品主页", "Game page", "作品ページ"));
-        art->setToolTip(art->accessibleName());
         row->addWidget(art);
         auto* info = new QVBoxLayout;
         auto* choice = new QComboBox;

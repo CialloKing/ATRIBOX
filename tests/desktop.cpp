@@ -505,27 +505,58 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         QApplication::processEvents();
         auto* games = window.findChild<QListWidget*>("libraryGames");
         auto* cover = window.findChild<QWidget*>("detailCover");
-        const auto height = cover->height();
         bool launched = false;
         QObject::connect(games, &QListWidget::itemActivated, &window,
                          [&]
                          {
                              launched = true;
                          });
-        const auto point = games->visualItemRect(games->currentItem()).center();
-        QMouseEvent click(QEvent::MouseButtonDblClick, point, games->viewport()->mapToGlobal(point),
-                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(games->viewport(), &click);
+        const auto mouse = [](QWidget* target, QPoint point, QEvent::Type type)
+        {
+            QMouseEvent event(type, point, target->mapToGlobal(point), Qt::LeftButton,
+                              type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                              Qt::NoModifier);
+            QApplication::sendEvent(target, &event);
+            QApplication::processEvents();
+        };
+        for (const auto* layout : {"covers", "list", "split"})
+        {
+            window.findChild<QPushButton*>(layout)->click();
+            QApplication::processEvents();
+            const auto height = cover->height();
+            const auto point = games->visualItemRect(games->currentItem()).center();
+            mouse(games->viewport(), point, QEvent::MouseButtonPress);
+            mouse(games->viewport(), point, QEvent::MouseButtonRelease);
+            if (!games->isVisible() || !games->currentItem()->isSelected())
+            {
+                return false;
+            }
+            mouse(games->viewport(), point, QEvent::MouseButtonDblClick);
+            if (launched || games->isVisible() || !cover->isVisible() || cover->height() <= height)
+            {
+                return false;
+            }
+            QKeyEvent back(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QApplication::sendEvent(&window, &back);
+            QApplication::processEvents();
+            if (!games->isVisible() ||
+                games->currentItem()->data(Qt::UserRole).toString().toStdString() != game.id)
+            {
+                return false;
+            }
+        }
+        window.findChild<QPushButton*>("openHome")->click();
         QApplication::processEvents();
-        if (launched || games->isVisible() || !cover->isVisible() || cover->height() <= height)
+        auto* home = window.findChild<QPushButton*>("homeGame");
+        const auto point = home->rect().center();
+        mouse(home, point, QEvent::MouseButtonPress);
+        mouse(home, point, QEvent::MouseButtonRelease);
+        if (!home->isVisible() || cover->isVisible())
         {
             return false;
         }
-        QKeyEvent back(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-        QApplication::sendEvent(&window, &back);
-        QApplication::processEvents();
-        if (!games->isVisible() ||
-            games->currentItem()->data(Qt::UserRole).toString().toStdString() != game.id)
+        mouse(home, point, QEvent::MouseButtonDblClick);
+        if (!cover->isVisible() || games->isVisible() || launched)
         {
             return false;
         }

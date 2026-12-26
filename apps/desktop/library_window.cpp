@@ -478,14 +478,6 @@ QWidget* LibraryWindow::Browser()
                 Refresh();
             });
     connect(games, &QListWidget::itemSelectionChanged, this, &LibraryWindow::ShowDetails);
-    connect(games, &QListWidget::itemClicked, this,
-            [this]
-            {
-                if (items_->OpenOnClick() && items_->CanActivate())
-                {
-                    OpenGamePage();
-                }
-            });
     connect(games, &QListWidget::itemDoubleClicked, this,
             [this]
             {

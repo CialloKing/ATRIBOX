@@ -419,9 +419,6 @@ QWidget* LibraryWindow::Preferences()
         {Ui("极简", "Minimal", "シンプル"), Ui("标准", "Standard", "標準"), Ui("详细", "Detailed", "詳細")});
     dialog.density.setCurrentIndex(qBound(0, settings_.value("cards/density", 1).toInt(), 2));
     appearance->addRow(Ui("封面墙信息", "Card details", "表紙の情報量"), &dialog.density);
-    option(appearance, "cards/singleClick",
-           Ui("单击封面打开作品主页", "Open cards with a single click", "表紙のクリックで作品ページを開く"),
-           true);
     option(appearance, "cards/pin", Ui("收藏置顶", "Pin favorites first", "お気に入りを先頭に表示"));
     option(profile, "blurAll", Ui("模糊所有作品封面", "Blur all game covers", "すべての表紙をぼかす"));
     auto* home = options(Ui("首页", "Home", "ホーム"));

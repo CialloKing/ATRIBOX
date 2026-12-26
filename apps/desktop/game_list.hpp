@@ -45,7 +45,6 @@ class GameList : public OrderedList
     void SetLayout(const QString& view);
     bool Compact() const;
     int CaptionHeight() const;
-    bool OpenOnClick() const;
     qreal ArtworkOpacity(int row);
     int HoverInset(const QModelIndex& index) const;
     void SetGames(atri::Games games, const std::string& selectId, bool preserveSelection = false,
