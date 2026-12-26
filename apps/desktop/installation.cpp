@@ -79,6 +79,7 @@ template <class Action> bool Review(QWidget& parent, const QString& title, bool 
     auto* apply = buttons.addButton(uninstall ? Ui("卸载本体…", "Uninstall…", "アンインストール…")
                                               : Ui("恢复本体…", "Restore…", "本体を復元…"),
                                     QDialogButtonBox::ActionRole);
+    apply->setProperty("role", uninstall ? "destructive" : "primary");
     apply->setAutoDefault(false);
     apply->setObjectName("applyGameFiles");
     preview->setObjectName("previewGameFiles");
@@ -215,6 +216,7 @@ template <class Action> bool Review(QWidget& parent, const QString& title, bool 
                          "Apply all reviewed changes to the installation? Confirm you trust this batch.",
                          "確認した変更を適用しますか？信頼できるバッチか確認してください。"),
                 QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+            prompt.button(QMessageBox::Yes)->setProperty("role", uninstall ? "destructive" : "primary");
             prompt.setDefaultButton(QMessageBox::Cancel);
             prompt.setTextFormat(Qt::PlainText);
             prompt.setInformativeText(summary.text());

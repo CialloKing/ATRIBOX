@@ -961,6 +961,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     QPushButton queue(Ui("传输记录", "Transfers", "転送状況"));
     queue.setObjectName("transferStatus");
     header->addWidget(&queue);
+    remove.setProperty("role", "destructive");
     header->addWidget(&remove);
     header->addWidget(&inspect);
     layout->addLayout(header);

@@ -185,6 +185,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         file(Ui("添加文件", "Add file", "ファイル追加")),
         registry(Ui("注册表项", "Registry key", "レジストリキー")),
         exclude(Ui("排除项", "Exclusions", "除外")), remove(Ui("移除", "Remove", "削除"));
+    remove.setProperty("role", "destructive");
     controls->addWidget(&folder);
     controls->addWidget(&file);
     controls->addWidget(&registry);

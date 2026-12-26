@@ -144,7 +144,7 @@ void LibraryWindow::LayoutDetails()
     const bool split = items_->Compact();
     // 主页复用同一组作品操作。隐藏浏览区时保留筛选、选中项和滚动位置。
     browser_->setVisible(!page);
-    pageButton_->setIcon(page ? Symbol(*this, Glyph::Back) : QIcon());
+    pageButton_->setIcon(page ? Symbol(Glyph::Back) : QIcon());
     pageButton_->setText(page ? Ui("返回", "Back", "戻る") : Ui("作品主页", "Game page", "作品ページ"));
     art_->setToolTip(page ? QString()
                           : Ui("双击进入作品主页", "Double-click to open the game page",
@@ -251,7 +251,7 @@ QScrollArea* LibraryWindow::Details()
             });
     actions->addStretch();
     auto* more = Button("", "link");
-    more->setIcon(Symbol(*this, Glyph::More));
+    more->setIcon(Symbol(Glyph::More));
     more->setAccessibleName(Ui("更多作品操作", "More actions", "その他の操作"));
     more->setToolTip(more->accessibleName());
     auto* cover = Button(Ui("封面…", "Cover…", "表紙…"), "editCover");
@@ -709,7 +709,7 @@ void LibraryWindow::ShowDetails()
         return;
     }
     const bool saved = !collections_.empty() && collections_.front().Contains(game->id);
-    favorite_->setIcon(Symbol(*this, saved ? Glyph::Saved : Glyph::Star));
+    favorite_->setIcon(Symbol(saved ? Glyph::Saved : Glyph::Star));
     favorite_->setText(saved ? Ui("已收藏", "Saved", "お気に入り済") : Ui("收藏", "Favorite", "お気に入り"));
     const auto title = Text(game->display_title.empty() ? game->title : game->display_title);
     const auto subtitle = Text(game->subtitle);
@@ -898,7 +898,7 @@ void LibraryWindow::ShowProgram()
     path_->setVisible(!path.isEmpty());
     // 版本选择器保留稳定 ID 和角色数据，界面只显示一组启动按钮。
     programs_->hide();
-    launchOptions_->setIcon(Symbol(*this, Glyph::Down));
+    launchOptions_->setIcon(Symbol(Glyph::Down));
     launchOptions_->setVisible(programs_->count() > 0);
     primary_->setToolTip(Qt::convertFromPlainText(programs_->currentText() + "\n" + path));
     missingProgram_ = !path.isEmpty() && !QFileInfo(path).isFile();

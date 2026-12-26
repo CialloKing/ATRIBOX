@@ -95,6 +95,7 @@ void LibraryWindow::ShowSessions()
     auto* actions = new QHBoxLayout;
     QPushButton edit(Ui("修正时长", "Edit time", "時間の訂正")),
         remove(Ui("移除会话", "Remove session", "記録を削除")), close(Ui("关闭", "Close", "閉じる"));
+    remove.setProperty("role", "destructive");
     actions->addWidget(&edit);
     actions->addWidget(&remove);
     actions->addStretch();

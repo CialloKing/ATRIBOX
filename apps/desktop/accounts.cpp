@@ -489,6 +489,7 @@ class AccountPanel final : public QFrame
         edit_.setObjectName("editToken");
         verify_.setObjectName("verifyToken");
         remove_.setObjectName("removeToken");
+        remove_.setProperty("role", "destructive");
         remove_.setText(Ui("移除令牌", "Remove token", "トークンを削除"));
         actions->addWidget(&edit_);
         actions->addWidget(&verify_);
@@ -510,6 +511,7 @@ class AccountPanel final : public QFrame
             collection_.setObjectName("bangumiCollection");
             collection_.setText(Ui("游戏收藏与权限…", "Collection and permissions…", "コレクションと権限…"));
             unlink_.setObjectName("unlinkAccount");
+            unlink_.setProperty("role", "destructive");
             unlink_.setText(Ui("解除关联", "Unlink", "連携解除"));
             tools->addWidget(&collection_);
             tools->addStretch();

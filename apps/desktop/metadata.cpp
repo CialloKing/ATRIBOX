@@ -357,6 +357,7 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     auto* actions = new QHBoxLayout;
     QPushButton save(Ui("保存并锁定", "Save and lock", "保存してロック")),
         unlock(Ui("解除锁定", "Unlock", "ロック解除"));
+    save.setProperty("role", "primary");
     actions->addWidget(&save);
     actions->addWidget(&unlock);
     local->addLayout(actions);

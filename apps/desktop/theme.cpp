@@ -1,13 +1,19 @@
 #include "theme.hpp"
 
+#include <QAbstractButton>
 #include <QApplication>
+#include <QDialogButtonBox>
+#include <QEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPainter>
 #include <QPixmapCache>
+#include <QProxyStyle>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStyle>
 #include <QStyleHints>
+#include <QStyleOption>
 #include <QWidget>
 #include <algorithm>
 #include <array>
@@ -15,10 +21,139 @@
 
 namespace
 {
+// 用 Fusion 提供键盘、焦点和可访问性行为，只替换需要随主题绘制的指示器。
+class ControlStyle final : public QProxyStyle
+{
+  public:
+    ControlStyle() : QProxyStyle("Fusion")
+    {
+        qApp->installEventFilter(this);
+    }
+
+    bool eventFilter(QObject* object, QEvent* event) override
+    {
+        if (event->type() != QEvent::Show)
+        {
+            return false;
+        }
+        auto* box = qobject_cast<QDialogButtonBox*>(object);
+        if (!box)
+        {
+            return false;
+        }
+        // 视觉层级与回车默认动作分离，危险确认仍可默认聚焦“取消”。
+        bool assigned = false;
+        for (auto* button : box->buttons())
+        {
+            const auto previous = button->property("role");
+            const auto role = box->buttonRole(button);
+            if (role == QDialogButtonBox::DestructiveRole)
+            {
+                button->setProperty("role", "destructive");
+            }
+            else if (!assigned && (role == QDialogButtonBox::AcceptRole ||
+                                   role == QDialogButtonBox::YesRole || role == QDialogButtonBox::ApplyRole))
+            {
+                if (!button->property("role").isValid())
+                {
+                    button->setProperty("role", "primary");
+                }
+                assigned = true;
+            }
+            if (previous != button->property("role"))
+            {
+                button->style()->unpolish(button);
+                button->style()->polish(button);
+                button->update();
+            }
+        }
+        return false;
+    }
+
+    int pixelMetric(PixelMetric metric, const QStyleOption* option, const QWidget* widget) const override
+    {
+        if (metric == PM_IndicatorWidth || metric == PM_IndicatorHeight ||
+            metric == PM_ExclusiveIndicatorWidth || metric == PM_ExclusiveIndicatorHeight)
+        {
+            if (widget && widget->property("settingSwitch").toBool())
+            {
+                return metric == PM_IndicatorWidth ? 36 : 20;
+            }
+            return 18;
+        }
+        return QProxyStyle::pixelMetric(metric, option, widget);
+    }
+
+    void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
+                       const QWidget* widget) const override
+    {
+        if (element != PE_IndicatorCheckBox && element != PE_IndicatorRadioButton)
+        {
+            QProxyStyle::drawPrimitive(element, option, painter, widget);
+            return;
+        }
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        const auto& palette = option->palette;
+        const bool checked = option->state & (State_On | State_NoChange);
+        const auto accent = palette.color(QPalette::Accent);
+        const auto muted = palette.color(QPalette::PlaceholderText);
+        const auto edge = checked || option->state & (State_MouseOver | State_HasFocus) ? accent : muted;
+        const auto mark = palette.highlightedText().color();
+        const auto rect = QRectF(option->rect).adjusted(1, 1, -1, -1);
+        if (!(option->state & State_Enabled))
+        {
+            painter->setOpacity(0.5);
+        }
+        painter->setPen(QPen(edge, 1.5));
+        painter->setBrush(checked ? accent : palette.base().color());
+        if (widget && widget->property("settingSwitch").toBool())
+        {
+            const auto position = widget->property("switchPosition");
+            const qreal fraction = position.isValid() ? position.toReal() : checked ? 1.0 : 0.0;
+            const auto radius = rect.height() / 2;
+            painter->drawRoundedRect(rect, radius, radius);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(checked ? mark : muted);
+            painter->drawEllipse(
+                QPointF(rect.left() + radius + fraction * (rect.width() - rect.height()), rect.center().y()),
+                radius - 3, radius - 3);
+        }
+        else if (element == PE_IndicatorRadioButton)
+        {
+            painter->drawEllipse(rect);
+            if (checked)
+            {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(mark);
+                painter->drawEllipse(rect.center(), 3.5, 3.5);
+            }
+        }
+        else
+        {
+            painter->drawRoundedRect(rect, 4, 4);
+            if (checked)
+            {
+                painter->translate(rect.center());
+                painter->setPen(QPen(mark, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                if (option->state & State_NoChange)
+                {
+                    painter->drawLine(-4, 0, 4, 0);
+                }
+                else
+                {
+                    painter->drawPolyline(QPolygon() << QPoint(-4, 0) << QPoint(-1, 3) << QPoint(4, -3));
+                }
+            }
+        }
+        painter->restore();
+    }
+};
+
 const auto libraryStyle = R"qss(
     QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: @text; }
-    #window, QListWidget, QScrollArea { background: @window; border: none; }
-    #header { background: @base; border-bottom: 1px solid @border; }
+    #window, QDialog, QListWidget, QScrollArea { background: @window; border: none; }
+    #header { background: @window; border-bottom: 1px solid @border; }
     #sidebar { background: @base; border-right: 1px solid @border; }
     #sidebar QListWidget { background: transparent; }
     /* Qt 默认按文字区域画焦点框。整行预留边框，切换焦点时文字和行高保持不变。 */
@@ -45,18 +180,18 @@ const auto libraryStyle = R"qss(
     QSplitter::handle { background: @border; }
     QSplitter::handle:hover { background: @accent; }
     #panel { background: @base; border-left: 1px solid @border; }
-    #detailTabs::pane { border: none; background: @base; }
-    #detailTabs QTabBar::tab { color: @muted; padding: 8px 14px; border-bottom: 2px solid @border; }
-    #detailTabs QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
+    QTabWidget::pane { border: none; background: @base; }
+    QTabBar { background: transparent; }
+    QTabBar::tab { color: @muted; padding: 8px 14px; border-bottom: 3px solid @border; }
+    QTabBar::tab:hover { color: @text; background: @tint; }
+    QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
+    QTabBar::tab:disabled { color: @muted; }
     #detailTabs QListWidget { background: @base; }
     #detailTabs QListWidget::item { padding: 6px; }
     #launchOptions { padding: 0; background: @tint; }
     #settingsCategories { border-right: 1px solid @border; padding-right: 7px; }
     #settingsCategories::item { padding: 8px; }
     #settingsCategories::item:hover, #settingsCategories::item:selected { color: @accent; background: @tint; }
-    #settingsTabs::pane { border: none; }
-    #settingsTabs QTabBar::tab { color: @muted; padding: 8px 16px; border-bottom: 2px solid @border; }
-    #settingsTabs QTabBar::tab:selected { color: @accent; border-color: @accent; font-weight: bold; }
     QFrame[accountPanel="true"] { background: @base; border: 1px solid @border; border-radius: 10px; }
     QLabel#accountTitle { font-size: 17px; font-weight: bold; }
     #settingsTabs QPushButton:disabled, #useMetadataCover:disabled { color: @muted; background: @window; }
@@ -73,20 +208,34 @@ const auto libraryStyle = R"qss(
     #caption { color: @muted; font-size: 13px; }
     #small { color: @muted; font: 12px "Consolas"; }
     #empty { color: @muted; font-size: 16px; }
-    #sideAction, #link, #gamePage, #editCover { color: @accent; border: none; padding: 0 4px; min-height: 26px; }
+    #sideAction, #link, #gamePage, #editCover { background: transparent; color: @accent; border: none; padding: 0 4px; min-height: 26px; }
     #link:hover, #gamePage:hover, #editCover:hover { background: @tint; }
+    QToolTip { background: @base; color: @text; padding: 5px 8px; border: 1px solid @border; }
+    QDialogButtonBox { background: transparent; }
+    QCheckBox, QRadioButton { spacing: 8px; min-height: 24px; }
+    QCheckBox:hover, QRadioButton:hover { color: @accent; }
     QMenu { background: @base; border: 1px solid @border; padding: 4px; }
-    QMenu::item { padding: 7px 18px; }
+    QMenu::separator { height: 1px; background: @border; margin: 4px 6px; }
+    QMenu::item { padding: 7px 22px; border-radius: 5px; }
     QMenu::item:selected { background: @tint; }
-    QLineEdit, QPushButton, QComboBox {
+    QLineEdit, QPushButton, QComboBox, QAbstractSpinBox {
         border: 1px solid @border; background: @base; border-radius: 7px;
         padding: 0 12px; min-height: 34px;
     }
     QLineEdit { placeholder-text-color: @muted; selection-background-color: @accent; selection-color: @onAccent; }
     /* 箭头区和右内边距合计保持 28px，外框只由下拉框绘制。 */
     QComboBox { padding-right: 4px; }
+    QAbstractSpinBox { padding-right: 20px; }
+    QComboBox QLineEdit, QAbstractSpinBox QLineEdit { padding: 0; min-height: 0; border: none; }
+    QAbstractSpinBox:focus { border-color: @accent; }
     QComboBox::drop-down { border: none; width: 24px; }
-    QComboBox::down-arrow {
+    QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 24px; border: none; margin-right: 2px; }
+    QAbstractSpinBox::up-arrow {
+        width: 8px; height: 4px;
+        background: qconicalgradient(cx: 0.5, cy: 0, angle: 180,
+            stop: 0.16 transparent, stop: 0.19 @muted, stop: 0.31 @muted, stop: 0.34 transparent);
+    }
+    QAbstractSpinBox::down-arrow, QComboBox::down-arrow {
         width: 8px; height: 4px;
         background: qconicalgradient(cx: 0.5, cy: 1, angle: 0,
             stop: 0.16 transparent, stop: 0.19 @muted, stop: 0.31 @muted, stop: 0.34 transparent);
@@ -95,21 +244,38 @@ const auto libraryStyle = R"qss(
     QComboBox:focus { border-color: @accent; }
     QPushButton { outline: none; }
     QPushButton:checked, QPushButton:pressed { background: @tint; color: @accent; border-color: @accent; }
-    QPushButton#primary { background: @accent; border-color: @accent; color: @onAccent; font-weight: bold; }
-    QPushButton#primary:hover { background: @hover; border-color: @hover; }
-    QPushButton#primary:disabled { background: @window; border-color: @window; color: @muted; }
+    QPushButton[role="tertiary"] { background: transparent; color: @accent; border-color: transparent; }
+    QPushButton[role="tertiary"]:hover { background: @tint; }
+    QPushButton[role="destructive"] { background: transparent; color: @danger; border-color: @danger; }
+    QPushButton[role="destructive"]:hover, QPushButton[role="destructive"]:pressed { background: @warning; }
+    QPushButton[role="primary"], QPushButton#primary { background: @accent; border-color: @accent; color: @onAccent; font-weight: bold; }
+    QPushButton[role="primary"]:hover, QPushButton#primary:hover { background: @hover; border-color: @hover; }
+    QPushButton:disabled, QPushButton[role]:disabled, QPushButton#primary:disabled, QComboBox:disabled,
+    QLineEdit:disabled, QAbstractSpinBox:disabled { background: @window; border-color: @border; color: @muted; }
+    QCheckBox:disabled, QRadioButton:disabled, QMenu::item:disabled { color: @muted; }
     QPushButton[keyboardFocus="true"]:focus {
         border: 2px solid @accent; padding: 0 11px; min-height: 32px;
     }
-    QPushButton#primary[keyboardFocus="true"]:focus { border: 2px solid @text; }
+    QPushButton[role="primary"][keyboardFocus="true"]:focus, QPushButton#primary[keyboardFocus="true"]:focus { border: 2px solid @text; }
     QPushButton#link[keyboardFocus="true"]:focus, QPushButton#gamePage[keyboardFocus="true"]:focus, QPushButton#editCover[keyboardFocus="true"]:focus {
         border: 2px solid @accent; padding: 0 2px; min-height: 22px;
     }
     QComboBox:focus, QLineEdit:focus, QListWidget:focus { outline: 2px solid @accent; outline-offset: -2px; }
-    QComboBox QAbstractItemView { background: @base; selection-background-color: @tint; selection-color: @accent; }
-    QTableWidget, QPlainTextEdit { background: palette(base); border: 1px solid @border; padding: 4px; }
-    QTableWidget::item:selected, QListWidget::item:selected { background: @tint; color: @accent; }
-    QHeaderView::section { padding: 7px; background: palette(base); color: @muted; border: none; }
+    QComboBox QAbstractItemView { background: @base; border: 1px solid @border;
+        selection-background-color: @tint; selection-color: @accent; outline: none; }
+    QComboBox QAbstractItemView::item { padding: 5px 8px; }
+    QTableView, QTreeView, QPlainTextEdit, QTextEdit { background: @base; border: 1px solid @border;
+        border-radius: 6px; padding: 4px; gridline-color: @border; }
+    QTableView::item:selected, QTreeView::item:selected, QListWidget::item:selected { background: @tint; color: @accent; }
+    QHeaderView, QTableCornerButton::section { background: @base; border: none; }
+    QHeaderView::section { padding: 7px; background: @base; color: @muted; border: none; border-bottom: 1px solid @border; }
+    QProgressBar { border: 1px solid @border; border-radius: 5px; background: @tint; text-align: center; }
+    QProgressBar::chunk { border-radius: 4px; background: @accent; }
+    QScrollBar:horizontal { height: 9px; background: transparent; }
+    QScrollBar::handle:horizontal { background: @handle; border-radius: 4px; min-width: 28px; }
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+    QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: none; }
+    QScrollBar::handle:hover { background: @muted; }
     QScrollBar:vertical { width: 9px; background: transparent; }
     QScrollBar::handle:vertical { background: @handle; border-radius: 4px; min-height: 28px; }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
@@ -217,8 +383,12 @@ QPalette CustomTheme::Palette() const
     return palette;
 }
 
-void ApplyTheme(QWidget& window, const QSettings& settings)
+void ApplyTheme(const QSettings& settings)
 {
+    if (qApp->styleSheet().isEmpty())
+    {
+        qApp->setStyle(new ControlStyle);
+    }
     const auto mode = settings.value("theme", 0).toInt();
     auto* hints = qApp->styleHints();
     CustomTheme theme;
@@ -241,8 +411,11 @@ void ApplyTheme(QWidget& window, const QSettings& settings)
     const auto palette = theme.Palette();
     qApp->setPalette(palette);
     const auto accent = palette.color(QPalette::Accent);
+    const auto danger = ReadableColor(QColor(theme.dark ? "#ff9197" : "#bd3040"), palette.window().color());
     QString style = libraryStyle;
     style.replace("@window", palette.window().color().name())
+        .replace("@danger", danger.name())
+        .replace("@warning", Mix(palette.base().color(), danger, 9).name())
         .replace("@base", palette.base().color().name())
         .replace("@text", palette.text().color().name())
         .replace("@muted", palette.placeholderText().color().name())
@@ -252,6 +425,10 @@ void ApplyTheme(QWidget& window, const QSettings& settings)
         .replace("@tint", palette.alternateBase().color().name())
         .replace("@border", theme.dark ? "#394a63" : "#dce5f0")
         .replace("@handle", theme.dark ? "#415575" : "#cdd9e8");
-    window.setStyleSheet(style);
+    // 菜单和提示框有独立顶层窗口，统一从应用继承主题。
+    if (qApp->styleSheet() != style)
+    {
+        qApp->setStyleSheet(style);
+    }
     QPixmapCache::setCacheLimit((settings.value("performance", false).toBool() ? 12 : 48) * 1024);
 }

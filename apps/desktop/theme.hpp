@@ -20,4 +20,4 @@ struct CustomTheme
 
 bool EditTheme(QWidget& parent, CustomTheme& theme, const QImage& cover);
 QColor ReadableColor(const QColor& original, const QColor& background);
-void ApplyTheme(QWidget& window, const QSettings& settings);
+void ApplyTheme(const QSettings& settings);

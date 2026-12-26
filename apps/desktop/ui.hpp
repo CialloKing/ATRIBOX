@@ -43,5 +43,5 @@ enum class Glyph
     Star,
     Saved
 };
-QIcon Symbol(const QWidget& widget, Glyph glyph);
+QIcon Symbol(Glyph glyph, bool primary = false);
 void Notify(QWidget& window, const QString& message);

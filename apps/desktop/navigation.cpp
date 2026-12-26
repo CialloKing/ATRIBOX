@@ -143,7 +143,7 @@ QWidget* LibraryWindow::Header()
     auto* row = new QHBoxLayout(header);
     row->setContentsMargins(16, 10, 16, 10);
     row->setSpacing(8);
-    back_ = new QPushButton(Symbol(*this, Glyph::Back), QString());
+    back_ = new QPushButton(Symbol(Glyph::Back), QString());
     back_->setObjectName("navigateBack");
     back_->setAccessibleName(Ui("返回", "Back", "戻る"));
     back_->setToolTip(back_->accessibleName());
@@ -229,6 +229,7 @@ QWidget* LibraryWindow::Header()
     row->addWidget(add);
     auto* more = new QPushButton(Ui("更多", "More", "その他"));
     auto* options = new QMenu(more);
+    more->setProperty("role", "tertiary");
     more->setMenu(options);
     auto* commands = options->addAction(Ui("命令面板", "Command palette", "コマンドパレット"), this,
                                         &LibraryWindow::ShowCommands);

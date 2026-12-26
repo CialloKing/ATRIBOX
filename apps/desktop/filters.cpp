@@ -186,6 +186,7 @@ void LibraryWindow::EditFilters()
     saveRow->addWidget(&name, 1);
     QPushButton save(Ui("另存为", "Save as", "新規保存")), update(Ui("保存修改", "Update", "更新")),
         remove(Ui("删除规则", "Delete rule", "ルール削除"));
+    remove.setProperty("role", "destructive");
     save.setObjectName("saveRule");
     saveRow->addWidget(&save);
     saveRow->addWidget(&update);
@@ -196,11 +197,13 @@ void LibraryWindow::EditFilters()
     layout->addLayout(actions);
     QPushButton reset(Ui("清空条件", "Clear filters", "条件クリア")), apply(Ui("应用筛选", "Apply", "適用")),
         cancel(Ui("取消", "Cancel", "キャンセル"));
+    reset.setProperty("role", "destructive");
     actions->addWidget(&reset);
     actions->addStretch();
     actions->addWidget(&cancel);
     actions->addWidget(&apply);
     apply.setDefault(true);
+    apply.setProperty("role", "primary");
     apply.setObjectName("applyFilters");
     QVariantMap rule;
     QMap<QString, QComboBox*> choices;

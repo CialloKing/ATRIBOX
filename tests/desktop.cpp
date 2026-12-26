@@ -64,7 +64,7 @@ bool CheckCoverGrid(const QString& directory)
 {
     QSettings settings(directory + "/grid.ini", QSettings::IniFormat);
     GameList list(directory, settings);
-    ApplyTheme(list, settings);
+    ApplyTheme(settings);
     list.SetLayout("covers");
     list.resize(826, 540);
     list.SetGames(atri::Games(4), "");
@@ -269,6 +269,7 @@ bool CheckLanguage(const QString& directory)
         auto* cancel = buttons->button(QDialogButtonBox::Cancel);
         bool translated = language->currentText() == (step == 0 ? "简体中文" : "English") &&
                           choice->currentData() == "tray" && choice->count() == 3 &&
+                          save->property("role") == "primary" && !cancel->property("role").isValid() &&
                           save->text() == (step == 0 ? "保存" : "Save") &&
                           cancel->text() == (step == 0 ? "取消" : "Cancel") && CheckAccounts(*dialog);
 #ifdef Q_OS_WIN

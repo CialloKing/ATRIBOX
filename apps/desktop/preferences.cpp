@@ -261,6 +261,7 @@ QWidget* LibraryWindow::Preferences()
         auto* button = new QPushButton(label);
         group->addRow(button);
         connect(button, &QPushButton::clicked, &dialog, callback);
+        return button;
     };
     dialog.width.setRange(176, 256);
     dialog.width.setValue(settings_.value("navigation/width", 184).toInt());
@@ -309,7 +310,8 @@ QWidget* LibraryWindow::Preferences()
          {
              ClearArtworkCache();
              Notify(*this, Ui("已清空图片缓存", "Image cache cleared", "画像キャッシュを消去しました"));
-         });
+         })
+        ->setProperty("role", "destructive");
     help(advanced, QString(Ui("Agent API v%1 · MCP 与授权由本机 CLI 管理。",
                               "Agent API v%1 · Manage MCP and access through the local CLI.",
                               "Agent API v%1 · MCP と権限はローカル CLI で管理します。"))
@@ -395,6 +397,7 @@ QWidget* LibraryWindow::Preferences()
     {
         auto* check = new QCheckBox(label);
         check->setObjectName(key);
+        check->setProperty("settingSwitch", true);
         check->setChecked(settings_.value(key, initial).toBool());
         group->addRow(check);
         dialog.preferences.append(check);

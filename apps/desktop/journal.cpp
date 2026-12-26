@@ -180,6 +180,7 @@ void LibraryWindow::ShowJournal()
     auto* actions = new QHBoxLayout;
     QPushButton del(Ui("删除路线", "Delete route", "ルートを削除")),
         save(Ui("保存路线", "Save route", "保存"));
+    del.setProperty("role", "destructive");
     save.setObjectName("primary");
     actions->addWidget(&del);
     actions->addStretch();

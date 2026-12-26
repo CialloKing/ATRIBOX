@@ -32,7 +32,7 @@ QWidget* LibraryWindow::CollectionPanel()
     auto* panel = new QWidget;
     auto* column = new QVBoxLayout(panel);
     column->setContentsMargins(0, 0, 0, 0);
-    auto* add = new QPushButton(Symbol(*this, Glyph::Plus), Ui("新建分类", "New list", "分類を追加"));
+    auto* add = new QPushButton(Symbol(Glyph::Plus), Ui("新建分类", "New list", "分類を追加"));
     column->addWidget(add);
     connect(add, &QPushButton::clicked, this,
             [this]

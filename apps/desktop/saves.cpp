@@ -226,6 +226,7 @@ void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
     QPushButton edit(Ui("名称与备注", "Name and note", "名前とメモ")), compare(Ui("比较", "Compare", "比較")),
         output(Ui("导出", "Export", "書き出し")), restore(Ui("恢复…", "Restore…", "復元…")),
         remove(Ui("移除快照…", "Remove snapshot…", "保存を削除…")), close(Ui("关闭", "Close", "閉じる"));
+    remove.setProperty("role", "destructive");
     bar->addWidget(&edit);
     QPushButton pictures;
     pictures.setObjectName("snapshotGallery");

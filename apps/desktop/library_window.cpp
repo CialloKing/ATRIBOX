@@ -617,7 +617,7 @@ void LibraryWindow::Refresh(const std::string& selectId, bool preserveSelection)
     libraryStamp_ = std::holds_alternative<std::string>(stamp) ? std::get<std::string>(stamp) : "";
     homeStamp_ = libraryStamp_;
     const auto id = selectId.empty() && Current() ? Current()->id : selectId;
-    direction_->setIcon(Symbol(*this, direction_->isChecked() ? Glyph::Down : Glyph::Up));
+    direction_->setIcon(Symbol(direction_->isChecked() ? Glyph::Down : Glyph::Up));
     direction_->setText(direction_->isChecked() ? Ui("降序", "Desc", "降順") : Ui("升序", "Asc", "昇順"));
     LoadGames(id, preserveSelection, false);
 }
@@ -1044,5 +1044,5 @@ void LibraryWindow::LaunchConfirmed(const std::string& gameId, const LaunchReque
 
 void LibraryWindow::Appearance()
 {
-    ApplyTheme(*this, settings_);
+    ApplyTheme(settings_);
 }

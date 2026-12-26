@@ -867,6 +867,7 @@ class SyncPanel final : public TaskDialog
         target.setObjectName("syncTarget");
         add.setText(Ui("添加同步服务", "Add service", "同期先を追加"));
         configure.setText(Ui("同步策略", "Settings", "同期設定"));
+        unlink.setProperty("role", "destructive");
         unlink.setText(Ui("解除关联", "Unlink", "連携解除"));
         advanced.setText(Ui("恢复与导入", "Restore and import", "復元・取り込み"));
         SyncProviders(provider);

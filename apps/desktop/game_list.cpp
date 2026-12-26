@@ -484,7 +484,7 @@ void GameList::QuickActions(QPushButton* play, QPushButton* favorite, QMenu* men
     start->setObjectName("quickPlay");
     star_ = button({}, Ui("切换收藏", "Toggle favorite", "お気に入りを切り替え"));
     auto* more = button({}, Ui("更多作品操作", "More actions", "その他の操作"));
-    more->setIcon(Symbol(*this, Glyph::More));
+    more->setIcon(Symbol(Glyph::More));
     quick_->setFixedSize(row->sizeHint());
     const auto select = [this]
     {
@@ -644,7 +644,7 @@ bool GameList::viewportEvent(QEvent* event)
             const bool saved = hovered_.data(Favorite).toBool();
             if (star_->icon().isNull() || star_->property("saved").toBool() != saved)
             {
-                star_->setIcon(Symbol(*this, saved ? Glyph::Saved : Glyph::Star));
+                star_->setIcon(Symbol(saved ? Glyph::Saved : Glyph::Star));
                 star_->setProperty("saved", saved);
             }
             const int extra = density_ == 2 && hovered_.data(SyncState).isValid() ? 18 : 0;

@@ -11,6 +11,7 @@ inline atri::Removal ConfirmRemoval(QWidget* parent, const QString& title, const
 {
     QMessageBox dialog(QMessageBox::Warning, title, impact, QMessageBox::Yes | QMessageBox::Cancel, parent);
     dialog.setTextFormat(Qt::PlainText);
+    dialog.button(QMessageBox::Yes)->setProperty("role", "destructive");
     dialog.setDefaultButton(QMessageBox::Cancel);
     if (canPropagate)
     {

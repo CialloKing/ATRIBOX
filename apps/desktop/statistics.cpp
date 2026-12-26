@@ -578,8 +578,10 @@ QWidget* LibraryWindow::StatisticsPage()
     auto* filter = new ReportFilter(library_, true);
     tools->addWidget(filter);
     auto* reload = Button(Ui("刷新", "Refresh", "更新"), "reloadStats");
+    reload->setProperty("role", "tertiary");
     tools->addWidget(reload);
     auto* details = Button(Ui("统计详情", "Year details", "年間詳細"), "statsDetails");
+    details->setProperty("role", "tertiary");
     tools->addWidget(details);
     auto* save = Button(Ui("导出年度报告", "Export year", "年報を出力"));
     auto* menu = new QMenu(save);

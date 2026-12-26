@@ -114,7 +114,7 @@ void LibraryWindow::ShowHome()
     const auto& games = std::get<Games>(played);
     if (games.empty())
     {
-        auto* add = new QPushButton(Symbol(*this, Glyph::Plus),
+        auto* add = new QPushButton(Symbol(Glyph::Plus, true),
                                     Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
         add->setObjectName("primary");
         connect(add, &QPushButton::clicked, this,
