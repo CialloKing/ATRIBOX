@@ -185,8 +185,9 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     layout->addLayout(location);
     auto* options = new QHBoxLayout;
     QSpinBox depth;
+    depth.setObjectName("scanDepth");
     depth.setRange(0, 32);
-    depth.setValue(3);
+    depth.setValue(ScanOptions().depth);
     QCheckBox steam(Ui("读取 Steam 清单", "Steam manifests", "Steam 情報"));
     QCheckBox includeTools(Ui("显示全部程序", "Show all programs", "すべてのプログラムを表示"));
     includeTools.setObjectName("scanIncludeTools");
@@ -439,6 +440,9 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
             [&]
             {
                 const auto rows = visibleRows();
+                const QFileInfo rootInfo(path.text().trimmed());
+                const auto scanRoot =
+                    rootInfo.isDir() ? FilePath(rootInfo.canonicalFilePath()) : std::filesystem::path();
                 std::vector<BatchItem> items;
                 for (const auto& index : rows)
                 {
@@ -450,6 +454,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                     if (!candidate.auxiliary && item.title == candidate.title)
                     {
                         item.program = FromUtf8(candidate.executable);
+                        item.scanRoot = scanRoot;
                         item.steam = !candidate.steam_app_id.empty();
                     }
                     item.context = QString::fromStdString(candidate.executable) + "\n" +
@@ -519,19 +524,25 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
             return false;
         }
         auto& candidate = candidates.at(row);
+        const auto title = table.item(row, 0)->text().trimmed();
+        const bool edited = !title.isEmpty() && title.toStdString() != candidate.title;
         auto& next = found.front();
         const bool listed =
             std::ranges::find(candidate.programs, next.executable) != candidate.programs.end();
         if (listed)
         {
+            // 单文件识别不知道原来的扫描目录，换同组程序时沿用作品标题和关联建议。
+            if (!candidate.auxiliary || !candidate.steam_app_id.empty())
+            {
+                next.title = candidate.title;
+                next.matching_games = candidate.matching_games;
+            }
             // 只有原清单列出的程序可以沿用 Steam 的安装信息。
             if (!candidate.steam_app_id.empty())
             {
                 next.steam_app_id = candidate.steam_app_id;
-                next.title = candidate.title;
                 next.edition = candidate.edition;
                 next.steam_games = candidate.steam_games;
-                next.matching_games = candidate.matching_games;
             }
             next.programs = std::move(candidate.programs);
         }
@@ -550,7 +561,10 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         table.item(row, 3)->setText(pathText);
         table.item(row, 3)->setToolTip(pathText.toHtmlEscaped());
         localOnly(row);
-        table.item(row, 0)->setText(QString::fromStdString(candidate.title));
+        if (!edited || !listed)
+        {
+            table.item(row, 0)->setText(QString::fromStdString(candidate.title));
+        }
         table.item(row, 1)->setText(QString::fromStdString(candidate.edition));
         table.item(row, 2)->setText(Detection(candidate));
         table.item(row, 2)->setToolTip(table.item(row, 2)->text().toHtmlEscaped());

@@ -103,6 +103,7 @@ std::string UsableTitle(std::string text, bool executable = false)
     {
         "", "game", "games", "start", "launch", "launcher", "main", "play", "run", "bin", "win64",
         "win32", "x64", "x86", "data", "app", "gal", "galgame", "downloads", "desktop", "游戏",
+        "binaries", "release", "windows", "windows64", "tools", "common", "steamapps", "apps",
         "游戏库", "桌面", "下载", "启动", "启动器", "游戏启动器", "启动游戏", "开始游戏", "运行游戏",
         "汉化启动", "汉化启动器", "汉化版启动", "中文启动器", "漢化啟動", "漢化啟動器",
         "kirikiri", "kirikiri2", "krkr", "krkrz", "siglusengine",
@@ -326,7 +327,8 @@ bool HasChineseName(std::string_view name)
 }
 
 RecognizedTitles RecognizeTitles(const std::filesystem::path& program, const std::filesystem::path& selected,
-                                 const std::filesystem::path& folder, const std::string& steamTitle)
+                                 const std::filesystem::path& folder, const std::string& steamTitle,
+                                 const std::filesystem::path& scanRoot)
 {
     std::string shortcut, product, description;
     if (!selected.empty() && selected != program)
@@ -342,7 +344,11 @@ RecognizedTitles RecognizeTitles(const std::filesystem::path& program, const std
     const auto executable = UsableTitle(Utf8(program.stem()), true);
     auto parent = program.parent_path();
     auto directory = UsableTitle(Utf8(parent.filename()));
-    while (directory.empty() && !folder.empty() && parent != folder && parent.has_relative_path())
+    const auto& boundary = scanRoot.empty() ? folder : scanRoot;
+    // 手选的程序可能在库外，仅当扫描根目录确实是其上级时才向上取名。
+    const auto relative = boundary.empty() ? std::filesystem::path() : parent.lexically_relative(boundary);
+    while (directory.empty() && !relative.empty() && *relative.begin() != ".." && parent != boundary &&
+           parent.has_relative_path())
     {
         parent = parent.parent_path();
         directory = UsableTitle(Utf8(parent.filename()));
@@ -361,7 +367,9 @@ RecognizedTitles RecognizeTitles(const std::filesystem::path& program, const std
     }
     const auto key = TitleKey(titles.local);
     const auto directoryKey = TitleKey(directory);
-    if (directoryKey.size() > key.size() && directoryKey.starts_with(key))
+    // 扫描按目录分组。目录名通常比启动器文件名完整，不能把文件名直接当作作品名。
+    if ((!scanRoot.empty() && !directory.empty()) ||
+        (directoryKey.size() > key.size() && directoryKey.starts_with(key)))
     {
         titles.local = directory;
     }
@@ -405,11 +413,15 @@ std::vector<std::string> SuggestTitles(const std::filesystem::path& program,
 }
 
 std::vector<std::string> SuggestScanTitles(const std::filesystem::path& program,
-                                           const std::string& steamTitle)
+                                           const std::string& steamTitle,
+                                           const std::filesystem::path& scanRoot)
 {
     // Steam 按 AppID 分组，启动程序可能在安装目录下的 bin 或其他子目录中。
-    const auto folder = steamTitle.empty() ? program.parent_path() : steam::GameFolder(program);
-    return RecognizeTitles(program, program, folder, steamTitle).search;
+    if (!steamTitle.empty())
+    {
+        return RecognizeTitles(program, program, steam::GameFolder(program), steamTitle).search;
+    }
+    return RecognizeTitles(program, program, {}, {}, scanRoot).search;
 }
 
 std::optional<std::size_t> UniqueTitleMatch(const Subjects& matches, const std::string& title)

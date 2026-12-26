@@ -474,9 +474,9 @@ void BatchDialog::PrepareTerms(int i)
     const auto& item = items_[i];
     RunAsync(
         *this,
-        [program = item.program, steamTitle = item.steam ? item.title : std::string()]
+        [program = item.program, root = item.scanRoot, steamTitle = item.steam ? item.title : std::string()]
         {
-            return ImportSearchTerms(SuggestScanTitles(program, steamTitle)).mid(0, maxSearchTitles);
+            return ImportSearchTerms(SuggestScanTitles(program, steamTitle, root)).mid(0, maxSearchTitles);
         },
         [this, i, token = generation_](const QStringList& terms)
         {

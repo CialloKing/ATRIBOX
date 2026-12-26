@@ -11,7 +11,7 @@ namespace atri
 struct ScanOptions
 {
     std::filesystem::path root;
-    int depth = 3;
+    int depth = 1;
     std::vector<std::string> ignore;
     bool steam = false;
     bool all_steam_libraries = false;

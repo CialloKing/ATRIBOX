@@ -77,7 +77,7 @@
 | sync push-game | --installation、--remote，可选 --remote-edition 和可重复的 --exclude。先用 --dry-run 核对 included、excluded 和 transfer.upload_bytes，再用 --yes 上传本体，可附 --sync-state 复核预览 |
 | sync restore-game | Windows 本机所有者，--installation、--remote、--batch，可重复 --exclude 保护额外路径，默认保留本机独有文件，--prune 才移除。先 --dry-run，再用相同参数加 --sync-state 和 --yes 确认 |
 | sync pull-game | --remote、--batch、--directory。用 --dry-run 核对数量和大小，--yes 复核并导出到新目录 |
-| library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 3）、--ignore 文件或目录名（可重复）、--include-tools 显示疑似维护工具、--steam 读取指定 Steam 库。仅所有者可同时加 --all-steam-libraries 扫描清单中的其他本机库 |
+| library scan | --root 指定目录、EXE 或 Windows 快捷方式，可选 --depth 0 至 32（默认 1）、--ignore 文件或目录名（可重复）、--include-tools 显示疑似维护工具、--steam 读取指定 Steam 库。仅所有者可同时加 --all-steam-libraries 扫描清单中的其他本机库 |
 | library watch | Windows 指定 --root 目录，可选 --depth、--ignore、--steam。保存该目录的扫描条件并启动持续监听 |
 | library watched | 列出目录监听和最近状态。pending 为每个未登记的目录返回一条代表程序路径。后台停止时返回最近一次结果 |
 | library unwatch | --id 移除该目录的监听，保留游戏库和实际文件 |

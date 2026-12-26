@@ -46,6 +46,7 @@
 #include <QScrollBar>
 #include <QSemaphore>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -1355,7 +1356,7 @@ bool CheckScan(const QString& directory)
     LibraryWindow window(profile);
     window.show();
     bool single = false, automatic = false, started = false, imported = false, linked = false;
-    const auto copy = directory + "/Alternate.exe";
+    const auto copy = directory + "/Starry Sky.exe";
     QTimer check;
     QObject::connect(&check, &QTimer::timeout,
                      [&]
@@ -1414,7 +1415,8 @@ bool CheckScan(const QString& directory)
                          auto* scan = dialog->findChild<QPushButton*>("scanLibrary");
                          if (!started && scan->isEnabled() && table->rowCount() == 0)
                          {
-                             if (!DropFiles(*dialog, {QUrl::fromLocalFile(folder)}))
+                             if (dialog->findChild<QSpinBox*>("scanDepth")->value() != 1 ||
+                                 !DropFiles(*dialog, {QUrl::fromLocalFile(folder)}))
                              {
                                  dialog->close();
                                  return;
@@ -1457,7 +1459,7 @@ bool CheckScan(const QString& directory)
                              choices->setCurrentIndex(choices->findText("Alternate.exe"));
                              choices->activated(choices->currentIndex());
                              apply->click();
-                             imported = !choices->isEnabled();
+                             imported = !choices->isEnabled() && table->item(0, 0)->text() == "Starry Sky";
                          }
                          dialog->close();
                      });
@@ -1487,7 +1489,7 @@ bool CheckScan(const QString& directory)
         return false;
     }
     const auto games = std::get<atri::Games>(atri::Library(profile / "atri.db").List());
-    return games.size() == 1 && games.front().editions.size() == 1 &&
+    return games.size() == 1 && games.front().title == "Starry Sky" && games.front().editions.size() == 1 &&
            games.front().editions.front().installations.size() == 1 &&
            games.front().editions.front().installations.front().executable ==
                atri::Utf8(std::filesystem::canonical(FilePath(alternate)));

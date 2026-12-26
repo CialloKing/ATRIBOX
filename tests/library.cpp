@@ -651,6 +651,20 @@ void CheckDiscovery(const fs::path& root)
     Require(rpg.engine == "RPG Maker" && rpg.edition == "默认版" && !rpg.requires_selection &&
                 rpg.executable.ends_with("Game.exe") && !fs::exists(library.File()),
             "paired engine detection must be read-only");
+    scan.root = root / "Games";
+    const auto story = scan.root / u8"[20240601] 星空 2 FD【星光汉化组】 v1.2";
+    fs::create_directories(story / "bin");
+    std::ofstream(story / "project_CHS.exe") << "fixture";
+    std::ofstream(story / "bin/start.exe") << "fixture";
+    const auto shallow = Value(Discover(library, scan)).candidates;
+    Require(shallow.size() == 1 && shallow.front().title == "星空 2 FD" &&
+                shallow.front().executable.ends_with("project_CHS.exe"),
+            "library scan should prefer cleaned directory titles and default to depth one");
+    scan.depth = 2;
+    const auto deep = Value(Discover(library, scan)).candidates;
+    Require(deep.size() == 2 && deep[0].title == deep[1].title &&
+                SuggestScanTitles(story / "bin/start.exe", {}, scan.root).at(0) == "星空 2 FD",
+            "scan and search should agree for generic subdirectories");
 }
 
 void CheckLibrary(const fs::path& root)

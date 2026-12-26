@@ -327,6 +327,10 @@ class Scanner
         {
             gameFolder_ = root;
         }
+        else if (directory && !options_.steam)
+        {
+            scanRoot_ = root;
+        }
         if (!program.empty())
         {
             const auto inside = [](const fs::path& file, const fs::path& folder)
@@ -491,8 +495,8 @@ class Scanner
 
     void Recognize(Candidate& item, const fs::path& path, const fs::path& selected)
     {
-        auto titles = RecognizeTitles(path, selected, gameFolder_);
-        if (!titles.local.empty())
+        auto titles = RecognizeTitles(path, selected, gameFolder_, {}, scanRoot_);
+        if (!titles.local.empty() || !scanRoot_.empty())
         {
             item.title = std::move(titles.local);
         }
@@ -718,7 +722,7 @@ class Scanner
 
     const ScanOptions& options_;
     ScanResult result_;
-    fs::path gameFolder_;
+    fs::path gameFolder_, scanRoot_;
     std::map<std::string, std::string> installed_;
     std::map<std::string, std::vector<std::string>> titles_;
     std::map<std::string, std::set<std::string>> steamGames_;
@@ -768,6 +772,8 @@ Result<ScanResult> DiscoverGame(const Library& library, const fs::path& root, co
 {
     ScanOptions options;
     options.root = root;
+    // 单部作品的“显示全部程序”仍可查看更深的子目录。
+    options.depth = 3;
     options.include_tools = show_all;
     return Scan(library, options, true, program);
 }

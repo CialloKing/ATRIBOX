@@ -335,7 +335,7 @@ struct Options : std::enable_shared_from_this<Options>
         auto* catalog = app.add_subcommand("library", "发现本机安装")->require_subcommand(1, 1);
         auto* scan = AddOperation(catalog, "scan");
         scan->add_option("--root", root)->required();
-        scan->add_option("--depth", options.depth, "递归层数，默认 3");
+        scan->add_option("--depth", options.depth, "递归层数，默认 1");
         scan->add_option("--ignore", options.ignore, "要跳过的文件或目录名，可重复");
         scan->add_flag("--include-tools", options.include_tools, "列出疑似维护工具，供手动选择");
         scan->add_flag("--steam", options.steam, "只读 Steam 库清单");

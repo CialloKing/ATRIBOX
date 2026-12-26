@@ -13,6 +13,7 @@ struct BatchItem
     QImage cover;
     // 仅未改标题的扫描项允许按所选程序生成其他检索词。
     std::filesystem::path program;
+    std::filesystem::path scanRoot;
     bool steam = false;
 };
 
