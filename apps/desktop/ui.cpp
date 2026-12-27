@@ -168,6 +168,8 @@ QString ErrorText(const atri::Error& error)
         {"DEVICE_CHANGED", "The active device changed. Review it again.", "使用中の端末が変わりました。再確認してください。"},
         {"OTHER_DEVICE_INSTALLATION", "Unlink this game on other devices first.", "先に他の端末のインストールを解除してください。"},
         {"WORKER_BUSY", "Stop this profile's background service first.", "このプロファイルのバックグラウンド処理を停止してください。"},
+        {"MONITOR_STARTUP_FAILED", "Could not change monitoring. Check Windows startup apps and the Startup folder.", "監視を変更できません。Windows のスタートアップ設定とフォルダーを確認してください。"},
+        {"WORKER_START_FAILED", "Could not start the background service. Check that atriboxd.exe is available.", "バックグラウンド処理を開始できません。atriboxd.exe を確認してください。"},
         {"TASK_BUSY", "Wait for active tasks to finish or pause them.", "実行中のタスクが完了するまで待つか一時停止してください。"},
         {"EXECUTABLE_NOT_FOUND", "Program not found. Check its path and drive.", "プログラムが見つかりません。パスとドライブを確認してください。"},
         {"EXECUTABLE_CHANGED", "The program path changed. Check the installation.", "パスが変更されました。インストール先を確認してください。"},

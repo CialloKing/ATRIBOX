@@ -4,6 +4,7 @@
 #include "ui.hpp"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -18,7 +19,7 @@
 
 namespace
 {
-QString LinkPath(const KNOWNFOLDERID& id)
+QString LinkPath(const KNOWNFOLDERID& id, const QString& name)
 {
     PWSTR raw = nullptr;
     const auto result = SHGetKnownFolderPath(id, KF_FLAG_DONT_VERIFY, nullptr, &raw);
@@ -27,7 +28,7 @@ QString LinkPath(const KNOWNFOLDERID& id)
     {
         return QString();
     }
-    return QDir(QString::fromWCharArray(raw)).filePath("ATRIBOX.lnk");
+    return QDir(QString::fromWCharArray(raw)).filePath(name + ".lnk");
 }
 
 enum class Link
@@ -151,11 +152,15 @@ bool CreateGameShortcut(const QString& path, const QString& directory, const QSt
     return WriteShortcut(path, args);
 }
 
-LoginShortcut LoginShortcut::ForProfile(const QString& directory)
+bool StartsAtLogin(LoginState state)
+{
+    return state == LoginState::On || state == LoginState::AllUsers || state == LoginState::Duplicate;
+}
+
+LoginShortcut LoginShortcut::ForProfile(const QString& directory, LoginTarget target)
 {
     LoginShortcut shortcut;
-    shortcut.user = LinkPath(FOLDERID_Startup);
-    shortcut.common = LinkPath(FOLDERID_CommonStartup);
+    QString name = "ATRIBOX";
     const auto standard = atri::DataDirectory(std::nullopt);
     const auto* folder = std::get_if<std::filesystem::path>(&standard);
     if (!folder || QDir(directory) != QDir(PathText(*folder)))
@@ -163,6 +168,21 @@ LoginShortcut LoginShortcut::ForProfile(const QString& directory)
         // 自定义档案要在下次登录时打开同一目录，不能依赖启动时的工作目录。
         shortcut.arguments = "--data-dir \"" + QDir(directory).absolutePath() + "\"";
     }
+    if (target == LoginTarget::Monitor)
+    {
+        name += " Monitor";
+        if (!shortcut.arguments.isEmpty())
+        {
+            // 不同档案可独立常驻，启动项名称不暴露自定义目录。
+            const auto hash = QCryptographicHash::hash(shortcut.arguments.toCaseFolded().toUtf8(),
+                                                       QCryptographicHash::Sha256);
+            name += " " + QString::fromLatin1(hash.toHex().left(12));
+            shortcut.arguments += " ";
+        }
+        shortcut.arguments += "--monitor-only";
+    }
+    shortcut.user = LinkPath(FOLDERID_Startup, name);
+    shortcut.common = LinkPath(FOLDERID_CommonStartup, name);
     return shortcut;
 }
 
@@ -174,7 +194,8 @@ LoginState LoginShortcut::State() const
     }
     const auto local = Shortcut(user, arguments);
     const auto shared = Shortcut(common, arguments);
-    if (Disabled(HKEY_CURRENT_USER, user) ||
+    const bool known = local == Link::Matching || local == Link::Stale || shared == Link::Matching;
+    if ((known && Disabled(HKEY_CURRENT_USER, user)) ||
         (shared == Link::Matching && Disabled(HKEY_LOCAL_MACHINE, common)))
     {
         return LoginState::Disabled;
@@ -200,12 +221,17 @@ bool LoginShortcut::SetEnabled(bool enabled) const
     if (!enabled)
     {
         // 不删除其他安装或其他档案的同名文件，也不修改整机安装器管理的快捷方式。
-        return state == LoginState::Off ||
-               (state == LoginState::On && QFile::remove(user) && State() == LoginState::Off);
+        if (state != LoginState::On)
+        {
+            return state == LoginState::Off;
+        }
+        // 整机同名项可属于其他档案，移除个人项后仍应核对本档案的实际状态。
+        return QFile::remove(user) && Shortcut(user, arguments) == Link::Missing &&
+               Shortcut(common, arguments) != Link::Matching;
     }
     if (state != LoginState::Off && state != LoginState::Repairable)
     {
-        return state == LoginState::On || state == LoginState::AllUsers || state == LoginState::Duplicate;
+        return StartsAtLogin(state);
     }
     return QDir().mkpath(QFileInfo(user).absolutePath()) &&
            WriteShortcut(user, arguments, state == LoginState::Repairable) && State() == LoginState::On;
@@ -214,4 +240,28 @@ bool LoginShortcut::SetEnabled(bool enabled) const
 bool LoginShortcut::RemoveDuplicate() const
 {
     return State() == LoginState::Duplicate && QFile::remove(user) && State() == LoginState::AllUsers;
+}
+
+atri::Result<atri::WorkerStatus> ChangeMonitoring(const std::filesystem::path& file,
+                                                  const LoginShortcut& shortcut, atri::WorkerAction action)
+{
+    using namespace atri;
+    if (action != WorkerAction::Start && action != WorkerAction::Stop && action != WorkerAction::UntilIdle)
+    {
+        return ControlWorker(file, action);
+    }
+    const auto state = shortcut.State();
+    const bool start = action == WorkerAction::Start;
+    const bool change = start ? !StartsAtLogin(state) : state == LoginState::On;
+    // 同步、扫描和临时计时也会启动后台。只有用户主动开启持续监听才登记登录恢复。
+    if (change && !shortcut.SetEnabled(start))
+    {
+        return Error(9, "MONITOR_STARTUP_FAILED", "持续监听设置失败，请检查 Windows 启动应用和启动文件夹");
+    }
+    auto result = ControlWorker(file, action);
+    if (change && std::holds_alternative<Error>(result) && !shortcut.SetEnabled(!start))
+    {
+        return Error(9, "MONITOR_STARTUP_FAILED", "后台操作失败，无法还原持续监听启动项，请检查启动文件夹");
+    }
+    return result;
 }

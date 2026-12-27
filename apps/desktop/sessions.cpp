@@ -20,6 +20,10 @@
 
 #include <algorithm>
 
+#ifdef Q_OS_WIN
+#include "login.hpp"
+#endif
+
 using namespace atri;
 namespace
 {
@@ -55,6 +59,9 @@ void LibraryWindow::ShowSessions()
     QLabel status;
     QPushButton start(Ui("持续监听", "Monitor", "常時監視")),
         stop(Ui("停止后台", "Stop monitor", "監視を停止")), refresh(Ui("刷新计时", "Refresh", "更新"));
+    const auto monitor = LoginShortcut::ForProfile(directory_, LoginTarget::Monitor);
+    start.setToolTip(Ui("立即开启，登录 Windows 时自动恢复", "Start now and resume at Windows sign-in",
+                        "すぐに開始し、Windows ログオン時に再開"));
     controls->addWidget(&status, 1);
     controls->addWidget(&start);
     controls->addWidget(&stop);
@@ -177,27 +184,30 @@ void LibraryWindow::ShowSessions()
         status.setText(Ui("正在检查后台…", "Checking service…", "確認中…"));
         RunAsync(
             dialog,
-            [file = library_.File(), action]
+            [file = library_.File(), action, monitor]
             {
-                return ControlWorker(file, action);
+                return ChangeMonitoring(file, monitor, action);
             },
             [&, action](const Result<WorkerStatus>& result)
             {
                 refresh.setEnabled(true);
+                const auto state = monitor.State();
+                const bool resume = StartsAtLogin(state);
                 if (const auto* error = std::get_if<Error>(&result))
                 {
                     status.setText(ErrorText(*error));
                     start.setEnabled(true);
+                    stop.setEnabled(true);
                     return;
                 }
                 const auto& worker = std::get<WorkerStatus>(result);
                 const auto active = worker.pid != 0 && action != WorkerAction::Stop;
                 status.setText(!active ? Ui("后台未运行", "Not running", "停止中")
-                               : worker.persistent
+                               : worker.persistent && resume
                                    ? Ui("持续监听中", "Monitoring", "常時監視中")
                                    : Ui("本次启动期间监听", "Monitoring this launch", "今回のみ監視"));
-                start.setEnabled(!active || !worker.persistent);
-                stop.setEnabled(active);
+                start.setEnabled(!active || !worker.persistent || !resume);
+                stop.setEnabled(active || state == LoginState::On);
                 reload();
             });
     };
@@ -211,9 +221,10 @@ void LibraryWindow::ShowSessions()
             {
                 if (QMessageBox::question(
                         &dialog, Ui("停止后台", "Stop monitor", "監視を停止"),
-                        Ui("结束本档案所有计时并停止监听？游戏会继续运行。",
-                           "Stop tracking all sessions for this profile? Games will keep running.",
-                           "このプロファイルの計測と監視を停止しますか？ゲームは終了しません。"),
+                        Ui("结束本档案所有计时并关闭持续监听和登录恢复？游戏会继续运行。",
+                           "Stop tracking this profile and disable monitoring at sign-in? Games will keep "
+                           "running.",
+                           "計測とログオン時の監視再開を停止しますか？ゲームは終了しません。"),
                         QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
                 {
                     control(WorkerAction::Stop);

@@ -276,6 +276,19 @@ bool CheckLanguage(const QString& directory)
                           save->text() == (step == 0 ? "保存" : "Save") &&
                           cancel->text() == (step == 0 ? "取消" : "Cancel") && CheckAccounts(*dialog);
 #ifdef Q_OS_WIN
+        const auto* startup = dialog->findChild<QCheckBox*>("login");
+        const auto* persistent = dialog->findChild<QCheckBox*>("persistentMonitor");
+        auto* tray = dialog->findChild<QCheckBox*>("startInTray");
+        if (!startup || !persistent || !tray || tray->isChecked() != (step == 1))
+        {
+            return false;
+        }
+        const bool initial = startup->isChecked();
+        tray->toggle();
+        if (startup->isChecked() != initial || persistent->isChecked())
+        {
+            return false;
+        }
         auto* monitor = dialog->findChild<QCheckBox*>("autoSaveMonitor");
         translated = translated && monitor && monitor->isChecked() == (step == 0);
         if (monitor)
@@ -1676,6 +1689,26 @@ int main(int argc, char** argv)
     }
     auto other = login;
     other.arguments.clear();
+    auto monitor = LoginShortcut::ForProfile(profile.path(), LoginTarget::Monitor);
+    if (monitor.arguments != login.arguments + " --monitor-only" ||
+        monitor.user == LoginShortcut::ForProfile(profile.path() + "/other", LoginTarget::Monitor).user)
+    {
+        return 37;
+    }
+    monitor.user = profile.filePath("Startup/Monitor-test.lnk");
+    monitor.common = profile.filePath("common-Monitor-test.lnk");
+    if (!monitor.SetEnabled(true) || !login.SetEnabled(false) || monitor.State() != LoginState::On ||
+        !login.SetEnabled(true) || !monitor.SetEnabled(false) || login.State() != LoginState::On)
+    {
+        return 37;
+    }
+    // 目录无法用作数据库。启动失败后下次登录不应再尝试。
+    const auto failed =
+        ChangeMonitoring(FilePath(profile.filePath("Startup")), monitor, atri::WorkerAction::Start);
+    if (!std::holds_alternative<atri::Error>(failed) || monitor.State() != LoginState::Off)
+    {
+        return 37;
+    }
     if (other.SetEnabled(false) || !QFile::copy(login.user, login.common) ||
         login.State() != LoginState::Duplicate || login.SetEnabled(false) || !login.RemoveDuplicate() ||
         login.State() != LoginState::AllUsers || login.SetEnabled(false) || !QFile::exists(login.common))

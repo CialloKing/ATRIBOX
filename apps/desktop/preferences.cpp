@@ -33,6 +33,7 @@
 #include <QTimer>
 
 #ifdef Q_OS_WIN
+#include "async.hpp"
 #include "login.hpp"
 #endif
 
@@ -53,7 +54,7 @@ struct StartupSwitch final : QCheckBox
     LoginState Refresh()
     {
         const auto state = shortcut.State();
-        initial = state == LoginState::On || state == LoginState::AllUsers || state == LoginState::Duplicate;
+        initial = StartsAtLogin(state);
         setChecked(initial);
         setEnabled(state == LoginState::On || state == LoginState::Off || state == LoginState::Repairable);
         QString note;
@@ -78,6 +79,16 @@ struct StartupSwitch final : QCheckBox
         }
         setText(note.isEmpty() ? label : label + " · " + note);
         return state;
+    }
+
+    void showEvent(QShowEvent* event) override
+    {
+        // 设置页会缓存。游玩记录也可修改监听，返回时保留用户尚未保存的选择。
+        if (!Changed())
+        {
+            Refresh();
+        }
+        QCheckBox::showEvent(event);
     }
 };
 #endif
@@ -211,7 +222,7 @@ QWidget* LibraryWindow::Preferences()
         QPushButton customize;
         QList<QCheckBox*> preferences;
 #ifdef Q_OS_WIN
-        StartupSwitch login;
+        StartupSwitch login, monitor;
 #endif
         QComboBox closeAction, density;
         CustomTheme custom;
@@ -539,6 +550,12 @@ QWidget* LibraryWindow::Preferences()
 #endif
     option(form, "startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
 #ifdef Q_OS_WIN
+    startup(dialog.monitor, "persistentMonitor", Ui("持续监听", "Continuous monitoring", "常時監視"),
+            LoginShortcut::ForProfile(directory_, LoginTarget::Monitor));
+    help(form,
+         Ui("开启后立即监听游戏，登录 Windows 时自动恢复。无需打开主窗口。",
+            "Start tracking games now and resume at Windows sign-in, even with the desktop app closed.",
+            "すぐにゲームの監視を開始し、Windows ログオン時に自動再開します。画面を開く必要はありません。"));
     link(form, Ui("管理 Windows 启动应用…", "Manage Windows startup apps…", "Windows のスタートアップ設定…"),
          []
          {
@@ -667,12 +684,21 @@ QWidget* LibraryWindow::Preferences()
                 {
                     settings_.setValue(check->objectName(), check->isChecked());
                 }
-                bool saved = SaveSettings(this, settings_, dialog.closeAction.currentData().toString());
+                const auto finish = [this](bool saved)
+                {
+                    Rebuild();
+                    if (saved)
+                    {
+                        Notify(*this, Ui("设置已保存", "Settings saved", "設定を保存しました"));
+                    }
+                };
+                const bool saved = SaveSettings(this, settings_, dialog.closeAction.currentData().toString());
 #ifdef Q_OS_WIN
+                bool loginSaved = true;
                 if (saved && dialog.login.Changed() &&
                     !dialog.login.shortcut.SetEnabled(dialog.login.isChecked()))
                 {
-                    saved = false;
+                    loginSaved = false;
                     QMessageBox::warning(
                         this, brandName,
                         Ui("登录启动设置失败，请检查启动文件夹与已有快捷方式。",
@@ -683,12 +709,32 @@ QWidget* LibraryWindow::Preferences()
                 {
                     saveWatches_.clear();
                 }
-#endif
-                Rebuild();
-                if (saved)
+                if (saved && dialog.monitor.Changed())
                 {
-                    Notify(*this, Ui("设置已保存", "Settings saved", "設定を保存しました"));
+                    const auto action = dialog.monitor.isChecked() ? atri::WorkerAction::Start
+                                                                   : atri::WorkerAction::UntilIdle;
+                    dialog.setEnabled(false);
+                    RunAsync(
+                        dialog,
+                        [file = library_.File(), shortcut = dialog.monitor.shortcut, action]
+                        {
+                            return ChangeMonitoring(file, shortcut, action);
+                        },
+                        [this, finish, loginSaved](const atri::Result<atri::WorkerStatus>& result)
+                        {
+                            const auto* error = std::get_if<atri::Error>(&result);
+                            if (error)
+                            {
+                                QMessageBox::warning(this, brandName, ErrorText(*error));
+                            }
+                            finish(!error && loginSaved);
+                        });
+                    return;
                 }
+                finish(saved && loginSaved);
+#else
+                finish(saved);
+#endif
             });
     return &dialog;
 }
