@@ -4,6 +4,7 @@
 #include "program.hpp"
 #include "ui.hpp"
 
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
@@ -20,7 +21,7 @@ using namespace atri;
 
 namespace
 {
-bool ConfirmStatus(QWidget* parent, const Game& game, const QVariant& status)
+bool ConfirmStatus(QWidget* parent, const Game& game, const QString& status)
 {
     return game.status == "completed" || status != "completed" ||
            QMessageBox::question(
@@ -30,26 +31,41 @@ bool ConfirmStatus(QWidget* parent, const Game& game, const QVariant& status)
 }
 } // namespace
 
-void LibraryWindow::ChangePlayStatus()
+void LibraryWindow::ShowPlayStatus()
+{
+    const auto* game = Current();
+    if (!game)
+    {
+        return;
+    }
+    const auto status = QString::fromStdString(game->status);
+    for (auto* button : playStatus_->buttons())
+    {
+        if (button->objectName() == status)
+        {
+            button->setChecked(true);
+            return;
+        }
+    }
+}
+
+void LibraryWindow::ChangePlayStatus(const QString& value)
 {
     const auto* current = Current();
-    const auto value = status_->currentData();
-    if (!current || current->status == value.toString().toStdString())
+    const auto status = value.toStdString();
+    if (!current || current->status == status)
     {
         return;
     }
     const auto game = *current;
     if (!ConfirmStatus(this, game, value))
     {
-        if (const auto* selected = Current())
-        {
-            status_->setCurrentIndex(status_->findData(QString::fromStdString(selected->status)));
-        }
+        ShowPlayStatus();
         return;
     }
     GameChanges changes;
     changes.expected_revision = game.revision;
-    changes.status = value.toString().toStdString();
+    changes.status = status;
     const auto result = library_.Update(game.id, changes);
     if (const auto* error = std::get_if<Error>(&result))
     {
@@ -260,7 +276,12 @@ void LibraryWindow::EditGame(Action action, const QString& initialPath)
         GameChanges changes;
         changes.expected_revision = game.revision;
         changes.title = name;
-        changes.status = status.currentData().toString().toStdString();
+        // 仅改标题时保留原始收藏状态，不能用界面显示的分组覆盖它。
+        const auto selected = status.currentData().toString().toStdString();
+        if (selected != game.status)
+        {
+            changes.status = selected;
+        }
         return library_.Update(game.id, changes);
     };
 
@@ -268,7 +289,7 @@ void LibraryWindow::EditGame(Action action, const QString& initialPath)
     connect(buttons, &QDialogButtonBox::accepted, &dialog,
             [&]()
             {
-                if (action == Action::Edit && !ConfirmStatus(&dialog, game, status.currentData()))
+                if (action == Action::Edit && !ConfirmStatus(&dialog, game, status.currentData().toString()))
                 {
                     return;
                 }

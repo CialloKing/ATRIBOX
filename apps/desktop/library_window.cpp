@@ -115,7 +115,8 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
                 const auto* revision = std::get_if<std::int64_t>(&result);
                 if (!revision || *revision == privacyGeneration_)
                 {
-                    if ((homeButton_->isChecked() || Filtered()) && !QApplication::activeModalWidget())
+                    if ((homeButton_->isChecked() || Filtered() || !pageGame_.empty()) &&
+                        !QApplication::activeModalWidget())
                     {
                         const auto stamp = library_.ActivityStamp();
                         if (const auto* next = std::get_if<std::string>(&stamp); next && *next != homeStamp_)
@@ -220,12 +221,6 @@ bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
         {
             activity->setVisible(home_->width() >= 960);
         }
-    }
-    // 滚动详情时不应顺手改写作品状态。下拉列表仍可正常滚动。
-    if (event->type() == QEvent::Wheel && watched == status_)
-    {
-        event->ignore();
-        return true;
     }
     if (event->type() == QEvent::MouseButtonDblClick && watched == art_ && pageGame_.empty())
     {
@@ -636,6 +631,7 @@ void LibraryWindow::SearchGames()
 void LibraryWindow::LoadGames(const std::string& id, bool preserveSelection, bool background)
 {
     LibraryView view;
+    view.group_play_status = true;
     view.include_activity = true;
     view.include_details = settings_.value("cards/density", 1).toInt() == 2;
     view.developer = developer_;
@@ -1001,7 +997,6 @@ void LibraryWindow::LaunchConfirmed(const std::string& gameId, const LaunchReque
                 saveWatches_.erase(id);
             }
 #endif
-            UpdateLaunch();
             if (const auto* error = std::get_if<Error>(&result))
             {
                 Report(*error);
@@ -1010,6 +1005,8 @@ void LibraryWindow::LaunchConfirmed(const std::string& gameId, const LaunchReque
             }
             const auto& launched = std::get<LaunchInfo>(result);
             RememberProgram(launched.game_id, id);
+            // 启动期间玩家可能已切换作品，保留当前选择并读取最新的状态和修订。
+            Refresh("", true);
             if (launched.monitoring)
             {
 #ifdef Q_OS_WIN

@@ -5,7 +5,6 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "cover_preview.hpp"
-#include "game_list.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
 #include "program.hpp"
@@ -115,7 +114,6 @@ class ImportDialog : public QDialog
     // 子控件成员须先于所属容器析构，避免 Qt 重复释放。
     QWidget lookup_, results_, details_, fields_;
     QPushButton selectSites_, advanced_;
-    QComboBox state_;
     QCheckBox saveRules_;
 #ifdef Q_OS_WIN
     QCheckBox arguments_;
@@ -267,11 +265,8 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     fields->addWidget(&title_, 3);
     auto* version = new QLabel(Ui("版本", "Edition", "バージョン"));
     fields->addWidget(version);
-    AddStatuses(state_);
-    state_.setAccessibleName(Ui("游玩状态", "Play status", "プレイ状態"));
     saveRules_.setText(Ui("添加后设置存档路径", "Set save paths after adding", "追加後に保存先を設定"));
     auto* extra = new QHBoxLayout;
-    extra->addWidget(&state_);
     extra->addWidget(&saveRules_);
 #ifdef Q_OS_WIN
     arguments_.setText(
@@ -285,7 +280,6 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
         lookup_.setVisible(open && (!manual_.isHidden() || !program_.isEmpty()));
         edition_.setVisible(open);
         version->setVisible(open);
-        state_.setVisible(open);
         saveRules_.setVisible(open && !program_.isEmpty());
 #ifdef Q_OS_WIN
         arguments_.setVisible(open && !program_.isEmpty());
@@ -1152,20 +1146,6 @@ void ImportDialog::Save(bool link)
 #ifdef Q_OS_WIN
     outcome.launchArguments = arguments_.isChecked() && !program_.isEmpty();
 #endif
-    if (state_.currentIndex() > 0)
-    {
-        GameChanges changes;
-        changes.status = state_.currentData().toString().toStdString();
-        changes.expected_revision = std::get<Game>(result).revision;
-        const auto updated = library_.Update(outcome.id, changes);
-        if (const auto* error = std::get_if<Error>(&updated))
-        {
-            QMessageBox::warning(
-                this, brandName,
-                Ui("已添加，状态未保存。", "Game added without status. ", "追加済み、状態は未保存です。") +
-                    ErrorText(*error));
-        }
-    }
     accept();
 }
 } // namespace

@@ -155,7 +155,10 @@ void LibraryWindow::ShowJournal()
     form->addRow(Ui("路线", "Route", "ルート"), &routes);
     form->addRow(Ui("名称", "Name", "名前"), &name);
     AddStatuses(status);
-    status.removeItem(status.findData("wishlist"));
+    for (const auto* code : {"paused", "dropped"})
+    {
+        status.addItem(StatusFor(code).name, code);
+    }
     form->addRow(Ui("状态", "Status", "状態"), &status);
     date.setPlaceholderText("YYYY-MM-DD");
     form->addRow(Ui("日期", "Date", "日付"), &date);

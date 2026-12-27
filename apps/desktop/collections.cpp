@@ -221,12 +221,12 @@ void LibraryWindow::UpdateCollections()
             folders_->setCurrentItem(row);
         }
     }
-    for (const auto* code : {"playing", "wishlist", "completed", "paused"})
+    for (const auto& status : GameStatuses())
     {
-        auto* row = new QListWidgetItem(StatusFor(code).name, folders_);
-        row->setData(Qt::UserRole, "status:" + QString(code));
+        auto* row = new QListWidgetItem(status.name, folders_);
+        row->setData(Qt::UserRole, "status:" + QString(status.code));
         row->setFlags(row->flags() & ~Qt::ItemIsDragEnabled);
-        if (!manual && filter_->currentData() == code)
+        if (!manual && filter_->currentData() == status.code)
         {
             folders_->setCurrentItem(row);
         }

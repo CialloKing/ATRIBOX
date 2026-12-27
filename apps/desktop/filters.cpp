@@ -84,7 +84,17 @@ void LibraryWindow::LoadRule(const QVariantMap& rule)
     ruleId_ = rule.value("id").toString();
     homeStamp_.clear();
     search_->setText(rule.value("query").toString());
-    filter_->setCurrentIndex(qMax(0, filter_->findData(rule.value("status"))));
+    // 已保存的收藏状态也按三种进度筛选，避免找不到旧选项时意外展示全库。
+    auto status = rule.value("status").toString();
+    if (status == "wishlist")
+    {
+        status = "unplayed";
+    }
+    else if (status == "paused" || status == "dropped")
+    {
+        status = "playing";
+    }
+    filter_->setCurrentIndex(qMax(0, filter_->findData(status)));
     collection_.clear();
     developer_ = rule.value("developer").toString().toStdString();
     criteria_ = Criteria(rule);
@@ -241,6 +251,7 @@ void LibraryWindow::EditFilters()
             rule[box->objectName()] = box->value() == box->minimum() ? -1 : box->value();
         }
         LibraryView view;
+        view.group_play_status = true;
         view.developer = developer.currentData().toString().toStdString();
         view.filter = Criteria(rule);
         const auto games = library_.List(query.text().trimmed().toStdString(),

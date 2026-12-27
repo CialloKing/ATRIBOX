@@ -17,6 +17,7 @@
 #include "theme.hpp"
 #include "ui.hpp"
 #include "widgets.hpp"
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QDialog>
 #include <QFileInfo>
@@ -541,23 +542,33 @@ QScrollArea* LibraryWindow::Details()
         history->addWidget(button);
     }
     layout->addLayout(history);
-    auto* summary = new QHBoxLayout;
-    status_ = new QComboBox;
-    status_->setObjectName("playStatus");
-    status_->setAccessibleName(Ui("游玩状态", "Play status", "プレイ状態"));
-    AddStatuses(*status_);
-    connect(status_, &QComboBox::activated, this, &LibraryWindow::ChangePlayStatus);
-    summary->addWidget(status_);
-    summary->addStretch();
-    auto* metadata = Button(Ui("资料与来源", "Metadata", "作品情報"), "link");
-    metadata->setObjectName("sideAction");
-    summary->addWidget(metadata);
-    layout->addLayout(summary);
-    connect(metadata, &QPushButton::clicked, this, &LibraryWindow::EditMetadata);
+    auto* states = new QHBoxLayout;
+    states->setSpacing(6);
+    playStatus_ = new QButtonGroup(panel);
+    playStatus_->setObjectName("playStatus");
+    playStatus_->setExclusive(true);
+    for (const auto& status : GameStatuses())
+    {
+        auto* button = Button(status.name, status.code);
+        button->setCheckable(true);
+        button->setProperty("playStatus", true);
+        playStatus_->addButton(button);
+        states->addWidget(button, 1);
+    }
+    layout->addLayout(states);
+    connect(playStatus_, &QButtonGroup::buttonClicked, this,
+            [this](QAbstractButton* button)
+            {
+                ChangePlayStatus(button->objectName());
+            });
     auto* organize = new QHBoxLayout;
     auto* favorite = ActionButton(favorite_);
     organize->addWidget(favorite);
     organize->addStretch();
+    auto* metadata = Button(Ui("资料与来源", "Metadata", "作品情報"), "link");
+    metadata->setObjectName("sideAction");
+    organize->addWidget(metadata);
+    connect(metadata, &QPushButton::clicked, this, &LibraryWindow::EditMetadata);
     auto* member = ActionButton(membership);
     member->setObjectName("sideAction");
     organize->addWidget(member);
@@ -774,10 +785,7 @@ void LibraryWindow::ShowDetails()
     }
     title_->setToolTip(Qt::convertFromPlainText(title));
     title_->setText(fullTitle ? title : title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
-    const auto& status = StatusFor(Text(game->status));
-    status_->setCurrentIndex(status_->findData(Text(game->status)));
-    status_->setStyleSheet(
-        QString("color: %1;").arg(ReadableColor(QColor(status.color), palette().base().color()).name()));
+    ShowPlayStatus();
     const auto date = QDateTime::fromString(Text(game->created_at), Qt::ISODateWithMs).toLocalTime();
     added_->setText(Ui("添加于  ", "Added  ", "追加日  ") + date.toString("yyyy-MM-dd"));
     QPixmap banner(art_->size() * devicePixelRatioF());

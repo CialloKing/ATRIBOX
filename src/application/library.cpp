@@ -22,22 +22,28 @@ namespace storage
 {
 namespace fs = std::filesystem;
 
-Games ReadGames(Database& db, const std::string& id, const std::string& status)
+Games ReadGames(Database& db, const std::string& id, const std::string& status, bool groupStatus = false)
 {
     // 一次查询同时读取安装关系，避免在遍历时看到其他进程提交的中间版本。
+    // 桌面按游玩进度显示和筛选。同步、站点收藏和精确查询仍能读到原值。
     auto rows = db.Prepare(R"sql(
-        SELECT g.id,g.title,g.status,g.revision,g.created_at,g.updated_at,
+        SELECT g.id,g.title,
+               CASE WHEN ?3 AND g.status='wishlist' THEN 'unplayed'
+                    WHEN ?3 AND g.status IN ('paused','dropped') THEN 'playing'
+                    ELSE g.status END AS play_status,
+               g.revision,g.created_at,g.updated_at,
                e.id,e.name,i.id,i.device_id,i.executable,s.app_id
           FROM accessible_games g
           LEFT JOIN editions e ON e.game_id = g.id
           LEFT JOIN local_installations i ON i.edition_id=e.id
           LEFT JOIN steam_apps s ON s.installation_id = i.id
          WHERE g.deleted_at IS NULL AND (?1='' OR g.id=?1)
-           AND (?2='' OR g.status=?2)
+           AND (?2='' OR play_status=?2)
          ORDER BY g.title COLLATE NOCASE,g.id,e.id,i.id
     )sql");
     rows.Bind(1, id);
     rows.Bind(2, status);
+    rows.Bind(3, groupStatus ? 1 : 0);
     Games games;
     while (rows.Step())
     {
@@ -486,7 +492,7 @@ Result<Games> Library::List(const std::string& query, const std::string& status,
                   [&](Database& db)
                   {
                       Transaction read(db, Access::Read);
-                      auto games = ReadGames(db, view.game, status);
+                      auto games = ReadGames(db, view.game, status, view.group_play_status);
                       if (!view.developer.empty())
                       {
                           const auto groups = ReadDevelopers(db, view.game);

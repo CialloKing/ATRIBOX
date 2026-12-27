@@ -74,6 +74,7 @@ struct LibraryView
     bool include_activity = false;
     bool exact_title = false;
     bool include_details = false;
+    bool group_play_status = false;
 };
 
 struct GameChanges

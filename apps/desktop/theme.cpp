@@ -258,6 +258,9 @@ const auto libraryStyle = R"qss(
     QComboBox:focus { border-color: @accent; }
     QPushButton { outline: none; }
     QPushButton:checked, QPushButton:pressed { background: @tint; color: @accent; border-color: @accent; }
+    QPushButton[playStatus="true"] { padding: 0 3px; min-height: 30px; }
+    QPushButton[playStatus="true"]:checked { background: @accent; color: @onAccent; font-weight: bold; }
+    QPushButton[playStatus="true"][keyboardFocus="true"]:focus { padding: 0 2px; min-height: 28px; border-color: @text; }
     QPushButton[role="tertiary"] { background: transparent; color: @accent; border-color: transparent; }
     QPushButton[role="tertiary"]:hover { background: @tint; }
     QPushButton[role="destructive"] { background: transparent; color: @danger; border-color: @danger; }

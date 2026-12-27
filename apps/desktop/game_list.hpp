@@ -4,6 +4,7 @@
 #include "application/sync.hpp"
 
 #include <QListWidget>
+#include <array>
 #include <functional>
 
 class QComboBox;
@@ -18,6 +19,7 @@ struct Status
 };
 
 Status StatusFor(const QString& code);
+std::array<Status, 3> GameStatuses();
 void AddStatuses(QComboBox& box);
 
 class OrderedList : public QListWidget

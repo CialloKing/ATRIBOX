@@ -33,24 +33,21 @@
 #include <array>
 #include <unordered_set>
 
-namespace
-{
-auto Statuses()
+std::array<Status, 3> GameStatuses()
 {
     // clang-format off
-    const std::array<Status, 6> statuses =
+    const std::array<Status, 3> statuses =
     {
         Status("unplayed", Ui("未游玩", "Unplayed", "未プレイ"), "#7387a4"),
-        Status("wishlist", Ui("想玩", "Wishlist", "欲しい"), "#9960c4"),
         Status("playing", Ui("游玩中", "Playing", "プレイ中"), "#2774d2"),
-        Status("completed", Ui("已通关", "Completed", "クリア済"), "#138368"),
-        Status("paused", Ui("搁置", "Paused", "保留"), "#b67615"),
-        Status("dropped", Ui("放弃", "Dropped", "中止"), "#b8586d")
+        Status("completed", Ui("已通关", "Completed", "クリア済"), "#138368")
     };
     // clang-format on
     return statuses;
 }
 
+namespace
+{
 enum DataRole
 {
     GameId = Qt::UserRole,
@@ -347,7 +344,20 @@ class GameDelegate : public QStyledItemDelegate
 
 Status StatusFor(const QString& code)
 {
-    const auto statuses = Statuses();
+    // 站点收藏预览和路线仍需区分各自的原始状态。
+    if (code == "wishlist")
+    {
+        return Status("wishlist", Ui("想玩", "Wishlist", "欲しい"), "#9960c4");
+    }
+    if (code == "paused")
+    {
+        return Status("paused", Ui("搁置", "Paused", "保留"), "#b67615");
+    }
+    if (code == "dropped")
+    {
+        return Status("dropped", Ui("放弃", "Dropped", "中止"), "#b8586d");
+    }
+    const auto statuses = GameStatuses();
     for (const auto& entry : statuses)
     {
         if (code == entry.code)
@@ -360,7 +370,7 @@ Status StatusFor(const QString& code)
 
 void AddStatuses(QComboBox& box)
 {
-    for (const auto& status : Statuses())
+    for (const auto& status : GameStatuses())
     {
         box.addItem(status.name, status.code);
     }

@@ -16,6 +16,7 @@
 
 class QAction;
 class QBoxLayout;
+class QButtonGroup;
 class QComboBox;
 class QScrollArea;
 class QSplitter;
@@ -213,7 +214,8 @@ class LibraryWindow : public QWidget
     std::set<std::string> launching_;
     atri::RunState state_ = atri::RunState::Idle;
     void OpenGameFolder();
-    void ChangePlayStatus();
+    void ShowPlayStatus();
+    void ChangePlayStatus(const QString& status);
     void RelocateProgram();
     void UnlinkProgram();
 #ifdef _WIN32
@@ -261,7 +263,7 @@ class LibraryWindow : public QWidget
     QWidget* art_ = nullptr;
     QLabel* title_;
     QLabel* subtitle_;
-    QComboBox* status_ = nullptr;
+    QButtonGroup* playStatus_ = nullptr;
     QWidget* relatedPanel_;
     QVBoxLayout* relatedLayout_;
     QComboBox* programs_;

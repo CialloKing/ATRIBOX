@@ -21,6 +21,7 @@
 
 #include <QApplication>
 #include <QBuffer>
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDeadlineTimer>
@@ -687,7 +688,12 @@ bool CheckInstallations(const QString& directory, const QString& cli)
     {
         return false;
     }
-    auto expectedRevision = installed.revision + 2;
+    const auto started = std::get<atri::Game>(library.Show(game.id));
+    if (started.status != "playing" || started.revision != installed.revision + 1)
+    {
+        return false;
+    }
+    auto expectedRevision = started.revision + 2;
     const auto confirm = []
     {
         auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
@@ -1597,8 +1603,8 @@ bool CheckScan(const QString& directory)
         return false;
     }
     const auto games = std::get<atri::Games>(atri::Library(profile / "atri.db").List());
-    return games.size() == 1 && games.front().title == "Starry Sky" && games.front().editions.size() == 1 &&
-           games.front().editions.front().installations.size() == 1 &&
+    return games.size() == 1 && games.front().title == "Starry Sky" && games.front().status == "unplayed" &&
+           games.front().editions.size() == 1 && games.front().editions.front().installations.size() == 1 &&
            games.front().editions.front().installations.front().executable ==
                atri::Utf8(std::filesystem::canonical(FilePath(alternate)));
 }
@@ -1741,23 +1747,49 @@ int main(int argc, char** argv)
     {
         return 41;
     }
-    auto* status = window.findChild<QComboBox*>("playStatus");
-    const auto previousStatus = status->currentData();
-    QTimer::singleShot(0, &window,
-                       []
-                       {
-                           auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-                           prompt->button(QMessageBox::No)->click();
-                       });
-    status->setCurrentIndex(status->findData("completed"));
-    status->activated(status->currentIndex());
-    if (status->currentData() != previousStatus ||
-        std::get<atri::Game>(metadataLibrary.Show(metadataGames.front().id)).status == "completed")
+    auto* status = details->findChild<QButtonGroup*>("playStatus");
+    auto* unplayed = details->findChild<QPushButton*>("unplayed");
+    auto* playing = details->findChild<QPushButton*>("playing");
+    auto* completed = details->findChild<QPushButton*>("completed");
+    if (!status || !status->exclusive() || status->buttons().size() != 3 || !unplayed || !playing ||
+        !completed || status->checkedButton() != unplayed)
     {
         return 42;
     }
     auto* page = window.findChild<QPushButton*>("gamePage");
     page->click();
+    const auto checkStatus = [&](QPushButton* selected)
+    {
+        const auto game = std::get<atri::Game>(metadataLibrary.Show(metadataGames.front().id));
+        return selected->isVisible() && status->checkedButton() == selected &&
+               game.status == selected->objectName().toStdString();
+    };
+    playing->click();
+    const auto confirm = [&](QMessageBox::StandardButton answer)
+    {
+        QTimer::singleShot(0, &window,
+                           [answer]
+                           {
+                               auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                               prompt->button(answer)->click();
+                           });
+        completed->click();
+    };
+    confirm(QMessageBox::No);
+    if (!checkStatus(playing) || completed->isChecked())
+    {
+        return 42;
+    }
+    confirm(QMessageBox::Yes);
+    if (!checkStatus(completed) || playing->isChecked())
+    {
+        return 42;
+    }
+    unplayed->click();
+    if (!checkStatus(unplayed))
+    {
+        return 42;
+    }
     QList<QPushButton*> relatedButtons;
     for (auto* button : window.findChildren<QPushButton*>())
     {
