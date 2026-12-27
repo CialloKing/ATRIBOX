@@ -553,8 +553,9 @@ QScrollArea* LibraryWindow::Details()
         button->setCheckable(true);
         button->setProperty("playStatus", true);
         playStatus_->addButton(button);
-        states->addWidget(button, 1);
+        states->addWidget(button);
     }
+    states->addStretch();
     layout->addLayout(states);
     connect(playStatus_, &QButtonGroup::buttonClicked, this,
             [this](QAbstractButton* button)
