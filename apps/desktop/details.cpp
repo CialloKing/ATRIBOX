@@ -148,7 +148,10 @@ void LibraryWindow::LayoutDetails()
     details_->setMaximumWidth(page || split ? QWIDGETSIZE_MAX : 316);
     title_->setWordWrap(page || split);
     subtitle_->setWordWrap(page || split);
-    art_->setFixedSize(page ? 204 : 260, page ? 272 : split ? 200 : 128);
+    const auto alignment = page ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignCenter;
+    title_->setAlignment(alignment);
+    subtitle_->setAlignment(alignment);
+    art_->setFixedSize(page ? 204 : 260, page ? 272 : split ? 200 : 160);
     details_->verticalScrollBar()->setValue(0);
     if (page)
     {
@@ -534,16 +537,9 @@ QScrollArea* LibraryWindow::Details()
     layout->addWidget(saveMonitor_);
     connect(saveMonitor_, &QPushButton::clicked, this, &LibraryWindow::ReviewSaveMonitor);
 #endif
-    auto* history = new QHBoxLayout;
-    for (auto* action : {sessions, saves})
-    {
-        auto* button = ActionButton(action);
-        button->setObjectName("sideAction");
-        history->addWidget(button);
-    }
-    layout->addLayout(history);
     auto* states = new QHBoxLayout;
     states->setSpacing(6);
+    states->addStretch();
     playStatus_ = new QButtonGroup(panel);
     playStatus_->setObjectName("playStatus");
     playStatus_->setExclusive(true);
@@ -562,6 +558,18 @@ QScrollArea* LibraryWindow::Details()
             {
                 ChangePlayStatus(button->objectName());
             });
+    auto* divider = new QWidget;
+    divider->setObjectName("divider");
+    divider->setFixedHeight(1);
+    layout->addWidget(divider);
+    auto* history = new QHBoxLayout;
+    for (auto* action : {sessions, saves})
+    {
+        auto* button = ActionButton(action);
+        button->setObjectName("sideAction");
+        history->addWidget(button);
+    }
+    layout->addLayout(history);
     auto* organize = new QHBoxLayout;
     auto* favorite = ActionButton(favorite_);
     organize->addWidget(favorite);

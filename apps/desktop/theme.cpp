@@ -174,13 +174,21 @@ const auto libraryStyle = R"qss(
         padding: 8px 4px; border: 1px solid transparent; border-radius: 6px;
     }
     #sidebar QListWidget::item:focus, #settingsCategories::item:focus { border-color: @accent; }
-    QPushButton[navigation="true"], #toggleCollections {
-        text-align: left; border-color: transparent; background: transparent; min-height: 36px;
+    #divider { background: @border; }
+    #sidebar QPushButton[navigation="true"] {
+        padding: 0; border: 2px solid transparent; border-radius: 8px; background: transparent; min-height: 36px;
     }
-    QPushButton[navigation="true"]:hover, QPushButton[navigation="true"]:checked,
-    QPushButton[navigation="true"]:pressed, #toggleCollections:hover { background: @tint; }
-    QPushButton[navigation="true"][keyboardFocus="true"]:focus { border: 2px solid @accent; min-height: 34px; }
-    #toggleCollections:checked { background: transparent; border-color: transparent; }
+    #sidebar QPushButton[navigation="true"]:checked { background: @tint; }
+    #sidebar #toggleCollections:checked { background: transparent; }
+    #sidebar QPushButton[navigation="true"]:hover, #sidebar #toggleCollections:hover { background: @tint; }
+    #sidebar QPushButton[navigation="true"][keyboardFocus="true"]:focus { border-color: @accent; }
+    #viewSwitch { background: @base; border: 1px solid @border; border-radius: 9px; }
+    #viewSwitch QPushButton {
+        min-height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: transparent;
+    }
+    #viewSwitch QPushButton:hover { background: @chrome; }
+    #viewSwitch QPushButton:checked { background: @tint; color: @accent; font-weight: bold; }
+    #viewSwitch QPushButton[keyboardFocus="true"]:focus { border-color: @accent; }
     /* 样式表会重设按钮的最小高度。28px 内容加两侧边框与 30px 的宽度一致。 */
     #cardTools QPushButton { min-height: 28px; padding: 0; border-radius: 15px; }
     #cardTools QPushButton:hover { background: @tint; border-color: @accent; }
@@ -229,6 +237,8 @@ const auto libraryStyle = R"qss(
     #empty { color: @muted; font-size: 16px; }
     #sideAction, #link, #gamePage, #editCover { background: transparent; color: @accent; border: none; padding: 0 4px; min-height: 26px; }
     #link:hover, #gamePage:hover, #editCover:hover { background: @tint; }
+    #sideAction { color: @text; min-height: 30px; }
+    #sideAction:hover { background: @tint; color: @accent; }
     QToolTip { background: @base; color: @text; padding: 5px 8px; border: 1px solid @border; }
     QDialogButtonBox { background: transparent; }
     QCheckBox, QRadioButton { spacing: 8px; min-height: 24px; }

@@ -39,6 +39,8 @@ using namespace atri;
 
 // 右侧为平台的最小化、最大化、关闭按钮留出空间。
 constexpr int captionWidth = 150;
+constexpr int railWidth = 64;
+constexpr int navigationSize = 40;
 
 enum class Icon
 {
@@ -62,6 +64,7 @@ class NavigationButton final : public QPushButton
         setAccessibleName(text);
         setToolTip(text);
         setCursor(Qt::PointingHandCursor);
+        setFixedHeight(navigationSize);
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     }
 
@@ -75,7 +78,7 @@ class NavigationButton final : public QPushButton
         style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
         const auto color = palette().color(isChecked() || underMouse() ? QPalette::Accent : QPalette::Text);
         painter.setPen(color);
-        const bool compact = width() < 64;
+        const bool compact = width() < railWidth;
         if (!compact)
         {
             painter.drawText(rect().adjusted(43, 0, -4, 0), Qt::AlignLeft | Qt::AlignVCenter, text());
@@ -402,7 +405,8 @@ QWidget* LibraryWindow::Navigation()
     auto* sidebar = new QWidget;
     sidebar->setObjectName("sidebar");
     auto* column = new QVBoxLayout(sidebar);
-    column->setContentsMargins(10, 12, 10, 12);
+    constexpr int inset = (railWidth - navigationSize) / 2;
+    column->setContentsMargins(inset, 12, inset, 12);
     column->setSpacing(5);
     auto* toggle = new NavigationButton(Icon::Toggle, QString(), "toggleNavigation");
     column->addWidget(toggle);
@@ -433,7 +437,11 @@ QWidget* LibraryWindow::Navigation()
     actionButton(Page::Sync, Icon::Sync, Ui("同步中心", "Sync center", "同期センター"), "ui.sync",
                  "openSyncCenter");
     syncButton_ = buttons_.at(Page::Sync);
+    auto* divider = new QWidget;
+    divider->setObjectName("divider");
+    divider->setFixedHeight(1);
     column->addSpacing(8);
+    column->addWidget(divider);
     auto* groups =
         new NavigationButton(Icon::Collections, Ui("分类", "Collections", "分類"), "toggleCollections");
     groups->setCheckable(true);
@@ -467,7 +475,8 @@ QWidget* LibraryWindow::Navigation()
     libraryButton_->setChecked(true);
     const auto arrange = [=](bool compact)
     {
-        const int width = compact ? 64 : qBound(176, settings_.value("navigation/width", 184).toInt(), 256);
+        const int width =
+            compact ? railWidth : qBound(176, settings_.value("navigation/width", 184).toInt(), 256);
         motion::Animate(*sidebar, 200, sidebar->width(), width,
                         [sidebar](double value)
                         {
@@ -478,6 +487,7 @@ QWidget* LibraryWindow::Navigation()
         toggle->setText(label);
         toggle->setToolTip(label);
         toggle->setAccessibleName(label);
+        divider->setVisible(!compact);
         groups->setVisible(!compact);
         const bool visible = !compact && groups->isChecked();
         collections->setVisible(visible);

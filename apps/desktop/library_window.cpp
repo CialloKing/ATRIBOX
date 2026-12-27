@@ -348,8 +348,8 @@ QWidget* LibraryWindow::Browser()
 {
     auto* browser = new QWidget;
     auto* layout = new QVBoxLayout(browser);
-    layout->setContentsMargins(16, 20, 16, 14);
-    layout->setSpacing(12);
+    layout->setContentsMargins(22, 22, 22, 14);
+    layout->setSpacing(16);
     auto* row = new ToolRow;
     row->first->addWidget(Label(Ui("游戏库", "Library", "ライブラリ"), "heading"));
     count_ = Label("");
@@ -360,7 +360,12 @@ QWidget* LibraryWindow::Browser()
     filter_->addItem(Ui("全部状态", "All statuses", "すべて"));
     AddStatuses(*filter_);
 
-    auto* views = new QButtonGroup(browser);
+    auto* selector = new QWidget;
+    selector->setObjectName("viewSwitch");
+    auto* segments = new QHBoxLayout(selector);
+    segments->setContentsMargins(4, 4, 4, 4);
+    segments->setSpacing(2);
+    auto* views = new QButtonGroup(selector);
     views->addButton(Button(Ui("封面", "Covers", "表紙"), "covers"));
     views->addButton(Button(Ui("列表", "List", "一覧"), "list"));
     views->addButton(Button(Ui("分栏", "Split", "分割"), "split"));
@@ -374,8 +379,9 @@ QWidget* LibraryWindow::Browser()
         view->setProperty("command", "ui." + view->objectName());
         view->setCheckable(true);
         view->setChecked(view->objectName() == view_);
-        row->second->addWidget(view);
+        segments->addWidget(view);
     }
+    row->second->addWidget(selector);
     layout->addWidget(row);
 
     auto* order = new ToolRow;
