@@ -25,6 +25,7 @@ struct Scope
     std::string installation;
     std::string steam;
     fs::path executable;
+    std::string gameStatus;
     std::int64_t gameRevision = 0;
     std::int64_t revision = 0;
     Json definition;

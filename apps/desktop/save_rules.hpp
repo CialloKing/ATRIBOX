@@ -15,7 +15,7 @@ struct SaveMonitorSelection
 };
 
 SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const atri::Saves& saves,
-                                      const std::string& installation, std::int64_t revision,
+                                      const std::string& installation, std::int64_t& revision,
                                       const std::function<void()>& launch,
                                       const atri::Saves::Json* replacementTarget,
                                       const atri::Saves::Json& report = nullptr);

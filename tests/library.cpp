@@ -400,11 +400,16 @@ void CheckSaveMonitor(const fs::path& root)
     const auto game = Value(library.Add("监控", "本机", program));
     const auto installation = game.editions.front().installations.front().id;
     const Saves saves(library.File());
+    const auto baseline = Value(saves.Observe(installation)).at("observation");
+    Playtime sessions(library.File());
     std::stop_source stop;
     const auto child = Value(StartProcess(
         program, {"--save", Utf8(slot), Utf8(user / "profile" / "private.sav")}, dir, {}, false));
     const auto ready = [&]
     {
+        // 监控先就绪，后台发现首次运行后再把作品改为游玩中。
+        const auto& edition = game.editions.front().id;
+        Value(sessions.Sample({{edition, {"27:100"}}}, 1000, false, {{edition, installation}}));
         std::ofstream(dir / "unrelated.sav") << "other process";
         std::ofstream(dir / "go") << "ready";
     };
@@ -426,6 +431,12 @@ void CheckSaveMonitor(const fs::path& root)
         StopProcess(child.process);
     }
     const auto report = Value(std::move(result));
+    Value(sessions.Sample({}, 2000, true));
+    const auto revision = report.at("revision").get<std::int64_t>();
+    Require(revision == game.revision + 1 &&
+                Value(saves.Observe(installation, baseline)).at("revision") == revision &&
+                std::get<Error>(saves.MonitorPlan(installation, game.revision)).code == "OBSERVATION_CHANGED",
+            "first launch interrupted save detection or allowed a stale request");
     const auto& candidates = report.at("candidates");
     const auto& directories = report.at("directories");
     Require(!ProcessMatches(child.process) && candidates.size() == 2 &&
@@ -438,19 +449,19 @@ void CheckSaveMonitor(const fs::path& root)
                 Value(saves.Rules(installation)).at("rules").is_null(),
             "external save monitor " + report.dump());
     stop.request_stop();
-    Require(
-        std::get<Error>(saves.Monitor(installation, game.revision, {user}, stop.get_token(), ready)).code ==
-            "CANCELLED",
-        "monitor cancellation");
+    Require(std::get<Error>(saves.Monitor(installation, revision, {user}, stop.get_token(), ready)).code ==
+                "CANCELLED",
+            "monitor cancellation");
     // 测试入口不允许申请 UAC。有规则的自动请求应在联系辅助程序之前直接跳过。
-    const auto request = saves.RequestMonitor(installation, game.revision, true);
+    const auto request = saves.RequestMonitor(installation, revision, true);
     Require(std::get<Error>(request).code == "FILE_TRACE_UNAVAILABLE", "monitor outside desktop");
     Json rules;
     rules["schema_version"] = 1;
     rules["roots"] = Json::array({directories.front().at("root")});
-    const auto configured = Value(saves.Configure(installation, rules, game.revision, false, true));
-    Require(!Value(saves.RequestMonitor(installation, configured.at("revision"), true)),
-            "unexpected elevation with confirmed save rules");
+    const auto configured = Value(saves.Configure(installation, rules, revision, false, true));
+    Require(!Value(saves.RequestMonitor(installation, configured.at("revision"), true)) &&
+                std::get<Error>(saves.Observe(installation, baseline)).code == "OBSERVATION_CHANGED",
+            "confirmed save rules should invalidate old observations and skip elevation");
     // 误选整个目录后，重新监控仍要能选回其中一个文件，且监控本身不能修改已保存的范围。
     const auto retry = dir / "retry";
     fs::create_directories(retry);

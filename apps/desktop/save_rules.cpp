@@ -146,7 +146,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                    [[maybe_unused]] const std::function<void()>& launch, const Json& selectedRoots)
 {
     const auto installation = info.at("installation_id").get<std::string>();
-    const auto revision = info.at("revision").get<std::int64_t>();
+    auto revision = info.at("revision").get<std::int64_t>();
     const QDir game = QFileInfo(executable).absoluteDir();
     QDialog dialog(&parent);
     dialog.setWindowTitle(Ui("存档规则", "Save rules", "保存ルール"));
@@ -472,6 +472,13 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                     const auto& sample = std::get<Json>(result);
                     if (baseline.is_null())
                     {
+                        if (sample.at("revision") != revision)
+                        {
+                            hint.setText(Ui("作品已变化，请重新打开存档规则。",
+                                            "The game changed. Reopen save rules.",
+                                            "作品が変更されました。保存ルールを開き直してください。"));
+                            return;
+                        }
                         baseline = sample.at("observation");
                         observe.setText(Ui("比较变化", "Compare changes", "変化を比較"));
                         hint.setText(
@@ -480,6 +487,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                                "ゲームを起動し、セーブして終了後に「変化を比較」を押してください。"));
                         return;
                     }
+                    revision = sample.at("revision");
                     const auto& changes = sample.at("candidates");
                     showChoices(sample.at("directories"), changes);
                     baseline = nullptr;

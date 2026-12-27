@@ -175,6 +175,10 @@ struct LibraryWindow::SaveWatch : std::enable_shared_from_this<SaveWatch>
             {
                 if (auto current = watch.lock())
                 {
+                    if (const auto* report = std::get_if<Json>(&response))
+                    {
+                        current->revision = report->at("revision");
+                    }
                     current->result = response;
                     window.UpdateLaunch();
                 }
@@ -231,7 +235,9 @@ void LibraryWindow::UpdateSaveMonitor(const std::string& installation)
         return;
     }
     auto& watch = *found->second;
-    if (Current() && Current()->revision > watch.revision)
+    // 启动后的界面刷新可能早于监控结束。由核心核对这次游玩状态变化和监控范围。
+    if (Current() && Current()->revision > watch.revision &&
+        (watch.result || Current()->revision != watch.revision + 1 || Current()->status != "playing"))
     {
         saveWatches_.erase(found);
         saveMonitor_->hide();
@@ -352,7 +358,7 @@ void LibraryWindow::ReviewSaveMonitor()
 }
 
 SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& installation,
-                                      std::int64_t revision, const std::function<void()>& launch,
+                                      std::int64_t& revision, const std::function<void()>& launch,
                                       const Json* replacementTarget, const Json& previous)
 {
     const auto title = Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視");
@@ -564,6 +570,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
             return;
         }
         const auto& report = std::get<Json>(response);
+        revision = report.at("revision");
         const auto& files = report.at("candidates");
         matches = report.at("directories");
         const auto folders = matches.size();

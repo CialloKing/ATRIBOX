@@ -278,15 +278,59 @@ fs::path Probe(const fs::path& dir, const std::string& relative)
     }
 }
 
+struct ObservationKeys
+{
+    std::string current;
+    std::string beforeLaunch;
+
+    bool Accepts(const std::string& key) const
+    {
+        return !key.empty() && (key == current || key == beforeLaunch);
+    }
+};
+
+ObservationKeys Identify(const Scope& scope, const Targets& programs)
+{
+    auto identity = Json::array({scope.game, scope.edition, scope.installation, PathKey(scope.executable),
+                                 scope.steam, scope.revision});
+    for (const auto& target : programs)
+    {
+        identity.push_back(PathKey(FromUtf8(target.executable)));
+    }
+    const auto key = [&](std::int64_t revision, bool canStart)
+    {
+        return Digest(Json::array({identity, revision, canStart}).dump());
+    };
+    // 首次启动会将未游玩（含旧状态）改为游玩中，作品修订恰好增加一次。
+    // 只接受这个方向的变化，安装、计时程序和规则必须仍然相同。
+    ObservationKeys keys;
+    keys.current = key(scope.gameRevision, scope.gameStatus != "playing" && scope.gameStatus != "completed");
+    if (scope.gameStatus == "playing")
+    {
+        keys.beforeLaunch = key(scope.gameRevision - 1, true);
+    }
+    return keys;
+}
+
 #ifdef _WIN32
-Scope MonitorScope(Database& db, const fs::path& file, const std::string& installation, std::int64_t revision)
+struct MonitorSetup
+{
+    Scope scope;
+    Targets programs;
+    std::string key;
+};
+
+MonitorSetup MonitorScope(Database& db, const fs::path& file, const std::string& installation,
+                          std::int64_t revision, const std::string& previous = {})
 {
     auto scope = Load(db, file, installation, false);
-    if (scope.gameRevision != revision)
+    auto programs = storage::ReadPrograms(db, installation);
+    auto keys = Identify(scope, programs);
+    if (previous.empty() ? scope.gameRevision != revision : !keys.Accepts(previous))
     {
         throw Error(7, "OBSERVATION_CHANGED", "安装实例或作品已变化，请重新打开存档规则");
     }
-    return scope;
+    return {std::move(scope), std::move(programs), std::move(keys.current)};
 }
 
 bool PossibleSave(const fs::path& relative)
@@ -476,10 +520,10 @@ Json Observe(Database& db, const Scope& scope, const Json& before)
     }
     const auto programKey = PathKey(scope.executable);
     const auto profileKey = PathKey(profile);
-    const auto key =
-        Digest(scope.installation + "\n" + programKey + "\n" + std::to_string(scope.gameRevision));
+    const auto programs = storage::ReadPrograms(db, scope.installation);
+    const auto keys = Identify(scope, programs);
     if (!before.is_null() &&
-        (!before.is_object() || before.value("scope", "") != key || !before.contains("files") ||
+        (!before.is_object() || !keys.Accepts(before.value("scope", "")) || !before.contains("files") ||
          !before.at("files").is_object() || before.at("files").size() > sampleLimit))
     {
         throw Error(7, "OBSERVATION_CHANGED", "安装实例、目录或作品修订不符，请重新采样");
@@ -489,7 +533,7 @@ Json Observe(Database& db, const Scope& scope, const Json& before)
     result["revision"] = scope.gameRevision;
     auto& changes = result["candidates"] = Json::array();
     auto& sample = result["observation"];
-    sample["scope"] = key;
+    sample["scope"] = keys.current;
     auto& files = sample["files"] = Json::object();
     std::size_t visited = 0;
     // 限制展开深度和数量，不跟随目录联接。基线仅参与比较，里面的字段绝不用于访问路径。
@@ -533,8 +577,7 @@ Json Observe(Database& db, const Scope& scope, const Json& before)
             }
         }
     }
-    result["directories"] =
-        RankChanges(scope, profile, changes, storage::ReadPrograms(db, scope.installation));
+    result["directories"] = RankChanges(scope, profile, changes, programs);
     return result;
 }
 } // namespace save
@@ -545,15 +588,15 @@ Result<Saves::Json> Saves::MonitorPlan(const std::string& installation, std::int
     return save::Apply(file_, Access::Read,
                        [&](Database& db)
                        {
-                           const auto scope = save::MonitorScope(db, file_, installation, revision);
+                           const auto setup = save::MonitorScope(db, file_, installation, revision);
                            Json plan;
                            auto& programs = plan["programs"] = Json::array();
-                           for (const auto& target : storage::ReadPrograms(db, installation))
+                           for (const auto& target : setup.programs)
                            {
                                programs.push_back(target.executable);
                            }
                            auto& folders = plan["folders"] = Json::array();
-                           for (const auto& folder : save::MonitorBases(scope))
+                           for (const auto& folder : save::MonitorBases(setup.scope))
                            {
                                try
                                {
@@ -580,23 +623,23 @@ namespace
 {
 Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::string& installation,
                                std::int64_t revision, const std::vector<std::filesystem::path>& folders,
-                               std::stop_token stop, const std::function<void()>& ready, HANDLE pipe)
+                               std::stop_token stop, const std::function<void()>& ready, HANDLE pipe,
+                               const std::string& previous = {})
 {
     // 不在等待游戏期间持有数据库或事务。展示结果前再次校验可见性和修订。
-    std::filesystem::path game;
-    auto programs =
+    const auto request =
         storage::Invoke(file, Access::Read,
                         [&](Database& db)
                         {
-                            game =
-                                save::MonitorScope(db, file, installation, revision).executable.parent_path();
-                            return storage::ReadPrograms(db, installation);
+                            return save::MonitorScope(db, file, installation, revision, previous);
                         });
-    if (const auto* error = std::get_if<Error>(&programs))
+    if (const auto* error = std::get_if<Error>(&request))
     {
         return *error;
     }
-    win::FileActivity activity{std::get<Targets>(programs), stop, ready};
+    const auto& setup = std::get<save::MonitorSetup>(request);
+    const auto game = setup.scope.executable.parent_path();
+    win::FileActivity activity{setup.programs, stop, ready};
     try
     {
         if (folders.empty())
@@ -636,8 +679,11 @@ Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::str
                        [&](Database& db)
                        {
                            // 旧范围也可能选错。手动监控应按本次写入重新列出候选，保存时再校验重叠。
-                           const auto scope = save::MonitorScope(db, file, installation, revision);
-                           return save::MonitorCandidates(scope, file, activity, folders);
+                           const auto current =
+                               save::MonitorScope(db, file, installation, revision, setup.key);
+                           auto report = save::MonitorCandidates(current.scope, file, activity, folders);
+                           report["revision"] = current.scope.gameRevision;
+                           return report;
                        });
 }
 } // namespace
@@ -645,18 +691,19 @@ Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::str
 Result<Saves::ProcessMonitor> Saves::RequestMonitor(const std::string& installation, std::int64_t revision,
                                                     bool automatic) const
 {
-    const auto needed = storage::Invoke(file_, Access::Read,
-                                        [&](Database& db)
-                                        {
-                                            const auto scope =
-                                                save::MonitorScope(db, file_, installation, revision);
-                                            return !automatic || !scope.revision;
-                                        });
-    if (const auto* error = std::get_if<Error>(&needed))
+    const auto request =
+        storage::Invoke(file_, Access::Read,
+                        [&](Database& db)
+                        {
+                            const auto setup = save::MonitorScope(db, file_, installation, revision);
+                            return automatic && setup.scope.revision ? std::string() : setup.key;
+                        });
+    if (const auto* error = std::get_if<Error>(&request))
     {
         return *error;
     }
-    if (!std::get<bool>(needed))
+    const auto& key = std::get<std::string>(request);
+    if (key.empty())
     {
         return ProcessMonitor();
     }
@@ -664,10 +711,10 @@ Result<Saves::ProcessMonitor> Saves::RequestMonitor(const std::string& installat
     {
         auto pipe = std::shared_ptr<void>(win::RequestTrace());
         return ProcessMonitor(
-            [file = file_, installation, revision, pipe](std::stop_token stop,
-                                                         const std::function<void()>& ready)
+            [file = file_, installation, revision, pipe, key](std::stop_token stop,
+                                                              const std::function<void()>& ready)
             {
-                return RunMonitor(file, installation, revision, {}, stop, ready, pipe.get());
+                return RunMonitor(file, installation, revision, {}, stop, ready, pipe.get(), key);
             });
     }
     catch (const Error& error)

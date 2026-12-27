@@ -334,7 +334,7 @@ void Resolve(Scope& scope, const fs::path& file)
 Scope Load(Database& db, const fs::path& file, const std::string& installation, bool required)
 {
     auto row = db.Prepare(R"sql(
-        SELECT e.game_id,e.id,i.executable,g.revision,s.app_id,r.revision,r.definition
+        SELECT e.game_id,e.id,i.executable,g.revision,s.app_id,r.revision,r.definition,g.status
           FROM local_installations i JOIN editions e ON e.id=i.edition_id JOIN accessible_games g ON g.id=e.game_id
           LEFT JOIN steam_apps s ON s.installation_id=i.id
           LEFT JOIN save_rules r ON r.installation_id=i.id
@@ -353,6 +353,7 @@ Scope Load(Database& db, const fs::path& file, const std::string& installation, 
     scope.gameRevision = row.Number(3);
     scope.steam = row.Text(4);
     scope.revision = row.Number(5);
+    scope.gameStatus = row.Text(7);
     if (scope.revision)
     {
         scope.definition = Json::parse(row.Text(6));
