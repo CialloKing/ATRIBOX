@@ -165,8 +165,8 @@ class ControlStyle final : public QProxyStyle
 const auto libraryStyle = R"qss(
     QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: @text; }
     #window, QDialog, QListWidget, QScrollArea { background: @window; border: none; }
-    #header { background: @window; border-bottom: 1px solid @border; }
-    #sidebar { background: @base; border-right: 1px solid @border; }
+    #header { background: @chrome; border-bottom: 1px solid @border; }
+    #sidebar { background: @chrome; border-right: 1px solid @border; }
     #sidebar QListWidget { background: transparent; }
     /* Qt 默认按文字区域画焦点框。整行预留边框，切换焦点时文字和行高保持不变。 */
     #sidebar QListWidget:focus, #settingsCategories:focus { outline: none; }
@@ -186,11 +186,15 @@ const auto libraryStyle = R"qss(
     #cardTools QPushButton:hover { background: @tint; border-color: @accent; }
     #cardTools #quickPlay { background: @accent; color: @onAccent; border-color: @accent; }
     #cardTools #quickPlay:hover { background: @hover; }
-    #addGame { background: @accent; color: @onAccent; border: none; border-radius: 7px;
-               padding: 0 26px 0 12px; min-height: 36px; font-weight: bold; }
-    #addGame:hover { background: @hover; }
-    #addGame:focus { outline: 2px solid @text; }
-    #addGame::menu-button { width: 23px; border-left: 1px solid @tint; }
+    #addGame, #addMenu { background: @accent; color: @onAccent; border: none;
+        min-height: 36px; font-weight: bold; }
+    #addGame { padding: 0 12px; border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+    #addMenu { border-left: 1px solid @divider; border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+    #addGame:hover, #addMenu:hover, #addMenu:pressed { background: @hover; }
+    #addGame:focus, #addMenu:focus { outline: 2px solid @text; outline-offset: -2px; }
+    #addMenu::menu-indicator, #headerMore::menu-indicator { image: none; width: 0; height: 0; }
+    #headerMore, #navigateBack { padding: 0; background: transparent; border-color: transparent; }
+    #headerMore:hover, #navigateBack:hover { background: @tint; }
     QSplitter::handle { background: @border; }
     QSplitter::handle:hover { background: @accent; }
     #panel { background: @base; border-left: 1px solid @border; }
@@ -211,7 +215,7 @@ const auto libraryStyle = R"qss(
     QLabel#accountTitle { font-size: 17px; font-weight: bold; }
     #settingsTabs QPushButton:disabled, #useMetadataCover:disabled { color: @muted; background: @window; }
     #notification { background: @accent; color: @onAccent; padding: 10px 20px; border-radius: 8px; }
-    #brand { font: bold 23px "Segoe UI"; color: @text; }
+    #brand { font: bold 17px "Segoe UI"; color: @text; }
     #metric { background: @base; border-radius: 10px; border: 1px solid @border; }
     #metricValue { color: @accent; font-size: 18px; font-weight: bold; }
     #statHeading { font-size: 16px; font-weight: bold; }
@@ -434,6 +438,8 @@ void ApplyTheme(const QSettings& settings)
     const auto danger = ReadableColor(QColor(theme.dark ? "#ff9197" : "#bd3040"), palette.window().color());
     QString style = libraryStyle;
     style.replace("@window", palette.window().color().name())
+        .replace("@chrome", Mix(palette.window().color(), palette.base().color(), 50).name())
+        .replace("@divider", Mix(accent, palette.highlightedText().color(), 23).name())
         .replace("@danger", danger.name())
         .replace("@warning", Mix(palette.base().color(), danger, 9).name())
         .replace("@base", palette.base().color().name())

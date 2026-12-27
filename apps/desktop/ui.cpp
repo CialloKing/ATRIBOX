@@ -321,6 +321,13 @@ class SymbolEngine final : public QIconEngine
         painter.setPen(QPen(color, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         switch (glyph)
         {
+        case Glyph::Chevron:
+            painter.drawPolyline(QPolygon() << QPoint(5, 8) << QPoint(10, 13) << QPoint(15, 8));
+            break;
+        case Glyph::Search:
+            painter.drawEllipse(QPointF(8, 8), 6, 6);
+            painter.drawLine(13, 13, 18, 18);
+            break;
         case Glyph::More:
             painter.setBrush(color);
             for (int x : {4, 10, 16})

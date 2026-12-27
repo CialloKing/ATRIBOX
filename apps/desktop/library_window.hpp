@@ -80,7 +80,7 @@ class LibraryWindow : public QWidget
     void OpenSync(bool selected = false);
     QScrollArea* extra_;
     QWidget* extraPanel_;
-    QWidget* header_;
+    QWidget* header_ = nullptr;
     QPushButton* back_;
     QPushButton* syncButton_;
     std::map<Page, QPushButton*> buttons_;

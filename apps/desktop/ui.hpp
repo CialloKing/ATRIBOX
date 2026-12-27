@@ -37,6 +37,8 @@ enum class Glyph
     Back,
     Up,
     Down,
+    Chevron,
+    Search,
     More,
     Plus,
     Play,

@@ -140,18 +140,6 @@ void LibraryWindow::RegisterCapture()
     }
 }
 
-bool LibraryWindow::nativeEvent(const QByteArray& type, void* message, qintptr* result)
-{
-    const auto* event = static_cast<MSG*>(message);
-    if (hotkey_ && event->message == WM_HOTKEY && event->wParam == 9)
-    {
-        CaptureWindow();
-        *result = 0;
-        return true;
-    }
-    return QWidget::nativeEvent(type, message, result);
-}
-
 void LibraryWindow::CaptureWindow()
 {
     if (capturing_)

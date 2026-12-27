@@ -35,6 +35,7 @@
 #include <QSplitter>
 #include <QTextDocument>
 #include <QVBoxLayout>
+#include <QWindow>
 
 namespace
 {
@@ -85,6 +86,15 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
 {
     setWindowTitle(brandName);
     setObjectName("window");
+#ifdef Q_OS_WIN
+    // 保留系统窗口样式和标题文本，任务栏、Alt+Tab 和窗口菜单仍可识别主窗口。
+    setWindowFlags(windowFlags() | Qt::CustomizeWindowHint | Qt::ExpandedClientAreaHint |
+                   Qt::NoTitleBarBackgroundHint);
+    setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+    create();
+    // QWidget 会为系统按钮补上标题标志，单独关闭平台窗口绘制的图标和标题。
+    windowHandle()->setFlag(Qt::WindowTitleHint, false);
+#endif
     // 添加作品等对话框在运行时创建，和主窗口共用同一套焦点提示。
     qApp->installEventFilter(this);
     setAcceptDrops(true);

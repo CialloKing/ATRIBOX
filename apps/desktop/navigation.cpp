@@ -28,9 +28,17 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <windowsx.h>
+#endif
+
 namespace
 {
 using namespace atri;
+
+// 右侧为平台的最小化、最大化、关闭按钮留出空间。
+constexpr int captionWidth = 150;
 
 enum class Icon
 {
@@ -137,13 +145,52 @@ class NavigationButton final : public QPushButton
 };
 } // namespace
 
+#ifdef Q_OS_WIN
+bool LibraryWindow::nativeEvent(const QByteArray& type, void* message, qintptr* result)
+{
+    const auto* event = static_cast<MSG*>(message);
+    if (hotkey_ && event->message == WM_HOTKEY && event->wParam == 9)
+    {
+        CaptureWindow();
+        *result = 0;
+        return true;
+    }
+    if (event->message == WM_NCHITTEST && header_ && windowFlags().testFlag(Qt::ExpandedClientAreaHint))
+    {
+        POINT point{GET_X_LPARAM(event->lParam), GET_Y_LPARAM(event->lParam)};
+        ScreenToClient(event->hwnd, &point);
+        const auto pos = header_->mapFrom(this, (QPointF(point.x, point.y) / devicePixelRatioF()).toPoint());
+        const int border = isMaximized() ? 0 : 8;
+        // 边缘缩放和系统按钮由平台处理，只有标题栏空白区与标识可以拖动、双击。
+        if (header_->rect().adjusted(border, border, -captionWidth, 0).contains(pos))
+        {
+            const auto* child = header_->childAt(pos);
+            *result = !child || qobject_cast<const QLabel*>(child) ? HTCAPTION : HTCLIENT;
+            return true;
+        }
+    }
+    return QWidget::nativeEvent(type, message, result);
+}
+#endif
+
 QWidget* LibraryWindow::Header()
 {
     auto* header = new QWidget;
     header->setObjectName("header");
     auto* row = new QHBoxLayout(header);
-    row->setContentsMargins(16, 10, 16, 10);
+    const bool integrated = windowFlags().testFlag(Qt::ExpandedClientAreaHint);
+    row->setContentsMargins(16, 10, integrated ? captionWidth : 16, 10);
     row->setSpacing(8);
+    if (integrated)
+    {
+        auto* icon = new QLabel;
+        icon->setPixmap(BrandIcon().pixmap(QSize(30, 30), devicePixelRatioF()));
+        row->addWidget(icon);
+        auto* brand = new QLabel(brandName);
+        brand->setObjectName("brand");
+        brand->setMinimumWidth(122);
+        row->addWidget(brand);
+    }
     back_ = new QPushButton(Symbol(Glyph::Back), QString());
     back_->setObjectName("navigateBack");
     back_->setAccessibleName(Ui("返回", "Back", "戻る"));
@@ -152,19 +199,14 @@ QWidget* LibraryWindow::Header()
     back_->hide();
     row->addWidget(back_);
     connect(back_, &QPushButton::clicked, this, &LibraryWindow::Back);
-    auto* icon = new QLabel;
-    icon->setPixmap(BrandIcon().pixmap(QSize(36, 36), devicePixelRatioF()));
-    row->addWidget(icon);
-    auto* brand = new QLabel(brandName);
-    brand->setObjectName("brand");
-    row->addWidget(brand);
     search_ = new QLineEdit;
+    search_->addAction(Symbol(Glyph::Search), QLineEdit::LeadingPosition);
     search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",
                                    "Titles, pinyin, aliases or tags    Ctrl+F",
                                    "タイトル・ピンイン・別名・タグ    Ctrl+F"));
     search_->setAcceptDrops(false);
     search_->setClearButtonEnabled(true);
-    search_->setMaximumWidth(400);
+    search_->setMaximumWidth(360);
     search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
     search_->setToolTip(search_->placeholderText());
     row->addWidget(search_, 2);
@@ -174,11 +216,24 @@ QWidget* LibraryWindow::Header()
     metadataProgress_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     metadataProgress_->hide();
     row->addWidget(metadataProgress_, 1);
+    auto* actions = new QWidget;
+    actions->setObjectName("addActions");
+    auto* split = new QHBoxLayout(actions);
+    split->setContentsMargins(0, 0, 0, 0);
+    split->setSpacing(0);
     auto* add = new QToolButton;
     add->setObjectName("addGame");
-    add->setPopupMode(QToolButton::MenuButtonPopup);
-    auto* create = new QMenu(add);
-    add->setMenu(create);
+    split->addWidget(add);
+    auto* menu = new QToolButton;
+    menu->setObjectName("addMenu");
+    menu->setFixedWidth(32);
+    menu->setIcon(Symbol(Glyph::Chevron, true));
+    menu->setAccessibleName(Ui("更多添加方式", "More ways to add", "その他の追加方法"));
+    menu->setToolTip(menu->accessibleName());
+    menu->setPopupMode(QToolButton::InstantPopup);
+    auto* create = new QMenu(menu);
+    menu->setMenu(create);
+    split->addWidget(menu);
     auto* game = create->addAction(Ui("添加作品", "Add game", "作品追加"), this,
                                    [this]
                                    {
@@ -227,8 +282,12 @@ QWidget* LibraryWindow::Header()
                       {
                           AddGame({}, true);
                       });
-    row->addWidget(add);
-    auto* more = new QPushButton(Ui("更多", "More", "その他"));
+    row->addWidget(actions);
+    auto* more = new QPushButton(Symbol(Glyph::More), QString());
+    more->setObjectName("headerMore");
+    more->setAccessibleName(Ui("更多", "More", "その他"));
+    more->setToolTip(more->accessibleName());
+    more->setFixedWidth(36);
     auto* options = new QMenu(more);
     more->setProperty("role", "tertiary");
     more->setMenu(options);
@@ -615,7 +674,7 @@ void LibraryWindow::UpdateHeader()
     const bool browse = page_ == Page::Home || (page_ == Page::Library && !detail);
     back_->setVisible(!detail && (!history_.empty() || page_ != Page::Library));
     search_->setVisible(browse);
-    header_->findChild<QToolButton*>("addGame")->setVisible(browse);
+    header_->findChild<QWidget*>("addActions")->setVisible(browse);
 }
 
 void LibraryWindow::OpenSync(bool selected)
