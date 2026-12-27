@@ -26,10 +26,10 @@ $plan = (& $cli --data-dir $demo game launch --id $game.id --dry-run --json | Co
 $plan
 ```
 
-核对 `executable` 与 `working_directory` 后，明确要启动时再执行下面的命令。返回 PID 表示系统已创建进程。启动不会修改游玩状态。
+核对 `executable` 与 `working_directory` 后，明确要启动时再执行下面的命令。返回 PID 表示系统已创建进程。作品自动转为“游玩中”，已通关的作品保留原状态。后续修改使用启动结果中的 `revision`。
 
 ```powershell
-& $cli --data-dir $demo game launch --id $game.id --installation $plan.installation_id --if-revision $plan.revision --yes
+& $cli --data-dir $demo game launch --id $game.id --installation $plan.installation_id --if-revision $plan.revision --preset $plan.preset_id --preset-review $plan.preset_review --yes --json
 ```
 
 ## 自动化与 MCP

@@ -151,6 +151,8 @@ void Checkpoint(Database& db, ProcessGroups pending, const Observation& sample, 
         insert.Bind(4, Identities(processes));
         insert.Bind(5, sample.utc);
         insert.Step();
+        // 从 Steam 或资源管理器进入的作品也在首次观察到实际进程时更新。
+        MarkPlaying(db, edition);
     }
 }
 } // namespace

@@ -2,6 +2,7 @@
 #include "application/presets.hpp"
 #include "application/save_internal.hpp"
 #include "application/steam_manifest.hpp"
+#include "application/store.hpp"
 #include "application/worker.hpp"
 
 #include "core/path.hpp"
@@ -370,6 +371,9 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
             return *error;
         }
         plan.pid = std::get<ProcessResult>(started).process.pid;
+        storage::MarkPlaying(db, edition->id);
+        // 后台可能抢先观察到进程并更新作品，返回实际修订，供下一次操作使用。
+        plan.revision = storage::Find(db, plan.game_id).revision;
         if (plan.monitoring)
         {
             const auto sampled = ControlWorker(library.File(), WorkerAction::Checkpoint);

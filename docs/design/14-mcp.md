@@ -62,6 +62,8 @@ P8 新增的 route_list、screenshot_list 和 stats_year 需要宿主显式授�
 
 `game_update` 需要对应作品的写入权限和 if_revision。传 `dry_run=true` 可核对 changes 中标题、游玩状态的 before 和 after，提交时沿用该修订并去掉 dry_run。响应的 object_id 和 retryable 可用于逐项核对。
 
+`game_launch` 创建本机进程后会将作品标为 `playing`，保留 `completed`。启动后如需编辑，使用返回的 `revision`。Steam 请求由后台在发现实际进程时更新状态，编辑前重新读取作品。
+
 设备创建、改名和切换仅限所有者，MCP 不提供设备管理。设备切换会撤销原有授权，需重新获取授权后读取当前安装实例。
 
 外部账号登录和令牌管理、Bangumi 账号与收藏操作仅限本机所有者，不注册为 MCP 工具。Bangumi 和 VNDB 的公开查询不携带个人令牌。Windows 宿主已登录时，`nextmoe`、`erogamescape` 和 `hikarinagi` 的资料查询沿用对应的本机授权。TouchGal 检索使用宿主配置的凭据，不接受工具参数传入令牌。

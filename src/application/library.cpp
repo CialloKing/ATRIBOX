@@ -551,6 +551,20 @@ Result<Game> Library::Show(const std::string& id, std::optional<std::int64_t> ex
                   });
 }
 
+void storage::MarkPlaying(Database& db, const std::string& edition)
+{
+    // 桌面启动与后台发现进程可能先后到达。只更新一次，重玩时保留玩家确认的通关记录。
+    auto update = db.Prepare(R"sql(
+        UPDATE games SET status='playing', revision=revision+1,
+               updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE id=(SELECT g.id FROM editions e JOIN accessible_games g ON g.id=e.game_id
+                    WHERE e.id=? AND g.deleted_at IS NULL)
+           AND status NOT IN ('playing','completed')
+    )sql");
+    update.Bind(1, edition);
+    update.Step();
+}
+
 void storage::WriteGame(Database& db, const std::string& id, const std::string& title,
                         const std::string& status)
 {

@@ -181,6 +181,8 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
             return *error;
         }
         plan.pid = std::get<ProcessResult>(started).process.pid;
+        storage::MarkPlaying(db, edition->id);
+        plan.revision = storage::Find(db, plan.game_id).revision;
         plan.monitoring = false;
         plan.state = RunState::Starting;
         auto remember = db.Prepare("UPDATE installations SET last_preset=? WHERE id=?");

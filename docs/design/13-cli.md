@@ -165,6 +165,8 @@ Windows 上的资料请求与 HTTPS 同步共用[系统代理](#系统代理)。
 
 核对标题、版本和可选的 `steam_app_id` 后，用 `game add` 新建或 `game install` 关联，将选中的路径传给 `--executable`。扫描本身不写库、不联网。档案所有者可单独指定程序或快捷方式提取建议标题，Windows 会参考程序版本资源。受限助手只能扫描授权范围内的目录。桌面添加时的自动检索不改变 CLI 的必填参数。
 
+`game add` 默认创建 `unplayed` 作品。确认启动并创建本机进程后，作品自动转为 `playing`，已标记为 `completed` 的作品保持原状。状态变化会递增作品修订，`game launch` 返回更新后的 `revision`。Windows 通过 Steam 启动时，由后台在观察到实际进程后更新状态。
+
 game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 VNDB 发行版或 Steam 商店资料不会改变启动方式。
 
 对于 `steamapps/common` 下的 Steam 安装，登记、重新定位和 Windows 启动均检查清单。`STEAM_APP_UNAVAILABLE` 表示程序或清单缺失、无效或未安装，请在 Steam 客户端安装或验证游戏。`STEAM_APP_MISMATCH` 表示清单指向其他目录，请核对后重新定位。系统无法移交请求时返回 `STEAM_LAUNCH_FAILED`，修复客户端后可重试。

@@ -174,13 +174,16 @@ void CheckPresets(const fs::path& root)
     request.expected_revision = Revision(library, game.id);
     request.preview = true;
     const auto preview = Value(Launch(library, game.id, request));
-    Require(preview.preset_id == id, "preview did not resolve the default preset");
+    Require(preview.preset_id == id && Value(library.Show(game.id, preview.revision)).status == "unplayed",
+            "preview must resolve the default preset without starting play");
     request.preview = false;
     request.confirmed = true;
     request.preset_id = preview.preset_id;
     request.preset_review = preview.preset_review;
     const auto launched = Value(Launch(library, game.id, request));
-    Require(launched.pid.has_value(), "confirmed preset did not launch");
+    Require(launched.pid && launched.revision == preview.revision + 1 &&
+                Value(library.Show(game.id, launched.revision)).status == "playing",
+            "confirmed launch must mark the game playing exactly once");
 
     const auto gameResult = WaitDocument(gameLog);
     const auto expectedArgs =
@@ -1408,12 +1411,18 @@ void CheckSleep(const fs::path& root)
     using namespace std::chrono;
     Library library(root / "sleep.db");
     const auto game = Value(library.Add("跨年"));
+    GameChanges completed;
+    completed.status = "completed";
+    completed.expected_revision = game.revision;
+    const auto finished = Value(library.Update(game.id, completed));
     Playtime clock(library.File());
     ProcessGroups active;
     active[game.editions.front().id].insert("1:12");
     const auto midnight = sys_days(year(2026) / January / 1) - hours(8);
     const ActiveInstallations none;
     Value(clock.Sample(active, 1000, false, none, midnight - seconds(10)));
+    Require(Value(library.Show(game.id, finished.revision)).status == "completed",
+            "replay should preserve completion");
     Value(clock.Sample(active, 9000, false, none, midnight - seconds(2)));
     // 清醒时钟在整个元旦停走。恢复时还未到常规的 30 秒写入点。
     Value(clock.Sample(active, 9000, false, none, midnight + days(1) + seconds(18)));
@@ -1461,7 +1470,12 @@ void CheckSessions(const fs::path& root)
     processes.insert("27:100");
     ActiveInstallations current;
     current[version.id] = version.installations.front().id;
+    const auto before = Value(Library(file).Show(game.id));
     Value(monitor.Sample(active, 1000, false, current));
+    const auto started = Value(Library(file).Show(game.id));
+    Require(before.status == "unplayed" && started.status == "playing" &&
+                started.revision == before.revision + 1,
+            "start should mark game playing");
     Require(!Value(monitor.Sample(active, 30999)) && Value(monitor.Sample(active, 31000)), "checkpoint");
     auto session = Value(monitor.List(game.id)).front();
     Require(session.installation_id == current.at(version.id) && session.seconds == 30 &&
@@ -1478,6 +1492,8 @@ void CheckSessions(const fs::path& root)
     Playtime restarted(file);
     Value(restarted.Sample(active, 65000));
     Value(restarted.Sample(ProcessGroups(), 69000));
+    Require(Value(Library(file).Show(game.id)).revision == started.revision,
+            "repeated sessions should not keep changing the game revision");
     const auto history = Value(restarted.List(game.id));
     Require(history.size() == 2 && history[0].seconds + history[1].seconds == 44, "overlap or reused PID");
     const auto edited = Value(restarted.Edit(session.id, 1, 60));
@@ -1533,7 +1549,7 @@ void CheckSessions(const fs::path& root)
     criteria.site.tags.emplace_back("来源标签");
     const auto matches = [&]
     {
-        return Value(library.List(game.title, "unplayed", "", "", combined));
+        return Value(library.List(game.title, "", "", "", combined));
     };
     Require(matches().at(0).id == game.id, "combined filters");
     criteria.site.mode = "exclude";

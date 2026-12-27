@@ -98,8 +98,8 @@ void CheckLaunch(const fs::path& fixture)
     LaunchRequest request;
     request.preview = true;
     const auto preview = Value(Launch(library, game.id, request));
-    Require(preview.preset_id == "direct" && !preview.preset_review.empty() && !preview.pid &&
-                preview.state == RunState::Idle,
+    Require(Value(library.Show(game.id)).status == "unplayed" && preview.preset_id == "direct" &&
+                !preview.preset_review.empty() && !preview.pid && preview.state == RunState::Idle,
             "launch preview did not bind the direct executable");
 
     request.preview = false;
@@ -112,6 +112,9 @@ void CheckLaunch(const fs::path& fixture)
     Require(launched.pid && launched.state == RunState::Starting && !launched.monitoring,
             "confirmed launch did not return its process");
     ChildProcess child(*launched.pid);
+    Require(Value(library.Show(game.id, launched.revision)).status == "playing",
+            "launch should update the game status and revision");
+    request.expected_revision = launched.revision;
     Require(std::get<RunState>(GameState(library, preview.installation.id)) == RunState::Running,
             "running process was not matched to its installation");
     const auto duplicate = Launch(library, game.id, request);
