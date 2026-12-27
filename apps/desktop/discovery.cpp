@@ -295,16 +295,13 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     feedback->addWidget(&scanning);
     feedback->addWidget(&status, 1);
     QCheckBox exceptions(Ui("只看待处理", "Needs review", "要確認のみ"));
-    QPushButton confirmed(Ui("导入已核对项", "Import reviewed", "確認済みを追加"));
-    confirmed.setObjectName("importConfirmed");
-    confirmed.setEnabled(false);
     feedback->addWidget(&exceptions);
-    feedback->addWidget(&confirmed);
     layout->addLayout(feedback);
     auto* actions = new QHBoxLayout;
     QPushButton change(Ui("更换程序…", "Change program…", "プログラム変更…")), match,
         local(Ui("仅本地添加", "Local only", "ローカルのみ"));
     match.setObjectName("matchSelection");
+    local.setObjectName("scanLocal");
     actions->addWidget(&change);
     actions->addWidget(&match);
     actions->addWidget(&local);
@@ -317,8 +314,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         target.addItem(TargetLabel(game), QString::fromStdString(game.id));
         target.setItemData(target.count() - 1, static_cast<qlonglong>(game.revision), Qt::UserRole + 1);
     }
-    QPushButton apply(Ui("确认导入所选", "Import selection", "選択項目を登録")),
-        done(Ui("关闭", "Close", "閉じる"));
+    QPushButton apply, done(Ui("关闭", "Close", "閉じる"));
     apply.setObjectName("primary");
     actions->addWidget(&apply);
     actions->addWidget(&done);
@@ -370,6 +366,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         return rows;
     };
     bool hasPending = false;
+    QModelIndexList reviewedRows;
     const auto updateAction = [&]
     {
         const auto rows = visibleRows();
@@ -379,7 +376,12 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                                                {
                                                    return !candidates.at(index.row()).executable.empty();
                                                });
-        apply.setEnabled(ready);
+        apply.setText(rows.empty()
+                          ? QString(Ui("导入已核对项 (%1)", "Import reviewed (%1)", "確認済みを追加 (%1)"))
+                                .arg(reviewedRows.size())
+                          : QString(Ui("导入所选 (%1)", "Import selected (%1)", "選択項目を登録 (%1)"))
+                                .arg(rows.size()));
+        apply.setEnabled(rows.empty() ? table.isEnabled() && !reviewedRows.empty() : ready);
         change.setEnabled(table.isEnabled() && rows.size() == 1);
         match.setText(rows.empty() ? Ui("联网匹配全部待处理项…", "Match pending…", "未照合分を検索…")
                                    : Ui("联网匹配所选…", "Match selected…", "選択分を照合…"));
@@ -388,45 +390,26 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     };
     const auto filterRows = [&]
     {
-        int count = 0;
+        reviewedRows.clear();
         hasPending = false;
         for (int row = 0; row < table.rowCount(); ++row)
         {
             const bool ready = readyRow(row);
-            count += ready;
+            if (ready)
+            {
+                reviewedRows.append(table.model()->index(row, 0));
+            }
             const bool used = !table.item(row, 0)->flags().testFlag(Qt::ItemIsEnabled);
             table.setRowHidden(row, exceptions.isChecked() && (ready || used));
             hasPending |= matchable(row);
         }
         updateAction();
-        confirmed.setEnabled(count > 0);
-        confirmed.setText(
-            QString(Ui("导入已核对项 (%1)", "Import reviewed (%1)", "確認済みを追加 (%1)")).arg(count));
     };
     connect(&exceptions, &QCheckBox::toggled, &dialog,
             [&]
             {
                 table.clearSelection();
                 filterRows();
-            });
-    connect(&confirmed, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                exceptions.setChecked(false);
-                QItemSelection selection;
-                for (int row = 0; row < table.rowCount(); ++row)
-                {
-                    if (readyRow(row))
-                    {
-                        selection.select(table.model()->index(row, 0),
-                                         table.model()->index(row, table.columnCount() - 1));
-                    }
-                }
-                table.selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
-                if (!selection.empty())
-                {
-                    apply.click();
-                }
             });
     const auto browse = [&](const QString& value)
     {
@@ -485,7 +468,10 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                     localOnly(index.row());
                     offline.insert(index.row());
                 }
-                table.clearSelection();
+                if (exceptions.isChecked())
+                {
+                    table.clearSelection();
+                }
                 filterRows();
             });
     const auto matchRows = [&](const QModelIndexList& rows)
@@ -547,10 +533,11 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         }
         filterRows();
         status.setText(
-            confirmed.isEnabled()
-                ? QString(Ui("本次已核对 %1 项。点击“导入已核对项”即可添加，其余作品可分别处理。",
-                             "Reviewed %1. Choose Import reviewed to add them. Other games can wait.",
-                             "%1 件を確認しました。「確認済みを追加」で登録できます。"))
+            matched > 0
+                ? QString(Ui("本次已核对 %1 项。选中行可单独导入，清空选择可导入全部已核对项。",
+                             "Reviewed %1. Select rows to import them, or clear the selection to import all "
+                             "reviewed games.",
+                             "%1 件を確認しました。選択を解除すると確認済みの全件を登録できます。"))
                       .arg(matched)
                 : Ui("请核对登记目标。未匹配的作品可以修改标题重试，或选择“仅本地添加”。",
                      "Check the destination. For unmatched games, edit the title and retry or choose Local "
@@ -695,9 +682,9 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     const auto invalidate = [&]
     {
         hasPending = false;
+        reviewedRows.clear();
         table.setRowCount(0);
         status.setToolTip({});
-        confirmed.setEnabled(false);
         updateAction();
         status.setText(Ui("选择“扫描并匹配”联网查找资料，或“仅扫描”离线查看清单。",
                           "Scan and match searches online. Scan only keeps the list offline.",
@@ -839,6 +826,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         auto request = readOptions();
         request.include_tools = includeTools.isChecked();
         hasPending = false;
+        reviewedRows.clear();
         reviews.clear();
         offline.clear();
         elapsed.start();
@@ -859,7 +847,6 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 scanning.hide();
                 clock.stop();
                 setControls(true);
-                confirmed.setEnabled(false);
                 if (const auto* error = std::get_if<Error>(&result))
                 {
                     status.setText(ErrorText(*error));
@@ -975,7 +962,13 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     connect(&apply, &QPushButton::clicked, &dialog,
             [&]
             {
-                const auto rows = visibleRows();
+                auto rows = visibleRows();
+                if (rows.empty())
+                {
+                    // 先固定按钮显示的范围，取消筛选后再展示每行的导入结果。
+                    rows = reviewedRows;
+                    exceptions.setChecked(false);
+                }
                 int added = 0, linked = 0, failed = 0, pending = 0;
                 ImportCovers covers(library_, ImportSources(),
                                     [this]
@@ -986,13 +979,6 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 {
                     return table.item(row, 0)->flags().testFlag(Qt::ItemIsEnabled);
                 };
-                for (int i = 0; i < table.rowCount(); ++i)
-                {
-                    if (enabled(i) && !table.selectionModel()->isRowSelected(i))
-                    {
-                        setResult(i, Ui("已跳过", "Skipped", "スキップ"));
-                    }
-                }
                 for (const auto& index : rows)
                 {
                     const auto row = index.row();

@@ -1572,8 +1572,17 @@ bool CheckScan(const QString& directory)
                 }
                 choices->setCurrentIndex(choices->findText("Alternate.exe"));
                 choices->activated(choices->currentIndex());
+                dialog->findChild<QPushButton*>("scanLocal")->click();
+                const auto selected = apply->text();
+                const auto pendingResult = table->item(1, 4)->text();
+                table->selectAll();
+                const bool blocked = !apply->isEnabled();
+                table->clearSelection();
+                const bool reviewed = apply->isEnabled() && apply->text() != selected;
                 apply->click();
-                imported = !choices->isEnabled() && table->item(0, 0)->text() == "Starry Sky";
+                imported = blocked && reviewed && !choices->isEnabled() &&
+                           table->item(0, 0)->text() == "Starry Sky" &&
+                           table->item(1, 4)->text() == pendingResult;
             }
             dialog->close();
         });
