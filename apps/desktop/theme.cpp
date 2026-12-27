@@ -3,6 +3,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QJsonDocument>
@@ -15,6 +16,7 @@
 #include <QStyle>
 #include <QStyleHints>
 #include <QStyleOption>
+#include <QStyledItemDelegate>
 #include <QWidget>
 #include <algorithm>
 #include <array>
@@ -22,6 +24,50 @@
 
 namespace
 {
+// 展开列表时键盘高亮可以移动，勾选标记始终跟随已经提交的值。
+class ChoiceDelegate final : public QStyledItemDelegate
+{
+  public:
+    explicit ChoiceDelegate(QComboBox* owner) : QStyledItemDelegate(owner), owner_(owner)
+    {
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        return (QStyledItemDelegate::sizeHint(option, index) + QSize(32, 8)).expandedTo(QSize(0, 34));
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        auto item = option;
+        const bool current = index.row() == owner_->currentIndex();
+        const bool hover = item.state & (QStyle::State_Selected | QStyle::State_MouseOver);
+        const auto accent = item.palette.color(QPalette::Accent);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        if (current || hover)
+        {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(current ? item.palette.alternateBase() : item.palette.window());
+            painter->drawRoundedRect(item.rect.adjusted(0, 1, 0, -1), 6, 6);
+        }
+        if (current)
+        {
+            item.palette.setColor(QPalette::Text, accent);
+            painter->setPen(QPen(accent, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter->translate(item.rect.right() - 14, item.rect.center().y());
+            painter->drawPolyline(QPolygon() << QPoint(-4, 0) << QPoint(-1, 3) << QPoint(4, -4));
+        }
+        painter->restore();
+        item.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver | QStyle::State_HasFocus);
+        item.rect.adjust(6, 0, -24, 0);
+        QStyledItemDelegate::paint(painter, item, index);
+    }
+
+  private:
+    QComboBox* owner_;
+};
+
 // 用 Fusion 提供键盘、焦点和可访问性行为，只替换需要随主题绘制的指示器。
 class ControlStyle final : public QProxyStyle
 {
@@ -29,6 +75,76 @@ class ControlStyle final : public QProxyStyle
     ControlStyle() : QProxyStyle("Fusion")
     {
         qApp->installEventFilter(this);
+    }
+
+    void polish(QWidget* widget) override
+    {
+        QProxyStyle::polish(widget);
+        if (auto* combo = qobject_cast<QComboBox*>(widget))
+        {
+            combo->setAttribute(Qt::WA_Hover);
+            if (!qobject_cast<QStyledItemDelegate*>(combo->itemDelegate()))
+            {
+                combo->setItemDelegate(new ChoiceDelegate(combo));
+            }
+        }
+    }
+
+    QSize sizeFromContents(ContentsType type, const QStyleOption* option, const QSize& size,
+                           const QWidget* widget) const override
+    {
+        if (type == CT_ComboBox)
+        {
+            return QSize(size.width() + 48, qMax(36, size.height() + 8));
+        }
+        return QProxyStyle::sizeFromContents(type, option, size, widget);
+    }
+
+    QRect subControlRect(ComplexControl control, const QStyleOptionComplex* option, SubControl part,
+                         const QWidget* widget) const override
+    {
+        if (control == CC_ComboBox && (part == SC_ComboBoxArrow || part == SC_ComboBoxEditField))
+        {
+            const auto rect = option->rect;
+            const auto field = part == SC_ComboBoxArrow ? rect.adjusted(rect.width() - 32, 0, 0, 0)
+                                                        : rect.adjusted(12, 2, -32, -2);
+            return visualRect(option->direction, rect, field);
+        }
+        return QProxyStyle::subControlRect(control, option, part, widget);
+    }
+
+    void drawComplexControl(ComplexControl control, const QStyleOptionComplex* option, QPainter* painter,
+                            const QWidget* widget) const override
+    {
+        if (control != CC_ComboBox)
+        {
+            QProxyStyle::drawComplexControl(control, option, painter, widget);
+            return;
+        }
+        // 编辑框、文字和箭头共用一条轮廓，避免鼠标跨过子控件时局部边框变色。
+        const auto& palette = option->palette;
+        const bool enabled = option->state & State_Enabled;
+        const bool open = option->state & State_On;
+        const bool focus = enabled && (open || option->state & State_HasFocus);
+        const bool hover = enabled && (option->state & State_MouseOver);
+        const auto accent = palette.color(QPalette::Accent);
+        const auto muted = palette.placeholderText().color();
+        const auto edge = focus ? accent : hover ? muted : palette.mid().color();
+        const qreal width = focus ? 2 : 1;
+        const auto rect = QRectF(option->rect).adjusted(width / 2, width / 2, -width / 2, -width / 2);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(edge, width));
+        painter->setBrush(enabled ? palette.base() : palette.window());
+        painter->drawRoundedRect(rect, 8, 8);
+        painter->translate(QRectF(subControlRect(control, option, SC_ComboBoxArrow, widget)).center());
+        if (open)
+        {
+            painter->rotate(180);
+        }
+        painter->setPen(QPen(focus ? accent : muted, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter->drawPolyline(QPolygon() << QPoint(-4, -2) << QPoint(0, 2) << QPoint(4, -2));
+        painter->restore();
     }
 
     bool eventFilter(QObject* object, QEvent* event) override
@@ -247,30 +363,28 @@ const auto libraryStyle = R"qss(
     QMenu::separator { height: 1px; background: @border; margin: 4px 6px; }
     QMenu::item { padding: 7px 22px; border-radius: 5px; }
     QMenu::item:selected { background: @tint; }
-    QLineEdit, QPushButton, QComboBox, QAbstractSpinBox {
+    QLineEdit, QPushButton, QAbstractSpinBox {
         border: 1px solid @border; background: @base; border-radius: 7px;
         padding: 0 12px; min-height: 34px;
     }
     QLineEdit { placeholder-text-color: @muted; selection-background-color: @accent; selection-color: @onAccent; }
-    /* 箭头区和右内边距合计保持 28px，外框只由下拉框绘制。 */
-    QComboBox { padding-right: 4px; }
     QAbstractSpinBox { padding-right: 20px; }
-    QComboBox QLineEdit, QAbstractSpinBox QLineEdit { padding: 0; min-height: 0; border: none; }
+    QComboBox QLineEdit, QComboBox QLineEdit:focus, QAbstractSpinBox QLineEdit {
+        padding: 0; min-height: 0; border: none; background: transparent; outline: none;
+    }
     QAbstractSpinBox:focus { border-color: @accent; }
-    QComboBox::drop-down { border: none; width: 24px; }
     QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 24px; border: none; margin-right: 2px; }
     QAbstractSpinBox::up-arrow {
         width: 8px; height: 4px;
         background: qconicalgradient(cx: 0.5, cy: 0, angle: 180,
             stop: 0.16 transparent, stop: 0.19 @muted, stop: 0.31 @muted, stop: 0.34 transparent);
     }
-    QAbstractSpinBox::down-arrow, QComboBox::down-arrow {
+    QAbstractSpinBox::down-arrow {
         width: 8px; height: 4px;
         background: qconicalgradient(cx: 0.5, cy: 1, angle: 0,
             stop: 0.16 transparent, stop: 0.19 @muted, stop: 0.31 @muted, stop: 0.34 transparent);
     }
-    QPushButton:hover, QComboBox:hover, QLineEdit:focus { border-color: @accent; }
-    QComboBox:focus { border-color: @accent; }
+    QPushButton:hover, QLineEdit:focus { border-color: @accent; }
     QPushButton { outline: none; }
     QPushButton:checked, QPushButton:pressed { background: @tint; color: @accent; border-color: @accent; }
     QPushButton[playStatus="true"] { padding: 0 7px; min-width: 50px; min-height: 30px; }
@@ -282,7 +396,7 @@ const auto libraryStyle = R"qss(
     QPushButton[role="destructive"]:hover, QPushButton[role="destructive"]:pressed { background: @warning; }
     QPushButton[role="primary"], QPushButton#primary { background: @accent; border-color: @accent; color: @onAccent; font-weight: bold; }
     QPushButton[role="primary"]:hover, QPushButton#primary:hover { background: @hover; border-color: @hover; }
-    QPushButton:disabled, QPushButton[role]:disabled, QPushButton#primary:disabled, QComboBox:disabled,
+    QPushButton:disabled, QPushButton[role]:disabled, QPushButton#primary:disabled,
     QLineEdit:disabled, QAbstractSpinBox:disabled { background: @window; border-color: @border; color: @muted; }
     QCheckBox:disabled, QRadioButton:disabled, QMenu::item:disabled { color: @muted; }
     QPushButton[keyboardFocus="true"]:focus {
@@ -292,10 +406,10 @@ const auto libraryStyle = R"qss(
     QPushButton#link[keyboardFocus="true"]:focus, QPushButton#gamePage[keyboardFocus="true"]:focus, QPushButton#editCover[keyboardFocus="true"]:focus {
         border: 2px solid @accent; padding: 0 2px; min-height: 22px;
     }
-    QComboBox:focus, QLineEdit:focus, QListWidget:focus { outline: 2px solid @accent; outline-offset: -2px; }
+    QLineEdit:focus, QListWidget:focus { outline: 2px solid @accent; outline-offset: -2px; }
+    QComboBox:disabled { color: @muted; }
     QComboBox QAbstractItemView { background: @base; border: 1px solid @border;
-        selection-background-color: @tint; selection-color: @accent; outline: none; }
-    QComboBox QAbstractItemView::item { padding: 5px 8px; }
+        padding: 4px; border-radius: 8px; outline: none; }
     QTableView, QTreeView, QPlainTextEdit, QTextEdit { background: @base; border: 1px solid @border;
         border-radius: 6px; padding: 4px; gridline-color: @border; }
     QTableView::item:selected, QTreeView::item:selected, QListWidget::item:selected { background: @tint; color: @accent; }
@@ -402,6 +516,7 @@ QPalette CustomTheme::Palette() const
     palette.setColor(QPalette::Base, base);
     palette.setColor(QPalette::AlternateBase, tint);
     palette.setColor(QPalette::Button, base);
+    palette.setColor(QPalette::Mid, QColor(dark ? "#394a63" : "#dce5f0"));
     palette.setColor(QPalette::Text, text);
     palette.setColor(QPalette::WindowText, text);
     palette.setColor(QPalette::ButtonText, text);
@@ -459,7 +574,7 @@ void ApplyTheme(const QSettings& settings)
         .replace("@onAccent", palette.highlightedText().color().name())
         .replace("@hover", Mix(accent, theme.dark ? Qt::white : Qt::black, 15).name())
         .replace("@tint", palette.alternateBase().color().name())
-        .replace("@border", theme.dark ? "#394a63" : "#dce5f0")
+        .replace("@border", palette.mid().color().name())
         .replace("@handle", theme.dark ? "#415575" : "#cdd9e8");
     // 菜单和提示框有独立顶层窗口，统一从应用继承主题。
     if (qApp->styleSheet() != style)
