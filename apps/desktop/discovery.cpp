@@ -2,6 +2,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "batch_metadata.hpp"
+#include "history.hpp"
 #include "library_window.hpp"
 #include "path_dialog.hpp"
 #include "program.hpp"
@@ -1074,8 +1075,14 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                     }
                     target.setItemData(create ? target.count() - 1 : destination->currentIndex(),
                                        static_cast<qlonglong>(game.revision), Qt::UserRole + 1);
-                    setResult(row, create ? Ui("已新建", "Added", "追加済み")
-                                          : Ui("已关联", "Linked", "登録済み"));
+                    QString resultText =
+                        create ? Ui("已新建", "Added", "追加済み") : Ui("已关联", "Linked", "登録済み");
+                    if (!c.steam_app_id.empty() && game.play_seconds)
+                    {
+                        resultText += QString(Ui(" · 累计 %1", " · Total %1", " · 累計 %1"))
+                                          .arg(history::Duration(game.play_seconds));
+                    }
+                    setResult(row, resultText);
                     if (create && review && !review->cover.isNull() &&
                         !SaveCover(directory_, QString::fromStdString(game.id), review->cover))
                     {
