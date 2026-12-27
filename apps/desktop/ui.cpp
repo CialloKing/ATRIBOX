@@ -328,6 +328,11 @@ class SymbolEngine final : public QIconEngine
             painter.drawEllipse(QPointF(8, 8), 6, 6);
             painter.drawLine(13, 13, 18, 18);
             break;
+        case Glyph::Info:
+            painter.drawEllipse(QPointF(10, 10), 8, 8);
+            painter.drawPoint(10, 6);
+            painter.drawLine(10, 10, 10, 14);
+            break;
         case Glyph::More:
             painter.setBrush(color);
             for (int x : {4, 10, 16})

@@ -8,8 +8,10 @@
 #include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
+#include <QBoxLayout>
+#include <QButtonGroup>
 #include <QDesktopServices>
-#include <QListWidget>
+#include <QMouseEvent>
 #include <QSpinBox>
 #include <QTabBar>
 #include <QUrl>
@@ -19,7 +21,7 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDialogButtonBox>
-#include <QFormLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -39,11 +41,124 @@
 
 namespace
 {
+// 标签与开关分列后仍允许点击文字，长名称可随窗口换行。
+class OptionLabel final : public QLabel
+{
+  public:
+    OptionLabel(const QString& text, QWidget* field) : QLabel(text)
+    {
+        setWordWrap(true);
+        setBuddy(field);
+    }
+
+  protected:
+    void mouseReleaseEvent(QMouseEvent* event) override
+    {
+        if (auto* check = qobject_cast<QCheckBox*>(buddy());
+            check && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
+        {
+            check->click();
+            return;
+        }
+        QLabel::mouseReleaseEvent(event);
+    }
+};
+
+class SettingsGroup final : public QWidget
+{
+  public:
+    SettingsGroup(QWidget* page, const QString& title)
+    {
+        setObjectName("settingsGroup");
+        setAccessibleName(title);
+        auto* group = new QVBoxLayout(this);
+        group->setContentsMargins(0, 0, 0, 0);
+        group->setSpacing(9);
+        auto* heading = new QLabel(title);
+        heading->setObjectName("settingsHeading");
+        group->addWidget(heading);
+        auto* card = new QFrame;
+        card->setObjectName("settingsCard");
+        rows_ = new QVBoxLayout(card);
+        rows_->setContentsMargins(18, 1, 18, 1);
+        rows_->setSpacing(0);
+        group->addWidget(card);
+        page->layout()->addWidget(this);
+    }
+
+    QLabel* Add(const QString& label, QWidget* field, const QString& description = {})
+    {
+        auto* row = Row();
+        auto* text = new QVBoxLayout;
+        text->setSpacing(4);
+        auto* title = new OptionLabel(label, field);
+        text->addWidget(title);
+        if (!description.isEmpty())
+        {
+            auto* caption = new QLabel(description);
+            caption->setObjectName("caption");
+            caption->setWordWrap(true);
+            text->addWidget(caption);
+            field->setAccessibleDescription(description);
+        }
+        row->addLayout(text, 1);
+        if (qobject_cast<QCheckBox*>(field))
+        {
+            field->setProperty("settingSwitch", true);
+            field->setAccessibleName(label);
+        }
+        else
+        {
+            field->setMinimumWidth(184);
+            field->setMaximumWidth(238);
+        }
+        row->addWidget(field);
+        return title;
+    }
+
+    void Add(QWidget* widget)
+    {
+        auto* row = Row();
+        if (auto* button = qobject_cast<QPushButton*>(widget))
+        {
+            button->setProperty("role", "tertiary");
+            row->addWidget(button, 0, Qt::AlignLeft);
+        }
+        else
+        {
+            row->addWidget(widget);
+        }
+    }
+
+  private:
+    QHBoxLayout* Row()
+    {
+        auto* row = new QFrame;
+        row->setObjectName("settingRow");
+        if (rows_->count())
+        {
+            auto* divider = new QWidget;
+            divider->setObjectName("divider");
+            divider->setFixedHeight(1);
+            rows_->addWidget(divider);
+        }
+        rows_->addWidget(row);
+        auto* layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 11, 0, 11);
+        layout->setSpacing(16);
+        row->setMinimumHeight(58);
+        return layout;
+    }
+
+    QVBoxLayout* rows_;
+};
+
 #ifdef Q_OS_WIN
 struct StartupSwitch final : QCheckBox
 {
     LoginShortcut shortcut;
     QString label;
+    QLabel* title = nullptr;
     bool initial = false;
 
     bool Changed() const
@@ -77,7 +192,9 @@ struct StartupSwitch final : QCheckBox
         default:
             break;
         }
-        setText(note.isEmpty() ? label : label + " · " + note);
+        title->setText(note.isEmpty() ? label : label + " · " + note);
+        title->setEnabled(isEnabled());
+        setAccessibleName(title->text());
         return state;
     }
 
@@ -113,6 +230,10 @@ QString OptionText(QLayoutItem* item)
     else if (auto* widget = item->widget())
     {
         words << widget->property("text").toString();
+        if (widget->layout())
+        {
+            words << OptionText(widget->layout());
+        }
     }
     return words.join(' ');
 }
@@ -130,21 +251,35 @@ bool FilterSettings(QTabWidget& tabs, const QString& term)
         {
             visible = all || page->property("keywords").toString().contains(term, Qt::CaseInsensitive);
         }
-        else if (auto* form = qobject_cast<QFormLayout*>(page->layout()))
+        else if (const auto groups =
+                     page->findChildren<QWidget*>("settingsGroup", Qt::FindDirectChildrenOnly);
+                 !groups.isEmpty())
         {
-            for (int row = 0; row < form->rowCount(); ++row)
+            for (auto* group : groups)
             {
-                QStringList words;
-                for (auto role : {QFormLayout::LabelRole, QFormLayout::FieldRole, QFormLayout::SpanningRole})
+                const bool entire = all || group->accessibleName().contains(term, Qt::CaseInsensitive);
+                bool any = false;
+                QWidget* divider = nullptr;
+                auto* rows = group->findChild<QFrame*>("settingsCard")->layout();
+                for (int row = 0; row < rows->count(); ++row)
                 {
-                    if (auto* item = form->itemAt(row, role))
+                    auto* entry = rows->itemAt(row)->widget();
+                    if (entry->objectName() == "divider")
                     {
-                        words << OptionText(item);
+                        divider = entry;
+                        continue;
                     }
+                    const bool match =
+                        entire || OptionText(entry->layout()).contains(term, Qt::CaseInsensitive);
+                    entry->setVisible(match);
+                    if (divider)
+                    {
+                        divider->setVisible(match && any);
+                    }
+                    any |= match;
                 }
-                const bool match = all || words.join(' ').contains(term, Qt::CaseInsensitive);
-                form->setRowVisible(row, match);
-                visible |= match;
+                group->setVisible(any);
+                visible |= any;
             }
         }
         else
@@ -214,11 +349,10 @@ QWidget* LibraryWindow::Preferences()
     {
         QLineEdit search;
         QLabel empty;
-        QListWidget categories;
+        QButtonGroup categories;
         QTabWidget tabs;
         QSpinBox width;
         QComboBox language, metadataLanguage, theme, primary, secondary;
-        QHBoxLayout themes;
         QPushButton customize;
         QList<QCheckBox*> preferences;
 #ifdef Q_OS_WIN
@@ -231,58 +365,92 @@ QWidget* LibraryWindow::Preferences()
     dialog.setObjectName("settingsPage");
     dialog.setWindowTitle(Ui("设置", "Settings", "設定"));
     auto& layout = *new QVBoxLayout(&dialog);
-    layout.setContentsMargins(16, 16, 16, 16);
+    layout.setContentsMargins(24, 20, 24, 16);
+    layout.setSpacing(16);
+    auto* heading = new QHBoxLayout;
+    auto* title = new QLabel(dialog.windowTitle());
+    title->setObjectName("heading");
+    heading->addWidget(title);
+    heading->addStretch();
     dialog.search.setObjectName("settingsSearch");
+    dialog.search.addAction(Symbol(Glyph::Search), QLineEdit::LeadingPosition);
+    dialog.search.setMaximumWidth(280);
     dialog.search.setClearButtonEnabled(true);
-    dialog.search.setPlaceholderText(
+    dialog.search.setPlaceholderText(Ui("搜索设置", "Search settings", "設定を検索"));
+    dialog.search.setToolTip(
         Ui("搜索设置、选项或服务名", "Search settings, options or services", "設定・項目・サービスを検索"));
-    dialog.search.setAccessibleName(dialog.search.placeholderText());
-    layout.addWidget(&dialog.search);
+    dialog.search.setAccessibleName(dialog.search.toolTip());
+    heading->addWidget(&dialog.search, 1);
+    layout.addLayout(heading);
     dialog.empty.setText(Ui("没有匹配的设置", "No matching settings", "該当する設定はありません"));
     dialog.empty.hide();
     layout.addWidget(&dialog.empty, 1, Qt::AlignCenter);
     dialog.tabs.setObjectName("settingsTabs");
     auto* body = new QHBoxLayout;
-    dialog.categories.setObjectName("settingsCategories");
-    dialog.categories.setAccessibleName(Ui("设置分类", "Categories", "設定項目"));
-    dialog.categories.setFixedWidth(166);
-    dialog.categories.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    body->addWidget(&dialog.categories);
+    body->setSpacing(24);
+    auto* navigation = new QWidget;
+    navigation->setObjectName("settingsCategories");
+    navigation->setAccessibleName(Ui("设置分类", "Categories", "設定項目"));
+    navigation->setFixedWidth(170);
+    auto* column = new QVBoxLayout(navigation);
+    column->setContentsMargins(0, 0, 12, 0);
+    auto* scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* list = new QWidget;
+    auto* categories = new QVBoxLayout(list);
+    categories->setContentsMargins(0, 0, 0, 0);
+    categories->setSpacing(2);
+    categories->setAlignment(Qt::AlignTop);
+    scroll->setWidget(list);
+    column->addWidget(scroll, 1);
+    body->addWidget(navigation);
     body->addWidget(&dialog.tabs, 1);
     layout.addLayout(body, 1);
     dialog.tabs.tabBar()->hide();
-    connect(&dialog.categories, &QListWidget::currentRowChanged, &dialog.tabs,
-            [&dialog](int index)
-            {
-                if (index >= 0 && dialog.tabs.isTabVisible(index))
-                {
-                    dialog.tabs.setCurrentIndex(index);
-                }
-            });
-    connect(&dialog.tabs, &QTabWidget::currentChanged, &dialog.categories,
-            [&dialog](int index)
-            {
-                dialog.categories.setCurrentRow(index);
-            });
-    auto addPage = [&](QWidget* content, const QString& title)
+    connect(&dialog.categories, &QButtonGroup::idClicked, &dialog.tabs, &QTabWidget::setCurrentIndex);
+    auto addPage = [&](QWidget* content, const QString& name, bool pinned = false)
     {
-        auto* scroll = new QScrollArea;
-        scroll->setWidgetResizable(true);
-        scroll->setWidget(content);
-        dialog.categories.addItem(title);
-        dialog.categories.item(dialog.categories.count() - 1)->setToolTip(title);
-        dialog.tabs.addTab(scroll, title);
+        auto* viewport = new QScrollArea;
+        viewport->setWidgetResizable(true);
+        viewport->setWidget(content);
+        const int index = dialog.tabs.addTab(viewport, name);
+        auto* category = new QPushButton(name);
+        category->setToolTip(name);
+        category->setCheckable(true);
+        category->setChecked(index == dialog.tabs.currentIndex());
+        dialog.categories.addButton(category, index);
+        // 关于不参与分类滚动，后续添加的设置仍排在它上面。
+        if (pinned)
+        {
+            category->setObjectName("settingsAbout");
+            category->setIcon(Symbol(Glyph::Info));
+            column->addWidget(category);
+        }
+        else
+        {
+            categories->addWidget(category);
+        }
     };
-    const auto options = [&](const char* title)
+    const auto page = [&](const QString& name, bool pinned = false)
     {
-        auto* page = new QWidget;
-        auto* form = new QFormLayout(page);
-        form->setContentsMargins(8, 8, 16, 12);
-        form->setSpacing(13);
-        addPage(page, title);
-        return form;
+        auto* content = new QWidget;
+        auto* sections = new QVBoxLayout(content);
+        sections->setAlignment(Qt::AlignTop);
+        sections->setContentsMargins(0, 3, 8, 8);
+        sections->setSpacing(20);
+        addPage(content, name, pinned);
+        return content;
     };
-    auto* form = options(Ui("常规", "General", "一般"));
+    const auto options = [&](const QString& name)
+    {
+        return new SettingsGroup(page(name), name);
+    };
+    auto* general = page(Ui("常规", "General", "一般"));
+    auto* interfaceGroup = new SettingsGroup(general, Ui("界面", "Interface", "インターフェース"));
+    auto* background =
+        new SettingsGroup(general, Ui("启动与后台", "Startup and background", "起動とバックグラウンド"));
+    auto* closing = new SettingsGroup(general, Ui("关闭窗口", "Closing the window", "ウィンドウを閉じる"));
     const auto openSync = [this]
     {
         OpenSync();
@@ -296,33 +464,44 @@ QWidget* LibraryWindow::Preferences()
                 openSync),
             Ui("外部账号", "External accounts", "外部アカウント"));
     auto* appearance = options(Ui("外观与标题", "Appearance", "外観とタイトル"));
-    auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プライバシー"));
+    auto* home = options(Ui("首页", "Home", "ホーム"));
     auto* library = options(Ui("游戏库", "Library", "ライブラリ"));
     auto* launch = options(Ui("游戏启动", "Launch", "ゲーム起動"));
     auto* metadata = options(Ui("作品资料", "Metadata", "作品情報"));
+    auto* profile = options(Ui("档案与隐私", "Profile and privacy", "プライバシー"));
     auto* sync = options(Ui("同步与备份", "Sync and backup", "同期とバックアップ"));
     addPage(StoragePage(library_), Ui("存储管理", "Storage", "ストレージ管理"));
     auto* advanced = options(Ui("高级", "Advanced", "詳細"));
-    auto* about = options(Ui("关于", "About", "このアプリについて"));
-    auto help = [](QFormLayout* group, const QString& text)
+    const auto aboutTitle = Ui("关于", "About", "アプリについて");
+    auto* about = new SettingsGroup(page(aboutTitle, true), aboutTitle);
+    connect(&dialog.tabs, &QTabWidget::currentChanged, &dialog.categories,
+            [&dialog](int index)
+            {
+                if (auto* button = dialog.categories.button(index))
+                {
+                    button->setChecked(true);
+                }
+            });
+    auto help = [](SettingsGroup* group, const QString& text)
     {
         auto* label = new QLabel(text);
+        label->setObjectName("caption");
         label->setWordWrap(true);
         label->setTextFormat(Qt::PlainText);
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        group->addRow(label);
+        group->Add(label);
     };
-    const auto link = [&dialog](QFormLayout* group, const char* label, auto callback)
+    const auto link = [&dialog](SettingsGroup* group, const char* label, auto callback)
     {
         auto* button = new QPushButton(label);
-        group->addRow(button);
+        group->Add(button);
         connect(button, &QPushButton::clicked, &dialog, callback);
         return button;
     };
     dialog.width.setRange(176, 256);
     dialog.width.setValue(settings_.value("navigation/width", 184).toInt());
     dialog.width.setSuffix(" px");
-    appearance->addRow(Ui("侧栏宽度", "Sidebar width", "サイドバーの幅"), &dialog.width);
+    appearance->Add(Ui("侧栏宽度", "Sidebar width", "サイドバーの幅"), &dialog.width);
     link(library, Ui("扫描与导入…", "Scan and import…", "スキャンと登録…"),
          [this]
          {
@@ -423,15 +602,19 @@ QWidget* LibraryWindow::Preferences()
     titles(dialog.secondary, "secondary");
     dialog.language.setObjectName("language");
     dialog.theme.setObjectName("theme");
-    form->addRow(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"), &dialog.language);
-    appearance->addRow(Ui("主标题", "Title", "メインタイトル"), &dialog.primary);
-    appearance->addRow(Ui("副标题", "Subtitle", "サブタイトル"), &dialog.secondary);
-    metadata->addRow(Ui("资料语言", "Metadata language", "作品情報の言語"), &dialog.metadataLanguage);
-    dialog.themes.addWidget(&dialog.theme, 1);
+    interfaceGroup->Add(Ui("界面语言 / Language", "Interface language", "表示言語 / Language"),
+                        &dialog.language);
+    appearance->Add(Ui("主标题", "Title", "メインタイトル"), &dialog.primary);
+    appearance->Add(Ui("副标题", "Subtitle", "サブタイトル"), &dialog.secondary);
+    metadata->Add(Ui("资料语言", "Metadata language", "作品情報の言語"), &dialog.metadataLanguage);
+    auto* themeOptions = new QWidget;
+    auto* themes = new QHBoxLayout(themeOptions);
+    themes->setContentsMargins(0, 0, 0, 0);
+    themes->addWidget(&dialog.theme, 1);
     dialog.customize.setText(Ui("调色…", "Colors…", "配色…"));
     dialog.customize.setObjectName("themeEditor");
-    dialog.themes.addWidget(&dialog.customize);
-    appearance->addRow(Ui("主题", "Theme", "テーマ"), &dialog.themes);
+    themes->addWidget(&dialog.customize);
+    appearance->Add(Ui("主题", "Theme", "テーマ"), themeOptions)->setBuddy(&dialog.theme);
     connect(&dialog.customize, &QPushButton::clicked, &dialog,
             [this, &dialog]
             {
@@ -449,11 +632,10 @@ QWidget* LibraryWindow::Preferences()
                     dialog.theme.setCurrentIndex(3);
                 }
             });
-    auto option = [&](QFormLayout* group, const char* key, const char* label, bool initial = false)
+    auto option = [&](SettingsGroup* group, const char* key, const char* label, bool initial = false)
     {
-        auto* check = new QCheckBox(label);
+        auto* check = new QCheckBox;
         check->setObjectName(key);
-        check->setProperty("settingSwitch", true);
         check->setChecked(settings_.value(key, initial).toBool());
         connect(check, &QCheckBox::toggled, check,
                 [check](bool checked)
@@ -466,17 +648,16 @@ QWidget* LibraryWindow::Preferences()
                                         check->update();
                                     });
                 });
-        group->addRow(check);
+        group->Add(label, check);
         dialog.preferences.append(check);
         return check;
     };
     dialog.density.addItems(
         {Ui("极简", "Minimal", "シンプル"), Ui("标准", "Standard", "標準"), Ui("详细", "Detailed", "詳細")});
     dialog.density.setCurrentIndex(qBound(0, settings_.value("cards/density", 1).toInt(), 2));
-    appearance->addRow(Ui("封面墙信息", "Card details", "表紙の情報量"), &dialog.density);
+    appearance->Add(Ui("封面墙信息", "Card details", "表紙の情報量"), &dialog.density);
     option(appearance, "cards/pin", Ui("收藏置顶", "Pin favorites first", "お気に入りを先頭に表示"));
     option(profile, "blurAll", Ui("模糊所有作品封面", "Blur all game covers", "すべての表紙をぼかす"));
-    auto* home = options(Ui("首页", "Home", "ホーム"));
     option(home, "home/stats", Ui("统计卡片", "Summary cards", "統計カード"), true);
     option(home, "home/added", Ui("最近添加", "Recently added", "最近追加"), true);
     option(home, "home/activity",
@@ -510,19 +691,18 @@ QWidget* LibraryWindow::Preferences()
               "Ctrl+Alt+F9 で手前のゲームを撮影"));
     option(profile, "spoiler",
            Ui("新截图默认标记为剧透", "Mark new screenshots as spoilers", "新しい画像をネタバレにする"));
-    const auto startup =
-        [&](StartupSwitch& item, const char* key, const char* label, const LoginShortcut& shortcut)
+    const auto startup = [&](StartupSwitch& item, const char* key, const char* label,
+                             const LoginShortcut& shortcut, const QString& description = {})
     {
         item.setObjectName(key);
-        item.setProperty("settingSwitch", true);
         item.label = label;
         item.shortcut = shortcut;
-        form->addRow(&item);
+        item.title = background->Add(label, &item, description);
         if (item.Refresh() == LoginState::Duplicate)
         {
             auto* remove = new QPushButton(
                 Ui("移除重复的个人启动项", "Remove duplicate user shortcut", "重複した個人用リンクを削除"));
-            form->addRow(remove);
+            background->Add(remove);
             connect(remove, &QPushButton::clicked, &item,
                     [this, &item, remove]
                     {
@@ -548,15 +728,16 @@ QWidget* LibraryWindow::Preferences()
             Ui("登录 Windows 时启动", "Start when I sign in to Windows", "Windows ログオン時に起動"),
             LoginShortcut::ForProfile(directory_));
 #endif
-    option(form, "startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
+    option(background, "startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
 #ifdef Q_OS_WIN
-    startup(dialog.monitor, "persistentMonitor", Ui("持续监听", "Continuous monitoring", "常時監視"),
-            LoginShortcut::ForProfile(directory_, LoginTarget::Monitor));
-    help(form,
-         Ui("开启后立即监听游戏，登录 Windows 时自动恢复。无需打开主窗口。",
-            "Start tracking games now and resume at Windows sign-in, even with the desktop app closed.",
-            "すぐにゲームの監視を開始し、Windows ログオン時に自動再開します。画面を開く必要はありません。"));
-    link(form, Ui("管理 Windows 启动应用…", "Manage Windows startup apps…", "Windows のスタートアップ設定…"),
+    startup(
+        dialog.monitor, "persistentMonitor", Ui("持续监听", "Continuous monitoring", "常時監視"),
+        LoginShortcut::ForProfile(directory_, LoginTarget::Monitor),
+        Ui("开启后立即监听游戏，登录 Windows 时自动恢复。无需打开主窗口。",
+           "Start tracking games now and resume at Windows sign-in, even with the desktop app closed.",
+           "すぐにゲームの監視を開始し、Windows ログオン時に自動再開します。画面を開く必要はありません。"));
+    link(background,
+         Ui("管理 Windows 启动应用 ↗", "Manage Windows startup apps ↗", "Windows のスタートアップ設定 ↗"),
          []
          {
              QDesktopServices::openUrl(QUrl("ms-settings:startupapps"));
@@ -567,7 +748,7 @@ QWidget* LibraryWindow::Preferences()
     dialog.closeAction.addItem(TrayLabel(), "tray");
     dialog.closeAction.addItem(QuitLabel(), "quit");
     dialog.closeAction.setCurrentIndex(qMax(0, dialog.closeAction.findData(CloseAction(settings_))));
-    form->addRow(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"),
+    closing->Add(Ui("点击关闭按钮时", "When closing the window", "ウィンドウを閉じるとき"),
                  &dialog.closeAction);
 #ifdef Q_OS_WIN
     option(launch, "hideOnLaunch",
@@ -576,10 +757,10 @@ QWidget* LibraryWindow::Preferences()
 #endif
     auto* privacy = new QPushButton(Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"));
     privacy->setObjectName("unlock");
-    profile->addRow(privacy);
+    profile->Add(privacy);
     auto* imports =
         new QPushButton(Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"));
-    sync->addRow(imports);
+    sync->Add(imports);
     connect(imports, &QPushButton::clicked, &dialog,
             [this, &dialog]
             {
@@ -588,7 +769,7 @@ QWidget* LibraryWindow::Preferences()
             });
     auto* devices = new QPushButton(Ui("便携档案与设备…", "Profile devices…", "プロファイルと端末…"));
     devices->setObjectName("manageDevices");
-    advanced->addRow(devices);
+    advanced->Add(devices);
     connect(devices, &QPushButton::clicked, &dialog,
             [this, &dialog]
             {
@@ -599,7 +780,7 @@ QWidget* LibraryWindow::Preferences()
             });
     auto* backups =
         new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
-    sync->addRow(backups);
+    sync->Add(backups);
     connect(backups, &QPushButton::clicked, &dialog,
             [this, &dialog]
             {
@@ -611,21 +792,26 @@ QWidget* LibraryWindow::Preferences()
                 Unlock();
             });
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    buttons->setObjectName("settingsFooter");
+    buttons->setLayoutDirection(Qt::RightToLeft);
     buttons->button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
     buttons->button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
     // 高缩放时只滚动选项，保留底部保存和取消按钮。
-    layout.addWidget(buttons);
+    auto* rule = new QWidget;
+    rule->setObjectName("divider");
+    rule->setFixedHeight(1);
+    layout.addWidget(rule);
+    layout.addWidget(buttons, 0, Qt::AlignRight | Qt::AlignAbsolute);
     connect(&dialog.search, &QLineEdit::textChanged, &dialog,
-            [&dialog](const QString& text)
+            [&dialog, navigation](const QString& text)
             {
                 const bool found = FilterSettings(dialog.tabs, text.trimmed());
-                const QSignalBlocker guard(dialog.categories);
                 dialog.tabs.tabBar()->hide();
                 int first = -1;
                 for (int i = 0; i < dialog.tabs.count(); ++i)
                 {
                     const bool visible = dialog.tabs.isTabVisible(i);
-                    dialog.categories.setRowHidden(i, !visible);
+                    dialog.categories.button(i)->setVisible(visible);
                     if (visible && first < 0)
                     {
                         first = i;
@@ -639,8 +825,7 @@ QWidget* LibraryWindow::Preferences()
                 {
                     dialog.tabs.setCurrentIndex(first);
                 }
-                dialog.categories.setCurrentRow(dialog.tabs.currentIndex());
-                dialog.categories.setVisible(found);
+                navigation->setVisible(found);
                 dialog.tabs.setVisible(found);
                 dialog.empty.setVisible(!found);
             });
@@ -652,7 +837,10 @@ QWidget* LibraryWindow::Preferences()
         connect(enter, &QShortcut::activated, &dialog.tabs,
                 [&dialog]
                 {
-                    dialog.categories.setFocus(Qt::ShortcutFocusReason);
+                    if (auto* button = dialog.categories.checkedButton(); button && button->isVisible())
+                    {
+                        button->setFocus(Qt::ShortcutFocusReason);
+                    }
                 });
     }
     connect(buttons, &QDialogButtonBox::rejected, &dialog,

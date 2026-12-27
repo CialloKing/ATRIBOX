@@ -93,9 +93,19 @@ bool CheckAccounts(QWidget& dialog)
         return false;
     }
     auto* search = dialog.findChild<QLineEdit*>("settingsSearch");
+    auto* about = dialog.findChild<QPushButton*>("settingsAbout");
+    if (!about || !about->isVisible())
+    {
+        return false;
+    }
+    about->click();
+    if (tabs->tabText(tabs->currentIndex()) != about->text())
+    {
+        return false;
+    }
     search->setText(Ui("存储管理", "Storage", "ストレージ管理"));
     auto* usage = tabs->findChild<QTableWidget*>("storageUsage");
-    if (!usage || !usage->isVisible())
+    if (!usage || !usage->isVisible() || about->isVisible())
     {
         return false;
     }
@@ -299,7 +309,8 @@ bool CheckLanguage(const QString& directory)
         auto* effects = dialog->findChild<QCheckBox*>("animation");
         auto* toggle = window.findChild<QPushButton*>("toggleNavigation");
         auto* sidebar = window.findChild<QWidget*>("sidebar");
-        if (!effects || effects->isChecked() != (step == 0))
+        if (!effects || effects->isChecked() != (step == 0) ||
+            (step == 1 && toggle->width() != toggle->height()))
         {
             return false;
         }

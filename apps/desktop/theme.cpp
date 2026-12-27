@@ -204,7 +204,7 @@ class ControlStyle final : public QProxyStyle
         {
             if (widget && widget->property("settingSwitch").toBool())
             {
-                return metric == PM_IndicatorWidth ? 36 : 20;
+                return metric == PM_IndicatorWidth ? 40 : 22;
             }
             return 18;
         }
@@ -285,11 +285,11 @@ const auto libraryStyle = R"qss(
     #sidebar { background: @chrome; border-right: 1px solid @border; }
     #sidebar QListWidget { background: transparent; }
     /* Qt 默认按文字区域画焦点框。整行预留边框，切换焦点时文字和行高保持不变。 */
-    #sidebar QListWidget:focus, #settingsCategories:focus { outline: none; }
-    #sidebar QListWidget::item, #settingsCategories::item {
+    #sidebar QListWidget:focus { outline: none; }
+    #sidebar QListWidget::item {
         padding: 8px 4px; border: 1px solid transparent; border-radius: 6px;
     }
-    #sidebar QListWidget::item:focus, #settingsCategories::item:focus { border-color: @accent; }
+    #sidebar QListWidget::item:focus { border-color: @accent; }
     #divider { background: @border; }
     #sidebar QPushButton[navigation="true"] {
         padding: 0; border: 2px solid transparent; border-radius: 8px; background: transparent; min-height: 36px;
@@ -332,9 +332,21 @@ const auto libraryStyle = R"qss(
     #detailTabs QListWidget { background: @base; }
     #detailTabs QListWidget::item { padding: 6px; }
     #launchOptions { padding: 0; background: @tint; }
-    #settingsCategories { border-right: 1px solid @border; padding-right: 7px; }
-    #settingsCategories::item { padding: 8px; }
-    #settingsCategories::item:hover, #settingsCategories::item:selected { color: @accent; background: @tint; }
+    #settingsTabs::pane { background: @window; }
+    #settingsCategories { border-right: 1px solid @border; }
+    #settingsCategories QPushButton {
+        text-align: left; border: 1px solid transparent; background: transparent; padding: 0 10px;
+    }
+    #settingsCategories QPushButton:hover, #settingsCategories QPushButton:checked {
+        color: @accent; background: @tint;
+    }
+    #settingsCategories QPushButton:checked { font-weight: bold; }
+    #settingsCategories QPushButton[keyboardFocus="true"]:focus { border-color: @accent; }
+    #settingsHeading { color: @muted; font-weight: bold; }
+    #settingsCard { background: @base; border: 1px solid @border; border-radius: 12px; }
+    #settingsCard QPushButton[role="tertiary"] { padding: 0 2px; }
+    #settingsCard QCheckBox { spacing: 0; }
+    #settingsFooter QPushButton { min-width: 64px; }
     QFrame[accountPanel="true"] { background: @base; border: 1px solid @border; border-radius: 10px; }
     QLabel#accountTitle { font-size: 17px; font-weight: bold; }
     #settingsTabs QPushButton:disabled, #useMetadataCover:disabled { color: @muted; background: @window; }

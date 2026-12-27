@@ -39,6 +39,7 @@ enum class Glyph
     Down,
     Chevron,
     Search,
+    Info,
     More,
     Plus,
     Play,
