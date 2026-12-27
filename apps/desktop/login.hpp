@@ -7,6 +7,9 @@ enum class LoginState
     Off,
     On,
     AllUsers,
+    Duplicate,
+    Repairable,
+    Disabled,
     Unavailable
 };
 
@@ -21,4 +24,5 @@ struct LoginShortcut
     static LoginShortcut ForProfile(const QString& directory);
     LoginState State() const;
     bool SetEnabled(bool enabled) const;
+    bool RemoveDuplicate() const;
 };

@@ -38,6 +38,50 @@
 
 namespace
 {
+#ifdef Q_OS_WIN
+struct StartupSwitch final : QCheckBox
+{
+    LoginShortcut shortcut;
+    QString label;
+    bool initial = false;
+
+    bool Changed() const
+    {
+        return isEnabled() && isChecked() != initial;
+    }
+
+    LoginState Refresh()
+    {
+        const auto state = shortcut.State();
+        initial = state == LoginState::On || state == LoginState::AllUsers || state == LoginState::Duplicate;
+        setChecked(initial);
+        setEnabled(state == LoginState::On || state == LoginState::Off || state == LoginState::Repairable);
+        QString note;
+        switch (state)
+        {
+        case LoginState::Duplicate:
+        case LoginState::AllUsers:
+            note = Ui("整机安装管理", "Managed for all users", "全ユーザー共通");
+            break;
+        case LoginState::Disabled:
+            note = Ui("已被 Windows 禁用", "Disabled by Windows", "Windows で無効");
+            break;
+        case LoginState::Repairable:
+            note = Ui("开启可修复失效快捷方式", "Enable to repair shortcut", "有効にするとリンクを修復");
+            break;
+        case LoginState::Unavailable:
+            note = Ui("请检查启动文件夹中的同名项", "Check the existing startup item",
+                      "スタートアップの同名項目を確認");
+            break;
+        default:
+            break;
+        }
+        setText(note.isEmpty() ? label : label + " · " + note);
+        return state;
+    }
+};
+#endif
+
 QString OptionText(QLayoutItem* item)
 {
     QStringList words;
@@ -167,7 +211,7 @@ QWidget* LibraryWindow::Preferences()
         QPushButton customize;
         QList<QCheckBox*> preferences;
 #ifdef Q_OS_WIN
-        QCheckBox login;
+        StartupSwitch login;
 #endif
         QComboBox closeAction, density;
         CustomTheme custom;
@@ -455,27 +499,52 @@ QWidget* LibraryWindow::Preferences()
               "Ctrl+Alt+F9 で手前のゲームを撮影"));
     option(profile, "spoiler",
            Ui("新截图默认标记为剧透", "Mark new screenshots as spoilers", "新しい画像をネタバレにする"));
-    const auto shortcut = LoginShortcut::ForProfile(directory_);
-    const auto state = shortcut.State();
-    dialog.login.setText(
-        Ui("登录 Windows 时启动", "Start when I sign in to Windows", "Windows ログオン時に起動"));
-    dialog.login.setObjectName("login");
-    dialog.login.setChecked(state == LoginState::On || state == LoginState::AllUsers);
-    dialog.login.setEnabled(state == LoginState::Off || state == LoginState::On);
-    if (state == LoginState::AllUsers)
+    const auto startup =
+        [&](StartupSwitch& item, const char* key, const char* label, const LoginShortcut& shortcut)
     {
-        dialog.login.setText(Ui("登录启动由整机安装管理", "Sign-in launch is managed for all users",
-                                "ログオン時の起動は全ユーザー共通の設定です"));
-    }
-    else if (state == LoginState::Unavailable)
-    {
-        dialog.login.setText(Ui("登录启动不可用，请检查已有快捷方式",
-                                "Sign-in launch unavailable. Check existing shortcut.",
-                                "ログオン設定を利用できません。ショートカットを確認してください"));
-    }
-    form->addRow(&dialog.login);
+        item.setObjectName(key);
+        item.setProperty("settingSwitch", true);
+        item.label = label;
+        item.shortcut = shortcut;
+        form->addRow(&item);
+        if (item.Refresh() == LoginState::Duplicate)
+        {
+            auto* remove = new QPushButton(
+                Ui("移除重复的个人启动项", "Remove duplicate user shortcut", "重複した個人用リンクを削除"));
+            form->addRow(remove);
+            connect(remove, &QPushButton::clicked, &item,
+                    [this, &item, remove]
+                    {
+                        if (!item.shortcut.RemoveDuplicate())
+                        {
+                            QMessageBox::warning(
+                                this, brandName,
+                                Ui("启动项清理失败", "Could not remove shortcut", "リンクを削除できません"));
+                        }
+                        remove->setEnabled(item.Refresh() == LoginState::Duplicate);
+                    });
+        }
+        connect(qApp, &QApplication::applicationStateChanged, &item,
+                [&item](Qt::ApplicationState state)
+                {
+                    if (state == Qt::ApplicationActive && !item.Changed())
+                    {
+                        item.Refresh();
+                    }
+                });
+    };
+    startup(dialog.login, "login",
+            Ui("登录 Windows 时启动", "Start when I sign in to Windows", "Windows ログオン時に起動"),
+            LoginShortcut::ForProfile(directory_));
 #endif
     option(form, "startInTray", Ui("启动时进入托盘", "Start in tray", "トレイで起動"));
+#ifdef Q_OS_WIN
+    link(form, Ui("管理 Windows 启动应用…", "Manage Windows startup apps…", "Windows のスタートアップ設定…"),
+         []
+         {
+             QDesktopServices::openUrl(QUrl("ms-settings:startupapps"));
+         });
+#endif
     dialog.closeAction.setObjectName("closeAction");
     dialog.closeAction.addItem(Ui("每次询问", "Ask every time", "毎回確認する"), "ask");
     dialog.closeAction.addItem(TrayLabel(), "tray");
@@ -576,11 +645,7 @@ QWidget* LibraryWindow::Preferences()
                 Back();
             });
     connect(buttons, &QDialogButtonBox::accepted, &dialog,
-#ifdef Q_OS_WIN
-            [this, &dialog, shortcut, state]
-#else
-    [this,&dialog]
-#endif
+            [this, &dialog]
             {
                 if (SyncBusy())
                 {
@@ -602,13 +667,12 @@ QWidget* LibraryWindow::Preferences()
                 {
                     settings_.setValue(check->objectName(), check->isChecked());
                 }
-                [[maybe_unused]] const bool saved =
-                    SaveSettings(this, settings_, dialog.closeAction.currentData().toString());
+                bool saved = SaveSettings(this, settings_, dialog.closeAction.currentData().toString());
 #ifdef Q_OS_WIN
-                if (saved && dialog.login.isEnabled() &&
-                    dialog.login.isChecked() != (state == LoginState::On) &&
-                    !shortcut.SetEnabled(dialog.login.isChecked()))
+                if (saved && dialog.login.Changed() &&
+                    !dialog.login.shortcut.SetEnabled(dialog.login.isChecked()))
                 {
+                    saved = false;
                     QMessageBox::warning(
                         this, brandName,
                         Ui("登录启动设置失败，请检查启动文件夹与已有快捷方式。",

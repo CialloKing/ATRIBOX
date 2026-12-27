@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -29,9 +30,36 @@ QString LinkPath(const KNOWNFOLDERID& id)
     return QDir(QString::fromWCharArray(raw)).filePath("ATRIBOX.lnk");
 }
 
-// 只读快捷方式本身，不解析重定向、不执行目标或参数。
-bool Shortcut(const QString& path, const QString& arguments, bool create)
+enum class Link
 {
+    Missing,
+    Matching,
+    Stale,
+    Other
+};
+
+bool Missing(DWORD error)
+{
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
+// 只读快捷方式本身，不解析重定向、不执行目标或参数。
+Link Shortcut(const QString& path, const QString& arguments, bool create = false)
+{
+    const auto name = QDir::toNativeSeparators(path).toStdWString();
+    if (!create)
+    {
+        // QFile::exists 会跟随 .lnk，无法区分文件不存在和目标程序已移动。
+        const auto attributes = GetFileAttributesW(name.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES)
+        {
+            return Missing(GetLastError()) ? Link::Missing : Link::Other;
+        }
+        if (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))
+        {
+            return Link::Other;
+        }
+    }
     const auto initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const auto apartment = qScopeGuard(
         [initialized]
@@ -46,29 +74,67 @@ bool Shortcut(const QString& path, const QString& arguments, bool create)
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) ||
         FAILED(link.As(&file)))
     {
-        return false;
+        return Link::Other;
     }
     const auto executable = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-    const auto name = QDir::toNativeSeparators(path).toStdWString();
     if (create)
     {
-        return SUCCEEDED(link->SetPath(executable.toStdWString().c_str())) &&
-               SUCCEEDED(link->SetArguments(arguments.toStdWString().c_str())) &&
-               SUCCEEDED(file->Save(name.c_str(), true));
+        if (FAILED(link->SetPath(executable.toStdWString().c_str())) ||
+            FAILED(link->SetArguments(arguments.toStdWString().c_str())) ||
+            FAILED(file->Save(name.c_str(), true)))
+        {
+            return Link::Other;
+        }
+        return Link::Matching;
     }
     std::wstring target(32768, L'\0'), options(32768, L'\0');
-    return SUCCEEDED(file->Load(name.c_str(), STGM_READ)) &&
-           link->GetPath(target.data(), static_cast<int>(target.size()), nullptr, SLGP_RAWPATH) == S_OK &&
-           SUCCEEDED(link->GetArguments(options.data(), static_cast<int>(options.size()))) &&
-           executable.compare(QString::fromWCharArray(target.c_str()), Qt::CaseInsensitive) == 0 &&
-           arguments == QString::fromWCharArray(options.c_str());
+    if (FAILED(file->Load(name.c_str(), STGM_READ)) ||
+        link->GetPath(target.data(), static_cast<int>(target.size()), nullptr, SLGP_RAWPATH) != S_OK ||
+        FAILED(link->GetArguments(options.data(), static_cast<int>(options.size()))) ||
+        arguments != QString::fromWCharArray(options.c_str()))
+    {
+        return Link::Other;
+    }
+    const auto previous = QString::fromWCharArray(target.c_str());
+    if (executable.compare(previous, Qt::CaseInsensitive) == 0)
+    {
+        return Link::Matching;
+    }
+    // 仅允许修复本地失效的同名程序，不能覆盖其他安装或暂时不可达的网络路径。
+    if (previous.size() > 3 && previous.mid(1, 2) == ":\\" &&
+        QFileInfo(previous).fileName().compare(QFileInfo(executable).fileName(), Qt::CaseInsensitive) == 0 &&
+        GetDriveTypeW(previous.left(3).toStdWString().c_str()) == DRIVE_FIXED &&
+        GetFileAttributesW(target.c_str()) == INVALID_FILE_ATTRIBUTES && Missing(GetLastError()))
+    {
+        return Link::Stale;
+    }
+    return Link::Other;
 }
-bool WriteShortcut(const QString& path, const QString& arguments)
+
+bool WriteShortcut(const QString& path, const QString& arguments, bool repair = false)
 {
-    QTemporaryDir temp;
+    QTemporaryDir temp(QFileInfo(path).absoluteDir().filePath(".atribox-XXXXXX"));
     const auto staged = temp.filePath("ATRIBOX.lnk");
-    return temp.isValid() && Shortcut(staged, arguments, true) && Shortcut(staged, arguments, false) &&
-           QFile::rename(staged, path);
+    if (!temp.isValid() || Shortcut(staged, arguments, true) != Link::Matching ||
+        Shortcut(staged, arguments) != Link::Matching || (repair && Shortcut(path, arguments) != Link::Stale))
+    {
+        return false;
+    }
+    return MoveFileExW(QDir::toNativeSeparators(staged).toStdWString().c_str(),
+                       QDir::toNativeSeparators(path).toStdWString().c_str(),
+                       repair ? MOVEFILE_REPLACE_EXISTING : 0);
+}
+
+bool Disabled(HKEY root, const QString& path)
+{
+    // Explorer 的状态格式未公开。只识别已知禁用值，不写回或重置系统选择。
+    constexpr auto key =
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
+    BYTE value[64] = {};
+    DWORD size = sizeof(value);
+    return RegGetValueW(root, key, QFileInfo(path).fileName().toStdWString().c_str(), RRF_RT_REG_BINARY,
+                        nullptr, value, &size) == ERROR_SUCCESS &&
+           size >= sizeof(DWORD) && (value[0] == 3 || value[0] == 7);
 }
 } // namespace
 
@@ -106,15 +172,26 @@ LoginState LoginShortcut::State() const
     {
         return LoginState::Unavailable;
     }
-    if (QFile::exists(user))
+    const auto local = Shortcut(user, arguments);
+    const auto shared = Shortcut(common, arguments);
+    if (Disabled(HKEY_CURRENT_USER, user) ||
+        (shared == Link::Matching && Disabled(HKEY_LOCAL_MACHINE, common)))
     {
-        return Shortcut(user, arguments, false) ? LoginState::On : LoginState::Unavailable;
+        return LoginState::Disabled;
     }
-    if (QFile::exists(common))
+    if (shared == Link::Matching)
     {
-        return Shortcut(common, arguments, false) ? LoginState::AllUsers : LoginState::Unavailable;
+        return local == Link::Matching ? LoginState::Duplicate : LoginState::AllUsers;
     }
-    return LoginState::Off;
+    if (local == Link::Matching)
+    {
+        return LoginState::On;
+    }
+    if (shared != Link::Missing || local == Link::Other)
+    {
+        return LoginState::Unavailable;
+    }
+    return local == Link::Stale ? LoginState::Repairable : LoginState::Off;
 }
 
 bool LoginShortcut::SetEnabled(bool enabled) const
@@ -123,11 +200,18 @@ bool LoginShortcut::SetEnabled(bool enabled) const
     if (!enabled)
     {
         // 不删除其他安装或其他档案的同名文件，也不修改整机安装器管理的快捷方式。
-        return state == LoginState::Off || (state == LoginState::On && QFile::remove(user));
+        return state == LoginState::Off ||
+               (state == LoginState::On && QFile::remove(user) && State() == LoginState::Off);
     }
-    if (state != LoginState::Off)
+    if (state != LoginState::Off && state != LoginState::Repairable)
     {
-        return state == LoginState::On || state == LoginState::AllUsers;
+        return state == LoginState::On || state == LoginState::AllUsers || state == LoginState::Duplicate;
     }
-    return WriteShortcut(user, arguments);
+    return QDir().mkpath(QFileInfo(user).absolutePath()) &&
+           WriteShortcut(user, arguments, state == LoginState::Repairable) && State() == LoginState::On;
+}
+
+bool LoginShortcut::RemoveDuplicate() const
+{
+    return State() == LoginState::Duplicate && QFile::remove(user) && State() == LoginState::AllUsers;
 }

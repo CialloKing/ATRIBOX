@@ -1660,8 +1660,8 @@ int main(int argc, char** argv)
 #ifdef Q_OS_WIN
     // 使用隔离目录，任何测试结果都不能改动实际的登录启动项。
     auto login = LoginShortcut::ForProfile(profile.path());
-    login.user = profile.filePath("user.lnk");
-    login.common = profile.filePath("common.lnk");
+    login.user = profile.filePath("Startup/ATRIBOX-test.lnk");
+    login.common = profile.filePath("common-ATRIBOX-test.lnk");
     if (login.arguments.isEmpty() || login.State() != LoginState::Off || !login.SetEnabled(true) ||
         login.State() != LoginState::On)
     {
@@ -1676,8 +1676,16 @@ int main(int argc, char** argv)
     }
     auto other = login;
     other.arguments.clear();
-    if (other.SetEnabled(false) || !QFile::copy(login.user, login.common) || !login.SetEnabled(false) ||
+    if (other.SetEnabled(false) || !QFile::copy(login.user, login.common) ||
+        login.State() != LoginState::Duplicate || login.SetEnabled(false) || !login.RemoveDuplicate() ||
         login.State() != LoginState::AllUsers || login.SetEnabled(false) || !QFile::exists(login.common))
+    {
+        return 37;
+    }
+    const auto moved = profile.filePath(QFileInfo(QCoreApplication::applicationFilePath()).fileName());
+    if (!QFile::remove(login.common) || !QFile::copy(link, moved) || !QFile::link(moved, other.user) ||
+        !QFile::remove(moved) || login.SetEnabled(true) || other.State() != LoginState::Repairable ||
+        !other.SetEnabled(true) || !other.SetEnabled(false))
     {
         return 37;
     }
