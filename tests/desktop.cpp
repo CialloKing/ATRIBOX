@@ -1395,8 +1395,8 @@ bool CheckImport(const QString& directory)
                     slow->release();
                 }
                 else if (step == 2 && list->count() == 3 && list->currentRow() == 1 &&
-                         title->text() == "手填" && progress->text().contains("timeout") &&
-                         label->pixmap().size() == QSize(60, 120))
+                         dialog->findChild<QPushButton*>("primary")->isEnabled() && title->text() == "手填" &&
+                         progress->text().contains("timeout") && label->pixmap().size() == QSize(60, 120))
                 {
                     ++step;
                     dialog->close();

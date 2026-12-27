@@ -118,7 +118,6 @@ class ImportDialog : public QDialog
 #ifdef Q_OS_WIN
     QCheckBox arguments_;
 #endif
-    QCheckBox reviewed_;
     QLabel heading_, hint_, status_, warning_;
     CoverPreview art_;
     QBoxLayout* detailLayout_;
@@ -252,13 +251,6 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     row->addWidget(&details_, 2);
     page->addWidget(&results_, 1);
 
-    reviewed_.setObjectName("importReviewed");
-    reviewed_.setText(Ui("匹配不唯一或信息有差异。我已核对所选作品和版本",
-                         "Uncertain match. I have checked the selected game and edition",
-                         "候補が曖昧です。選択した作品とバージョンを確認しました"));
-    page->addWidget(&reviewed_);
-    connect(&reviewed_, &QCheckBox::toggled, this, &ImportDialog::UpdateLink);
-
     auto* fields = new QHBoxLayout(&fields_);
     fields->setContentsMargins(0, 0, 0, 0);
     fields->addWidget(new QLabel(Ui("作品标题", "Game title", "タイトル")));
@@ -306,7 +298,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     auto* actions = new QHBoxLayout;
     auto* cancel = new QPushButton(Ui("取消", "Cancel", "キャンセル"));
     local_.hide();
-    link_.setText(Ui("确认添加并关联", "Add and link", "追加して連携"));
+    link_.setText(Ui("添加并关联", "Add and link", "追加して連携"));
     link_.setObjectName("primary");
     skipCover_.setText(Ui("跳过封面", "Skip cover", "表紙をスキップ"));
     skipCover_.setObjectName("link");
@@ -730,8 +722,6 @@ void ImportDialog::ResetPreview(const Subject* match)
     art_.hide();
     link_.hide();
     skipCover_.hide();
-    reviewed_.hide();
-    reviewed_.setChecked(false);
     if (match)
     {
         ShowSummary(*match);
@@ -923,7 +913,6 @@ void ImportDialog::Search(int attempt)
                         }
                         hits_.push_back(std::move(hits[i]));
                         auto* hit = new QListWidgetItem(label, &matches_);
-                        hit->setData(Qt::UserRole, exact == i);
                         hit->setToolTip(label.toHtmlEscaped());
                     }
                 }
@@ -962,7 +951,7 @@ void ImportDialog::ShowResults()
         area.moveTop(std::clamp(area.top(), bounds.top(), bounds.bottom() - target.height() + 1));
         setGeometry(area);
     }
-    // 保留站点排序。首项与手选条目走同一条预览路径，关联仍要单独确认。
+    // 保留站点排序，首项与手选条目走同一条预览路径。
     if (matches_.currentRow() < 0)
     {
         matches_.setCurrentRow(0);
@@ -999,16 +988,10 @@ void ImportDialog::Preview(int row)
             {
                 subject_ = std::get<Subject>(std::move(result));
                 ShowSummary(*subject_, &hit);
-                // 首项只用于预览。即使检索词唯一命中，也要防止详情换成续作或不同发行版。
-                const auto match = CompareSubjects(hit, *subject_);
-                const bool exact = matches_.item(row)->data(Qt::UserRole).toBool();
-                reviewed_.setVisible(!exact || !match.ConsistentTitle());
-                status_.setText(QString(Ui("将关联 %1  ·  %2，请核对条目和版本。",
-                                           "Review the edition and entry before linking %1  ·  %2.",
-                                           "%1  ·  %2 に連携します。作品とバージョンをご確認ください。"))
+                status_.setText(QString(Ui("将关联 %1  ·  %2", "Link to %1  ·  %2", "%1  ·  %2 に連携"))
                                     .arg(SourceName(subject_->source), Text(subject_->external_id)));
                 link_.setText(Mixed() ? Ui("核对多站关联…", "Review links…", "複数サイトを確認…")
-                                      : Ui("确认添加并关联", "Add and link", "追加して連携"));
+                                      : Ui("添加并关联", "Add and link", "追加して連携"));
                 link_.show();
             }
             // 详情可能提供更清晰的封面。搜索图只作预览后备，不把搜索结果当作已核对的详情。
@@ -1083,7 +1066,7 @@ void ImportDialog::LoadCover(const std::string& url)
 
 void ImportDialog::UpdateLink()
 {
-    link_.setEnabled(subject_ && skipCover_.isHidden() && (reviewed_.isHidden() || reviewed_.isChecked()));
+    link_.setEnabled(subject_ && skipCover_.isHidden());
 }
 
 void ImportDialog::Save(bool link)
