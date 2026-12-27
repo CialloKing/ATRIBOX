@@ -395,6 +395,7 @@ void CheckSaveMonitor(const fs::path& root)
     const auto slot = folder / "slot01" / "state.bin";
     CopyExecutable(program);
     fs::create_directories(slot.parent_path());
+    fs::create_directories(user / "NVIDIA Corporation" / "DXCache");
     const Library library(user / "profile" / "atri.db");
     const auto game = Value(library.Add("监控", "本机", program));
     const auto installation = game.editions.front().installations.front().id;
@@ -499,6 +500,9 @@ int Fixture(int argc, wchar_t** wideArgv)
                 std::ofstream(slot) << "updated";
                 std::ofstream(slot.parent_path().parent_path() / "index.dat") << "slots";
                 std::ofstream(FromUtf8(arg(3))) << "private";
+                std::ofstream(FromUtf8(arg(3)).parent_path().parent_path() / "NVIDIA Corporation" /
+                              "DXCache" / "driver.bin")
+                    << "shader";
                 return 0;
             }
             Sleep(20);
@@ -1279,7 +1283,8 @@ void CheckSaves(const fs::path& root)
     const auto& folders = changes.at("directories");
     Require(changes.at("candidates").size() == 2 && folders.size() == 1 &&
                 folders.front().at("root").at("base") == "game" &&
-                folders.front().at("root").at("path") == "saves" && folders.front().at("confidence") == "low",
+                folders.front().at("root").at("path") == "saves" &&
+                folders.front().at("confidence") == "medium",
             "sampling did not separate the save directory from the game directory");
     const auto folder = root / "savedata";
     fs::create_directories(folder / "slot");
@@ -1287,7 +1292,7 @@ void CheckSaves(const fs::path& root)
     std::ofstream(folder / "save01.png") << "preview";
     std::ofstream(folder / "save.cfg") << "settings";
     std::ofstream(folder / "slot" / "AutoSAVE.bin") << "auto";
-    const auto single = Value(saves.Observe(installation, baseline));
+    const auto single = Value(saves.Observe(installation, changes.at("observation")));
     Require(single.at("directories").front().at("confidence") == "medium" &&
                 single.at("directories").front().at("matched_save_files") == 1,
             "unrelated changes inflated save confidence");
@@ -1305,6 +1310,20 @@ void CheckSaves(const fs::path& root)
                                           return item.at("confidence") == "high";
                                       }) == 3,
             "save names in one folder did not rank above unrelated changes");
+    for (const auto* name : {"UserData", "Game_Data", "nViDiA App", "D3DSCache"})
+    {
+        fs::create_directories(root / name);
+    }
+    std::ofstream(root / "UserData" / "state.bin") << "progress";
+    std::ofstream(root / "Game_Data" / "resources.assets") << "asset";
+    std::ofstream(root / "nViDiA App" / "slot.sav") << "driver";
+    std::ofstream(root / "D3DSCache" / "index.dat") << "cache";
+    const auto data = Value(saves.Observe(installation, batch.at("observation")));
+    const auto& ranked = data.at("directories");
+    Require(ranked.size() == 2 && data.at("candidates").size() == 2 &&
+                ranked.front().at("root").at("path") == "UserData" &&
+                ranked.front().at("confidence") == "medium" && ranked.back().at("confidence") == "low",
+            "data folder evidence or graphics cache filtering failed");
     const auto rule = Saves::Json::parse(
         R"({"schema_version":1,"roots":[{"id":"slot","kind":"file","base":"game","path":"slot.bin"}]})");
     auto localRule = rule;

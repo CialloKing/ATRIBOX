@@ -94,8 +94,8 @@ QString SaveCandidateDetails(const Json& item)
         const auto count = item.at("changed_files").get<qulonglong>();
         if (matched)
         {
-            reason = QString(Ui("%2 个变动文件中 %1 个符合存档命名", "%1 of %2 changes match save filenames",
-                                "変更 %2 件中 %1 件がセーブ名に一致"))
+            reason = QString(Ui("%2 个变动文件中 %1 个符合存档特征", "%1 of %2 changes look like saves",
+                                "変更 %2 件中 %1 件がセーブデータの特徴に一致"))
                          .arg(matched)
                          .arg(count);
         }
@@ -125,8 +125,8 @@ QString SaveCandidateDetails(const Json& item)
     }
     if (matched && !item.contains("changed_files"))
     {
-        reason += QString(Ui(" · 同一存档目录中 %1 个文件名匹配", " · Matching names in save folder (%1)",
-                             " · 同じセーブフォルダーで %1 件の名前が一致"))
+        reason += QString(Ui(" · 同目录有 %1 个文件符合存档特征", " · Likely saves in folder (%1)",
+                             " · 同じフォルダーのセーブ候補 %1 件"))
                       .arg(matched);
     }
     return label + " · " + confidence + " · " + reason;

@@ -1,3 +1,4 @@
+#include "application/save_evidence.hpp"
 #include "application/save_internal.hpp"
 #include "application/sessions.hpp"
 
@@ -20,26 +21,14 @@ namespace
 using storage::PathKey;
 constexpr std::size_t sampleLimit = 4096;
 
-bool HasSaveFolder(const std::string& path)
-{
-    return path.find("/save/") != std::string::npos || path.find("/saves/") != std::string::npos ||
-           path.find("/savedata/") != std::string::npos || path.find("/save_data/") != std::string::npos ||
-           path.find("/savegames/") != std::string::npos;
-}
-
-bool HasSaveExtension(const std::string& name)
-{
-    return name.ends_with(".sav") || name.ends_with(".save") || name.ends_with(".rpgsave") ||
-           name.ends_with(".rmmzsave");
-}
-
 std::string Category(std::string path)
 {
     path = FoldAscii(std::move(path));
     std::ranges::replace(path, '\\', '/');
     const auto name = "/" + path + "/";
     if (name.find("/cache/") != std::string::npos || name.find("/temp/") != std::string::npos ||
-        path.ends_with(".tmp") || path.ends_with(".log"))
+        name.find("/logs/") != std::string::npos || path.ends_with(".tmp") || path.ends_with(".log") ||
+        path.ends_with(".cache"))
     {
         return "cache";
     }
@@ -54,7 +43,7 @@ std::string Category(std::string path)
     {
         return "settings";
     }
-    if (HasSaveFolder(name) || HasSaveExtension(path))
+    if (SaveExtension(path) || (path.find('/') == path.npos && FolderHint(path) == Hint::Save))
     {
         return "save";
     }
@@ -164,6 +153,7 @@ struct SaveGroup
     Json directory;
     std::size_t changes = 0;
     std::vector<Json*> matches;
+    bool strong = false;
 };
 
 void RateGroup(SaveGroup& group)
@@ -182,9 +172,10 @@ void RateGroup(SaveGroup& group)
     {
         return;
     }
-    // 进程跟踪有明确的写入来源。只有时间上的关联时，要求更多不同文件相互印证。
-    const auto threshold = directory.at("source") == "process" ? 2u : 3u;
-    const auto confidence = count >= threshold ? "high" : "medium";
+    // 进程写入专用目录本身就是强证据。只有时间关联时，不能用普通数据文件堆出高置信度。
+    const bool high =
+        directory.at("source") == "process" ? group.strong || count >= 2 : group.strong && count >= 3;
+    const auto confidence = high ? "high" : "medium";
     directory["confidence"] = confidence;
     for (auto* file : group.matches)
     {
@@ -214,15 +205,21 @@ Json RankChanges(const Scope& scope, const fs::path& profile, Json& files, const
         {
             continue;
         }
-        bool dedicated = false;
+        auto hint = Hint::None;
         for (auto parent = folder; parent.has_relative_path() && !boundaries.contains(PathKey(parent));
              parent = parent.parent_path())
         {
-            if (HasSaveFolder("/" + FoldAscii(Utf8(parent.filename())) + "/"))
+            const auto evidence = FolderHint(FoldAscii(Utf8(parent.filename())));
+            if (evidence == Hint::Save)
             {
                 folder = parent;
-                dedicated = true;
+                hint = evidence;
                 break;
+            }
+            if (evidence == Hint::Data)
+            {
+                // 通用数据目录只作线索，不扩大至可能包含整套游戏资源的上级目录。
+                hint = evidence;
             }
         }
         auto& group = groups[PathKey(folder)];
@@ -233,18 +230,17 @@ Json RankChanges(const Scope& scope, const fs::path& profile, Json& files, const
                              file.at("engine"), Category(Utf8(folder.filename())), "contains_changes");
         }
         ++group.changes;
-        if (item.at("category") == "unknown" && file.at("category") == "save")
+        if (file.at("category") != "unknown" && file.at("category") != "save")
+        {
+            continue;
+        }
+        const auto evidence = FileHint(hint, FoldAscii(Utf8(path.filename())));
+        if (evidence != Hint::None)
         {
             item["category"] = "save";
-        }
-        // 只匹配文件名，不能把路径中的 savedata 重复算作文件名证据。
-        if (dedicated && file.at("category") == "save")
-        {
-            const auto name = FoldAscii(Utf8(path.filename()));
-            if (name.find("save") != std::string::npos || HasSaveExtension(name))
-            {
-                group.matches.push_back(&file);
-            }
+            file["category"] = "save";
+            group.strong |= evidence == Hint::Save;
+            group.matches.push_back(&file);
         }
     }
     for (auto& [key, group] : groups)
@@ -304,10 +300,12 @@ bool PossibleSave(const fs::path& relative)
         return category == "save";
     }
     const auto file = FoldAscii(Utf8(relative.filename()));
-    return file.ends_with(".dat") || file.ends_with(".bin") || file.ends_with(".ksd") ||
-           file.ends_with(".asd") || file.ends_with(".lsd") || file.ends_with(".sl2") ||
-           (file == "persistent" && name.starts_with("renpy/")) ||
-           (file.ends_with(".json") && (file.find("save") != std::string::npos || file.starts_with("slot")));
+    auto hint = Hint::None;
+    for (const auto& part : relative.parent_path())
+    {
+        hint = std::max(hint, FolderHint(FoldAscii(Utf8(part))));
+    }
+    return file.ends_with(".dat") || file.ends_with(".bin") || FileHint(hint, file) != Hint::None;
 }
 
 Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::FileActivity& activity,
@@ -339,7 +337,20 @@ Json MonitorCandidates(const Scope& scope, const fs::path& file, const win::File
                 continue;
             }
             const auto root = FileSelector(dir, path, "file");
-            const auto category = Category(root.at("path").get<std::string>());
+            auto relative = root.at("path").get<std::string>();
+            if (root.at("base") == "absolute")
+            {
+                // 监听根之外的 Temp、Settings 等父目录不属于本次文件变化。
+                for (const auto& folder : folders)
+                {
+                    if (Contains(folder, path))
+                    {
+                        relative = Utf8(path.lexically_relative(folder));
+                        break;
+                    }
+                }
+            }
+            const auto category = Category(relative);
             auto item = Candidate(path, root, exact ? "process" : "directory", "windows", category,
                                   exact ? "write_or_rename" : "changed_while_running");
             if (!exact)
@@ -490,7 +501,9 @@ Json Observe(Database& db, const Scope& scope, const Json& before)
         }
         const auto& path = item->path();
         const auto pathKey = PathKey(path);
-        if (Redirected(path) || pathKey == profileKey || Utf8(path.filename()).starts_with('.'))
+        const auto name = FoldAscii(Utf8(path.filename()));
+        if (Redirected(path) || pathKey == profileKey || name.starts_with('.') ||
+            (item->is_directory() && GraphicsCache(name)))
         {
             item.disable_recursion_pending();
             continue;

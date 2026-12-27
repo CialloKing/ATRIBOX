@@ -1,5 +1,8 @@
 #include "platform/file_monitor.hpp"
 
+#include "application/save_evidence.hpp"
+#include "core/path.hpp"
+
 #include <evntcons.h>
 #include <evntrace.h>
 #include <tdh.h>
@@ -239,6 +242,13 @@ bool FileActivity::Active()
 
 void FileActivity::Record(const std::filesystem::path& path)
 {
+    for (const auto& part : path.parent_path())
+    {
+        if (save::GraphicsCache(FoldAscii(Utf8(part))))
+        {
+            return;
+        }
+    }
     if (paths.size() < 4096)
     {
         paths.insert(path);
