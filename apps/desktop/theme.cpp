@@ -110,7 +110,8 @@ class ControlStyle final : public QProxyStyle
         const auto accent = palette.color(QPalette::Accent);
         const auto muted = palette.color(QPalette::PlaceholderText);
         const auto edge = checked || option->state & (State_MouseOver | State_HasFocus) ? accent : muted;
-        const auto mark = palette.highlightedText().color();
+        // 选中行会把文字改成强调色。标记要沿用主题为强调色底板配好的前景色。
+        const auto mark = qApp->palette().highlightedText().color();
         const auto rect = QRectF(option->rect).adjusted(1, 1, -1, -1);
         if (!(option->state & State_Enabled))
         {

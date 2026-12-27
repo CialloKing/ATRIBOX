@@ -410,8 +410,13 @@ bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& p
                            group->text(1).contains(Ui("写入进程未知", "Writer unknown", "書き込み元不明")) &&
                            file->checkState(0) == Qt::Checked && third->checkState(0) == Qt::Checked &&
                            QFileInfo(path->text()) == QFileInfo(slot);
+                // 选中行的文字颜色不能让全选和半选都画成同一个实心方块。
+                tree->setCurrentItem(group);
+                const auto folderRow = tree->visualItemRect(group);
+                const auto checked = tree->viewport()->grab(folderRow).toImage();
                 file->setCheckState(0, Qt::Unchecked);
-                reviewed = reviewed && group->checkState(0) == Qt::PartiallyChecked && action->isEnabled();
+                reviewed = reviewed && group->isSelected() && group->checkState(0) == Qt::PartiallyChecked &&
+                           action->isEnabled() && checked != tree->viewport()->grab(folderRow).toImage();
                 file->setCheckState(0, Qt::Checked);
                 reviewed = reviewed && group->checkState(0) == Qt::PartiallyChecked;
                 group->setCheckState(0, Qt::Unchecked);
