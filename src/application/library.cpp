@@ -7,6 +7,7 @@
 #include "core/path.hpp"
 
 #include <algorithm>
+#include <span>
 #include <unordered_map>
 #include <utility>
 
@@ -127,7 +128,7 @@ std::string AvailablePath(Database& db, const fs::path& program, const std::stri
 }
 
 void RegisterProgram(Database& db, const std::string& editionId, const fs::path& program,
-                     const std::string& steamAppId)
+                     const std::string& steamAppId, const std::optional<steam::Played>& history)
 {
     if (!steamAppId.empty() && program.empty())
     {
@@ -155,11 +156,56 @@ void RegisterProgram(Database& db, const std::string& editionId, const fs::path&
         steam.Bind(2, steamAppId);
         steam.Step();
     }
+    if (history)
+    {
+        // Steam 只有累计值。按作品和 AppID 保存本地历史差额，不伪造会话，也不重复计入本版本已有计时。
+        auto record = db.Prepare(R"sql(
+            INSERT INTO metadata_fields(game_id,field,source,value)
+            SELECT game_id,'steam_playtime',?1,json_object('edition',id,'seconds',
+                max(0,?2-(SELECT coalesce(sum(elapsed_ms/1000),0) FROM sessions
+                          WHERE edition_id=?3 AND state<>'deleted')))
+              FROM editions WHERE id=?3
+            ON CONFLICT(game_id,field,source) DO UPDATE SET value=excluded.value
+             WHERE json_extract(value,'$.edition')=?3
+               AND json_extract(value,'$.seconds')<json_extract(excluded.value,'$.seconds')
+        )sql");
+        record.Bind(1, history->app);
+        record.Bind(2, history->seconds);
+        record.Bind(3, editionId);
+        record.Step();
+    }
+}
+
+Statement SteamTimes(Database& db, const std::string& game)
+{
+    // 单作品查询利用资料主键，不为每次打开详情遍历整个资料库。
+    std::string sql = "SELECT game_id,json_extract(value,'$.edition'),json_extract(value,'$.seconds') "
+                      "FROM metadata_fields WHERE field='steam_playtime'";
+    if (game.empty())
+    {
+        return db.Prepare(sql.c_str());
+    }
+    sql += " AND game_id=?";
+    auto rows = db.Prepare(sql.c_str());
+    rows.Bind(1, game);
+    return rows;
 }
 } // namespace storage
 
 using namespace storage;
 namespace fs = std::filesystem;
+
+namespace
+{
+void ReadActivity(Database& db, std::span<Game> games, const std::string& scope);
+
+Game WithActivity(Database& db, const std::string& id, std::optional<std::int64_t> revision = std::nullopt)
+{
+    auto game = Find(db, id, revision);
+    ReadActivity(db, {&game, 1}, id);
+    return game;
+}
+} // namespace
 
 Library::Library(fs::path file) : file_(std::move(file))
 {
@@ -194,6 +240,7 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
                       const auto name = RequireText(title);
                       const auto editionName = RequireText(edition);
                       const auto program = executable.empty() ? fs::path() : ProgramPath(executable);
+                      const auto history = steam::ReadPlaytime(program, steamAppId);
 
                       Transaction transaction(db);
                       const auto id = NewId();
@@ -203,13 +250,13 @@ Result<Game> Library::Add(std::string title, std::string edition, const fs::path
                       game.Step();
 
                       const auto editionId = AddEdition(db, id, editionName);
-                      RegisterProgram(db, editionId, program, steamAppId);
+                      RegisterProgram(db, editionId, program, steamAppId, history);
                       for (const auto& subject : confirmedSubjects)
                       {
                           // 外部 ID 可能已在预览期间被其他作品占用。冲突时连同安装登记一起回滚。
                           StoreSubject(db, id, subject);
                       }
-                      auto result = Find(db, id);
+                      auto result = WithActivity(db, id);
                       transaction.Commit();
                       return result;
                   });
@@ -228,19 +275,20 @@ Result<Game> Library::Install(const std::string& id, const std::string& edition,
                   {
                       const auto program = ProgramPath(executable);
                       const auto name = RequireText(edition);
+                      const auto history = steam::ReadPlaytime(program, steamAppId);
                       Transaction transaction(db);
                       const auto game = Find(db, id, expected_revision);
                       // 版本名只在本作品内唯一。登记失败时连同新版本一起回滚。
                       const auto found = std::ranges::find(game.editions, name, &Edition::name);
                       const auto editionId =
                           found == game.editions.end() ? AddEdition(db, game.id, name) : found->id;
-                      RegisterProgram(db, editionId, program, steamAppId);
+                      RegisterProgram(db, editionId, program, steamAppId, history);
                       for (const auto& subject : confirmedSubjects)
                       {
                           StoreSubject(db, game.id, subject);
                       }
                       Touch(db, game.id);
-                      auto result = Find(db, game.id);
+                      auto result = WithActivity(db, game.id);
                       transaction.Commit();
                       return result;
                   });
@@ -391,7 +439,7 @@ Result<UnlinkResult> Library::Unlink(const std::string& id, const std::string& i
 
 namespace
 {
-void ReadActivity(Database& db, Games& games, const std::string& scope)
+void ReadActivity(Database& db, std::span<Game> games, const std::string& scope)
 {
     // 先按作品聚合再关联安装实例，避免同一会话被多个程序重复累计。
     auto rows = db.Prepare(R"sql(
@@ -412,6 +460,14 @@ void ReadActivity(Database& db, Games& games, const std::string& scope)
         {
             match->second->last_played = rows.Text(1);
             match->second->play_seconds = rows.Number(2);
+        }
+    }
+    auto imported = SteamTimes(db, scope);
+    while (imported.Step())
+    {
+        if (auto match = byId.find(imported.Text(0)); match != byId.end())
+        {
+            match->second->play_seconds += imported.Number(2);
         }
     }
 }
@@ -443,7 +499,8 @@ void OrderGames(Games& games, std::string_view sort)
     const auto missing = [&](const Game& game)
     {
         return (sort == "released" && !game.release_day) ||
-               ((sort == "last_played" || sort == "play_seconds") && game.last_played.empty());
+               (sort == "last_played" && game.last_played.empty()) ||
+               (sort == "play_seconds" && !game.play_seconds && game.last_played.empty());
     };
     std::ranges::sort(games,
                       [&](const Game& a, const Game& b)
@@ -553,7 +610,7 @@ Result<Game> Library::Show(const std::string& id, std::optional<std::int64_t> ex
     return Invoke(file_, Access::Read,
                   [&](Database& db)
                   {
-                      return Find(db, id, expected_revision);
+                      return WithActivity(db, id, expected_revision);
                   });
 }
 

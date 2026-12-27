@@ -319,6 +319,15 @@ PlayOverview ReadOverview(Database& db, const YearFilter& filter, sys_days throu
     const auto first = std::min(begin, sys_days(year(filter.year) / January / 1));
     auto selected = Select(db, filter);
     PlayOverview view;
+    // 客户端累计值没有逐日分布，不能分配到某天、年度或最近游玩排行。
+    auto imported = storage::SteamTimes(db, filter.game);
+    while (imported.Step())
+    {
+        if (selected.contains(imported.Text(0)))
+        {
+            Add(view.total, imported.Number(2));
+        }
+    }
     auto sessions = RecordedSessions(db);
     while (sessions.Step())
     {

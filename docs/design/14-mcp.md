@@ -38,7 +38,7 @@ GitHub HTTPS 认证由宿主的 Git 与 GitHub CLI 处理。Windows 上的 Git H
 
 未设置令牌时提供本机只读查询，包括作品、离线资料、会话、快照列表和本地基础诊断。作品详情省略程序路径。若只允许读取部分作品，请由宿主配置[限定作品的授权](15-agent.md)。设置 `ATRIBOX_AGENT_TOKEN` 后只提供授权清单中的操作，不叠加默认权限。令牌无效、撤销或到期后拒绝请求。客户端无法通过参数改变身份、档案或权限。授权管理、凭据配置和密钥操作不提供 MCP 工具。
 
-经授权的 `library_scan` 仅扫描授权范围内的目录。启用 `steam` 也只读指定库，助手无法启用跨库扫描或取得清单中的其他库路径。普通扫描按目录、Steam 按 AppID 分组。`steam_games` 给出作品建议，`steam_installations` 列出现有安装实例。只授权单部作品时省略关联 ID。
+经授权的 `library_scan` 仅扫描授权范围内的目录。启用 `steam` 也只读指定库，助手无法启用跨库扫描或取得清单中的其他库路径。普通扫描按目录、Steam 按 AppID 分组。助手登记安装实例不会读取 Steam 账号配置。`play_seconds` 可以包含所有者本机已导入的历史时长。`steam_games` 给出作品建议，`steam_installations` 列出现有安装实例。只授权单部作品时省略关联 ID。
 
 未登记的候选可预选 `executable`。`requires_selection` 为真时该路径只供预览，请用户从 `programs` 指定一个。`skip_reasons` 中的 `no_valid_program` 表示没有可用程序。可用 `include_tools: true` 复查疑似维护工具，`auxiliary` 标记当前预览的程序是否疑似工具。扫描不会自动联网或创建作品。单独扫描程序或快捷方式请使用桌面或档案所有者 CLI。`game_add` 仍需传入确认后的标题。
 

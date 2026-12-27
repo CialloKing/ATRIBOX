@@ -167,7 +167,7 @@ Windows 上的资料请求与 HTTPS 同步共用[系统代理](#系统代理)。
 
 `game add` 默认创建 `unplayed` 作品。确认启动并创建本机进程后，作品自动转为 `playing`，已标记为 `completed` 的作品保持原状。状态变化会递增作品修订，`game launch` 返回更新后的 `revision`。Windows 通过 Steam 启动时，由后台在观察到实际进程后更新状态。
 
-game add 和 game install 登记本机程序时可指定 --steam-app-id。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 VNDB 发行版或 Steam 商店资料不会改变启动方式。
+game add 和 game install 登记本机程序时可指定 --steam-app-id。本机所有者登记标准 Steam 安装时自动读取[历史时长](07-playtime.md#steam-历史时长)。手选程序能唯一匹配安装清单时也可读取，保留原有启动方式。Windows 确认后通过 Steam 请求启动，预览返回 steam_app_id。此时 pid 为空，请求送达不代表游戏进程已经出现。Linux 和 macOS 对这种安装实例返回 `STEAM_LAUNCH_UNSUPPORTED`。仅绑定 VNDB 发行版或 Steam 商店资料不会改变启动方式。
 
 对于 `steamapps/common` 下的 Steam 安装，登记、重新定位和 Windows 启动均检查清单。`STEAM_APP_UNAVAILABLE` 表示程序或清单缺失、无效或未安装，请在 Steam 客户端安装或验证游戏。`STEAM_APP_MISMATCH` 表示清单指向其他目录，请核对后重新定位。系统无法移交请求时返回 `STEAM_LAUNCH_FAILED`，修复客户端后可重试。
 
@@ -177,7 +177,7 @@ game add 和 game install 登记本机程序时可指定 --steam-app-id。Window
 
 自定义参数按独立值传递。转区程序的参数排在游戏 EXE 路径和方案参数之前，工作目录留空时使用游戏程序目录。Steam 安装实例不支持自定义参数、工作目录、环境、转区工具或辅助动作。退出动作或需要随游戏退出清理辅助进程的方案要求后台可用，后台无法启动时会在运行游戏前返回 `WORKER_REQUIRED`。后台异常退出后不能保证退出动作和辅助进程清理。启动后或退出阶段发生 `abort` 时只停止后续动作，已经启动的游戏不会被回滚关闭。
 
-按 last_played 或 play_seconds 排序的列表另附这两个字段，未游玩时分别为 null 和 0。
+按 last_played 或 play_seconds 排序的列表另附这两个字段，没有本地会话时 last_played 为 null，play_seconds 仍可包含 Steam 历史。
 
 启动预览的 `run_state` 为 `idle`、`starting` 或 `running`。发出启动请求后返回 `starting`。重复启动返回 `GAME_STARTING` 或 `GAME_RUNNING`，并发操作也可能返回 `SAVE_BUSY`。Linux 和 macOS 按本机用户、程序路径、PID 和创建时刻检查直接启动的进程。CLI 和 MCP 不切换窗口。
 
@@ -375,7 +375,7 @@ Windows 下，可用 `remote configure --name home --trigger retry --yes` 允许
 
 列表先按授权过滤，再用 `--filter status=playing` 精确筛选，用 `--sort title` 升序或 `--sort=-revision` 降序排序。`--limit` 为 1 至 10000 项。下一页传 `--cursor` 和上次 JSON 结果的 `meta.next_cursor`，保持查询条件不变。游标是结果偏移，翻页期间应避免改动库。用 `--fields id,title,status` 选择查询结果的顶层字段。列表不指定条数时返回全部匹配项，事件另有单页限制。
 
-`game list` 和 `game search` 支持选择 id、title、status、revision、created_at、updated_at、editions、last_played 和 play_seconds。查询或筛选游玩时长、最近游玩时间无需改变排序。未游玩的作品分别返回 0 和 null。未知投影字段、无效精确筛选、未知排序和越界游标分别返回 `INVALID_FIELD`、`INVALID_FILTER`、`INVALID_SORT` 和 `INVALID_CURSOR`，退出码均为 2，需修正请求后再提交。空结果也会校验字段。
+`game list` 和 `game search` 支持选择 id、title、status、revision、created_at、updated_at、editions、last_played 和 play_seconds。查询或筛选游玩时长、最近游玩时间无需改变排序。没有会话和导入时长时分别返回 0 和 null。未知投影字段、无效精确筛选、未知排序和越界游标分别返回 `INVALID_FIELD`、`INVALID_FILTER`、`INVALID_SORT` 和 `INVALID_CURSOR`，退出码均为 2，需修正请求后再提交。空结果也会校验字段。
 
 ### 批处理
 

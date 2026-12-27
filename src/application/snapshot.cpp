@@ -160,7 +160,16 @@ Json Record(Database& db, const Scope& scope, const Json& files, const std::stri
     manifest["game_id"] = scope.game;
     manifest["device_id"] = info.Text(0);
     manifest["created_at"] = info.Text(1);
-    manifest["seconds"] = info.Number(2);
+    auto seconds = info.Number(2);
+    auto imported = storage::SteamTimes(db, scope.game);
+    while (imported.Step())
+    {
+        if (imported.Text(1) == scope.edition)
+        {
+            seconds += imported.Number(2);
+        }
+    }
+    manifest["seconds"] = seconds;
     manifest["parent_id"] = parent;
     manifest["kind"] = kind;
     manifest["rule_revision"] = scope.revision;

@@ -57,6 +57,7 @@ std::string RequireTag(const std::string& value);
 void WriteMember(Database& db, const std::string& id, const std::string& game, bool member);
 void WriteGame(Database& db, const std::string& id, const std::string& title, const std::string& status);
 void MarkPlaying(Database& db, const std::string& edition);
+Statement SteamTimes(Database& db, const std::string& game);
 std::string RequireText(const std::string& value);
 std::string PathKey(const std::filesystem::path& path);
 Game Find(Database& db, const std::string& id, std::optional<std::int64_t> expected = std::nullopt);

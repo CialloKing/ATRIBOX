@@ -166,7 +166,9 @@ LocalLibrary ReadLocal(Database& db, const LibrarySync& request, const std::stri
         {
             values["external." + ids.Text(0)] = ids.Text(1);
         }
-        auto fields = db.Prepare("SELECT field,source,value,locked FROM metadata_fields WHERE game_id=?");
+        // Steam 历史属于本机游玩数据，不能随公开作品资料传输。
+        auto fields = db.Prepare("SELECT field,source,value,locked FROM metadata_fields WHERE game_id=? "
+                                 "AND field<>'steam_playtime'");
         fields.Bind(1, game);
         while (fields.Step())
         {

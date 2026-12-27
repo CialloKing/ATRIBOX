@@ -220,7 +220,8 @@ Metadata storage::ReadMetadata(Database& db, const Game& game, const SourceOrder
     {
         result.external_ids.emplace(ids.Text(0), ids.Text(1));
     }
-    auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields WHERE game_id=?");
+    auto rows = db.Prepare("SELECT field,source,value,locked FROM metadata_fields WHERE game_id=? "
+                           "AND field<>'steam_playtime'");
     rows.Bind(1, game.id);
     return ReadFields(rows, std::move(result), order);
 }

@@ -969,7 +969,27 @@ void CheckSteam(const fs::path& root)
     const auto first = Value(Discover(library, scan)).candidates;
     Require(first.size() == 1 && first.front().programs.size() == 2 && !fs::exists(library.File()),
             "Steam programs must be grouped by AppID without writes");
+    const auto client = extra.parent_path();
+    fs::create_directories(client / "config");
+    std::ofstream(client / "config" / "loginusers.vdf")
+        << R"("users" { "76561197960265731" { "MostRecent" "1" } })";
+    const auto config = client / "userdata" / "3" / "config";
+    fs::create_directories(config);
+    fs::create_directories(client / "userdata" / "7");
+    std::ofstream(config / "localconfig.vdf")
+        << R"("UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" {)"
+        << R"("42" { "Playtime2wks" "4" "Playtime" "125" } "43" { "Playtime" "888" })"
+        << R"(} "depots" { "42" { "Playtime" "999" } } } } } })";
     const auto game = Value(library.Add("renamed", "edition", exe, "42"));
+    Playtime clock(library.File());
+    YearFilter filter;
+    filter.year = 2026;
+    const auto overview = Value(Overview(
+        library, filter, std::chrono::sys_days(std::chrono::year(2026) / std::chrono::January / 1), 7));
+    Require(game.play_seconds == 7500 && game.status == "unplayed" && game.last_played.empty() &&
+                overview.total == 7500 && overview.daily.empty() && Value(clock.List()).empty() &&
+                Value(library.GetMetadata(game.id)).alternatives.empty(),
+            "Steam history should add only lifetime playtime for the selected account");
 #ifdef _WIN32
     LaunchRequest preview;
     preview.preview = true;
@@ -984,6 +1004,22 @@ void CheckSteam(const fs::path& root)
     Require(moved.Registered() && moved.installation_id.empty() && moved.steam_games.at(0) == game.id &&
                 moved.steam_installations.at(0) == game.editions.at(0).installations.at(0).id,
             "Steam rescan lost binding when the executable moved");
+    ProcessGroups active;
+    active[game.editions.front().id].insert("27:100");
+    Value(clock.Sample(active, 1000));
+    Value(clock.Sample(ProcessGroups(), 31000));
+    Value(library.Install(game.id, "edition", folder / "other.exe", std::nullopt, "42"));
+    Require(Value(library.Show(game.id)).play_seconds == 7530 &&
+                Value(library.List("", "", "", "", LibraryView("-play_seconds"))).front().play_seconds ==
+                    7530,
+            "Steam reimport double counted history or replaced local playtime");
+    const auto direct = Value(Library(root / "manual.db").Add("manual", "edition", folder / "other.exe"));
+    Require(direct.play_seconds == 7500 && direct.editions.front().installations.front().steam_app_id.empty(),
+            "Steam time lookup changed manual launch mode");
+    fs::remove(client / "config" / "loginusers.vdf");
+    const Library shared(root / "shared.db");
+    Require(!Value(shared.Add("shared", "edition", folder / "other.exe", "42")).play_seconds,
+            "ambiguous Steam account should not block import or mix users");
 }
 
 void CheckSyncedMetadata(const fs::path& root)
