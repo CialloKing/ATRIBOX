@@ -34,7 +34,7 @@ class Saves
     ATRIBOX_API Result<Json> Observe(const std::string& installation, const Json& baseline = nullptr) const;
 #ifdef _WIN32
     ATRIBOX_API Result<Json> MonitorPlan(const std::string& installation, std::int64_t revision) const;
-    // 桌面在启动前申请一次授权，成功启动后才运行任务。已有规则时自动模式返回空任务。
+    // 已有规则或属于 Steam 安装时，自动模式在申请授权前返回空任务。手动监控仍可用。
     using ProcessMonitor = std::function<Result<Json>(std::stop_token, const std::function<void()>&)>;
     ATRIBOX_API Result<ProcessMonitor> RequestMonitor(const std::string& installation, std::int64_t revision,
                                                       bool automatic) const;

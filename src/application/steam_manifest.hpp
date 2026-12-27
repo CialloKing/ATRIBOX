@@ -26,5 +26,6 @@ std::vector<std::string> LibraryFolders(const std::filesystem::path& apps);
 bool LocalFolder(const std::filesystem::path& path);
 std::filesystem::path GameFolder(std::filesystem::path program);
 void CheckInstalled(const std::filesystem::path& program, const std::string& id);
+bool IsInstalledProgram(const std::filesystem::path& program);
 std::optional<Played> ReadPlaytime(const std::filesystem::path& program, const std::string& id);
 } // namespace atri::steam

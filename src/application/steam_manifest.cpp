@@ -418,6 +418,27 @@ std::string MatchApp(const fs::path& folder)
 }
 } // namespace
 
+bool IsInstalledProgram(const fs::path& program)
+{
+    if (program.empty() || automation::Delegated())
+    {
+        return false;
+    }
+    try
+    {
+        const auto folder = GameFolder(program);
+        return !folder.empty() && LocalFolder(folder) && !MatchApp(folder).empty();
+    }
+    catch (const Error&)
+    {
+        return false;
+    }
+    catch (const fs::filesystem_error&)
+    {
+        return false;
+    }
+}
+
 std::optional<Played> ReadPlaytime(const fs::path& program, const std::string& id)
 {
     // 助手的游戏目录授权不包含客户端账号配置。

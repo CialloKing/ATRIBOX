@@ -681,10 +681,11 @@ QWidget* LibraryWindow::Preferences()
               "保存先が未設定なら、ゲーム起動時に管理者権限を求めてセーブを監視"),
            true)
         ->setToolTip(
-            Ui("仅为 atribox-monitor.exe 申请权限。拒绝授权仍会启动游戏。关闭此项会停止自动监控。",
-               "Only atribox-monitor.exe requests elevation. Declining still starts the game. Turning this "
-               "off stops automatic monitoring.",
-               "管理者権限は atribox-monitor.exe "
+            Ui("跳过 Steam 安装。仅为 atribox-monitor.exe "
+               "申请权限。拒绝授权仍会启动游戏。关闭此项会停止自动监控。",
+               "Steam installations are skipped. Only atribox-monitor.exe requests elevation. Declining "
+               "still starts the game. Turning this off stops automatic monitoring.",
+               "Steam 版は対象外です。管理者権限は atribox-monitor.exe "
                "のみが要求します。拒否してもゲームは起動します。無効にすると自動監視は終了します。"));
     option(profile, "capture",
            Ui("Ctrl+Alt+F9 截取前台游戏窗口", "Ctrl+Alt+F9 captures the foreground game",

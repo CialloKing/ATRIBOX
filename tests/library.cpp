@@ -994,6 +994,11 @@ void CheckSteam(const fs::path& root)
     LaunchRequest preview;
     preview.preview = true;
     Require(Value(Launch(library, game.id, preview)).installation.steam_app_id == "42", "Steam launch plan");
+    const Saves saves(library.File());
+    const auto& installation = game.editions.front().installations.front().id;
+    Require(!Value(saves.RequestMonitor(installation, game.revision, true)) &&
+                Value(saves.MonitorPlan(installation, game.revision)).is_object(),
+            "Steam should skip automatic monitoring and keep manual detection available");
     fs::remove(manifest);
     Require(std::get<Error>(Launch(library, game.id, preview)).code == "STEAM_APP_UNAVAILABLE",
             "Steam launch after uninstall with leftover files");
@@ -1016,6 +1021,12 @@ void CheckSteam(const fs::path& root)
     const auto direct = Value(Library(root / "manual.db").Add("manual", "edition", folder / "other.exe"));
     Require(direct.play_seconds == 7500 && direct.editions.front().installations.front().steam_app_id.empty(),
             "Steam time lookup changed manual launch mode");
+#ifdef _WIN32
+    const Saves manual(root / "manual.db");
+    const auto& directId = direct.editions.front().installations.front().id;
+    Require(!Value(manual.RequestMonitor(directId, direct.revision, true)),
+            "a direct launch with a unique Steam manifest should skip elevation");
+#endif
     fs::remove(client / "config" / "loginusers.vdf");
     const Library shared(root / "shared.db");
     Require(!Value(shared.Add("shared", "edition", folder / "other.exe", "42")).play_seconds,

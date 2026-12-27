@@ -3,6 +3,7 @@
 #include "application/sessions.hpp"
 
 #ifdef _WIN32
+#include "application/steam_manifest.hpp"
 #include "platform/file_monitor.hpp"
 #endif
 
@@ -691,13 +692,20 @@ Result<Saves::Json> RunMonitor(const std::filesystem::path& file, const std::str
 Result<Saves::ProcessMonitor> Saves::RequestMonitor(const std::string& installation, std::int64_t revision,
                                                     bool automatic) const
 {
-    const auto request =
-        storage::Invoke(file_, Access::Read,
-                        [&](Database& db)
-                        {
-                            const auto setup = save::MonitorScope(db, file_, installation, revision);
-                            return automatic && setup.scope.revision ? std::string() : setup.key;
-                        });
+    const auto request = storage::Invoke(file_, Access::Read,
+                                         [&](Database& db)
+                                         {
+                                             const auto setup =
+                                                 save::MonitorScope(db, file_, installation, revision);
+                                             const auto& scope = setup.scope;
+                                             // 手选程序要核对清单，商店资料不能证明安装来源。
+                                             if (automatic && (scope.revision || !scope.steam.empty() ||
+                                                               steam::IsInstalledProgram(scope.executable)))
+                                             {
+                                                 return std::string();
+                                             }
+                                             return setup.key;
+                                         });
     if (const auto* error = std::get_if<Error>(&request))
     {
         return *error;
