@@ -26,7 +26,7 @@ Open **Assets** on the [release page](https://github.com/CialloKing/ATRIBOX/rele
 - **Portable** — Extract the entire ZIP to a new writable folder. Keep `portable.flag` beside `ATRIBOX.exe`. Your profile lives in `userdata`.
 - **Installer** — Install for yourself or all users. Uninstalling keeps your profile.
 
-> **Upgrading from Preview 1 or 2 to Preview 3?** Close the app and background process. Back up your profile, saves and keys. Keep the previous installation and sync target. Start with a new profile and an empty target. [Release notes](CHANGELOG.md)
+> **Upgrading to Preview 4?** Close the app and background process. Back up your profile, saves and keys. You can reuse a Preview 3 profile and sync target. For Preview 1 or 2, keep the old files and start with a new profile and an empty target. [Release notes](CHANGELOG.md)
 
 ## Quick start
 

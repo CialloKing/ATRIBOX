@@ -8,7 +8,7 @@ This guide follows the current source tree. Some controls differ in [Preview 3](
 
 Choose a Windows x64 file from **Assets**. For a first try, extract the entire portable ZIP into a new writable folder. Keep `portable.flag` next to `ATRIBOX.exe` and launch the executable.
 
-**Moving from Preview 1 or 2 to Preview 3?** Close the desktop app and background process. Keep the old binaries, profile, game saves, keys and sync target. Start with a new profile and an empty target. Leave the old `userdata` folder in place. All three previews report version `1.0.0`, so check the release page manually.
+**Moving to Preview 4?** Close the desktop app and background process. Back up your profile, game saves and keys. Keep the old binaries and sync target. Preview 3 users can reuse their profile and sync target. For a portable installation, extract the new ZIP into a separate folder and copy the Preview 3 `userdata` folder next to the new executable. Preview 1 and 2 users must start with a new profile and an empty target. All previews report version `1.0.0`, so check the release page manually.
 
 Windows x64 packages include a per-user or machine installer, a portable ZIP and a Qt-free ZIP with the CLI and background process. Setup offers optional shortcuts, PATH integration, sign-in launch, `atribox:` links and folder scanning. The default profile directory is `%LOCALAPPDATA%\ATRIBOX\data`. Uninstall keeps player data. The portable ZIP uses `portable.flag` and `userdata` beside the program. Run `.\update.ps1` to check for updates. Add `-Channel preview` to include previews. Review the candidate before using `-Apply`.
 
