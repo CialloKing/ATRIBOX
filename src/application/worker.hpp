@@ -18,7 +18,8 @@ enum class WorkerAction
     Ensure,
     Checkpoint,
     Stop,
-    Register
+    Register,
+    UntilIdle
 };
 
 struct WorkerStatus

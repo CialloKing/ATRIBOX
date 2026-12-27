@@ -297,7 +297,8 @@ void WatchTransfers(std::stop_token stop, const fs::path& file)
 class Monitor
 {
   public:
-    Monitor(const fs::path& file, Database& db, bool keep) : time_(file), db_(db), persistent(keep)
+    Monitor(const fs::path& file, Database& db, bool keep)
+        : time_(file), db_(db), expires_(keep ? 0 : AwakeMilliseconds() + 60000), persistent(keep)
     {
     }
     void Sample(bool flush = false)
@@ -400,6 +401,12 @@ class Monitor
             else if (action == static_cast<int>(WorkerAction::Start))
             {
                 persistent = true;
+            }
+            else if (action == static_cast<int>(WorkerAction::UntilIdle))
+            {
+                // 取消常驻时保留运行中的游戏、启动器交接期和待处理的退出存档。
+                Sample();
+                persistent = false;
             }
             else if (action == static_cast<int>(WorkerAction::Ensure))
             {
@@ -552,7 +559,7 @@ class Monitor
     Targets targets_;
     std::set<std::string> installations_;
     std::int64_t version_ = -1;
-    std::int64_t expires_ = AwakeMilliseconds() + 60000;
+    std::int64_t expires_;
     bool persistent;
     bool stopped = false;
     std::size_t active = 0;
