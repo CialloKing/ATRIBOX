@@ -62,7 +62,6 @@ class LibraryWindow : public QWidget
     };
 
     void Rebuild();
-    void Appearance();
     enum class Page
     {
         Library,

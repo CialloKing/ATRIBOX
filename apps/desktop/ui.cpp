@@ -1,7 +1,9 @@
 #include "ui.hpp"
 #include "core/result.hpp"
+#include "theme.hpp"
 
 #include <QApplication>
+#include <QSettings>
 #include <QTranslator>
 #include <string_view>
 
@@ -62,12 +64,22 @@ class DialogTranslator final : public QTranslator
 };
 } // namespace
 
-void SetUiLanguage(int language)
+void ApplyUiSettings(const QSettings* settings)
 {
+    const auto language = settings ? settings->value("language", 0).toInt() : 0;
     uiLanguage = language == 1 || language == 2 ? language : 0;
     // 每次保存设置都会重建窗口。只安装一次，后续对话框在创建时读取当前语言。
     static const bool installed = qApp->installTranslator(new DialogTranslator(qApp));
     Q_UNUSED(installed);
+    if (settings)
+    {
+        ApplyTheme(*settings);
+    }
+    else
+    {
+        // 数据目录不可用时仍需显示错误，不能回退到另一份档案读取配置。
+        ApplyWidgetTheme({}, false);
+    }
 }
 
 QString ErrorText(const atri::Error& error)

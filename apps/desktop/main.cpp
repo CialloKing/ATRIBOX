@@ -9,8 +9,7 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QMessageBox>
-#include <QPixmapCache>
-#include <QStyleHints>
+#include <QSettings>
 
 #ifdef _WIN32
 #include "login.hpp"
@@ -22,8 +21,6 @@ int main(int argc, char** argv)
     QApplication app(argc, argv);
     app.setApplicationName(brandName);
     app.setWindowIcon(BrandIcon());
-    app.setStyle("Fusion");
-    QPixmapCache::setCacheLimit(48 * 1024);
 
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -51,6 +48,7 @@ int main(int argc, char** argv)
             return error->exit_code;
         }
 #endif
+        ApplyUiSettings();
         QMessageBox::critical(nullptr, brandName, QString::fromStdString(error->message));
         return error->exit_code;
     }
@@ -74,17 +72,17 @@ int main(int argc, char** argv)
     }
 #endif
     const auto check = atri::DatabaseBackups(file).Check();
-    if (const auto* error = std::get_if<atri::Error>(&check))
+    const auto* failure = std::get_if<atri::Error>(&check);
+    if (failure || parser.isSet("choose-device"))
     {
+        // 这两个对话框先于主窗口打开，需要独立加载同一份界面设置。
         QSettings settings(PathText(folder / "desktop.ini"), QSettings::IniFormat);
-        SetUiLanguage(settings.value("language", 0).toInt());
-        ManageBackups(nullptr, file, error);
-        return error->exit_code;
-    }
-    if (parser.isSet("choose-device"))
-    {
-        QSettings settings(PathText(folder / "desktop.ini"), QSettings::IniFormat);
-        SetUiLanguage(settings.value("language", 0).toInt());
+        ApplyUiSettings(&settings);
+        if (failure)
+        {
+            ManageBackups(nullptr, file, failure);
+            return failure->exit_code;
+        }
         if (!ChooseDevice(nullptr, file))
         {
             return 0;

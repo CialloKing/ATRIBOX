@@ -8,7 +8,8 @@ namespace atri
 struct Error;
 }
 
-void SetUiLanguage(int language);
+class QSettings;
+void ApplyUiSettings(const QSettings* settings = nullptr);
 QString ErrorText(const atri::Error& error);
 
 inline constexpr char brandName[] = "ATRIBOX";

@@ -67,7 +67,7 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
             {
                 if (settings_.value("theme", 0).toInt() == 2)
                 {
-                    Appearance();
+                    ApplyTheme(settings_);
                 }
             });
     Rebuild();
@@ -223,8 +223,7 @@ void LibraryWindow::Rebuild()
         content_->hide();
         content_->deleteLater();
     }
-    SetUiLanguage(settings_.value("language", 0).toInt());
-    Appearance();
+    ApplyUiSettings(&settings_);
     content_ = new QWidget;
     this->layout()->addWidget(content_);
     auto* layout = new QVBoxLayout(content_);
@@ -978,9 +977,4 @@ void LibraryWindow::LaunchConfirmed(const std::string& gameId, const LaunchReque
 #endif
             }
         });
-}
-
-void LibraryWindow::Appearance()
-{
-    ApplyTheme(settings_);
 }
