@@ -18,6 +18,8 @@
 
 从旧版静态构建目录切换时，首次配置加 `--fresh`，清除旧依赖路径缓存。
 
+维护桌面界面时可单独构建[Qt 组件库与预览窗口](../../apps/desktop/components/README.md)，切换主题、检查控件状态或导出 PNG，无需打开游戏库。
+
 ## Windows 桌面
 
 桌面预设通过 vcpkg 的 `desktop` 特性构建 Qt 6.12.1、JPEG 与 WebP 插件。使用 Visual Studio 集成的 vcpkg，或将独立 vcpkg 检出至 `vcpkg.json` 的 `builtin-baseline` 并引导工具。首次从旧 SDK 切换时，配置命令加 `--fresh`。Windows x64 使用 `x64-windows-release`，相同工具链和依赖配置可复用用户级二进制缓存。

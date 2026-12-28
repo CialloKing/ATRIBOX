@@ -6,6 +6,8 @@ Use a C++20 compiler, CMake 3.25+, Ninja and vcpkg. Set VCPKG_ROOT and use an x6
 
 When reusing an older static build directory, add `--fresh` to the first configure command to clear cached dependency paths.
 
+Build the optional [Qt widget gallery](../../apps/desktop/components/README.md) with `cmake --build --preset windows-desktop --target atribox-widget-gallery` to preview themes and controls or export PNGs without opening a player profile.
+
 ## Windows x64
 
 Run these commands in a Visual Studio x64 developer shell from the repository root. The last command opens an isolated profile.
