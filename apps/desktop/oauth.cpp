@@ -1,5 +1,6 @@
 #include "oauth.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "ui.hpp"
 
 #include <QDesktopServices>
@@ -201,8 +202,7 @@ class SignInDialog final : public QDialog
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
         start_ = buttons->addButton(Ui("打开浏览器授权", "Authorize in browser", "ブラウザーで認証"),
                                     QDialogButtonBox::AcceptRole);
-        status_.setTextFormat(Qt::PlainText);
-        status_.setWordWrap(true);
+        desktop::SetupMessage(status_);
         layout->addWidget(&status_);
         start_->setObjectName("openOAuth");
         start_->setDefault(true);

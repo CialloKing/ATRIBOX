@@ -117,7 +117,7 @@ void LibraryWindow::EditFilters()
     auto* right = new QVBoxLayout;
     columns->addLayout(right, 2);
     QLabel count;
-    count.setWordWrap(true);
+    desktop::SetupMessage(count);
     right->addWidget(&count);
     QListWidget preview;
     preview.setObjectName("filterPreview");

@@ -195,11 +195,10 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     choices->addWidget(&missing_);
     layout->addWidget(&options_);
     options_.setVisible(fill);
-    auto* hint = new QLabel(
+    auto* hint = desktop::Caption(
         Ui("仅向选中站点发送标题或条目 ID。逐行选择候选或跳过，核对后勾选作品。",
            "Only titles or IDs go to chosen sites. Check each game after reviewing or skipping candidates.",
            "選択サイトへタイトルまたは ID のみ送信。候補を選び作品をチェックしてください。"));
-    hint->setWordWrap(true);
     layout->addWidget(hint);
     auto* body = new QHBoxLayout;
     layout->addLayout(body, 1);
@@ -234,8 +233,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     detail->addWidget(&preview_, 1);
     auto* actions = new QHBoxLayout;
     layout->addLayout(actions);
-    progress_.setTextFormat(Qt::PlainText);
-    progress_.setWordWrap(true);
+    desktop::SetupMessage(progress_);
     actions->addWidget(&progress_, 1);
     actions->addWidget(&counter_);
     connect(&clock_, &QTimer::timeout, this, &BatchDialog::UpdateCounter);

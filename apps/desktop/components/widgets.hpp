@@ -37,6 +37,8 @@ void SetRole(QLabel& label, TextRole role);
 QPushButton* Button(const QString& text, const QString& name = {}, ButtonRole role = ButtonRole::Normal);
 QPushButton* ActionButton(QAction& action, const QString& name = {}, ButtonRole role = ButtonRole::Normal);
 QLabel* Label(const QString& text, TextRole role = TextRole::Caption, const QString& name = {});
+void SetupMessage(QLabel& label, TextRole role = TextRole::Body);
+QLabel* Message(const QString& text, TextRole role = TextRole::Body, const QString& name = {});
 QLabel* Caption(const QString& text = {});
 QWidget* Divider();
 void SetupSearch(QLineEdit& field, const QString& placeholder, const QString& accessibleName = {});

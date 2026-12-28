@@ -306,7 +306,7 @@ void Configure(QWidget& parent, const Sync& service, const Json& target)
         Ui("保留数在下次上传存档时生效。锁定、手动和分叉快照另计。",
            "Retention applies on the next save upload. Locked, manual and forked snapshots are extra.",
            "次回送信時に保持数を適用します。ロック、手動、分岐の保存は対象外です。"));
-    note.setWordWrap(true);
+    desktop::SetupMessage(note, desktop::TextRole::Caption);
     form->addRow(&note);
     QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     buttons.button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
@@ -397,7 +397,7 @@ QString Add(QWidget& parent, const Sync& service, int provider = 0)
     layout->addRow(&protectLibrary);
     layout->addRow(Ui("本机密钥", "Local key", "ローカル鍵"), keyRow);
     QLabel hint;
-    hint.setWordWrap(true);
+    desktop::SetupMessage(hint, desktop::TextRole::Caption);
     layout->addRow(&hint);
     QPushButton submit(Ui("确认添加", "Confirm", "追加"));
     submit.setObjectName("primary");
@@ -795,7 +795,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
            "transfers switch to manual after changes.",
            "選択した作品の履歴とセーブを制限します。許可範囲が重ならない場合は同期を停止し、変更後は待機中の"
            "転送を手動にします。"));
-    hint.setWordWrap(true);
+    desktop::SetupMessage(hint, desktop::TextRole::Caption);
     layout.addWidget(&hint);
     QFormLayout form;
     QComboBox target, direction, scope, trigger;
@@ -849,8 +849,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
     layout.addWidget(&table);
     QHBoxLayout buttons;
     QLabel summary;
-    summary.setTextFormat(Qt::PlainText);
-    summary.setWordWrap(true);
+    desktop::SetupMessage(summary);
     QPushButton preview(Ui("预览差异", "Preview changes", "変更を確認")),
         apply(Ui("确认修改", "Apply changes", "変更を適用")), close(Ui("关闭", "Close", "閉じる"));
     preview.setObjectName("previewRoutes");
@@ -968,8 +967,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     header->addWidget(&inspect);
     layout->addLayout(header);
     QLabel status;
-    status.setTextFormat(Qt::PlainText);
-    status.setWordWrap(true);
+    desktop::SetupMessage(status);
     auto* info = new QHBoxLayout;
     QPushButton route(Ui("作品同步策略…", "Game sync settings…", "作品の同期設定…"));
     route.setObjectName("editRoute");

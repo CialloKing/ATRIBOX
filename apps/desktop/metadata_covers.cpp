@@ -1,6 +1,7 @@
 #include "metadata_covers.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "metadata_request.hpp"
 #include "subject.hpp"
 
@@ -27,8 +28,7 @@ MetadataCovers::MetadataCovers(const Library& library, const Metadata& info, con
     {
         image->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
         image->setAlignment(Qt::AlignCenter);
-        image->setTextFormat(Qt::PlainText);
-        image->setWordWrap(true);
+        desktop::SetupMessage(*image);
     }
     current_.setObjectName("metadataCover");
     if (!related_)

@@ -1,4 +1,5 @@
 #include "application/devices.hpp"
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
 
@@ -26,7 +27,7 @@ bool ChooseDevice(QWidget* parent, const std::filesystem::path& file)
                    "devices are not selected automatically.",
                    "この端末の識別情報を選んでください。インストール先と現在の進行状況は端末別に保存します。"
                    "自動切り替えは行いません。"));
-    help.setWordWrap(true);
+    desktop::SetupMessage(help, desktop::TextRole::Caption);
     layout.addWidget(&help);
     QTreeWidget devices;
     devices.setObjectName("profileDevices");
@@ -37,8 +38,7 @@ bool ChooseDevice(QWidget* parent, const std::filesystem::path& file)
     devices.setColumnWidth(0, 200);
     layout.addWidget(&devices, 1);
     QLabel status;
-    status.setWordWrap(true);
-    status.setTextFormat(Qt::PlainText);
+    desktop::SetupMessage(status);
     layout.addWidget(&status);
     QDialogButtonBox buttons;
     auto* create =

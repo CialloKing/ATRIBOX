@@ -198,8 +198,7 @@ void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
     header->addWidget(&rollback);
     layout->addLayout(header);
     QLabel summary;
-    summary.setTextFormat(Qt::PlainText);
-    summary.setWordWrap(true);
+    desktop::SetupMessage(summary);
     layout->addWidget(&summary);
     QTableWidget table(0, 8);
     table.setHorizontalHeaderLabels(
@@ -220,8 +219,7 @@ void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
     table.setColumnWidth(6, 160);
     layout->addWidget(&table, 1);
     QLabel note;
-    note.setTextFormat(Qt::PlainText);
-    note.setWordWrap(true);
+    desktop::SetupMessage(note);
     note.setMaximumHeight(52);
     note.setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(&note);

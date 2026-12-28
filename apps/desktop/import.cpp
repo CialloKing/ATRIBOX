@@ -143,9 +143,8 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     page->setSpacing(12);
     for (auto* label : {&heading_, &hint_, &status_, &warning_})
     {
-        label->setTextFormat(Qt::PlainText);
-        SetRole(*label, label == &heading_ ? desktop::TextRole::Heading : desktop::TextRole::Caption);
-        label->setWordWrap(true);
+        desktop::SetupMessage(*label,
+                              label == &heading_ ? desktop::TextRole::Heading : desktop::TextRole::Caption);
     }
     heading_.setText(
         Ui("选择游戏程序或文件夹", "Choose a program or folder", "プログラムかフォルダーを選択"));
@@ -227,8 +226,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     page->addWidget(&advanced_, 0, Qt::AlignLeft);
     page->addWidget(&lookup_);
     lookup_.hide();
-    progress_.setTextFormat(Qt::PlainText);
-    progress_.setWordWrap(true);
+    desktop::SetupMessage(progress_);
     progress_.setObjectName("importProgress");
     page->addWidget(&progress_);
     page->addWidget(&status_);

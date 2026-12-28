@@ -119,11 +119,25 @@ QLabel* Label(const QString& text, TextRole role, const QString& name)
     return label;
 }
 
+void SetupMessage(QLabel& label, TextRole role)
+{
+    label.setTextFormat(Qt::PlainText);
+    label.setWordWrap(true);
+    SetRole(label, role);
+}
+
+QLabel* Message(const QString& text, TextRole role, const QString& name)
+{
+    auto* label = new QLabel;
+    SetupMessage(*label, role);
+    label->setText(text);
+    label->setObjectName(name);
+    return label;
+}
+
 QLabel* Caption(const QString& text)
 {
-    auto* label = Label(text);
-    label->setWordWrap(true);
-    return label;
+    return Message(text, TextRole::Caption);
 }
 
 QWidget* Divider()

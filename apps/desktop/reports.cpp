@@ -340,14 +340,13 @@ void ShowTransferHistory(QWidget& parent, const Library& library, const QString&
     transfers.header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     transfers.header()->setSectionResizeMode(0, QHeaderView::Stretch);
     layout.addWidget(&transfers);
-    auto* legend =
-        new QLabel(Ui("按完成日期统计，展开目标查看每日记录。流量含校验回读，仅汇总实测字节。Git "
-                      "流量未知。涉及隐藏或排除作品的整次操作不显示。",
-                      "Expand a target for daily totals. Measured bytes include verification reads. Git "
-                      "traffic is unknown. Runs involving hidden or excluded games are omitted.",
-                      "同期先を展開すると完了日別に表示します。実測値には検証の読み取りを含みます。Git "
-                      "の転送量は不明です。非表示・除外作品を含む操作は表示しません。"));
-    legend->setWordWrap(true);
+    auto* legend = desktop::Caption(
+        Ui("按完成日期统计，展开目标查看每日记录。流量含校验回读，仅汇总实测字节。Git "
+           "流量未知。涉及隐藏或排除作品的整次操作不显示。",
+           "Expand a target for daily totals. Measured bytes include verification reads. Git "
+           "traffic is unknown. Runs involving hidden or excluded games are omitted.",
+           "同期先を展開すると完了日別に表示します。実測値には検証の読み取りを含みます。Git "
+           "の転送量は不明です。非表示・除外作品を含む操作は表示しません。"));
     layout.addWidget(legend);
 
     const auto load = [&]

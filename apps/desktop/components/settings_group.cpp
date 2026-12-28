@@ -17,8 +17,7 @@ class OptionLabel final : public QLabel
   public:
     OptionLabel(const QString& text, QWidget* field) : QLabel(text)
     {
-        setTextFormat(Qt::PlainText);
-        setWordWrap(true);
+        SetupMessage(*this);
         setBuddy(field);
     }
 

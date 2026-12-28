@@ -383,8 +383,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
         programs << QString::fromStdString(program.get<std::string>());
     }
     QLabel target(programs.join("\n"));
-    target.setWordWrap(true);
-    target.setTextFormat(Qt::PlainText);
+    desktop::SetupMessage(target);
     target.setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(&target);
     QComboBox mode;
@@ -397,8 +396,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
     QLabel explanation, status;
     for (auto* label : {&explanation, &status})
     {
-        label->setWordWrap(true);
-        label->setTextFormat(Qt::PlainText);
+        desktop::SetupMessage(*label);
         layout->addWidget(label);
     }
     QListWidget scopes;

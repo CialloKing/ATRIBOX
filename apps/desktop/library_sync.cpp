@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "sync.hpp"
 
 #include "application/collections.hpp"
@@ -177,8 +178,7 @@ bool Review(QWidget& parent, const Json& plan, const QString& title, LibrarySync
     const auto mode = Text(plan.at("encrypt"));
     const bool protectedData = mode == "all" || mode == "library" || mode.endsWith(",library");
     QLabel summary;
-    summary.setTextFormat(Qt::PlainText);
-    summary.setWordWrap(true);
+    desktop::SetupMessage(summary);
     summary.setText(Text(plan.at("remote")) + "   ·   " + title + "   ·   " +
                     (protectedData ? Ui("资料已加密", "Encrypted library", "暗号化あり")
                                    : Ui("资料未加密", "Unencrypted library", "暗号化なし")));
@@ -524,8 +524,7 @@ class LibraryDialog
         }
         layout->addLayout(options);
         layout->addWidget(&status_);
-        status_.setTextFormat(Qt::PlainText);
-        status_.setWordWrap(true);
+        desktop::SetupMessage(status_);
         auto* buttons = new QDialogButtonBox;
         buttons->addButton(&preview_, QDialogButtonBox::ActionRole);
         preview_.setEnabled(false);

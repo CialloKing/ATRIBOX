@@ -365,8 +365,7 @@ QWidget* LibraryWindow::Browser()
     auto* icon = new QLabel;
     icon->setPixmap(BrandIcon().pixmap(QSize(72, 72), devicePixelRatioF()));
     welcome->addWidget(icon, 0, Qt::AlignCenter);
-    emptyMessage_ = Label("", TextRole::Empty);
-    emptyMessage_->setWordWrap(true);
+    emptyMessage_ = Message("", TextRole::Empty);
     emptyMessage_->setAlignment(Qt::AlignCenter);
     welcome->addWidget(emptyMessage_);
     emptyAction_ = Button("", "primary", ButtonRole::Primary);

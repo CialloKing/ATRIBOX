@@ -1,6 +1,7 @@
 #include "application/bangumi.hpp"
 #include "accounts.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "ui.hpp"
 
@@ -510,8 +511,7 @@ class CollectionDialog final : public QDialog
                 });
         auto* footer = new QHBoxLayout;
         layout->addLayout(footer);
-        status_.setTextFormat(Qt::PlainText);
-        status_.setWordWrap(true);
+        desktop::SetupMessage(status_);
         footer->addWidget(&status_, 1);
         apply_.setObjectName("applyCollection");
         apply_.setAutoDefault(false);

@@ -51,11 +51,10 @@ QString CreateArgumentPreset(QWidget& parent, const LaunchPresets& presets, std:
                                     "One argument per line. Spaces need no quotes.",
                                     "引数は一行に一つ。空白の引用符は不要です。"));
     form->addRow(Ui("启动参数", "Arguments", "起動引数"), &arguments);
-    auto* hint = Label(Ui(
+    auto* hint = Caption(Ui(
         "参数保存在本机，请勿填写密码或令牌。首次启动前仍需审阅并信任方案。",
         "Arguments are stored locally. Do not enter secrets. Review and trust the preset before first use.",
         "引数は端末に保存されます。秘密情報を入力しないでください。初回起動前に確認が必要です。"));
-    hint->setWordWrap(true);
     form->addRow(hint);
     QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     form->addRow(&buttons);
@@ -568,8 +567,7 @@ QScrollArea* LibraryWindow::Details()
     auto* full = new QVBoxLayout(pageInfo_);
     full->setContentsMargins(0, 0, 0, 0);
 
-    pageSummary_ = Label("");
-    pageSummary_->setWordWrap(true);
+    pageSummary_ = Caption();
     pageSummary_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(pageSummary_);
     relatedPanel_ = new QWidget(panel);
@@ -585,8 +583,7 @@ QScrollArea* LibraryWindow::Details()
     personal_ = Label("");
     personal_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     full->addWidget(personal_);
-    description_ = Label("", TextRole::Body, "gameDescription");
-    description_->setWordWrap(true);
+    description_ = Message("", TextRole::Body, "gameDescription");
     description_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     description_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     full->addWidget(description_);
@@ -981,9 +978,8 @@ void LibraryWindow::PreviewCover()
     auto* image = new QLabel;
     image->setPixmap(ScaledCover(directory_, *game, size() * 0.8));
     layout->addWidget(image);
-    auto* name = Label(title);
+    auto* name = Caption(title);
     name->setToolTip(Qt::convertFromPlainText(title));
-    name->setWordWrap(true);
     name->setMaximumWidth(qMax(300, image->pixmap().width()));
     name->setAlignment(Qt::AlignCenter);
     layout->addWidget(name, 0, Qt::AlignHCenter);

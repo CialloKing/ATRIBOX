@@ -1,6 +1,7 @@
 #include "application/sources.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "metadata_request.hpp"
 #include "subject.hpp"
@@ -159,8 +160,7 @@ void LibraryWindow::ShowCast()
     image.setFixedSize(256, 300);
     row->addWidget(&image);
     QLabel status;
-    status.setTextFormat(Qt::PlainText);
-    status.setWordWrap(true);
+    desktop::SetupMessage(status);
     status.setObjectName("castStatus");
     page->addWidget(&status);
     QDialogButtonBox actions(QDialogButtonBox::Close);

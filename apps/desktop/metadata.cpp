@@ -71,9 +71,7 @@ QVBoxLayout* RelatedGames(QDialog& dialog, const QString& title, const Games& fo
                           std::string& openId)
 {
     auto* saved = new QVBoxLayout;
-    auto* heading = new QLabel(title);
-    heading->setTextFormat(Qt::PlainText);
-    heading->setWordWrap(true);
+    auto* heading = desktop::Message(title, desktop::TextRole::CardTitle);
     saved->addWidget(heading);
     auto* games = new QListWidget;
     games->setObjectName("relatedGames");
@@ -93,7 +91,7 @@ QVBoxLayout* RelatedGames(QDialog& dialog, const QString& title, const Games& fo
         item->setData(Qt::UserRole, Text(game.id));
         item->setToolTip(item->text().toHtmlEscaped());
     }
-    auto* note = new QLabel(
+    auto* note = desktop::Caption(
         games->count()
             ? Ui("库内同名或别名匹配，请选择作品", "In your library by title or alias. Choose a game.",
                  "同名または別名で一致した作品を選択")
@@ -101,7 +99,6 @@ QVBoxLayout* RelatedGames(QDialog& dialog, const QString& title, const Games& fo
                  "No title match in your library. Online previews will not add or link games.",
                  "該当する登録作品はありません。プレビューで追加や連携は行いません。"));
     note->setObjectName("relatedStatus");
-    note->setWordWrap(true);
     saved->addWidget(note);
     if (games->count() == 0)
     {

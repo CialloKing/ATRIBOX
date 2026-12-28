@@ -1,4 +1,5 @@
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "save_rules.hpp"
 #include "task_dialog.hpp"
 #include "ui.hpp"
@@ -142,7 +143,7 @@ void EditBackupOptions(QWidget& parent, const atri::Library& library,
                    "Change one setting in confirmed rules. Locations, exclusions and compatible editions "
                    "stay unchanged.",
                    "確認済みルールの設定を一つ変更します。保存場所、除外項目、互換版は維持されます。"));
-    hint.setWordWrap(true);
+    desktop::SetupMessage(hint, desktop::TextRole::Caption);
     layout.addWidget(&hint);
     QHBoxLayout options;
     QComboBox field, toggle;

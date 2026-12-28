@@ -102,8 +102,7 @@ bool ChooseProgress(QWidget& parent, const std::filesystem::path& file, const st
     header->addWidget(&check);
     layout->addLayout(header);
     QLabel status;
-    status.setWordWrap(true);
-    status.setTextFormat(Qt::PlainText);
+    desktop::SetupMessage(status);
     layout->addWidget(&status);
     layout->addWidget(&routes);
     QPlainTextEdit details;

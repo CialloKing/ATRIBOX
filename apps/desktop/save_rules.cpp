@@ -159,7 +159,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     QLabel hint(Ui("选择要保护的存档位置。保存前可以核对完整路径。",
                    "Select locations to protect. Review full paths before saving.",
                    "保護する場所を選び、保存前にパスを確認してください。"));
-    hint.setWordWrap(true);
+    desktop::SetupMessage(hint, desktop::TextRole::Caption);
     auto* header = new QHBoxLayout;
     header->addWidget(&hint, 1);
 #ifdef Q_OS_WIN

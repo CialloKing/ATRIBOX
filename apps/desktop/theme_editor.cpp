@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
 
@@ -106,7 +107,7 @@ bool EditTheme(QWidget& parent, CustomTheme& theme, const QImage& cover)
     QLabel hint(Ui("预览会自动调整对比度，保留所选原色。",
                    "Contrast is adjusted for display. The original color is saved.",
                    "元の色を保存し、表示時にコントラストを調整します。"));
-    hint.setWordWrap(true);
+    desktop::SetupMessage(hint, desktop::TextRole::Caption);
     layout.addWidget(&hint);
     QHBoxLayout files;
     QPushButton load(Ui("导入…", "Import…", "インポート…"));

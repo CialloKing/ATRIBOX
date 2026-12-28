@@ -88,8 +88,7 @@ bool EditToken(QWidget& parent, Service service, const QString& title)
     }
     layout.addWidget(&input);
     QLabel error;
-    error.setWordWrap(true);
-    error.setTextFormat(Qt::PlainText);
+    desktop::SetupMessage(error);
     error.hide();
     layout.addWidget(&error);
     QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
@@ -242,8 +241,7 @@ class OAuthPanel final : public QFrame
                                  : Ui("通过 Hikarinagi 开放接口只读查询账号与作品资料。",
                                       "Read account and game details via the Hikarinagi API.",
                                       "Hikarinagi API からアカウントと作品情報を読み取ります。")));
-        status_.setWordWrap(true);
-        status_.setTextFormat(Qt::PlainText);
+        desktop::SetupMessage(status_);
         layout->addWidget(&status_);
         auto* actions = new QHBoxLayout;
         layout->addLayout(actions);
@@ -470,11 +468,9 @@ class AccountPanel final : public QFrame
                         Notify(url.toString());
                     }
                 });
-        SetRole(account_, desktop::TextRole::Caption);
-        account_.setWordWrap(true);
-        account_.setTextFormat(Qt::PlainText);
+        desktop::SetupMessage(account_, desktop::TextRole::Caption);
         layout->addWidget(&account_);
-        token_.setWordWrap(true);
+        desktop::SetupMessage(token_);
         layout->addWidget(&token_);
         auto* actions = new QHBoxLayout;
         layout->addLayout(actions);
@@ -530,8 +526,7 @@ class AccountPanel final : public QFrame
                                 "Search, preview and fill in game metadata",
                                 "作品の検索、プレビュー、作品情報の一括補完"));
         }
-        message_.setTextFormat(Qt::PlainText);
-        message_.setWordWrap(true);
+        desktop::SetupMessage(message_);
         layout->addWidget(&message_);
     }
 

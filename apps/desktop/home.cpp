@@ -287,13 +287,10 @@ void LibraryWindow::ShowHome()
         }
         info->addWidget(choice);
         choice->setVisible(recent.size() > 1);
-        auto* name = desktop::Label({}, desktop::TextRole::Heading);
-        name->setWordWrap(true);
+        auto* name = desktop::Message({}, desktop::TextRole::Heading);
         name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         info->addWidget(name);
-        auto* subtitle = new QLabel;
-        subtitle->setTextFormat(Qt::PlainText);
-        subtitle->setWordWrap(true);
+        auto* subtitle = desktop::Message({});
         info->addWidget(subtitle);
         auto* time = desktop::Caption();
         info->addWidget(time);

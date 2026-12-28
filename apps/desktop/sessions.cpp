@@ -69,9 +69,8 @@ void LibraryWindow::ShowSessions()
     controls->addWidget(&refresh);
     layout->addLayout(controls);
     QLabel programs;
-    programs.setTextFormat(Qt::PlainText);
+    desktop::SetupMessage(programs);
     programs.setTextInteractionFlags(Qt::TextSelectableByMouse);
-    programs.setWordWrap(true);
     layout->addWidget(&programs);
     auto* tracking = new QHBoxLayout;
     QPushButton select(Ui("选择实际游戏程序…", "Choose game processes…", "ゲーム本体を指定…")),

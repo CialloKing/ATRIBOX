@@ -51,8 +51,7 @@ template <class Action> bool Review(QWidget& parent, const QString& title, bool 
     dialog.resize(760, 580);
     QVBoxLayout layout(&dialog);
     QLabel summary;
-    summary.setTextFormat(Qt::PlainText);
-    summary.setWordWrap(true);
+    desktop::SetupMessage(summary);
     summary.setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout.addWidget(&summary);
     QCheckBox prune(Ui("同时移除本机独有的未保护文件", "Also remove unprotected local-only files",
@@ -71,8 +70,7 @@ template <class Action> bool Review(QWidget& parent, const QString& title, bool 
     table.header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     layout.addWidget(&table, 1);
     QLabel status;
-    status.setTextFormat(Qt::PlainText);
-    status.setWordWrap(true);
+    desktop::SetupMessage(status);
     layout.addWidget(&status);
     QDialogButtonBox buttons(QDialogButtonBox::Cancel);
     auto* preview =

@@ -881,8 +881,7 @@ class SyncPanel final : public TaskDialog
         layout.addLayout(&header);
         for (auto* label : {&status, &details})
         {
-            label->setTextFormat(Qt::PlainText);
-            label->setWordWrap(true);
+            desktop::SetupMessage(*label);
             label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         }
         auto* state = new QHBoxLayout;
@@ -938,8 +937,7 @@ class SyncPanel final : public TaskDialog
         contents.addWidget(&collection, 1);
         layout.addWidget(&dataPanel);
 
-        hint.setWordWrap(true);
-        SetRole(hint, desktop::TextRole::Caption);
+        desktop::SetupMessage(hint, desktop::TextRole::Caption);
         layout.addWidget(&hint);
         panel.setLayout(&expanded);
         expanded.setContentsMargins(0, 0, 0, 0);

@@ -1,5 +1,6 @@
 #include "application/backups.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "task_dialog.hpp"
 #include "ui.hpp"
@@ -25,20 +26,19 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
     layout->setContentsMargins(22, 22, 22, 22);
     if (failure)
     {
-        auto* notice =
-            new QLabel(QString(Ui("只读恢复模式 · %1\n无法打开档案，原库和日志将保留。",
-                                  "Read-only recovery · %1\nThe original database and logs will be kept.",
-                                  "読み取り専用モード · %1\n元のデータベースとログは保持されます。"))
-                           .arg(QString::fromStdString(failure->code)));
+        auto* notice = desktop::Message(
+            QString(Ui("只读恢复模式 · %1\n无法打开档案，原库和日志将保留。",
+                       "Read-only recovery · %1\nThe original database and logs will be kept.",
+                       "読み取り専用モード · %1\n元のデータベースとログは保持されます。"))
+                .arg(QString::fromStdString(failure->code)));
         layout->addWidget(notice);
     }
-    auto* detail =
-        new QLabel(Ui("数据库副本包含隐私记录。截图、封面和存档对象需另行保存。恢复时会从原档案尝试补回。",
-                      "Backups contain hidden records. Keep separate copies of screenshots, covers and save "
-                      "objects. Recovery will look for them in the original profile.",
-                      "非表示の記録も含まれます。画像とセーブデータは別途保管してください。復元時に元の場所か"
-                      "らコピーします。"));
-    detail->setWordWrap(true);
+    auto* detail = desktop::Caption(
+        Ui("数据库副本包含隐私记录。截图、封面和存档对象需另行保存。恢复时会从原档案尝试补回。",
+           "Backups contain hidden records. Keep separate copies of screenshots, covers and save "
+           "objects. Recovery will look for them in the original profile.",
+           "非表示の記録も含まれます。画像とセーブデータは別途保管してください。復元時に元の場所か"
+           "らコピーします。"));
     layout->addWidget(detail);
     QListWidget list;
     layout->addWidget(&list);
@@ -47,6 +47,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
     QPushButton create(Ui("手动备份", "Back up now", "今すぐバックアップ"));
     QPushButton restore(Ui("恢复到新档案…", "Restore to new profile…", "新規プロファイルに復元…"));
     QPushButton close(Ui("关闭", "Close", "閉じる"));
+    SetRole(failure ? restore : create, desktop::ButtonRole::Primary);
     actions->addWidget(&create);
     create.setVisible(!failure);
     actions->addStretch();

@@ -57,8 +57,7 @@ bool ReviewRows(QWidget* parent, const QString& action, const EditRows& rows, bo
     dialog.resize(740, std::clamp(166 + 32 * int(rows.size()), 260, 540));
     QVBoxLayout layout(&dialog);
     QLabel summary;
-    summary.setTextFormat(Qt::PlainText);
-    summary.setWordWrap(true);
+    desktop::SetupMessage(summary);
     layout.addWidget(&summary);
     QTableWidget table(int(rows.size()), 4);
     table.setObjectName("editRows");
@@ -155,10 +154,9 @@ QWidget* LibraryWindow::BatchPanel()
     layout->setSpacing(14);
     selection_ = desktop::Label({}, desktop::TextRole::Heading);
     layout->addWidget(selection_);
-    auto* hint = new QLabel(Ui("Ctrl 增减选择，Shift 连选，Ctrl+A 全选当前结果。",
-                               "Ctrl to toggle, Shift for a range, Ctrl+A for all results.",
-                               "Ctrl で追加・解除、Shift で範囲選択、Ctrl+A で結果を全選択。"));
-    hint->setWordWrap(true);
+    auto* hint = desktop::Caption(Ui("Ctrl 增减选择，Shift 连选，Ctrl+A 全选当前结果。",
+                                     "Ctrl to toggle, Shift for a range, Ctrl+A for all results.",
+                                     "Ctrl で追加・解除、Shift で範囲選択、Ctrl+A で結果を全選択。"));
     layout->addWidget(hint);
     batchAction_ = new QComboBox;
     batchAction_->setObjectName("batchAction");

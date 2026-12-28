@@ -285,8 +285,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     QLabel status(Ui("每个目录列为一部作品。请核对预选的启动程序，或从列表中选择。",
                      "Each folder is one game. Review the suggested program or choose one from the list.",
                      "1フォルダーにつき1作品を表示します。起動プログラムを確認または選択してください。"));
-    status.setTextFormat(Qt::PlainText);
-    status.setWordWrap(true);
+    desktop::SetupMessage(status);
     auto* feedback = new QHBoxLayout;
     QProgressBar scanning;
     scanning.setRange(0, 0);
