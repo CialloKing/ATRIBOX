@@ -1,0 +1,63 @@
+#include "layouts.hpp"
+#include "widgets.hpp"
+
+namespace desktop
+{
+Segments::Segments(Style style) : group(this), row_(this)
+{
+    const bool joined = style == Joined;
+    setProperty("joined", joined);
+    row_.setContentsMargins(joined ? QMargins(4, 4, 4, 4) : QMargins());
+    row_.setSpacing(joined ? 2 : 6);
+    row_.setAlignment(Qt::AlignCenter);
+}
+
+QPushButton* Segments::Add(const QString& text, const QString& name)
+{
+    auto* button = Button(text, name);
+    button->setCheckable(true);
+    group.addButton(button);
+    row_.addWidget(button);
+    return button;
+}
+
+QLabel* AddMetric(QBoxLayout* parent, const QString& name, const QString& value, const QString& hint,
+                  MetricSize size)
+{
+    auto* card = new QFrame;
+    card->setObjectName("metric");
+    auto* box = new QVBoxLayout(card);
+    const bool compact = size == MetricSize::Compact;
+    box->setContentsMargins(compact ? QMargins(14, 10, 14, 10) : QMargins(16, 12, 16, 12));
+    if (!compact)
+    {
+        box->setSpacing(4);
+    }
+    box->addWidget(Label(name));
+    // 首页的汇总在后台读取，调用者只需更新数值。
+    auto* number = Label(value, compact ? TextRole::Metric : TextRole::LargeMetric);
+    number->setToolTip(hint);
+    box->addWidget(number);
+    parent->addWidget(card, 1);
+    return number;
+}
+
+QVBoxLayout* AddCard(QBoxLayout* parent, const QString& title, QWidget* trailing)
+{
+    auto* card = new QFrame;
+    card->setObjectName("metric");
+    auto* column = new QVBoxLayout(card);
+    column->setContentsMargins(18, 14, 18, 14);
+    column->setSpacing(9);
+    auto* row = new QHBoxLayout;
+    row->addWidget(Label(title, TextRole::CardTitle), 1);
+    if (trailing)
+    {
+        row->addWidget(trailing);
+    }
+    column->addLayout(row);
+    parent->addWidget(card, 1);
+    return column;
+}
+
+} // namespace desktop

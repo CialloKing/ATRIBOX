@@ -1,4 +1,5 @@
 #include "library_window.hpp"
+#include "components/layouts.hpp"
 
 #include "application/batch_metadata.hpp"
 #include "application/presets.hpp"
@@ -35,47 +36,8 @@
 #include <QVBoxLayout>
 #include <QWindow>
 
-namespace
-{
 using namespace atri;
-
 using namespace desktop;
-// 分栏宽度也会随拖动改变。按当前字体和译文的实际宽度换行，保留每组控件的键盘顺序。
-class ToolRow : public QWidget
-{
-  public:
-    ToolRow() : row_(this)
-    {
-        row_.setContentsMargins(0, 0, 0, 0);
-        row_.addLayout(first, 1);
-        row_.addLayout(second);
-        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    }
-
-    QSize minimumSizeHint() const override
-    {
-        return QSize(qMax(first->minimumSize().width(), second->minimumSize().width()), sizeHint().height());
-    }
-
-    QHBoxLayout* first = new QHBoxLayout;
-    QHBoxLayout* second = new QHBoxLayout;
-
-  protected:
-    bool event(QEvent* event) override
-    {
-        if (event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest)
-        {
-            const int required = first->sizeHint().width() + second->sizeHint().width() + row_.spacing();
-            row_.setDirection(width() < required ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        }
-        return QWidget::event(event);
-    }
-
-  private:
-    QHBoxLayout row_;
-};
-
-} // namespace
 
 // 滚动时只移动详情面板。淡入直接画在封面自身的坐标系里，避免图形效果缓存旧的视口位置。
 LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
@@ -336,15 +298,12 @@ QWidget* LibraryWindow::Browser()
     filter_->addItem(Ui("全部状态", "All statuses", "すべて"));
     AddStatuses(*filter_);
 
-    auto* selector = new QWidget;
+    auto* selector = new Segments;
     selector->setObjectName("viewSwitch");
-    auto* segments = new QHBoxLayout(selector);
-    segments->setContentsMargins(4, 4, 4, 4);
-    segments->setSpacing(2);
-    auto* views = new QButtonGroup(selector);
-    views->addButton(Button(Ui("封面", "Covers", "表紙"), "covers"));
-    views->addButton(Button(Ui("列表", "List", "一覧"), "list"));
-    views->addButton(Button(Ui("分栏", "Split", "分割"), "split"));
+    selector->Add(Ui("封面", "Covers", "表紙"), "covers");
+    selector->Add(Ui("列表", "List", "一覧"), "list");
+    selector->Add(Ui("分栏", "Split", "分割"), "split");
+    auto* views = &selector->group;
     view_ = settings_.value("view", "covers").toString();
     if (view_ != "list" && view_ != "split")
     {
@@ -353,9 +312,7 @@ QWidget* LibraryWindow::Browser()
     for (auto* view : views->buttons())
     {
         view->setProperty("command", "ui." + view->objectName());
-        view->setCheckable(true);
         view->setChecked(view->objectName() == view_);
-        segments->addWidget(view);
     }
     row->second->addWidget(selector);
     layout->addWidget(row);

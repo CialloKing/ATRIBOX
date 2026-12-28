@@ -1,4 +1,5 @@
 #include "banner.hpp"
+#include "components/layouts.hpp"
 #include "library_window.hpp"
 
 #include "application/sessions.hpp"
@@ -235,17 +236,9 @@ void LibraryWindow::ShowHome()
     if (enabled("stats"))
     {
         auto* totals = new QHBoxLayout;
-        const auto metric = [totals](const char* text, const QString& value)
+        const auto metric = [totals](const char* name, const QString& value)
         {
-            auto* card = new QWidget;
-            card->setObjectName("metric");
-            auto* layout = new QVBoxLayout(card);
-            layout->setContentsMargins(14, 10, 14, 10);
-            layout->addWidget(desktop::Label(text));
-            auto* number = desktop::Label(value, desktop::TextRole::Metric);
-            layout->addWidget(number);
-            totals->addWidget(card, 1);
-            return number;
+            return desktop::AddMetric(totals, name, value, {}, desktop::MetricSize::Compact);
         };
         metric(Ui("作品总数", "Games", "作品数"), QString::number(games.size()));
         metric(Ui("累计时长", "Play time", "累計"), history::Duration(seconds));

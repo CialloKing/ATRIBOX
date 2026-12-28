@@ -3,13 +3,13 @@ QWidget { font-family: "Microsoft YaHei UI"; font-size: 14px; color: @text; }
 
 #divider { background: @border; }
 
-#viewSwitch { background: @base; border: 1px solid @border; border-radius: 9px; }
-#viewSwitch QPushButton {
+QFrame[joined="true"] { background: @base; border: 1px solid @border; border-radius: 9px; }
+QFrame[joined="true"] QPushButton {
     min-height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: transparent;
 }
-#viewSwitch QPushButton:hover { background: @chrome; }
-#viewSwitch QPushButton:checked { background: @tint; color: @accent; font-weight: bold; }
-#viewSwitch QPushButton[keyboardFocus="true"]:focus { border-color: @accent; }
+QFrame[joined="true"] QPushButton:hover { background: @chrome; }
+QFrame[joined="true"] QPushButton:checked { background: @tint; color: @accent; font-weight: bold; }
+QFrame[joined="true"] QPushButton[keyboardFocus="true"]:focus { border-color: @accent; }
 
 QSplitter::handle { background: @border; }
 QSplitter::handle:hover { background: @accent; }
@@ -76,9 +76,9 @@ QAbstractSpinBox::down-arrow {
 QPushButton:hover, QLineEdit:focus { border-color: @accent; }
 QPushButton { outline: none; }
 QPushButton:checked, QPushButton:pressed { background: @tint; color: @accent; border-color: @accent; }
-QPushButton[playStatus="true"] { padding: 0 7px; min-width: 50px; min-height: 30px; }
-QPushButton[playStatus="true"]:checked { background: @accent; color: @onAccent; font-weight: bold; }
-QPushButton[playStatus="true"][keyboardFocus="true"]:focus { padding: 0 6px; min-height: 28px; border-color: @text; }
+QFrame[joined="false"] QPushButton { padding: 0 7px; min-width: 50px; min-height: 30px; }
+QFrame[joined="false"] QPushButton:checked { background: @accent; color: @onAccent; font-weight: bold; }
+QFrame[joined="false"] QPushButton[keyboardFocus="true"]:focus { padding: 0 6px; min-height: 28px; border-color: @text; }
 QPushButton[role="tertiary"] { background: transparent; color: @accent; border-color: transparent; }
 QPushButton[role="tertiary"]:hover { background: @tint; }
 QPushButton[role="destructive"] { background: transparent; color: @danger; border-color: @danger; }

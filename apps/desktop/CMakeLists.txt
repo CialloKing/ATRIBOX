@@ -3,7 +3,8 @@ find_package(Qt6 6.12.1 EXACT CONFIG REQUIRED GLOBAL COMPONENTS Widgets Concurre
     PATHS "${qt_prefix}/share/Qt6" NO_DEFAULT_PATH)
 
 add_library(atribox-widgets STATIC
-    components/appearance.cpp components/feedback.cpp components/motion.cpp components/widgets.cpp)
+    components/appearance.cpp components/feedback.cpp components/layouts.cpp
+    components/motion.cpp components/widgets.cpp)
 target_include_directories(atribox-widgets PUBLIC .)
 target_link_libraries(atribox-widgets PUBLIC Qt6::Widgets)
 qt_add_resources(atribox-widgets controls

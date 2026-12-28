@@ -2,6 +2,7 @@
 #include "application/presets.hpp"
 #include "artwork.hpp"
 #include "banner.hpp"
+#include "components/layouts.hpp"
 #include "game_list.hpp"
 #include "history.hpp"
 #include "library_window.hpp"
@@ -520,22 +521,14 @@ QScrollArea* LibraryWindow::Details()
     layout->addWidget(saveMonitor_);
     connect(saveMonitor_, &QPushButton::clicked, this, &LibraryWindow::ReviewSaveMonitor);
 #endif
-    auto* states = new QHBoxLayout;
-    states->setSpacing(6);
-    states->addStretch();
-    playStatus_ = new QButtonGroup(panel);
+    auto* states = new Segments(Segments::Separate);
+    playStatus_ = &states->group;
     playStatus_->setObjectName("playStatus");
-    playStatus_->setExclusive(true);
     for (const auto& status : GameStatuses())
     {
-        auto* button = Button(status.name, status.code);
-        button->setCheckable(true);
-        button->setProperty("playStatus", true);
-        playStatus_->addButton(button);
-        states->addWidget(button);
+        states->Add(status.name, status.code);
     }
-    states->addStretch();
-    layout->addLayout(states);
+    layout->addWidget(states);
     connect(playStatus_, &QButtonGroup::buttonClicked, this,
             [this](QAbstractButton* button)
             {

@@ -1,5 +1,6 @@
 #include "application/statistics.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
@@ -50,24 +51,6 @@ QString Duration(qint64 seconds)
         return QString::number(seconds / 60) + " min";
     }
     return QLocale().toString(seconds / 3600.0, 'f', seconds % 3600 ? 1 : 0) + " h";
-}
-
-QVBoxLayout* Card(QBoxLayout* parent, const QString& title, QLabel* value = nullptr)
-{
-    auto* card = new QFrame;
-    card->setObjectName("metric");
-    auto* column = new QVBoxLayout(card);
-    column->setContentsMargins(18, 14, 18, 14);
-    column->setSpacing(9);
-    auto* row = new QHBoxLayout;
-    row->addWidget(Label(title, TextRole::CardTitle), 1);
-    if (value)
-    {
-        row->addWidget(value);
-    }
-    column->addLayout(row);
-    parent->addWidget(card, 1);
-    return column;
 }
 
 QColor Strength(QColor color, qint64 seconds)
@@ -395,20 +378,6 @@ class StateRing final : public QWidget
     std::vector<std::pair<Status, int>> parts;
 };
 
-void Metric(QHBoxLayout* row, const char* name, const QString& value, const QString& hint)
-{
-    auto* tile = new QFrame;
-    tile->setObjectName("metric");
-    auto* box = new QVBoxLayout(tile);
-    box->setContentsMargins(16, 12, 16, 12);
-    box->setSpacing(4);
-    box->addWidget(Label(name));
-    auto* number = Label(value, TextRole::LargeMetric);
-    number->setToolTip(hint);
-    box->addWidget(number);
-    row->addWidget(tile, 1);
-}
-
 void Entries(QVBoxLayout* layout, const std::vector<PlayEntry>& entries, bool ranking, int offset)
 {
     if (entries.empty())
@@ -474,24 +443,25 @@ QWidget* Dashboard(const PlayOverview& view, const QDate& through, int length, i
     {
         month += it->second;
     }
-    Metric(metrics, Ui("总游玩时长", "Total playtime", "総プレイ時間"), Duration(view.total),
-           ReportDuration(view.total));
+    AddMetric(metrics, Ui("总游玩时长", "Total playtime", "総プレイ時間"), Duration(view.total),
+              ReportDuration(view.total));
     const auto current = QDateTime::currentDateTimeUtc().addSecs(offset * 60).date();
-    Metric(metrics,
-           through == current ? Ui("本月游玩", "This month", "今月") : Ui("12 月游玩", "December", "12 月"),
-           Duration(month), ReportDuration(month));
-    Metric(metrics, Ui("已通关", "Completed", "クリア済"), QLocale().toString(ring->completed),
-           ring->accessibleName());
-    Metric(metrics, Ui("拥有游戏", "Games owned", "所持作品"), QLocale().toString(ring->total),
-           Ui("不含想玩、隐藏及排除的作品", "Excludes wishlist, hidden and excluded games",
-              "欲しい作品・非表示・除外作品は集計対象外"));
+    AddMetric(metrics,
+              through == current ? Ui("本月游玩", "This month", "今月")
+                                 : Ui("12 月游玩", "December", "12 月"),
+              Duration(month), ReportDuration(month));
+    AddMetric(metrics, Ui("已通关", "Completed", "クリア済"), QLocale().toString(ring->completed),
+              ring->accessibleName());
+    AddMetric(metrics, Ui("拥有游戏", "Games owned", "所持作品"), QLocale().toString(ring->total),
+              Ui("不含想玩、隐藏及排除的作品", "Excludes wishlist, hidden and excluded games",
+                 "欲しい作品・非表示・除外作品は集計対象外"));
     for (bool annual : {false, true})
     {
         auto* note = Label("");
-        auto* card = Card(layout,
-                          annual ? Ui("年度游玩热力图", "Annual activity", "年間ヒートマップ")
-                                 : Ui("每日游玩时长", "Daily playtime", "日別プレイ時間"),
-                          note);
+        auto* card = AddCard(layout,
+                             annual ? Ui("年度游玩热力图", "Annual activity", "年間ヒートマップ")
+                                    : Ui("每日游玩时长", "Daily playtime", "日別プレイ時間"),
+                             note);
         auto* chart = new DayChart(annual, note);
         chart->Load(view, through, length);
         card->addWidget(chart);
@@ -499,13 +469,13 @@ QWidget* Dashboard(const PlayOverview& view, const QDate& through, int length, i
     auto* split = new QHBoxLayout;
     split->setSpacing(14);
     layout->addLayout(split);
-    auto* rank = Card(split, Ui("游玩时间排行", "Most played", "プレイ時間ランキング"), Label("TOP 5"));
+    auto* rank = AddCard(split, Ui("游玩时间排行", "Most played", "プレイ時間ランキング"), Label("TOP 5"));
     Entries(rank, view.ranking, true, offset);
-    auto* status = Card(split, Ui("游戏完成状态", "Game status", "プレイ状況"));
+    auto* status = AddCard(split, Ui("游戏完成状态", "Game status", "プレイ状況"));
     status->addWidget(ring);
     split->setStretch(0, 6);
     split->setStretch(1, 5);
-    Entries(Card(layout, Ui("最近游玩记录", "Recent sessions", "最近のプレイ記録")), view.recent, false,
+    Entries(AddCard(layout, Ui("最近游玩记录", "Recent sessions", "最近のプレイ記録")), view.recent, false,
             offset);
     layout->addStretch();
     return panel;
