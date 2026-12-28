@@ -15,6 +15,7 @@
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QTableWidget>
 
@@ -218,9 +219,18 @@ class Gallery final : public QWidget
                 [this, table]
                 {
                     const int row = table->currentRow();
-                    if (row >= 0 && Confirm(this, "移除快照",
-                                            QString("移除 %1 的示例快照？").arg(table->item(row, 0)->text()),
-                                            ButtonRole::Destructive))
+                    if (row < 0)
+                    {
+                        return;
+                    }
+                    const auto text = QString("移除 %1 的示例快照？").arg(table->item(row, 0)->text());
+                    Confirmation prompt(QMessageBox::Question, "移除快照", text, this);
+                    // 预览工具独立于桌面档案和翻译器。
+                    auto* remove = prompt.button(QMessageBox::Yes);
+                    remove->setText("移除");
+                    SetRole(*remove, ButtonRole::Destructive);
+                    prompt.button(QMessageBox::Cancel)->setText("取消");
+                    if (prompt.exec() == QMessageBox::Yes)
                     {
                         Notify(*this, "已确认示例，快照保持不变");
                     }
@@ -276,6 +286,10 @@ int main(int argc, char** argv)
     gallery.show();
     if (parser.isSet("snapshot"))
     {
+        app.processEvents();
+        // 预览内容会随组件增加而变长，导出时包含滚动区域下方的示例。
+        const auto* scroll = gallery.findChild<QScrollArea*>();
+        gallery.resize(gallery.width(), gallery.height() + scroll->verticalScrollBar()->maximum());
         app.processEvents();
         return gallery.grab().save(parser.value("snapshot"), "PNG") ? 0 : 1;
     }
