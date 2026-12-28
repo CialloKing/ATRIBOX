@@ -107,6 +107,7 @@ QComboBox QAbstractItemView { background: @base; border: 1px solid @border;
     padding: 4px; border-radius: 8px; outline: none; }
 QTableView, QTreeView, QPlainTextEdit, QTextEdit { background: @base; border: 1px solid @border;
     border-radius: 6px; padding: 4px; gridline-color: @border; }
+QTableView { alternate-background-color: @chrome; }
 QTableView::item:selected, QTreeView::item:selected, QListWidget::item:selected { background: @tint; color: @accent; }
 QHeaderView, QTableCornerButton::section { background: @base; border: none; }
 QHeaderView::section { padding: 7px; background: @base; color: @muted; border: none; border-bottom: 1px solid @border; }

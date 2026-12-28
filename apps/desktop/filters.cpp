@@ -123,6 +123,8 @@ void LibraryWindow::EditFilters()
     preview.setObjectName("filterPreview");
     right->addWidget(&preview);
     QLineEdit query(search_->text()), from, to, personal, site, name;
+    desktop::SetupSearch(
+        query, Ui("标题、拼音、别名或标签", "Title, pinyin, alias or tag", "タイトル・ピンイン・別名・タグ"));
     QComboBox status, installed, source, developer, personalMode, siteMode;
     status.addItem(filter_->itemText(0));
     AddStatuses(status);

@@ -213,7 +213,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     query_.setInsertPolicy(QComboBox::NoInsert);
     query_.setCompleter(nullptr);
     query_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    query_.lineEdit()->setPlaceholderText(Ui("标题或 #条目ID", "Title or #ID", "タイトル・#ID"));
+    desktop::SetupSearch(*query_.lineEdit(), Ui("标题或 #条目ID", "Title or #ID", "タイトル・#ID"));
     query_.setToolTip(Ui("选择单一来源后输入 #123 或 #v123 可按条目 ID 查询",
                          "Choose one provider and enter #123 or #v123 for a direct lookup",
                          "取得元を選んで #123 または #v123 で検索"));

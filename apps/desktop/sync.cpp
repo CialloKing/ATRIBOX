@@ -843,8 +843,7 @@ void EditSyncRoutes(QWidget& parent, const std::filesystem::path& file, const st
                                     << Ui("实际范围（原值 → 新值）", "Effective scope (before → after)",
                                           "適用範囲（変更前 → 変更後）"));
     table.horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table.setSelectionBehavior(QAbstractItemView::SelectRows);
+    desktop::SetupRowPreview(table, QAbstractItemView::ExtendedSelection);
     table.setWordWrap(true);
     layout.addWidget(&table);
     QHBoxLayout buttons;

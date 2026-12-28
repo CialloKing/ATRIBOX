@@ -274,13 +274,12 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     table.verticalHeader()->setDefaultSectionSize(38);
     table.setWordWrap(false);
     table.setTextElideMode(Qt::ElideMiddle);
-    table.setShowGrid(false);
+    desktop::SetupTable(table);
     table.setColumnWidth(0, 170);
     table.setColumnWidth(2, 170);
     table.setColumnWidth(4, 175);
     table.setColumnWidth(5, 170);
     table.setSelectionBehavior(QAbstractItemView::SelectRows);
-    table.setAlternatingRowColors(true);
     layout->addWidget(&table, 1);
     QLabel status(Ui("每个目录列为一部作品。请核对预选的启动程序，或从列表中选择。",
                      "Each folder is one game. Review the suggested program or choose one from the list.",

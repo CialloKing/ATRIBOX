@@ -64,6 +64,7 @@ bool ReviewRows(QWidget* parent, const QString& action, const EditRows& rows, bo
     table.setHorizontalHeaderLabels(QStringList()
                                     << Ui("作品", "Game", "作品") << Ui("原值", "Before", "変更前")
                                     << Ui("新值", "After", "変更後") << Ui("结果", "Result", "結果"));
+    desktop::SetupTable(table);
     table.setEditTriggers(QAbstractItemView::NoEditTriggers);
     table.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     table.horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);

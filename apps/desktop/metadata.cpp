@@ -393,6 +393,7 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     auto* top = new QHBoxLayout;
     QLineEdit query(initialQuery);
     query.setObjectName("metadataQuery");
+    desktop::SetupSearch(query, Ui("标题或别名", "Title or alias", "タイトルまたは別名"));
     query.setToolTip(Ui("标题或别名。Bangumi 也支持作品链接或数字 ID。",
                         "Title or alias. Bangumi also accepts a subject link or ID.",
                         "タイトルまたは別名。Bangumi では作品リンクや ID も使えます。"));

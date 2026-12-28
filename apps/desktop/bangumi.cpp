@@ -449,9 +449,9 @@ class CollectionDialog final : public QDialog
         connect(save, &QPushButton::clicked, this, &CollectionDialog::Authorize);
         auto* controls = new QHBoxLayout;
         content->addLayout(controls);
-        search_.setPlaceholderText(Ui("筛选作品或条目号，保留已勾选项",
-                                      "Filter by title or ID. Selections are kept.",
-                                      "作品名や ID で絞り込み（選択は維持）"));
+        desktop::SetupSearch(search_, Ui("筛选作品或条目号，保留已勾选项",
+                                         "Filter by title or ID. Selections are kept.",
+                                         "作品名や ID で絞り込み（選択は維持）"));
         controls->addWidget(&search_, 1);
         connect(&search_, &QLineEdit::textChanged, this, &CollectionDialog::Filter);
         preview_.setObjectName("previewCollection");

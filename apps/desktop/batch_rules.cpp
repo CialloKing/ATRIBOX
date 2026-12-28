@@ -176,9 +176,7 @@ void EditBackupOptions(QWidget& parent, const atri::Library& library,
                                     << Ui("结果", "Result", "結果"));
     table.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     table.horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table.setSelectionBehavior(QAbstractItemView::SelectRows);
-    table.setSelectionMode(QAbstractItemView::SingleSelection);
+    desktop::SetupRowPreview(table);
     layout.addWidget(&table);
     QPlainTextEdit details;
     details.setReadOnly(true);

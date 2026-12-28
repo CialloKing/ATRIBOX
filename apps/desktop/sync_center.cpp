@@ -942,7 +942,7 @@ class SyncPanel final : public TaskDialog
         panel.setLayout(&expanded);
         expanded.setContentsMargins(0, 0, 0, 0);
         layout.addWidget(&panel, 1);
-        search.setPlaceholderText(Ui("筛选作品或版本", "Filter game or edition", "作品・版で検索"));
+        desktop::SetupSearch(search, Ui("筛选作品或版本", "Filter game or edition", "作品・版で検索"));
         refresh.setText(Ui("刷新状态", "Refresh", "更新"));
         filters.addWidget(&search, 1);
         filters.addWidget(&refresh);
@@ -957,10 +957,7 @@ class SyncPanel final : public TaskDialog
         table.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         table.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         table.verticalHeader()->hide();
-        table.setEditTriggers(QAbstractItemView::NoEditTriggers);
-        table.setSelectionBehavior(QAbstractItemView::SelectRows);
-        table.setSelectionMode(QAbstractItemView::ExtendedSelection);
-        table.setAlternatingRowColors(true);
+        desktop::SetupRowPreview(table, QAbstractItemView::ExtendedSelection);
         expanded.addWidget(&table, 1);
         expanded.addWidget(&details);
         instance.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);

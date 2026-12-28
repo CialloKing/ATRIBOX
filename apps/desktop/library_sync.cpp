@@ -201,6 +201,7 @@ bool Review(QWidget& parent, const Json& plan, const QString& title, LibrarySync
     choices.setHorizontalHeaderLabels(
         {Ui("冲突字段", "Conflict", "競合項目"), Ui("采用版本", "Use version", "採用する版")});
     choices.horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    desktop::SetupTable(choices);
     choices.setEditTriggers(QAbstractItemView::NoEditTriggers);
     choices.setMaximumHeight(150);
     if (plan.contains("items"))

@@ -90,10 +90,7 @@ void LibraryWindow::ShowSessions()
                                     << Ui("版本", "Edition", "バージョン") << Ui("开始", "Start", "開始")
                                     << Ui("最近计时点", "Last checkpoint", "最終記録")
                                     << Ui("游玩时长", "Playtime", "時間") << Ui("状态", "Status", "状態"));
-    table.setSelectionBehavior(QAbstractItemView::SelectRows);
-    table.setSelectionMode(QAbstractItemView::SingleSelection);
-    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table.setShowGrid(false);
+    desktop::SetupRowPreview(table);
     table.verticalHeader()->hide();
     table.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     table.setColumnWidth(1, 192);

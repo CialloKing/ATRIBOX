@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QLineEdit>
 #include <QStyle>
+#include <QTableView>
 
 namespace desktop
 {
@@ -154,5 +155,19 @@ void SetupSearch(QLineEdit& field, const QString& placeholder, const QString& ac
     field.setClearButtonEnabled(true);
     field.setPlaceholderText(placeholder);
     field.setAccessibleName(accessibleName.isEmpty() ? placeholder : accessibleName);
+}
+
+void SetupTable(QTableView& table)
+{
+    table.setShowGrid(false);
+    table.setAlternatingRowColors(true);
+}
+
+void SetupRowPreview(QTableView& table, QAbstractItemView::SelectionMode mode)
+{
+    SetupTable(table);
+    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table.setSelectionBehavior(QAbstractItemView::SelectRows);
+    table.setSelectionMode(mode);
 }
 } // namespace desktop

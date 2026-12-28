@@ -11,9 +11,11 @@
 #include <QCommandLineParser>
 #include <QFontDatabase>
 #include <QGridLayout>
+#include <QHeaderView>
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QTableWidget>
 
 namespace
 {
@@ -64,6 +66,7 @@ class Gallery final : public QWidget
         AddMetric(metrics, "累计时长", "326 h");
         AddMetric(metrics, "本周游玩", "4 h 20 min");
         samples->addLayout(metrics);
+        Preview(samples);
         samples->addStretch();
 
         (dark ? night : light)->setChecked(true);
@@ -185,6 +188,30 @@ class Gallery final : public QWidget
                 {
                     empty->setVisible(!group->Filter(term.trimmed()));
                 });
+    }
+
+    void Preview(QBoxLayout* parent)
+    {
+        auto* card = AddCard(parent, "快照预览", Label("SetupRowPreview"));
+        auto* table = new QTableWidget(3, 3);
+        SetupRowPreview(*table);
+        table->setHorizontalHeaderLabels({"快照时间", "版本", "大小"});
+        table->verticalHeader()->hide();
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+        const QStringList rows[] = {{"今天  19:25", "标准版", "32 MB"},
+                                    {"昨天  20:07", "标准版", "28 MB"},
+                                    {"周一  18:46", "体验版", "12 MB"}};
+        for (int i = 0; i < table->rowCount(); ++i)
+        {
+            for (int j = 0; j < table->columnCount(); ++j)
+            {
+                table->setItem(i, j, new QTableWidgetItem(rows[i][j]));
+            }
+        }
+        table->selectRow(0);
+        table->setFixedHeight(152);
+        card->addWidget(table);
+        card->addWidget(Caption("选择一行查看选中状态。此处只展示示例数据。"));
     }
 
     void Icons(QBoxLayout* parent)

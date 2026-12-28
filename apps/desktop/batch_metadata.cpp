@@ -208,9 +208,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
                                      << Ui("作品", "Game", "作品") << Ui("结果", "Result", "結果"));
     table_.setColumnWidth(0, 210);
     table_.setColumnWidth(1, 180);
-    table_.setSelectionBehavior(QAbstractItemView::SelectRows);
-    table_.setSelectionMode(QAbstractItemView::SingleSelection);
-    table_.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    desktop::SetupRowPreview(table_);
     table_.verticalHeader()->setDefaultSectionSize(42);
     table_.setRowCount(static_cast<int>(items.size()));
     for (int i = 0; i < table_.rowCount(); ++i)

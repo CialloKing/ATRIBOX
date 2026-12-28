@@ -217,9 +217,7 @@ class StorageView final : public QWidget
         storageLayout->addLayout(row);
         usage_.setObjectName("storageUsage");
         usage_.setMinimumHeight(230);
-        usage_.setSelectionBehavior(QAbstractItemView::SelectRows);
-        usage_.setShowGrid(false);
-        usage_.setAlternatingRowColors(true);
+        desktop::SetupRowPreview(usage_, QAbstractItemView::ExtendedSelection);
         scan_.setText(Ui("扫描安装目录并统计本体", "Scan installed game files", "インストール先を集計"));
 
         usage_.setColumnCount(5);
@@ -227,7 +225,6 @@ class StorageView final : public QWidget
             QStringList() << Ui("当前作品", "Game", "作品") << Ui("本体", "Game files", "本体")
                           << Ui("存档", "Saves", "セーブ") << Ui("存档去重", "Unique saves", "セーブ重複除外")
                           << Ui("截图", "Screenshots", "スクリーンショット"));
-        usage_.setEditTriggers(QAbstractItemView::NoEditTriggers);
         usage_.verticalHeader()->hide();
         usage_.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         usage_.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);

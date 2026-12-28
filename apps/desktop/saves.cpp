@@ -207,12 +207,9 @@ void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
                       << Ui("大小", "Size", "サイズ") << Ui("设备", "Device", "デバイス")
                       << Ui("上次同步", "Last sync", "前回の同期") << Ui("版本", "Edition", "バージョン"));
     table.horizontalHeader()->moveSection(7, 2);
-    table.setSelectionBehavior(QAbstractItemView::SelectRows);
-    table.setSelectionMode(QAbstractItemView::SingleSelection);
-    table.setEditTriggers(QAbstractItemView::NoEditTriggers);
+    desktop::SetupRowPreview(table);
     table.verticalHeader()->hide();
     table.horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-    table.setShowGrid(false);
     table.setColumnWidth(0, 185);
     table.setColumnWidth(2, 100);
     table.setColumnWidth(4, 112);
@@ -764,10 +761,7 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     column->addWidget(toolbar);
     auto* table = new QTableWidget;
     table->setObjectName("saveTimeline");
-    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setSelectionMode(QAbstractItemView::SingleSelection);
-    table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    table->setAlternatingRowColors(true);
+    desktop::SetupRowPreview(*table);
     table->setColumnCount(4);
     table->setHorizontalHeaderLabels({Ui("快照时间", "Snapshot", "作成時刻"), Ui("大小", "Size", "サイズ"),
                                       Ui("同步状态", "Sync status", "同期状況"), Ui("名称", "Name", "名前")});

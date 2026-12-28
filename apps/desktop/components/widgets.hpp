@@ -1,9 +1,11 @@
 #pragma once
 
+#include <QAbstractItemView>
 #include <QLabel>
 #include <QPushButton>
 
 class QLineEdit;
+class QTableView;
 
 namespace desktop
 {
@@ -42,4 +44,8 @@ QLabel* Message(const QString& text, TextRole role = TextRole::Body, const QStri
 QLabel* Caption(const QString& text = {});
 QWidget* Divider();
 void SetupSearch(QLineEdit& field, const QString& placeholder, const QString& accessibleName = {});
+// 扫描结果允许编辑。预览表只禁用单元格编辑器，勾选框和内嵌下拉框仍可操作。
+void SetupTable(QTableView& table);
+void SetupRowPreview(QTableView& table,
+                     QAbstractItemView::SelectionMode mode = QAbstractItemView::SingleSelection);
 } // namespace desktop

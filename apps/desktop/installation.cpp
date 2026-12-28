@@ -59,8 +59,8 @@ template <class Action> bool Review(QWidget& parent, const QString& title, bool 
     prune.setVisible(!uninstall);
     layout.addWidget(&prune);
     QLineEdit filter;
-    filter.setPlaceholderText(Ui("筛选路径，不改变选择", "Filter paths without changing selection",
-                                 "選択を変えずにパスで絞り込む"));
+    desktop::SetupSearch(filter, Ui("筛选路径，不改变选择", "Filter paths without changing selection",
+                                    "選択を変えずにパスで絞り込む"));
     layout.addWidget(&filter);
     QTreeWidget table;
     table.setHeaderLabels(QStringList() << Ui("保留", "Keep", "保持") << Ui("操作", "Action", "操作")
