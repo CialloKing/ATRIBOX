@@ -1,5 +1,6 @@
 #include "save_rules.hpp"
 #include "async.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "ui.hpp"
 
@@ -433,17 +434,16 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         {
             if (baseline.is_null())
             {
-                QMessageBox prompt(QMessageBox::Question, start,
-                                   Ui("比较游戏目录及下两层子目录的文件大小与修改时间？最多检查 4096 "
-                                      "项。不会启动游戏或读取文件内容。",
-                                      "Compare sizes and modification times up to two folders deep? Checks "
-                                      "up to 4096 items without starting the game or reading file contents.",
-                                      "ゲームフォルダーと下位 2 階層のサイズと更新日時を比較しますか？最大 "
-                                      "4096 件。ゲーム起動や内容の読み込みは行いません。"),
-                                   QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-                prompt.setTextFormat(Qt::PlainText);
+                desktop::Confirmation prompt(
+                    QMessageBox::Question, start,
+                    Ui("比较游戏目录及下两层子目录的文件大小与修改时间？最多检查 4096 "
+                       "项。不会启动游戏或读取文件内容。",
+                       "Compare sizes and modification times up to two folders deep? Checks "
+                       "up to 4096 items without starting the game or reading file contents.",
+                       "ゲームフォルダーと下位 2 階層のサイズと更新日時を比較しますか？最大 "
+                       "4096 件。ゲーム起動や内容の読み込みは行いません。"),
+                    &dialog);
                 prompt.setInformativeText(game.absolutePath());
-                prompt.setDefaultButton(QMessageBox::Cancel);
                 if (prompt.exec() != QMessageBox::Yes)
                 {
                     return;
@@ -704,13 +704,12 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
             {
                 return;
             }
-            QMessageBox confirm(QMessageBox::Question,
-                                Ui("确认存档范围", "Confirm save locations", "対象の確認"),
-                                Ui("允许备份以下位置并在单独确认后恢复吗？",
-                                   "Allow backups here and restoration after separate confirmation?",
-                                   "バックアップと個別確認後の復元を許可しますか？"),
-                                QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-            confirm.setTextFormat(Qt::PlainText);
+            desktop::Confirmation confirm(
+                QMessageBox::Question, Ui("确认存档范围", "Confirm save locations", "対象の確認"),
+                Ui("允许备份以下位置并在单独确认后恢复吗？",
+                   "Allow backups here and restoration after separate confirmation?",
+                   "バックアップと個別確認後の復元を許可しますか？"),
+                &dialog);
             const auto& selection = preview.at("selection");
             confirm.setInformativeText(
                 SaveLocations(preview) + "\n" +
@@ -763,7 +762,6 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                 }
             }
             confirm.setDetailedText(files.join("\n"));
-            confirm.setDefaultButton(QMessageBox::Cancel);
             if (confirm.exec() == QMessageBox::Yes && !validate(rules, false).is_null())
             {
                 dialog.accept();

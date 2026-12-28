@@ -2,6 +2,7 @@
 #include "application/accounts.hpp"
 #include "application/bangumi.hpp"
 #include "async.hpp"
+#include "components/confirmation.hpp"
 #include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "oauth.hpp"
@@ -192,13 +193,13 @@ class OAuthPanel final : public QFrame
 
     void Logout()
     {
-        if (QMessageBox::question(
+        if (!desktop::Confirm(
                 this, name_,
                 Ui("在本机所有档案中退出此账号？如需撤销应用授权，请在站点的账号设置中操作。",
                    "Sign out for all profiles on this device? To revoke access, use the site's account "
                    "settings.",
                    "この端末の全プロファイルからログアウトしますか？ 連携解除はサイトの設定から行えます。"),
-                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+                desktop::ButtonRole::Destructive))
         {
             return;
         }
@@ -341,12 +342,11 @@ class AccountPanel final : public QFrame
     {
         const bool link = service_ == Service::Bangumi && !linked_;
         if (link &&
-            QMessageBox::question(
+            !desktop::Confirm(
                 this, name_,
                 Ui("联网核对账号并关联当前档案？初次关联只允许读取游戏收藏。",
                    "Verify the account online and link this profile? New links are read-only.",
-                   "アカウントを確認し、このプロファイルに連携しますか？ 初期設定は読み取り専用です。"),
-                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+                   "アカウントを確認し、このプロファイルに連携しますか？ 初期設定は読み取り専用です。")))
         {
             return;
         }
@@ -408,13 +408,13 @@ class AccountPanel final : public QFrame
 
     void Remove()
     {
-        if (QMessageBox::question(
+        if (desktop::Confirm(
                 this, name_,
                 Ui("移除本机令牌？不会撤销站点授权或解除档案关联。如有环境变量，将重新使用它。",
                    "Remove the local token? Site access and profile links are kept. An environment token "
                    "will take over if set.",
                    "端末のトークンを削除しますか？ サイトの認証と連携は残り、環境変数があれば使用します。"),
-                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
+                desktop::ButtonRole::Destructive))
         {
             const auto result = accounts::Remove(service_);
             Reload();
@@ -427,12 +427,12 @@ class AccountPanel final : public QFrame
 
     void Unlink()
     {
-        if (QMessageBox::question(
+        if (desktop::Confirm(
                 this, name_,
                 Ui("解除本档案的关联和写回授权？保留导入内容与外部凭据。",
                    "Unlink and revoke write access? Imported records and credentials will be kept.",
                    "連携と書き込み権限を解除しますか？ 取り込んだ内容と認証情報は残ります。"),
-                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
+                desktop::ButtonRole::Destructive))
         {
             const auto result = bangumi::Account(file_, "unlink", true);
             Reload();

@@ -1,6 +1,7 @@
 #include "application/collections.hpp"
 #include "application/sync.hpp"
 #include "async.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "reports.hpp"
 #include "sync.hpp"
@@ -414,10 +415,9 @@ void RunSync(QDialog& dialog, QLabel& status, const Sync& service, SyncRequest r
                 {
                     title += " · " + ModuleLabel(request.modules);
                 }
-                QMessageBox prompt(QMessageBox::Question, Ui("确认同步", "Confirm sync", "同期の確認"),
-                                   title + "\n" + summary, QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-                prompt.setTextFormat(Qt::PlainText);
-                prompt.setDefaultButton(QMessageBox::Cancel);
+                desktop::Confirmation prompt(QMessageBox::Question,
+                                             Ui("确认同步", "Confirm sync", "同期の確認"),
+                                             title + "\n" + summary, &dialog);
                 const bool withSaves = std::ranges::any_of(items,
                                                            [](const Json& item)
                                                            {
@@ -1158,12 +1158,11 @@ class SyncPanel final : public TaskDialog
             &unlink, &QPushButton::clicked, this,
             [this]
             {
-                if (QMessageBox::question(this, windowTitle(),
-                                          Ui("解除本机关联并移除待办？远端文件会保留。",
-                                             "Unlink and remove pending tasks? Remote files will remain.",
-                                             "連携と保留タスクを削除しますか？同期先のファイルは残ります。"),
-                                          QMessageBox::Yes | QMessageBox::Cancel,
-                                          QMessageBox::Cancel) == QMessageBox::Yes)
+                if (desktop::Confirm(this, windowTitle(),
+                                     Ui("解除本机关联并移除待办？远端文件会保留。",
+                                        "Unlink and remove pending tasks? Remote files will remain.",
+                                        "連携と保留タスクを削除しますか？同期先のファイルは残ります。"),
+                                     desktop::ButtonRole::Destructive))
                 {
                     const auto removed = service.Remove(name(), true);
                     if (const auto* error = std::get_if<Error>(&removed))

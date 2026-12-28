@@ -1,4 +1,5 @@
 #include "application/devices.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
@@ -142,7 +143,7 @@ bool ChooseDevice(QWidget* parent, const std::filesystem::path& file)
             request.id = row->text(2).toStdString();
             if (request.id != current)
             {
-                QMessageBox box(
+                desktop::Confirmation box(
                     QMessageBox::Warning, dialog.windowTitle(),
                     QString(
                         Ui("切换至 %1？\n%2\n\n请先结束游戏和后台任务。切换会撤销助手、私密同步和 Bangumi "
@@ -157,9 +158,7 @@ bool ChooseDevice(QWidget* parent, const std::filesystem::path& file)
                            "の権限は解除されます。起動設定、パスと認証情報を再確認してください。元の端末のパ"
                            "スは保持します。"))
                         .arg(row->text(0), row->text(2)),
-                    QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-                box.setTextFormat(Qt::PlainText);
-                box.setDefaultButton(QMessageBox::Cancel);
+                    &dialog);
                 if (box.exec() != QMessageBox::Yes)
                 {
                     return;

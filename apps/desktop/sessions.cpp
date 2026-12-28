@@ -1,3 +1,4 @@
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
@@ -216,13 +217,13 @@ void LibraryWindow::ShowSessions()
     connect(&stop, &QPushButton::clicked, &dialog,
             [&]
             {
-                if (QMessageBox::question(
+                if (desktop::Confirm(
                         &dialog, Ui("停止后台", "Stop monitor", "監視を停止"),
                         Ui("结束本档案所有计时并关闭持续监听和登录恢复？游戏会继续运行。",
                            "Stop tracking this profile and disable monitoring at sign-in? Games will keep "
                            "running.",
                            "計測とログオン時の監視再開を停止しますか？ゲームは終了しません。"),
-                        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
+                        desktop::ButtonRole::Destructive))
                 {
                     control(WorkerAction::Stop);
                 }

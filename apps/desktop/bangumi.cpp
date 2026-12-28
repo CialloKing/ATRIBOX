@@ -1,6 +1,7 @@
 #include "application/bangumi.hpp"
 #include "accounts.hpp"
 #include "async.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "ui.hpp"
@@ -182,8 +183,7 @@ class CollectionDialog final : public QDialog
                              "Allow these fields only? Each update still requires confirmation.\n%1",
                              "次の項目のみ書き込みを許可しますか？ 毎回確認が必要です。\n%1"))
                       .arg(names.join(" · "));
-        if (QMessageBox::question(this, account_.text(), message, QMessageBox::Yes | QMessageBox::Cancel,
-                                  QMessageBox::Cancel) == QMessageBox::Yes)
+        if (desktop::Confirm(this, account_.text(), message))
         {
             ShowAccount(bangumi::Authorize(file_, user_, fields, true));
         }

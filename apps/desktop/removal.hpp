@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/removal.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "ui.hpp"
 
@@ -10,10 +11,8 @@
 inline atri::Removal ConfirmRemoval(QWidget* parent, const QString& title, const QString& impact,
                                     bool canPropagate = true)
 {
-    QMessageBox dialog(QMessageBox::Warning, title, impact, QMessageBox::Yes | QMessageBox::Cancel, parent);
-    dialog.setTextFormat(Qt::PlainText);
+    desktop::Confirmation dialog(QMessageBox::Warning, title, impact, parent);
     SetRole(*dialog.button(QMessageBox::Yes), desktop::ButtonRole::Destructive);
-    dialog.setDefaultButton(QMessageBox::Cancel);
     if (canPropagate)
     {
         dialog.setCheckBox(new QCheckBox(

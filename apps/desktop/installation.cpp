@@ -1,6 +1,7 @@
 #include "application/installation.hpp"
 #include "application/sync.hpp"
 #include "async.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "sync.hpp"
@@ -203,7 +204,7 @@ template <class Action> bool Review(QWidget& parent, const QString& title, bool 
         apply, &QPushButton::clicked, &dialog,
         [&]
         {
-            QMessageBox prompt(
+            desktop::Confirmation prompt(
                 QMessageBox::Warning, title,
                 uninstall
                     ? Ui("移除列出的本体文件并解除本机安装关联和配置？作品、历史和远端副本会保留。",
@@ -214,11 +215,9 @@ template <class Action> bool Review(QWidget& parent, const QString& title, bool 
                     : Ui("按预览改写安装目录中的文件？请确认批次来源可信。",
                          "Apply all reviewed changes to the installation? Confirm you trust this batch.",
                          "確認した変更を適用しますか？信頼できるバッチか確認してください。"),
-                QMessageBox::Yes | QMessageBox::Cancel, &dialog);
+                &dialog);
             SetRole(*prompt.button(QMessageBox::Yes),
                     uninstall ? desktop::ButtonRole::Destructive : desktop::ButtonRole::Primary);
-            prompt.setDefaultButton(QMessageBox::Cancel);
-            prompt.setTextFormat(Qt::PlainText);
             prompt.setInformativeText(summary.text());
             if (prompt.exec() == QMessageBox::Yes)
             {

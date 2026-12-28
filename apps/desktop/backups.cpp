@@ -1,5 +1,6 @@
 #include "application/backups.hpp"
 #include "async.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "task_dialog.hpp"
@@ -156,8 +157,7 @@ void ManageBackups(QWidget* parent, const std::filesystem::path& file, const atr
                            "を作成します。表示状態は以前の設定に戻り、アシスタントと非公開同期の権限は失効し"
                            "ます。続行しますか？"))
                     .arg(path);
-            if (QMessageBox::question(&dialog, brandName, prompt, QMessageBox::Yes | QMessageBox::Cancel,
-                                      QMessageBox::Cancel) == QMessageBox::Yes)
+            if (desktop::Confirm(&dialog, brandName, prompt))
             {
                 dialog.setEnabled(false);
                 RunAsync(

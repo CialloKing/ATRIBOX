@@ -1,3 +1,4 @@
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
@@ -123,12 +124,11 @@ void LibraryWindow::RelocateProgram()
         Report(*error);
         return;
     }
-    QMessageBox prompt(QMessageBox::Question, Ui("重新定位", "Relocate", "再指定"),
-                       Ui("更新安装路径并保留原有记录？", "Update the path and keep existing records?",
-                          "記録を残してパスを更新しますか？"),
-                       QMessageBox::Yes | QMessageBox::Cancel, this);
-    prompt.setDefaultButton(QMessageBox::Cancel);
-    prompt.setTextFormat(Qt::PlainText);
+    desktop::Confirmation prompt(QMessageBox::Question, Ui("重新定位", "Relocate", "再指定"),
+                                 Ui("更新安装路径并保留原有记录？",
+                                    "Update the path and keep existing records?",
+                                    "記録を残してパスを更新しますか？"),
+                                 this);
     prompt.setInformativeText(programs_->currentData(Qt::ToolTipRole).toString() + "\n→ " +
                               QFileInfo(file).canonicalFilePath());
     if (prompt.exec() == QMessageBox::Yes)
@@ -159,12 +159,10 @@ void LibraryWindow::UnlinkProgram()
         return;
     }
     const auto& change = std::get<UnlinkResult>(preview);
-    QMessageBox prompt(
+    desktop::Confirmation prompt(
         QMessageBox::Question, Ui("解绑程序", "Unlink program", "プログラムの登録解除"),
-        Ui("仅解除这项安装关联？", "Unlink just this installation?", "この登録だけを解除しますか？"),
-        QMessageBox::Yes | QMessageBox::Cancel, this);
-    prompt.setDefaultButton(QMessageBox::Cancel);
-    prompt.setTextFormat(Qt::PlainText);
+        Ui("仅解除这项安装关联？", "Unlink just this installation?", "この登録だけを解除しますか？"), this);
+    SetRole(*prompt.button(QMessageBox::Yes), desktop::ButtonRole::Destructive);
     const auto impact =
         QString(Ui("将移除启动方案 %1 项、跟踪程序 %2 项和存档规则 %3 "
                    "项。\n保留游戏文件、版本、会话、快照和同步待办。",

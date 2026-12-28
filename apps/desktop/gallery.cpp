@@ -1,4 +1,5 @@
 #include "components/appearance.hpp"
+#include "components/confirmation.hpp"
 #include "components/feedback.hpp"
 #include "components/layouts.hpp"
 #include "components/settings_group.hpp"
@@ -192,7 +193,8 @@ class Gallery final : public QWidget
 
     void Preview(QBoxLayout* parent)
     {
-        auto* card = AddCard(parent, "快照预览", Label("SetupRowPreview"));
+        auto* confirm = Button("确认示例…", {}, ButtonRole::Tertiary);
+        auto* card = AddCard(parent, "快照预览", confirm);
         auto* table = new QTableWidget(3, 3);
         SetupRowPreview(*table);
         table->setHorizontalHeaderLabels({"快照时间", "版本", "大小"});
@@ -209,9 +211,20 @@ class Gallery final : public QWidget
             }
         }
         table->selectRow(0);
-        table->setFixedHeight(152);
+        table->setMinimumHeight(152);
         card->addWidget(table);
-        card->addWidget(Caption("选择一行查看选中状态。此处只展示示例数据。"));
+        card->addWidget(Caption("选择一行，点击「确认示例」查看对话框。示例不会修改任何文件。"));
+        connect(confirm, &QPushButton::clicked, this,
+                [this, table]
+                {
+                    const int row = table->currentRow();
+                    if (row >= 0 && Confirm(this, "移除快照",
+                                            QString("移除 %1 的示例快照？").arg(table->item(row, 0)->text()),
+                                            ButtonRole::Destructive))
+                    {
+                        Notify(*this, "已确认示例，快照保持不变");
+                    }
+                });
     }
 
     void Icons(QBoxLayout* parent)

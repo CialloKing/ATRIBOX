@@ -1,4 +1,5 @@
 #include "sync.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "ui.hpp"
 
@@ -715,15 +716,14 @@ QString Description(const Json& stats, const QString& edition)
 
 bool ApproveCleanup(QWidget& parent, const Json& preview)
 {
-    QMessageBox confirm(
+    desktop::Confirmation confirm(
         QMessageBox::Question, Ui("清理 Git 历史", "Clean Git history", "Git 履歴の整理"),
         QString(Ui("从 %1 移除 %2 个过期快照标签？", "Remove %2 expired snapshot tags from %1?",
                    "%1 から期限切れのタグ %2 件を削除しますか？"))
             .arg(Text(preview, "remote"))
             .arg(preview.at("remove").size()),
-        QMessageBox::Yes | QMessageBox::Cancel, &parent);
-    confirm.setTextFormat(Qt::PlainText);
-    confirm.setDefaultButton(QMessageBox::Cancel);
+        &parent);
+    SetRole(*confirm.button(QMessageBox::Yes), desktop::ButtonRole::Destructive);
     confirm.setInformativeText(
         QString(Ui("远端版本 %1\n目标可达对象 %2 → %3。托管端实际回收量未知。本机快照保持不变。",
                    "Remote edition %1\nReachable objects %2 → %3. Remote space reclaimed is unknown. Local "
@@ -1284,23 +1284,22 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                          Configure(dialog, service, targets.at(target.currentIndex()));
                          reload(target.currentText());
                      });
-    QObject::connect(&remove, &QPushButton::clicked, &dialog,
-                     [&]
-                     {
-                         if (QMessageBox::question(
-                                 &dialog, Ui("解除本机关联", "Unlink target", "連携解除"),
+    QObject::connect(
+        &remove, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            if (desktop::Confirm(&dialog, Ui("解除本机关联", "Unlink target", "連携解除"),
                                  Ui("解除此目标的全部本机版本关联？远端仓库和本机快照都会保留。",
                                     "Unlink all local editions from this target? Remote data and local "
                                     "snapshots will be kept.",
                                     "この同期先の連携をすべて解除しますか？双方のデータは保持されます。"),
-                                 QMessageBox::Yes | QMessageBox::Cancel,
-                                 QMessageBox::Cancel) == QMessageBox::Yes)
-                         {
-                             Json ignored;
-                             Read(dialog, service.Remove(target.currentText().toStdString(), true), ignored);
-                             reload();
-                         }
-                     });
+                                 desktop::ButtonRole::Destructive))
+            {
+                Json ignored;
+                Read(dialog, service.Remove(target.currentText().toStdString(), true), ignored);
+                reload();
+            }
+        });
     QObject::connect(
         &inspect, &QPushButton::clicked, &dialog,
         [&]
@@ -1480,7 +1479,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                 const bool accepted =
                     request.clean ? ApproveCleanup(dialog, preview)
                     : importing
-                        ? QMessageBox::question(
+                        ? desktop::Confirm(
                               &dialog,
                               restoring ? Ui("恢复入库", "Restore to library", "再登録")
                                         : Ui("导入作品", "Import work", "作品を追加"),
@@ -1490,14 +1489,11 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                          "%1 版と %2 件の履歴を追加しますか？セーブと本体は取得しません。"))
                                       .arg(preview.at("editions").get<int>())
                                       .arg(preview.at("sessions").get<int>()) +
-                                  SyncMetadataNotice(preview),
-                              QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes
-                        : QMessageBox::question(&dialog, Ui("取回快照", "Get snapshot", "取得"),
-                                                Ui("将所选快照下载到本机时间线并锁定？",
-                                                   "Download and lock the selected snapshot on the timeline?",
-                                                   "取得してタイムラインにロックしますか？"),
-                                                QMessageBox::Yes | QMessageBox::Cancel,
-                                                QMessageBox::Cancel) == QMessageBox::Yes;
+                                  SyncMetadataNotice(preview))
+                        : desktop::Confirm(&dialog, Ui("取回快照", "Get snapshot", "取得"),
+                                           Ui("将所选快照下载到本机时间线并锁定？",
+                                              "Download and lock the selected snapshot on the timeline?",
+                                              "取得してタイムラインにロックしますか？"));
                 if (!accepted)
                 {
                     status.setText(Ui("已取消，没有发布或导入数据。",
@@ -1584,7 +1580,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
             },
             [&, request, send](const Json& plan)
             {
-                QMessageBox prompt(
+                desktop::Confirmation prompt(
                     QMessageBox::Question, Ui("单独传输游戏本体", "Separate game transfer", "本体の個別転送"),
                     QString(send ? Ui("确认上传所列的 %1 个文件？请展开详情核对私有文件。",
                                       "Upload %1 files? Expand details and review private files.",
@@ -1593,8 +1589,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
                                       "Export %1 files to a new folder? No program will be launched.",
                                       "新しいフォルダーに %1 ファイルを書き出しますか？自動起動はしません。"))
                         .arg(plan.at("files").get<int>()),
-                    QMessageBox::Yes | QMessageBox::Cancel, &dialog);
-                prompt.setDefaultButton(QMessageBox::Cancel);
+                    &dialog);
                 if (send)
                 {
                     prompt.setInformativeText(
