@@ -45,6 +45,7 @@ int ChooseCommand(QWidget* parent, const QList<Command>& commands)
     choices.setAccessibleName(panel.windowTitle());
     layout.addWidget(&choices);
     QLabel hint;
+    desktop::SetupMessage(hint, desktop::TextRole::Caption);
     layout.addWidget(&hint);
     for (const auto& command : commands)
     {

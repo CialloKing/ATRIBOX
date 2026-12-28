@@ -64,7 +64,6 @@ class NavigationButton final : public QPushButton
         setProperty("navigation", true);
         setAccessibleName(text);
         setToolTip(text);
-        setCursor(Qt::PointingHandCursor);
         setFixedHeight(navigationSize);
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     }

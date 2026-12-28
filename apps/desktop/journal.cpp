@@ -331,7 +331,7 @@ void LibraryWindow::ShowGallery(const std::string& filter)
     box->addLayout(link);
     QScrollArea view;
     view.setAlignment(Qt::AlignCenter);
-    auto* image = new QLabel;
+    auto* image = desktop::Label({}, desktop::TextRole::Empty);
     view.setWidget(image);
     box->addWidget(&view, 1);
     auto* actions = new QHBoxLayout;

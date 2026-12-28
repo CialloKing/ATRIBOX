@@ -224,7 +224,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     auto* detail = new QVBoxLayout;
     body->addLayout(detail, 2);
     cover_.setAlignment(Qt::AlignCenter);
-    cover_.setTextFormat(Qt::PlainText);
+    desktop::SetupMessage(cover_, desktop::TextRole::Caption);
     detail->addWidget(&cover_);
     preview_.setReadOnly(true);
     preview_.setObjectName("batchPreview");
@@ -233,6 +233,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     layout->addLayout(actions);
     desktop::SetupMessage(progress_);
     actions->addWidget(&progress_, 1);
+    SetRole(counter_, desktop::TextRole::Caption);
     actions->addWidget(&counter_);
     connect(&clock_, &QTimer::timeout, this, &BatchDialog::UpdateCounter);
     auto* closeButton = desktop::Button(Ui("关闭", "Close", "閉じる"));

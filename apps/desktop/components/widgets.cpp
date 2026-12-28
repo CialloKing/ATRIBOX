@@ -87,7 +87,6 @@ void SetRole(QLabel& label, TextRole role)
 QPushButton* Button(const QString& text, const QString& name, ButtonRole role)
 {
     auto* button = new QPushButton(text);
-    button->setCursor(Qt::PointingHandCursor);
     button->setObjectName(name);
     SetRole(*button, role);
     return button;
@@ -129,10 +128,8 @@ void SetupMessage(QLabel& label, TextRole role)
 
 QLabel* Message(const QString& text, TextRole role, const QString& name)
 {
-    auto* label = new QLabel;
-    SetupMessage(*label, role);
-    label->setText(text);
-    label->setObjectName(name);
+    auto* label = Label(text, role, name);
+    label->setWordWrap(true);
     return label;
 }
 

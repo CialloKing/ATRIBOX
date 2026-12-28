@@ -341,6 +341,7 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     field.setCurrentIndex(field.findData("description"));
     local->addWidget(&field);
     QLabel origin;
+    SetRole(origin, desktop::TextRole::Caption);
     auto* fieldStatus = new QHBoxLayout;
     fieldStatus->addWidget(&origin);
     fieldStatus->addStretch();

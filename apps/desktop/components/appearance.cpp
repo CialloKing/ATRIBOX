@@ -18,6 +18,7 @@
 #include <QStyle>
 #include <QStyleOption>
 #include <QStyledItemDelegate>
+#include <QToolButton>
 #include <QWidget>
 #include <algorithm>
 #include <array>
@@ -103,6 +104,12 @@ class ControlStyle final : public QProxyStyle
     void polish(QWidget* widget) override
     {
         QProxyStyle::polish(widget);
+        // 成员按钮和 Qt 生成的标准按钮也经过这里。保留控件显式指定的光标。
+        if (!widget->testAttribute(Qt::WA_SetCursor) &&
+            (qobject_cast<QPushButton*>(widget) || qobject_cast<QToolButton*>(widget)))
+        {
+            widget->setCursor(Qt::PointingHandCursor);
+        }
         if (auto* combo = qobject_cast<QComboBox*>(widget))
         {
             combo->setAttribute(Qt::WA_Hover);

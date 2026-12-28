@@ -271,7 +271,6 @@ void LibraryWindow::ShowHome()
         row->setSpacing(22);
         auto* art = new HomeGameButton;
         art->setObjectName("continueCover");
-        art->setCursor(Qt::PointingHandCursor);
         art->setAccessibleName(Ui("打开作品主页", "Game page", "作品ページ"));
         row->addWidget(art);
         auto* info = new QVBoxLayout;

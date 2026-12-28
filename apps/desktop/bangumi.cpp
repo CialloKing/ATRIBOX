@@ -420,6 +420,7 @@ class CollectionDialog final : public QDialog
         layout->addWidget(&page_, 1);
         auto* content = new QVBoxLayout(&page_);
         content->setContentsMargins(0, 0, 0, 0);
+        SetRole(account_, desktop::TextRole::CardTitle);
         content->addWidget(&account_);
         auto* permissions = new QHBoxLayout;
         content->addLayout(permissions);

@@ -59,6 +59,7 @@ void LibraryWindow::ShowSessions()
     const auto installation = programs_->currentData().toString().toStdString();
     auto* controls = new QHBoxLayout;
     QLabel status;
+    desktop::SetupMessage(status);
     QPushButton start(Ui("持续监听", "Monitor", "常時監視")),
         stop(Ui("停止后台", "Stop monitor", "監視を停止")), refresh(Ui("刷新计时", "Refresh", "更新"));
     const auto monitor = LoginShortcut::ForProfile(directory_, LoginTarget::Monitor);

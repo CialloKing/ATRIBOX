@@ -474,7 +474,6 @@ void GameList::QuickActions(QPushButton* play, QPushButton* favorite, QMenu* men
         tool->setIconSize(QSize(18, 18));
         tool->setAccessibleName(label);
         tool->setToolTip(label);
-        tool->setCursor(Qt::PointingHandCursor);
         // 键盘使用详情按钮和命令面板，悬停不能改变 Tab 顺序。
         tool->setFocusPolicy(Qt::NoFocus);
         row->addWidget(tool);

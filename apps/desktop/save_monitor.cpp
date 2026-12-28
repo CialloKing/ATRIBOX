@@ -440,6 +440,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
     SetRole(action, desktop::ButtonRole::Primary);
     buttons->addWidget(&play);
     QLabel selectionCount;
+    SetRole(selectionCount, desktop::TextRole::Caption);
     selectionCount.hide();
     buttons->addWidget(&selectionCount);
     buttons->addStretch();
