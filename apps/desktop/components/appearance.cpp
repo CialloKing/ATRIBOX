@@ -342,6 +342,11 @@ QColor ReadableColor(const QColor& original, const QColor& background)
     return end;
 }
 
+CustomTheme CustomTheme::Dark()
+{
+    return CustomTheme(true, QColor("#69b5ff"));
+}
+
 std::optional<CustomTheme> CustomTheme::Decode(const QByteArray& data)
 {
     // 导入文件只描述两项颜色选择，不接受样式表、图片或外部资源。

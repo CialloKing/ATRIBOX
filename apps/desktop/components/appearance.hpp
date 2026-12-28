@@ -9,6 +9,7 @@ struct CustomTheme
     bool dark = false;
     QColor accent = QColor("#368ceb");
 
+    static CustomTheme Dark();
     static std::optional<CustomTheme> Decode(const QByteArray& data);
     QByteArray Encode() const;
     QPalette Palette() const;

@@ -23,7 +23,7 @@ void ApplyTheme(const QSettings& settings)
     }
     else if (mode == 1 || (mode == 2 && hints->colorScheme() == Qt::ColorScheme::Dark))
     {
-        theme = CustomTheme(true, QColor("#69b5ff"));
+        theme = CustomTheme::Dark();
     }
     if (mode != 2)
     {

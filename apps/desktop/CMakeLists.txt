@@ -11,6 +11,14 @@ target_link_libraries(atribox-widgets PUBLIC Qt6::Widgets)
 qt_add_resources(atribox-widgets controls
     PREFIX "/" BASE components FILES components/controls.qss)
 
+# 预览只链接组件库，按需构建，不安装到玩家目录。
+add_executable(atribox-widget-gallery WIN32 EXCLUDE_FROM_ALL gallery.cpp)
+target_link_libraries(atribox-widget-gallery PRIVATE atribox-widgets)
+set_target_properties(atribox-widget-gallery PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/gallery")
+atribox_copy_runtime_dlls(atribox-widget-gallery)
+file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/gallery/qt.conf"
+    CONTENT "[Paths]\nPlugins=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>/..\n")
+
 add_library(atribox-desktop STATIC
     accounts.cpp artwork.cpp bangumi.cpp batch_edit.cpp batch_metadata.cpp cast.cpp collections.cpp commands.cpp cover_editor.cpp
     details.cpp detail_tabs.cpp devices.cpp discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
