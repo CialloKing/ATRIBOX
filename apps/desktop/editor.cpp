@@ -26,10 +26,10 @@ namespace
 bool ConfirmStatus(QWidget* parent, const Game& game, const QString& status)
 {
     return game.status == "completed" || status != "completed" ||
-           QMessageBox::question(
+           desktop::Confirm(
                parent, brandName,
                Ui("确认标记作品已通关？", "Mark this game as completed?", "クリア済みにしますか？"),
-               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+               desktop::ButtonRole::Primary, QMessageBox::No);
 }
 } // namespace
 

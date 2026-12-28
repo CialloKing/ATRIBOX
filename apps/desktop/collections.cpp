@@ -1,3 +1,4 @@
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
@@ -111,12 +112,11 @@ QWidget* LibraryWindow::CollectionPanel()
                     EditCollection(id);
                 }
                 else if (choice == remove &&
-                         QMessageBox::question(this, brandName,
-                                               Ui("删除此分类？作品和游戏文件都会保留。",
-                                                  "Delete this collection? Games and files will be kept.",
-                                                  "分類を削除しますか？作品とファイルは残ります。"),
-                                               QMessageBox::Yes | QMessageBox::No,
-                                               QMessageBox::No) == QMessageBox::Yes)
+                         desktop::Confirm(this, brandName,
+                                          Ui("删除此分类？作品和游戏文件都会保留。",
+                                             "Delete this collection? Games and files will be kept.",
+                                             "分類を削除しますか？作品とファイルは残ります。"),
+                                          desktop::ButtonRole::Destructive, QMessageBox::No))
                 {
                     const auto result = Collections(library_.File()).Remove(id);
                     if (const auto* error = std::get_if<Error>(&result))

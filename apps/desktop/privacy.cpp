@@ -1,6 +1,7 @@
 #include "application/privacy.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "task_dialog.hpp"
@@ -73,12 +74,12 @@ void LibraryWindow::HideGame()
         QMessageBox::warning(this, brandName, Ui("口令不一致", "Passphrases differ", "一致しません"));
         return;
     }
-    QMessageBox prompt(QMessageBox::Question, brandName,
-                       Ui("确认隐藏作品并撤销作品授权？", "Hide this game and revoke scoped grants?",
-                          "非表示にして作品の権限を取り消しますか？"),
-                       QMessageBox::Yes | QMessageBox::No, this);
-    prompt.setTextFormat(Qt::PlainText);
-    prompt.setDefaultButton(QMessageBox::No);
+    desktop::Confirmation prompt(QMessageBox::Question, brandName,
+                                 Ui("确认隐藏作品并撤销作品授权？",
+                                    "Hide this game and revoke scoped grants?",
+                                    "非表示にして作品の権限を取り消しますか？"),
+                                 this, QMessageBox::No);
+    SetRole(*prompt.button(QMessageBox::Yes), desktop::ButtonRole::Destructive);
     prompt.setInformativeText(
         QString(Ui("本机计时与备份继续。不会删除已有远端副本，请在存储端另行清理。\n已关联目标  ",
                    "Local tracking and backups continue. Remove any existing copies at the storage "
@@ -195,8 +196,7 @@ void LibraryWindow::Unlock()
                      "digest.",
                      "非表示の作品を同期しますか？作品名、外部 ID、プログラムの要約値が送信されます。")
                 : Ui("确认执行所选操作？", "Confirm this action?", "実行しますか？");
-        if (QMessageBox::question(&dialog, brandName, message, QMessageBox::Yes | QMessageBox::No,
-                                  QMessageBox::No) != QMessageBox::Yes)
+        if (!desktop::Confirm(&dialog, brandName, message, desktop::ButtonRole::Primary, QMessageBox::No))
         {
             return;
         }

@@ -1,4 +1,5 @@
 #include "library_window.hpp"
+#include "components/confirmation.hpp"
 #include "components/layouts.hpp"
 
 #include "application/batch_metadata.hpp"
@@ -886,8 +887,8 @@ void LibraryWindow::StartGame([[maybe_unused]] bool automaticMonitor)
     const auto details = Ui("程序：", "Program: ", "プログラム: ") + Text(plan.installation.executable) +
                          "\n" + Ui("工作目录：", "Working directory: ", "作業ディレクトリ: ") +
                          Text(plan.working_directory);
-    if (QMessageBox::question(this, Ui("确认启动", "Confirm launch", "起動の確認"), details,
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    if (!desktop::Confirm(this, Ui("确认启动", "Confirm launch", "起動の確認"), details,
+                          desktop::ButtonRole::Primary, QMessageBox::No))
     {
         return;
     }

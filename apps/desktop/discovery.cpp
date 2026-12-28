@@ -2,6 +2,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "batch_metadata.hpp"
+#include "components/confirmation.hpp"
 #include "components/widgets.hpp"
 #include "history.hpp"
 #include "library_window.hpp"
@@ -1037,12 +1038,12 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                     const bool create = destination->currentIndex() == 0;
                     const auto title = table.item(row, 0)->text().trimmed();
                     if (create && target.findText(title + "  ·  ", Qt::MatchStartsWith) > 0 &&
-                        QMessageBox::question(
+                        !desktop::Confirm(
                             &dialog, brandName,
                             QString(Ui("已有同名作品“%1”。仍要另建作品吗？", "Create another game named %1?",
                                        "同名の作品 %1 を新規登録しますか？"))
-                                .arg(title.toHtmlEscaped()),
-                            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                                .arg(title),
+                            desktop::ButtonRole::Primary, QMessageBox::No))
                     {
                         ++pending;
                         setResult(row, Ui("同名 · 待确认", "Namesake · pending", "同名・要確認"));
