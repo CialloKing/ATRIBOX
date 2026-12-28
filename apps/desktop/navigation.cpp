@@ -158,6 +158,16 @@ bool LibraryWindow::nativeEvent(const QByteArray& type, void* message, qintptr* 
         *result = 0;
         return true;
     }
+    if ((event->message == WM_NCACTIVATE || event->message == WM_NCPAINT) &&
+        windowFlags().testFlag(Qt::ExpandedClientAreaHint) && !IsIconic(event->hwnd))
+    {
+        // 扩展客户区已覆盖标题栏。Windows 10 在激活和重绘边框时仍会把旧式标题画到工具栏上。
+        // 让系统继续处理激活，lParam = -1 阻止它重画标题。窗口按钮仍由 Qt 平台层绘制。
+        *result = event->message == WM_NCACTIVATE
+                      ? DefWindowProcW(event->hwnd, WM_NCACTIVATE, event->wParam, -1)
+                      : 0;
+        return true;
+    }
     if (event->message == WM_NCHITTEST && header_ && windowFlags().testFlag(Qt::ExpandedClientAreaHint))
     {
         POINT point{GET_X_LPARAM(event->lParam), GET_Y_LPARAM(event->lParam)};
