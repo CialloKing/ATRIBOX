@@ -1,4 +1,5 @@
 #pragma once
+#include "components/feedback.hpp"
 #include "core/path.hpp"
 #include <QString>
 
@@ -29,22 +30,3 @@ inline const char* Ui(const char* chinese, const char* english, const char* japa
 {
     return uiLanguage == 1 ? english : uiLanguage == 2 ? japanese : chinese;
 }
-
-class QWidget;
-class QIcon;
-enum class Glyph
-{
-    Back,
-    Up,
-    Down,
-    Chevron,
-    Search,
-    Info,
-    More,
-    Plus,
-    Play,
-    Star,
-    Saved
-};
-QIcon Symbol(Glyph glyph, bool primary = false);
-void Notify(QWidget& window, const QString& message);

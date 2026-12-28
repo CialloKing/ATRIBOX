@@ -1,0 +1,58 @@
+#header { background: @chrome; border-bottom: 1px solid @border; }
+#sidebar { background: @chrome; border-right: 1px solid @border; }
+#sidebar QListWidget { background: transparent; }
+/* Qt 默认按文字区域画焦点框。整行预留边框，切换焦点时文字和行高保持不变。 */
+#sidebar QListWidget:focus { outline: none; }
+#sidebar QListWidget::item {
+    padding: 8px 4px; border: 1px solid transparent; border-radius: 6px;
+}
+#sidebar QListWidget::item:focus { border-color: @accent; }
+
+#sidebar QPushButton[navigation="true"] {
+    padding: 0; border: 2px solid transparent; border-radius: 8px; background: transparent; min-height: 36px;
+}
+#sidebar QPushButton[navigation="true"]:checked { background: @tint; }
+#sidebar #toggleCollections:checked { background: transparent; }
+#sidebar QPushButton[navigation="true"]:hover, #sidebar #toggleCollections:hover { background: @tint; }
+#sidebar QPushButton[navigation="true"][keyboardFocus="true"]:focus { border-color: @accent; }
+
+/* 样式表会重设按钮的最小高度。28px 内容加两侧边框与 30px 的宽度一致。 */
+#cardTools QPushButton { min-height: 28px; padding: 0; border-radius: 15px; }
+#cardTools QPushButton:hover { background: @tint; border-color: @accent; }
+#cardTools #quickPlay { background: @accent; color: @onAccent; border-color: @accent; }
+#cardTools #quickPlay:hover { background: @hover; }
+#addGame, #addMenu { background: @accent; color: @onAccent; border: none;
+    min-height: 36px; font-weight: bold; }
+#addGame { padding: 0 12px; border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+#addMenu { border-left: 1px solid @divider; border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+#addGame:hover, #addMenu:hover, #addMenu:pressed { background: @hover; }
+#addGame:focus, #addMenu:focus { outline: 2px solid @text; outline-offset: -2px; }
+#addMenu::menu-indicator, #headerMore::menu-indicator { image: none; width: 0; height: 0; }
+#headerMore, #navigateBack { padding: 0; background: transparent; border-color: transparent; }
+#headerMore:hover, #navigateBack:hover { background: @tint; }
+
+#panel { background: @base; border-left: 1px solid @border; }
+
+#detailTabs QListWidget { background: @base; }
+#detailTabs QListWidget::item { padding: 6px; }
+#launchOptions { padding: 0; background: @tint; }
+#settingsTabs::pane { background: @window; }
+#settingsCategories { border-right: 1px solid @border; }
+#settingsCategories QPushButton {
+    text-align: left; border: 1px solid transparent; background: transparent; padding: 0 10px;
+}
+#settingsCategories QPushButton:hover, #settingsCategories QPushButton:checked {
+    color: @accent; background: @tint;
+}
+#settingsCategories QPushButton:checked { font-weight: bold; }
+#settingsCategories QPushButton[keyboardFocus="true"]:focus { border-color: @accent; }
+
+#settingsFooter QPushButton { min-width: 64px; }
+QFrame[accountPanel="true"] { background: @base; border: 1px solid @border; border-radius: 10px; }
+QLabel#accountTitle { font-size: 17px; font-weight: bold; }
+#settingsTabs QPushButton:disabled, #useMetadataCover:disabled { color: @muted; background: @window; }
+
+#brand { font: bold 17px "Segoe UI"; color: @text; }
+
+#statisticsPage QProgressBar { border: none; border-radius: 3px; background: @tint; }
+#statisticsPage QProgressBar::chunk { border-radius: 3px; background: @accent; }

@@ -3,7 +3,7 @@
 #include "artwork.hpp"
 #include "core/formats.hpp"
 #include "library_window.hpp"
-#include "motion.hpp"
+#include "components/motion.hpp"
 #include "reports.hpp"
 #include "sync.hpp"
 #include "theme.hpp"

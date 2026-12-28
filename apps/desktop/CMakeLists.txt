@@ -2,10 +2,17 @@ set(qt_prefix "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
 find_package(Qt6 6.12.1 EXACT CONFIG REQUIRED GLOBAL COMPONENTS Widgets Concurrent Network
     PATHS "${qt_prefix}/share/Qt6" NO_DEFAULT_PATH)
 
+add_library(atribox-widgets STATIC
+    components/appearance.cpp components/feedback.cpp components/motion.cpp)
+target_include_directories(atribox-widgets PUBLIC .)
+target_link_libraries(atribox-widgets PUBLIC Qt6::Widgets)
+qt_add_resources(atribox-widgets controls
+    PREFIX "/" BASE components FILES components/controls.qss)
+
 add_library(atribox-desktop STATIC
     accounts.cpp artwork.cpp bangumi.cpp batch_edit.cpp batch_metadata.cpp cast.cpp collections.cpp commands.cpp cover_editor.cpp
     details.cpp detail_tabs.cpp devices.cpp discovery.cpp editor.cpp filters.cpp game_list.cpp home.cpp import.cpp journal.cpp library_window.cpp
-    link_review.cpp metadata.cpp metadata_covers.cpp motion.cpp navigation.cpp oauth.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
+    link_review.cpp metadata.cpp metadata_covers.cpp navigation.cpp oauth.cpp preferences.cpp backups.cpp privacy.cpp save_rules.cpp saves.cpp
     sessions.cpp statistics.cpp reports.cpp report_image.cpp png_rows.c sync.cpp sync_center.cpp library_sync.cpp theme.cpp theme_editor.cpp
     ui.cpp)
 if(WIN32)
@@ -13,7 +20,7 @@ if(WIN32)
     target_link_libraries(atribox-desktop PRIVATE ole32 shell32)
 endif()
 target_include_directories(atribox-desktop PUBLIC .)
-target_link_libraries(atribox-desktop PUBLIC atribox-core Qt6::Widgets PRIVATE Qt6::Concurrent Qt6::Network PNG::PNG)
+target_link_libraries(atribox-desktop PUBLIC atribox-core atribox-widgets PRIVATE Qt6::Concurrent Qt6::Network PNG::PNG)
 # 仅内置公开应用 ID，分发包中不能放入密钥。旧构建目录中已缓存的空值也使用默认配置。
 set(default_NEXTMOE_CLIENT_ID "b452c73f31495dd054aab486331af838")
 set(default_HIKARINAGI_CLIENT_ID "hkn_0Y_Q_EA0sL9RdOfh")
@@ -32,6 +39,7 @@ foreach(site IN ITEMS NEXTMOE HIKARINAGI)
 endforeach()
 set_property(SOURCE preferences.cpp APPEND PROPERTY COMPILE_DEFINITIONS ATRIBOX_VERSION="${PROJECT_VERSION}")
 set_property(SOURCE oauth.cpp APPEND PROPERTY COMPILE_DEFINITIONS ${oauth_definitions})
+qt_add_resources(atribox-desktop pages PREFIX "/" FILES desktop.qss)
 qt_add_resources(atribox-desktop brand
     PREFIX "/" BASE "${PROJECT_SOURCE_DIR}/apps" FILES ../icons/carrot.png)
 if(APPLE)

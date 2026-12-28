@@ -13,14 +13,12 @@
 #include "ui.hpp"
 #include "widgets.hpp"
 #include <QApplication>
-#include <QStyle>
 #include <QStyleHints>
 #include <QTimer>
 
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDateTime>
-#include <QFocusEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -95,7 +93,6 @@ LibraryWindow::LibraryWindow(const std::filesystem::path& directory)
     // QWidget 会为系统按钮补上标题标志，单独关闭平台窗口绘制的图标和标题。
     windowHandle()->setFlag(Qt::WindowTitleHint, false);
 #endif
-    // 添加作品等对话框在运行时创建，和主窗口共用同一套焦点提示。
     qApp->installEventFilter(this);
     setAcceptDrops(true);
     setMinimumSize(832, 536);
@@ -252,27 +249,6 @@ bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
             Back();
             return true;
         }
-    }
-    const bool focusIn = event->type() == QEvent::FocusIn;
-    if (!focusIn && event->type() != QEvent::MouseButtonPress)
-    {
-        return false;
-    }
-    // 点回已有焦点的按钮或点击空白处都不会触发新的 FocusIn。
-    auto* button = qobject_cast<QPushButton*>(focusIn ? watched : QApplication::focusWidget());
-    if (!button)
-    {
-        return false;
-    }
-    const auto reason = focusIn ? static_cast<QFocusEvent*>(event)->reason() : Qt::MouseFocusReason;
-    const bool keyboard =
-        reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason || reason == Qt::ShortcutFocusReason;
-    if (button->property("keyboardFocus").toBool() != keyboard)
-    {
-        button->setProperty("keyboardFocus", keyboard);
-        button->style()->unpolish(button);
-        button->style()->polish(button);
-        button->update();
     }
     return false;
 }

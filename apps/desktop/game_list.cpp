@@ -1,5 +1,5 @@
 #include "game_list.hpp"
-#include "motion.hpp"
+#include "components/motion.hpp"
 
 #include "application/sync.hpp"
 #include "artwork.hpp"

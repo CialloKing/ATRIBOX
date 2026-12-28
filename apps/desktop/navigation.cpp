@@ -3,7 +3,7 @@
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
 #include "game_list.hpp"
-#include "motion.hpp"
+#include "components/motion.hpp"
 #include "program.hpp"
 #include "subject.hpp"
 #include "sync.hpp"

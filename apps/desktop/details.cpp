@@ -13,7 +13,7 @@
 #include <QPlainTextEdit>
 #include <QStandardPaths>
 #endif
-#include "motion.hpp"
+#include "components/motion.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
 #include "widgets.hpp"
