@@ -1103,6 +1103,7 @@ bool CheckBatch(const QString& directory)
     // 快速匹配直接开始预览，同名歧义和详情冲突不能随精确匹配一起勾选。
     std::vector<BatchItem> quick(3);
     quick[0].title = "Sky";
+    quick[0].preferSteam = true;
     quick[0].program = FilePath(directory + "/Sky/Launcher.exe");
     quick[1].title = "同名";
     quick[2].title = "星光";
@@ -1139,8 +1140,8 @@ bool CheckBatch(const QString& directory)
                      });
     timeout.start(4000);
     return ReviewBatch(nullptr, library, quick, false, online, "hikarinagi") &&
-           quick[0].confirmed.size() == 1 && quick[0].title == "星空" && quick[1].confirmed.empty() &&
-           quick[2].confirmed.empty();
+           quick[0].confirmed.size() == 1 && quick[0].confirmed.front().source == "steam" &&
+           quick[0].title == "星空" && quick[1].confirmed.empty() && quick[2].confirmed.empty();
 }
 
 std::string PreviewPng(const QSize& size, Qt::GlobalColor color)
@@ -1364,7 +1365,7 @@ bool CheckImport(const QString& directory)
     {
         return PreviewPng(id == "1" ? QSize(120, 60) : QSize(60, 120), Qt::red);
     };
-    int step = -3;
+    int step = -4;
     QTimer check;
     QObject::connect(
         &check, &QTimer::timeout,
@@ -1382,6 +1383,15 @@ bool CheckImport(const QString& directory)
             auto* programs = dialog->findChild<QComboBox*>("importPrograms");
             auto* query = dialog->findChild<QComboBox*>("importQuery");
             auto* search = dialog->findChild<QPushButton*>("importSearch");
+            if (step == -4 && title->isVisible() && search->isEnabled())
+            {
+                if (source->currentData() == "steam" && requests->load() == 1 && terms->isEmpty())
+                {
+                    ++step;
+                }
+                dialog->close();
+                return;
+            }
             if (step == -3 && programs->isVisible() && programs->count() == 2 &&
                 programs->currentIndex() == -1 && !title->isVisible() && !requests->load())
             {
@@ -1441,6 +1451,19 @@ bool CheckImport(const QString& directory)
                                active->close();
                            }
                        });
+    const auto steam = directory + "/steamapps/common/Starry Sky";
+    if (!QDir().mkpath(steam) || !QFile::copy(program, steam + "/Starry Sky.exe"))
+    {
+        return false;
+    }
+    settings.setValue("import/source", "hikarinagi");
+    ImportGame(nullptr, library, settings, steam + "/Starry Sky.exe", sources);
+    if (step != -3 || settings.value("import/source") != "hikarinagi")
+    {
+        return false;
+    }
+    *requests = 0;
+    settings.setValue("import/source", "offline");
     const auto result = ImportGame(nullptr, library, settings, folder, sources);
     check.stop();
     if (step != 3 || !result.id.empty() || requests->load() != 3 || QFileInfo::exists(directory + "/atri.db"))
@@ -1556,7 +1579,11 @@ bool CheckScan(const QString& directory)
             if (!started && scan->isEnabled() && table->rowCount() == 0)
             {
                 auto* source = dialog->findChild<QComboBox*>("scanSource");
-                if (dialog->findChild<QSpinBox*>("scanDepth")->value() != 1 ||
+                auto* manifests = dialog->findChild<QCheckBox*>("steamManifests");
+                manifests->setChecked(true);
+                const bool steam = source->currentData() == "steam";
+                manifests->setChecked(false);
+                if (!steam || dialog->findChild<QSpinBox*>("scanDepth")->value() != 1 ||
                     source->currentData().toString() != "hikarinagi" || source->findData("mixed") < 0 ||
                     !DropFiles(*dialog, {QUrl::fromLocalFile(folder)}))
                 {

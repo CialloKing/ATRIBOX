@@ -49,6 +49,7 @@ QString FieldName(const std::string& key)
 
 struct Choice
 {
+    std::string site;
     Subjects hits;
     std::optional<std::size_t> exact;
     Subject detail;
@@ -301,8 +302,9 @@ void BatchDialog::InspectPage(int first)
 void BatchDialog::ResultText(int i, const QString& text)
 {
     auto* cell = table_.item(i, 1);
-    cell->setText(text);
-    cell->setToolTip(text.toHtmlEscaped());
+    const auto result = quick_ && items_[i].preferSteam ? "Steam · " + text : text;
+    cell->setText(result);
+    cell->setToolTip(result.toHtmlEscaped());
 }
 
 void BatchDialog::Inspect(int i)
@@ -419,7 +421,13 @@ void BatchDialog::Start(bool retry)
                 sites_.push_back(site->data().toString().toStdString());
                 const auto col = table_.columnCount();
                 table_.insertColumn(col);
-                table_.setHorizontalHeaderItem(col, new QTableWidgetItem(site->text()));
+                const bool mixed = quick_ && std::ranges::any_of(items_, &BatchItem::preferSteam);
+                const auto name = mixed ? site->text() + " / Steam" : site->text();
+                table_.setHorizontalHeaderItem(col, new QTableWidgetItem(name));
+                if (mixed)
+                {
+                    sitesButton_.setToolTip(name);
+                }
                 table_.setColumnWidth(col, 210);
             }
         }
@@ -463,6 +471,7 @@ void BatchDialog::Start(bool retry)
             box->setCurrentIndex(-1);
             table_.setCellWidget(i, j + 2, box);
             row.choices[j].box = box;
+            row.choices[j].site = quick_ && items_[i].preferSteam ? "steam" : sites_[j];
             connect(box, &QComboBox::activated, this,
                     [this, i, j, box](int index)
                     {
@@ -614,7 +623,7 @@ void BatchDialog::Next()
         return;
     }
     auto& choice = row.choices[j];
-    const auto& site = sites_[j];
+    const auto& site = choice.site;
     const auto& term = row.terms.at(row.attempt);
     BatchQuery query(site, term.toStdString(), items_[i].game, row.current.revision, "");
     if (choice.box->currentIndex() > 0)
@@ -725,7 +734,7 @@ void BatchDialog::Finish(int i)
         const auto& choice = row.choices[j];
         if (!choice.error.isEmpty())
         {
-            errors << SourceName(sites_[j]) + " · " + choice.error;
+            errors << SourceName(choice.site) + " · " + choice.error;
         }
         if (!choice.detail.external_id.empty())
         {

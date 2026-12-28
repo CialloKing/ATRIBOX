@@ -194,11 +194,8 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     provider.addItem(Ui("自选多站…", "Choose sites…", "サイトを選択…"), "mixed");
     SelectMetadataSource(provider,
                          settings_.value("scan/source", settings_.value("import/source")).toString());
-    connect(&provider, &QComboBox::activated, &dialog,
-            [&]
-            {
-                settings_.setValue("scan/source", provider.currentData());
-            });
+    auto preferredSource = provider.currentData().toString();
+    bool automaticSource = true;
     location->addWidget(&path, 1);
     location->addWidget(&folder);
     location->addWidget(&file);
@@ -225,6 +222,16 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     otherLibraries.setVisible(false);
     otherLibraries.setObjectName("otherSteamLibraries");
     steam.setObjectName("steamManifests");
+    connect(&provider, &QComboBox::activated, &dialog,
+            [&]
+            {
+                automaticSource = false;
+                if (!steam.isChecked())
+                {
+                    preferredSource = provider.currentData().toString();
+                    settings_.setValue("scan/source", preferredSource);
+                }
+            });
     QLineEdit ignore;
     ignore.setPlaceholderText(Ui("忽略文件名或目录名，用分号分隔",
                                  "Ignore file or folder names separated by semicolons",
@@ -322,6 +329,15 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     layout->addLayout(actions);
 
     std::vector<Candidate> candidates;
+    const auto updateSource = [&]
+    {
+        if (automaticSource)
+        {
+            const bool steamOnly = !candidates.empty() && preferredSource != "mixed" &&
+                                   std::ranges::all_of(candidates, &Candidate::SuggestsSteam);
+            SelectMetadataSource(provider, steam.isChecked() || steamOnly ? "steam" : preferredSource);
+        }
+    };
     std::map<int, BatchItem> reviews;
     std::string selected;
     QSet<int> offline;
@@ -492,6 +508,9 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
             auto& item = items.emplace_back();
             item.title = table.item(row, 0)->text().trimmed().toStdString();
             item.edition = table.item(row, 1)->text().trimmed().toStdString();
+            // 混合目录按行切换，不能让普通作品也发往 Steam，或覆盖用户指定的站点。
+            item.preferSteam = automaticSource && provider.currentData() != "mixed" &&
+                               provider.currentData() != "steam" && candidate.SuggestsSteam();
             if (!candidate.auxiliary && item.title == candidate.title)
             {
                 item.program = FromUtf8(candidate.executable);
@@ -611,6 +630,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
             next.programs = std::move(candidate.programs);
         }
         candidate = std::move(next);
+        updateSource();
         auto* choices = qobject_cast<QComboBox*>(table.cellWidget(row, 3));
         const auto pathText = QString::fromStdString(candidate.executable);
         if (choices && listed)
@@ -685,6 +705,8 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         hasPending = false;
         reviewedRows.clear();
         table.setRowCount(0);
+        candidates.clear();
+        updateSource();
         status.setToolTip({});
         updateAction();
         status.setText(Ui("选择“扫描并匹配”联网查找资料，或“仅扫描”离线查看清单。",
@@ -698,6 +720,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     connect(&steam, &QCheckBox::toggled, &dialog,
             [&](bool checked)
             {
+                automaticSource = true;
                 otherLibraries.setChecked(false);
                 otherLibraries.setVisible(checked);
                 invalidate();
@@ -855,6 +878,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 }
                 auto& found = std::get<ScanResult>(result);
                 candidates = std::move(found.candidates);
+                updateSource();
                 table.setRowCount(static_cast<int>(candidates.size()));
                 for (int i = 0; i < table.rowCount(); ++i)
                 {

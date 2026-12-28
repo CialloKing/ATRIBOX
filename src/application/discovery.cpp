@@ -762,6 +762,11 @@ Result<ScanResult> Scan(const Library& library, const ScanOptions& options, bool
 }
 } // namespace
 
+bool Candidate::SuggestsSteam() const
+{
+    return !steam_app_id.empty() || edition == "Steam" || !steam::GameFolder(FromUtf8(executable)).empty();
+}
+
 Result<ScanResult> Discover(const Library& library, const ScanOptions& options)
 {
     return Scan(library, options, false, {});

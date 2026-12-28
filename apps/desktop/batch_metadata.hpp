@@ -15,6 +15,7 @@ struct BatchItem
     std::filesystem::path program;
     std::filesystem::path scanRoot;
     bool steam = false;
+    bool preferSteam = false;
 };
 
 // 扫描只返回核对过的关联。已有作品补全在对话框中逐项确认和提交。

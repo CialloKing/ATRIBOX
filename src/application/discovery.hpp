@@ -41,6 +41,9 @@ struct Candidate
     // 仅单作品文件夹导入区分根目录和子目录。普通扫描按各程序所在目录分组。
     bool nested = false;
 
+    // 版本和目录线索只用于推荐搜索来源，不授予 Steam 启动权限。
+    ATRIBOX_API bool SuggestsSteam() const;
+
     bool HiddenByDefault() const
     {
         return auxiliary || nested;

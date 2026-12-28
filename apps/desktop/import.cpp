@@ -106,6 +106,7 @@ class ImportDialog : public QDialog
     QLabel progress_;
     unsigned request_ = 0;
     bool autoSearch_ = false;
+    QString preferredSource_;
     QString folderPath_, program_, localTitle_;
     QList<QPair<QString, QString>> hiddenPrograms_;
     Subjects hits_;
@@ -183,6 +184,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     source_.addItem(Ui("离线添加", "Offline", "オフライン"), "offline");
     const auto previous = settings.value("import/source").toString();
     SelectMetadataSource(source_, previous == "mixed" ? "offline" : previous);
+    preferredSource_ = source_.currentData().toString();
     lookup->addWidget(&source_, 1);
     selectSites_.setMenu(&sites_);
     selectSites_.setObjectName("importSites");
@@ -375,9 +377,10 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
             [this, &settings]
             {
                 // 记住勾选范围，但下一次添加仍需主动选择混合模式。
+                preferredSource_ = source_.currentData().toString();
                 if (!Mixed())
                 {
-                    settings.setValue("import/source", source_.currentData());
+                    settings.setValue("import/source", preferredSource_);
                 }
                 if (autoSearch_ && !Mixed())
                 {
@@ -645,6 +648,13 @@ void ImportDialog::ShowProgram(const Candidate& item)
         choose_.style()->polish(&choose_);
     }
     const auto terms = ImportSearchTerms(item.suggested_titles);
+    {
+        // 自动切换只对当前程序生效，不写回偏好，也不触发旧检索词的请求。
+        const QSignalBlocker block(source_);
+        const bool steam =
+            preferredSource_ != "offline" && preferredSource_ != "mixed" && item.SuggestsSteam();
+        SelectMetadataSource(source_, steam ? "steam" : preferredSource_);
+    }
     autoSearch_ = !terms.empty();
     localTitle_ = Text(item.title);
     title_.setText(localTitle_);
