@@ -2,6 +2,12 @@
 
 这里只记录[已发布的版本](https://github.com/CialloKing/ATRIBOX/releases)。目前提供 Windows x64 预览版，尚无正式版。各预览版的程序版本号均为 `1.0.0`，请按发布标签区分。
 
+## [v1.0.0-preview.6](https://github.com/CialloKing/ATRIBOX/releases/tag/v1.0.0-preview.6) · 2026-12-28
+
+修复空库欢迎页中间的拖放提示在换行后被裁切的问题。中文、英文和日文提示均按可用宽度居中显示。
+
+预览版 3 至 5 可沿用原档案和同步目标。预览版 1 和 2 需使用新档案和新的空同步目标。请先[备份档案和存档](docs/user/README.md#安装与更新)。
+
 ## [v1.0.0-preview.5](https://github.com/CialloKing/ATRIBOX/releases/tag/v1.0.0-preview.5) · 2026-12-28
 
 预览版 3 和 4 可沿用原档案和同步目标。预览版 1 和 2 需使用新档案和新的空同步目标。请先[备份档案和存档](docs/user/README.md#安装与更新)。
