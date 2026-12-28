@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
@@ -124,8 +125,7 @@ QWidget* LibraryWindow::CollectionPanel()
                     Refresh();
                 }
             });
-    developerHeading_ = new QLabel(Ui("开发商", "Developers", "ブランド"));
-    developerHeading_->setObjectName("caption");
+    developerHeading_ = desktop::Label(Ui("开发商", "Developers", "ブランド"));
     column->addWidget(developerHeading_);
     developers_ = new QListWidget;
     developers_->setObjectName("developers");

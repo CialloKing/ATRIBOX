@@ -1,6 +1,7 @@
 #include "metadata.hpp"
 #include "application/sources.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "metadata_covers.hpp"
 #include "metadata_request.hpp"
@@ -357,7 +358,7 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     auto* actions = new QHBoxLayout;
     QPushButton save(Ui("保存并锁定", "Save and lock", "保存してロック")),
         unlock(Ui("解除锁定", "Unlock", "ロック解除"));
-    save.setProperty("role", "primary");
+    SetRole(save, desktop::ButtonRole::Primary);
     actions->addWidget(&save);
     actions->addWidget(&unlock);
     local->addLayout(actions);
@@ -441,6 +442,7 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     remote->addWidget(&tabs, 2);
     QPushButton bind(Ui("确认关联并更新资料", "Confirm link and update", "連携して更新"));
     bind.setObjectName("primary");
+    SetRole(bind, desktop::ButtonRole::Primary);
     bind.setEnabled(false);
     remote->addWidget(&bind);
     bind.setVisible(!related);

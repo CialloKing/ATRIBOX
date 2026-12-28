@@ -1,6 +1,7 @@
 #include "application/collections.hpp"
 #include "application/sync.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "reports.hpp"
 #include "sync.hpp"
 #include "task_dialog.hpp"
@@ -860,14 +861,12 @@ class SyncPanel final : public TaskDialog
         layout.setSpacing(12);
 
         target.setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        auto* heading = new QLabel(windowTitle());
-        heading->setObjectName("heading");
-        layout.addWidget(heading);
+        layout.addWidget(desktop::Label(windowTitle(), desktop::TextRole::Heading));
         target.setAccessibleName(Ui("同步目标", "Sync target", "同期先"));
         target.setObjectName("syncTarget");
         add.setText(Ui("添加同步服务", "Add service", "同期先を追加"));
         configure.setText(Ui("同步策略", "Settings", "同期設定"));
-        unlink.setProperty("role", "destructive");
+        SetRole(unlink, desktop::ButtonRole::Destructive);
         unlink.setText(Ui("解除关联", "Unlink", "連携解除"));
         advanced.setText(Ui("恢复与导入", "Restore and import", "復元・取り込み"));
         SyncProviders(provider);
@@ -887,7 +886,7 @@ class SyncPanel final : public TaskDialog
             label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         }
         auto* state = new QHBoxLayout;
-        connection.setObjectName("caption");
+        SetRole(connection, desktop::TextRole::Caption);
         connection.setTextFormat(Qt::PlainText);
         state->addWidget(&connection, 1);
         test.setText(Ui("测试连接", "Test connection", "接続テスト"));
@@ -940,7 +939,7 @@ class SyncPanel final : public TaskDialog
         layout.addWidget(&dataPanel);
 
         hint.setWordWrap(true);
-        hint.setObjectName("caption");
+        SetRole(hint, desktop::TextRole::Caption);
         layout.addWidget(&hint);
         panel.setLayout(&expanded);
         expanded.setContentsMargins(0, 0, 0, 0);
@@ -1003,6 +1002,7 @@ class SyncPanel final : public TaskDialog
         toggle.setCheckable(true);
         review.setObjectName("previewSync");
         run.setObjectName("primary");
+        SetRole(run, desktop::ButtonRole::Primary);
         logs.setText(Ui("同步记录", "Sync history", "同期履歴"));
         logs.setObjectName("syncHistory");
         bottom.addWidget(&logs);

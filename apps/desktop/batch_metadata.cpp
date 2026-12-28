@@ -1,6 +1,7 @@
 #include "batch_metadata.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "subject.hpp"
 
 #include <QCheckBox>
@@ -243,7 +244,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     apply_.setText(fill ? Ui("确认写入勾选项", "Apply checked", "選択分を書き込む")
                         : Ui("采用勾选关联", "Use checked links", "連携を確定"));
     apply_.setObjectName("batchConfirm");
-    apply_.setProperty("role", "primary");
+    SetRole(apply_, desktop::ButtonRole::Primary);
     actions->addWidget(&apply_);
     connect(&table_, &QTableWidget::currentCellChanged, this,
             [this]

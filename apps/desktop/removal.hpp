@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application/removal.hpp"
+#include "components/widgets.hpp"
 #include "ui.hpp"
 
 #include <QCheckBox>
@@ -11,7 +12,7 @@ inline atri::Removal ConfirmRemoval(QWidget* parent, const QString& title, const
 {
     QMessageBox dialog(QMessageBox::Warning, title, impact, QMessageBox::Yes | QMessageBox::Cancel, parent);
     dialog.setTextFormat(Qt::PlainText);
-    dialog.button(QMessageBox::Yes)->setProperty("role", "destructive");
+    SetRole(*dialog.button(QMessageBox::Yes), desktop::ButtonRole::Destructive);
     dialog.setDefaultButton(QMessageBox::Cancel);
     if (canPropagate)
     {

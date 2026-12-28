@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 
 #include "artwork.hpp"
@@ -203,19 +204,17 @@ QWidget* LibraryWindow::Header()
     row->addWidget(back_);
     connect(back_, &QPushButton::clicked, this, &LibraryWindow::Back);
     search_ = new QLineEdit;
-    search_->addAction(Symbol(Glyph::Search), QLineEdit::LeadingPosition);
-    search_->setPlaceholderText(Ui("搜索标题、拼音、别名或标签    Ctrl+F",
-                                   "Titles, pinyin, aliases or tags    Ctrl+F",
-                                   "タイトル・ピンイン・別名・タグ    Ctrl+F"));
+    desktop::SetupSearch(*search_,
+                         Ui("搜索标题、拼音、别名或标签    Ctrl+F",
+                            "Titles, pinyin, aliases or tags    Ctrl+F",
+                            "タイトル・ピンイン・別名・タグ    Ctrl+F"),
+                         Ui("搜索作品", "Search games", "作品を検索"));
     search_->setAcceptDrops(false);
-    search_->setClearButtonEnabled(true);
     search_->setMaximumWidth(360);
-    search_->setAccessibleName(Ui("搜索作品", "Search games", "作品を検索"));
     search_->setToolTip(search_->placeholderText());
     row->addWidget(search_, 2);
     row->addStretch(1);
-    metadataProgress_ = new QLabel;
-    metadataProgress_->setObjectName("caption");
+    metadataProgress_ = desktop::Label({});
     metadataProgress_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     metadataProgress_->hide();
     row->addWidget(metadataProgress_, 1);
@@ -292,7 +291,7 @@ QWidget* LibraryWindow::Header()
     more->setToolTip(more->accessibleName());
     more->setFixedWidth(36);
     auto* options = new QMenu(more);
-    more->setProperty("role", "tertiary");
+    SetRole(*more, desktop::ButtonRole::Tertiary);
     more->setMenu(options);
     auto* commands = options->addAction(Ui("命令面板", "Command palette", "コマンドパレット"), this,
                                         &LibraryWindow::ShowCommands);
@@ -437,10 +436,8 @@ QWidget* LibraryWindow::Navigation()
     actionButton(Page::Sync, Icon::Sync, Ui("同步中心", "Sync center", "同期センター"), "ui.sync",
                  "openSyncCenter");
     syncButton_ = buttons_.at(Page::Sync);
-    auto* divider = new QWidget;
-    divider->setObjectName("divider");
-    divider->setFixedHeight(1);
     column->addSpacing(8);
+    auto* divider = desktop::Divider();
     column->addWidget(divider);
     auto* groups =
         new NavigationButton(Icon::Collections, Ui("分类", "Collections", "分類"), "toggleCollections");

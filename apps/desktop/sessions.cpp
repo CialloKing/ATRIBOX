@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
 
@@ -83,7 +84,7 @@ void LibraryWindow::ShowSessions()
     select.setEnabled(!installation.empty());
 #endif
     QLabel summary;
-    summary.setObjectName("title");
+    SetRole(summary, desktop::TextRole::Title);
     layout->addWidget(&summary);
     QTableWidget table(0, 5);
     table.setHorizontalHeaderLabels(QStringList()
@@ -102,7 +103,7 @@ void LibraryWindow::ShowSessions()
     auto* actions = new QHBoxLayout;
     QPushButton edit(Ui("修正时长", "Edit time", "時間の訂正")),
         remove(Ui("移除会话", "Remove session", "記録を削除")), close(Ui("关闭", "Close", "閉じる"));
-    remove.setProperty("role", "destructive");
+    SetRole(remove, desktop::ButtonRole::Destructive);
     actions->addWidget(&edit);
     actions->addWidget(&remove);
     actions->addStretch();

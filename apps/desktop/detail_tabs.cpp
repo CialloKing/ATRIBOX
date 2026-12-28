@@ -1,10 +1,10 @@
 #include "application/journal.hpp"
 #include "application/sessions.hpp"
 #include "artwork.hpp"
+#include "components/widgets.hpp"
 #include "history.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
-#include "widgets.hpp"
 
 #include <QComboBox>
 #include <QFileDialog>
@@ -64,9 +64,7 @@ void LibraryWindow::LoadDetailTab(int index)
     const auto action = [&](const char* id)
     {
         auto* entry = gameMenu_->findChild<QAction*>(id);
-        auto* button = Button(entry->text());
-        connect(button, &QPushButton::clicked, entry, &QAction::trigger);
-        tools->addWidget(button);
+        tools->addWidget(ActionButton(*entry));
     };
     auto* list = new QListWidget;
     list->setWordWrap(true);

@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "sync.hpp"
 
 #include "application/sync.hpp"
@@ -115,6 +116,7 @@ bool ChooseProgress(QWidget& parent, const std::filesystem::path& file, const st
     cancel.setDefault(true);
     restore.setAutoDefault(false);
     restore.setObjectName("primary");
+    SetRole(restore, desktop::ButtonRole::Primary);
     bar->addWidget(&cancel);
     bar->addStretch();
     bar->addWidget(&local);

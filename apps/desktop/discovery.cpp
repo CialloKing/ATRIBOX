@@ -2,6 +2,7 @@
 #include "artwork.hpp"
 #include "async.hpp"
 #include "batch_metadata.hpp"
+#include "components/widgets.hpp"
 #include "history.hpp"
 #include "library_window.hpp"
 #include "path_dialog.hpp"
@@ -324,6 +325,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     }
     QPushButton apply, done(Ui("关闭", "Close", "閉じる"));
     apply.setObjectName("primary");
+    SetRole(apply, desktop::ButtonRole::Primary);
     actions->addWidget(&apply);
     actions->addWidget(&done);
     layout->addLayout(actions);

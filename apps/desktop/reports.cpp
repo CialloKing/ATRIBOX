@@ -1,7 +1,7 @@
 #include "reports.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "ui.hpp"
-#include "widgets.hpp"
 
 #include <QCheckBox>
 #include <QDateTime>
@@ -76,8 +76,7 @@ void ReportFilter::Edit()
         layout.addLayout(row);
     }
     QLineEdit search;
-    search.setPlaceholderText(Ui("搜索要排除的作品", "Find games to exclude", "除外する作品を検索"));
-    search.setClearButtonEnabled(true);
+    SetupSearch(search, Ui("搜索要排除的作品", "Find games to exclude", "除外する作品を検索"));
     layout.addWidget(&search);
     QListWidget list;
     layout.addWidget(&list);
@@ -210,7 +209,7 @@ class StorageView final : public QWidget
                        "容量 セーブ スクリーンショット 本体 スキャン"));
         auto* storageLayout = new QVBoxLayout(this);
         auto* row = new QHBoxLayout;
-        row->addWidget(Label(Ui("本机存储", "Local storage", "ローカル容量"), "title"));
+        row->addWidget(Label(Ui("本机存储", "Local storage", "ローカル容量"), TextRole::Title));
         row->addStretch();
         row->addWidget(&filter_);
         auto* refresh = Button(Ui("刷新", "Refresh", "更新"), "storageRefresh");
@@ -233,14 +232,11 @@ class StorageView final : public QWidget
         usage_.horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         usage_.horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
         storageLayout->addWidget(&usage_);
-        auto* note =
-            new QLabel(Ui("显示当前占用。扫描会跳过存档和私密设置，目录重叠或不可读时本体大小未知。",
-                          "Current sizes. Scans skip saves and private settings. Shared or unreadable "
-                          "folders have unknown size.",
-                          "現在の使用量です。セーブと個人設定はスキャン対象外です。共有または読めないフ"
-                          "ォルダーは不明と表示します。"));
-        note->setWordWrap(true);
-        note->setObjectName("caption");
+        auto* note = Caption(Ui("显示当前占用。扫描会跳过存档和私密设置，目录重叠或不可读时本体大小未知。",
+                                "Current sizes. Scans skip saves and private settings. Shared or unreadable "
+                                "folders have unknown size.",
+                                "現在の使用量です。セーブと個人設定はスキャン対象外です。共有または読めないフ"
+                                "ォルダーは不明と表示します。"));
         storageLayout->addWidget(note);
         storageLayout->addWidget(&scan_, 0, Qt::AlignLeft);
 

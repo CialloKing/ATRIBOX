@@ -4,6 +4,7 @@
 #include "application/sources.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "cover_preview.hpp"
 #include "library_window.hpp"
 #include "link_review.hpp"
@@ -143,19 +144,19 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     for (auto* label : {&heading_, &hint_, &status_, &warning_})
     {
         label->setTextFormat(Qt::PlainText);
-        label->setObjectName("caption");
+        SetRole(*label, label == &heading_ ? desktop::TextRole::Heading : desktop::TextRole::Caption);
         label->setWordWrap(true);
     }
-    heading_.setObjectName("heading");
     heading_.setText(
         Ui("选择游戏程序或文件夹", "Choose a program or folder", "プログラムかフォルダーを選択"));
     hint_.setText(ScanHint());
     auto* top = new QHBoxLayout;
     choose_.setText(Ui("选择游戏程序…", "Choose game program…", "ゲームプログラムを選択…"));
     choose_.setObjectName("primary");
+    SetRole(choose_, desktop::ButtonRole::Primary);
     folder_.setText(Ui("选择文件夹…", "Choose folder…", "フォルダーを選択…"));
     manual_.setText(Ui("手动建档", "Add manually", "手動で追加"));
-    manual_.setObjectName("link");
+    SetRole(manual_, desktop::ButtonRole::Link);
     top->addWidget(&heading_, 1);
     top->addWidget(&choose_);
     top->addWidget(&folder_);
@@ -243,7 +244,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     detailLayout_ = new QVBoxLayout(&details_);
     detailLayout_->setContentsMargins(0, 0, 0, 0);
     detailLayout_->setSpacing(12);
-    art_.setObjectName("caption");
+    SetRole(art_, desktop::TextRole::Caption);
     art_.setAlignment(Qt::AlignCenter);
     detailLayout_->addWidget(&art_);
     preview_.setReadOnly(true);
@@ -302,8 +303,9 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     local_.hide();
     link_.setText(Ui("添加并关联", "Add and link", "追加して連携"));
     link_.setObjectName("primary");
+    SetRole(link_, desktop::ButtonRole::Primary);
     skipCover_.setText(Ui("跳过封面", "Skip cover", "表紙をスキップ"));
-    skipCover_.setObjectName("link");
+    SetRole(skipCover_, desktop::ButtonRole::Link);
     actions->addWidget(&skipCover_);
     actions->addStretch();
     actions->addWidget(cancel);
@@ -645,7 +647,7 @@ void ImportDialog::ShowProgram(const Candidate& item)
     {
         choose_.setText(Ui("更换程序…", "Change program…", "プログラムを変更…"));
         choose_.setObjectName("");
-        choose_.style()->polish(&choose_);
+        SetRole(choose_, desktop::ButtonRole::Normal);
     }
     const auto terms = ImportSearchTerms(item.suggested_titles);
     {
@@ -801,11 +803,8 @@ void ImportDialog::ResetSearch()
     search_.setEnabled(ready && !query_.currentText().trimmed().isEmpty() &&
                        (!Mixed() || !SelectedSites().isEmpty()));
     const bool localOnly = !online || program_.isEmpty();
-    if (localOnly != (local_.objectName() == "primary"))
-    {
-        local_.setObjectName(localOnly ? "primary" : "");
-        local_.style()->polish(&local_);
-    }
+    local_.setObjectName(localOnly ? "primary" : "");
+    SetRole(local_, localOnly ? desktop::ButtonRole::Primary : desktop::ButtonRole::Normal);
     if (localOnly && isVisible())
     {
         adjustSize();

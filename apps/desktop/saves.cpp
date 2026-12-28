@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
 
@@ -85,7 +86,7 @@ bool Difference(QWidget& parent, const Json& result, const QString& action)
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(18, 18, 18, 18);
     QLabel summary(QString(Ui("%1 项变化", "%1 changes", "%1 件の変更")).arg(changes.size()));
-    summary.setObjectName("title");
+    SetRole(summary, desktop::TextRole::Title);
     layout->addWidget(&summary);
     QPlainTextEdit details;
     details.setReadOnly(true);
@@ -143,6 +144,7 @@ Json EditDetails(QWidget& parent, const Json& row)
     layout->addRow(&locked);
     QPushButton submit(Ui("保存", "Save", "保存"));
     submit.setObjectName("primary");
+    SetRole(submit, desktop::ButtonRole::Primary);
     layout->addRow(&submit);
     QObject::connect(&submit, &QPushButton::clicked, &dialog, &QDialog::accept);
     Json edit;
@@ -178,7 +180,7 @@ void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
     auto* header = new QHBoxLayout;
     QLabel title(programs_->currentText());
     title.setTextFormat(Qt::PlainText);
-    title.setObjectName("title");
+    SetRole(title, desktop::TextRole::Title);
     title.setToolTip(executable);
     title.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     header->addWidget(&title, 1);
@@ -187,6 +189,7 @@ void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
         rollback(Ui("回滚", "Roll back", "ロールバック"));
     QPushButton syncButton(Ui("同步目标", "Sync targets", "同期先"));
     backup.setObjectName("primary");
+    SetRole(backup, desktop::ButtonRole::Primary);
     header->addWidget(&rules);
     header->addWidget(&syncButton);
     header->addWidget(&refresh);
@@ -226,7 +229,7 @@ void LibraryWindow::ShowSaves(const std::string& initial, SaveAction shortcut)
     QPushButton edit(Ui("名称与备注", "Name and note", "名前とメモ")), compare(Ui("比较", "Compare", "比較")),
         output(Ui("导出", "Export", "書き出し")), restore(Ui("恢复…", "Restore…", "復元…")),
         remove(Ui("移除快照…", "Remove snapshot…", "保存を削除…")), close(Ui("关闭", "Close", "閉じる"));
-    remove.setProperty("role", "destructive");
+    SetRole(remove, desktop::ButtonRole::Destructive);
     bar->addWidget(&edit);
     QPushButton pictures;
     pictures.setObjectName("snapshotGallery");
@@ -792,6 +795,7 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     };
     auto* backup = action(Ui("立即备份", "Back up now", "今すぐ保存"), SaveAction::Backup);
     backup->setObjectName("primary");
+    SetRole(*backup, desktop::ButtonRole::Primary);
     auto* restore = action(Ui("恢复备份", "Restore", "復元"), SaveAction::Restore);
     restore->setObjectName("restoreTimeline");
     restore->setEnabled(false);
@@ -809,10 +813,7 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     backup->setEnabled(configured);
     auto result = saves.List(installation);
     auto* local = std::get_if<Json>(&result);
-    auto* hint = new QLabel;
-    hint->setTextFormat(Qt::PlainText);
-    hint->setWordWrap(true);
-    hint->setObjectName("caption");
+    auto* hint = desktop::Caption();
     hint->setText(!info                                   ? ErrorText(std::get<Error>(rules))
                   : std::holds_alternative<Error>(result) ? ErrorText(std::get<Error>(result))
                                                           : Summary(*info));

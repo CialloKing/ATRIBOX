@@ -2,6 +2,7 @@
 #include "application/accounts.hpp"
 #include "application/bangumi.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "oauth.hpp"
 #include "ui.hpp"
 
@@ -21,15 +22,6 @@ namespace
 using namespace atri;
 using accounts::Service;
 using accounts::Source;
-
-QLabel* Caption(const QString& text)
-{
-    auto* label = new QLabel(text);
-    label->setObjectName("caption");
-    label->setTextFormat(Qt::PlainText);
-    label->setWordWrap(true);
-    return label;
-}
 
 QVBoxLayout* PanelLayout(QFrame& frame, const QString& name, QPushButton* action)
 {
@@ -81,7 +73,7 @@ bool EditToken(QWidget& parent, Service service, const QString& title)
                          "Used until you quit. Set %1 to provide a token on startup.",
                          "終了時に破棄します。起動時に環境変数 %1 でも指定できます。");
 #endif
-    auto* help = Caption(QString(hint).arg(QString::fromStdString(token.environment)));
+    auto* help = desktop::Caption(QString(hint).arg(QString::fromStdString(token.environment)));
     help->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout.addWidget(help);
     // 已保存的令牌不回填到控件，也不进入常规设置的保存流程。
@@ -243,13 +235,13 @@ class OAuthPanel final : public QFrame
         setObjectName(oauth::Describe(site).key);
         auto* layout = PanelLayout(*this, name, &signIn_);
         layout->addWidget(
-            Caption(site == oauth::Site::NextMoe
-                        ? Ui("通过 NextMoe 只读查询账号、作品和批评空间评分。",
-                             "Read account details, works and ErogameScape ratings via NextMoe.",
-                             "NextMoe からアカウント、作品、批評空間の評価を読み取ります。")
-                        : Ui("通过 Hikarinagi 开放接口只读查询账号与作品资料。",
-                             "Read account and game details via the Hikarinagi API.",
-                             "Hikarinagi API からアカウントと作品情報を読み取ります。")));
+            desktop::Caption(site == oauth::Site::NextMoe
+                                 ? Ui("通过 NextMoe 只读查询账号、作品和批评空间评分。",
+                                      "Read account details, works and ErogameScape ratings via NextMoe.",
+                                      "NextMoe からアカウント、作品、批評空間の評価を読み取ります。")
+                                 : Ui("通过 Hikarinagi 开放接口只读查询账号与作品资料。",
+                                      "Read account and game details via the Hikarinagi API.",
+                                      "Hikarinagi API からアカウントと作品情報を読み取ります。")));
         status_.setWordWrap(true);
         status_.setTextFormat(Qt::PlainText);
         layout->addWidget(&status_);
@@ -467,7 +459,7 @@ class AccountPanel final : public QFrame
     {
         setObjectName(name_.toLower());
         auto* portal = new QPushButton(Ui("获取令牌 ↗", "Get token ↗", "トークンを取得 ↗"));
-        portal->setObjectName("link");
+        SetRole(*portal, desktop::ButtonRole::Link);
         auto* layout = PanelLayout(*this, service == Service::Vndb ? "VNDB Token" : name_, portal);
         portal->setToolTip(url.toString());
         connect(portal, &QPushButton::clicked, this,
@@ -478,7 +470,7 @@ class AccountPanel final : public QFrame
                         Notify(url.toString());
                     }
                 });
-        account_.setObjectName("caption");
+        SetRole(account_, desktop::TextRole::Caption);
         account_.setWordWrap(true);
         account_.setTextFormat(Qt::PlainText);
         layout->addWidget(&account_);
@@ -489,7 +481,7 @@ class AccountPanel final : public QFrame
         edit_.setObjectName("editToken");
         verify_.setObjectName("verifyToken");
         remove_.setObjectName("removeToken");
-        remove_.setProperty("role", "destructive");
+        SetRole(remove_, desktop::ButtonRole::Destructive);
         remove_.setText(Ui("移除令牌", "Remove token", "トークンを削除"));
         actions->addWidget(&edit_);
         actions->addWidget(&verify_);
@@ -511,7 +503,7 @@ class AccountPanel final : public QFrame
             collection_.setObjectName("bangumiCollection");
             collection_.setText(Ui("游戏收藏与权限…", "Collection and permissions…", "コレクションと権限…"));
             unlink_.setObjectName("unlinkAccount");
-            unlink_.setProperty("role", "destructive");
+            SetRole(unlink_, desktop::ButtonRole::Destructive);
             unlink_.setText(Ui("解除关联", "Unlink", "連携解除"));
             tools->addWidget(&collection_);
             tools->addStretch();
@@ -557,7 +549,7 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
     auto* layout = new QVBoxLayout(page);
     layout->setContentsMargins(8, 12, 16, 12);
     layout->setSpacing(12);
-    layout->addWidget(Caption(
+    layout->addWidget(desktop::Caption(
         Ui("打开此页不会联网。账号更改立即生效，取消设置不会撤销账号操作。",
            "This page opens offline. Account changes apply immediately, even if you cancel settings.",
            "表示時に通信しません。アカウントの変更は即時反映され、設定をキャンセルしても元に戻りません。")));
@@ -575,13 +567,13 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
     auto* manage = new QPushButton(Ui("管理同步目标…", "Manage sync targets…", "同期先を管理…"));
     manage->setObjectName("manageTargets");
     auto* storage = PanelLayout(*sync, Ui("同步服务", "Sync services", "同期サービス"), manage);
-    storage->addWidget(
-        Caption(Ui("GitHub HTTPS 优先使用 GitHub CLI 登录，其他 Git 目标沿用系统 Git。WebDAV、S3 和 SFTP "
-                   "按同步目标指定凭据名。",
-                   "GitHub HTTPS prefers GitHub CLI. Other Git targets use system Git. WebDAV, S3 and SFTP "
-                   "use a credential name per target.",
-                   "GitHub HTTPS は GitHub CLI を優先します。他の Git "
-                   "はシステムの認証を使用します。WebDAV、S3、SFTP は同期先ごとに資格情報名を指定します。")));
+    storage->addWidget(desktop::Caption(
+        Ui("GitHub HTTPS 优先使用 GitHub CLI 登录，其他 Git 目标沿用系统 Git。WebDAV、S3 和 SFTP "
+           "按同步目标指定凭据名。",
+           "GitHub HTTPS prefers GitHub CLI. Other Git targets use system Git. WebDAV, S3 and SFTP "
+           "use a credential name per target.",
+           "GitHub HTTPS は GitHub CLI を優先します。他の Git "
+           "はシステムの認証を使用します。WebDAV、S3、SFTP は同期先ごとに資格情報名を指定します。")));
     layout->addWidget(sync);
     layout->addStretch();
     QObject::connect(manage, &QPushButton::clicked, page, openSync);

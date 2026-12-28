@@ -1,4 +1,5 @@
 #include "sync.hpp"
+#include "components/widgets.hpp"
 #include "ui.hpp"
 
 #include "application/sync.hpp"
@@ -400,6 +401,7 @@ QString Add(QWidget& parent, const Sync& service, int provider = 0)
     layout->addRow(&hint);
     QPushButton submit(Ui("确认添加", "Confirm", "追加"));
     submit.setObjectName("primary");
+    SetRole(submit, desktop::ButtonRole::Primary);
     QPushButton probe(Ui("测试连接", "Test connection", "接続テスト"));
     probe.setObjectName("testConnection");
     layout->addRow(&probe, &submit);
@@ -961,7 +963,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
     QPushButton queue(Ui("传输记录", "Transfers", "転送状況"));
     queue.setObjectName("transferStatus");
     header->addWidget(&queue);
-    remove.setProperty("role", "destructive");
+    SetRole(remove, desktop::ButtonRole::Destructive);
     header->addWidget(&remove);
     header->addWidget(&inspect);
     layout->addLayout(header);
@@ -1013,6 +1015,7 @@ void ManageSync(QWidget& parent, const std::filesystem::path& file, const std::s
         run.setText(Ui("预览导入", "Preview import", "追加を確認"));
     }
     run.setObjectName("primary");
+    SetRole(run, desktop::ButtonRole::Primary);
     bar->addWidget(&library);
     bar->addWidget(&tags, 1);
     bar->addWidget(&download);

@@ -30,3 +30,11 @@ inline const char* Ui(const char* chinese, const char* english, const char* japa
 {
     return uiLanguage == 1 ? english : uiLanguage == 2 ? japanese : chinese;
 }
+
+namespace desktop
+{
+inline QString Text(const std::string& value)
+{
+    return QString::fromStdString(value);
+}
+} // namespace desktop

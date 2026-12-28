@@ -1,4 +1,5 @@
 #include "application/journal.hpp"
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
@@ -183,8 +184,9 @@ void LibraryWindow::ShowJournal()
     auto* actions = new QHBoxLayout;
     QPushButton del(Ui("删除路线", "Delete route", "ルートを削除")),
         save(Ui("保存路线", "Save route", "保存"));
-    del.setProperty("role", "destructive");
+    SetRole(del, desktop::ButtonRole::Destructive);
     save.setObjectName("primary");
+    SetRole(save, desktop::ButtonRole::Primary);
     actions->addWidget(&del);
     actions->addStretch();
     actions->addWidget(&save);
@@ -336,6 +338,7 @@ void LibraryWindow::ShowGallery(const std::string& filter)
         background(Ui("详情背景", "Details background", "詳細の背景"));
     QPushButton save(Ui("应用", "Apply", "適用")), exportImage(Ui("导出 PNG", "Export PNG", "PNG 書き出し"));
     save.setObjectName("primary");
+    SetRole(save, desktop::ButtonRole::Primary);
     actions->addWidget(&spoiler);
     actions->addWidget(&background);
     actions->addStretch();

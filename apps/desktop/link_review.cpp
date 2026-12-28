@@ -2,6 +2,7 @@
 #include "application/recognition.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "subject.hpp"
 
 #include <QCheckBox>
@@ -32,10 +33,7 @@ QString ReleaseInfo(const Subject& item)
 
 QLabel* Note(QBoxLayout* layout)
 {
-    auto* label = new QLabel;
-    label->setTextFormat(Qt::PlainText);
-    label->setWordWrap(true);
-    label->setObjectName("caption");
+    auto* label = desktop::Caption();
     layout->addWidget(label);
     return label;
 }
@@ -87,6 +85,7 @@ LinkReview::LinkReview(QWidget* parent, const ImportSources& sources, const Sour
     actions->addWidget(cancel);
     save_ = new QPushButton(Ui("确认添加并关联", "Add and link", "追加して連携"));
     save_->setObjectName("primary");
+    SetRole(*save_, desktop::ButtonRole::Primary);
     actions->addWidget(save_);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(save_, &QPushButton::clicked, this, &QDialog::accept);

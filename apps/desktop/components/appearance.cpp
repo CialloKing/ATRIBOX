@@ -1,5 +1,6 @@
 #include "appearance.hpp"
 #include "motion.hpp"
+#include "widgets.hpp"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -188,26 +189,19 @@ class ControlStyle final : public QProxyStyle
         bool assigned = false;
         for (auto* button : box->buttons())
         {
-            const auto previous = button->property("role");
             const auto role = box->buttonRole(button);
             if (role == QDialogButtonBox::DestructiveRole)
             {
-                button->setProperty("role", "destructive");
+                SetRole(*button, desktop::ButtonRole::Destructive);
             }
             else if (!assigned && (role == QDialogButtonBox::AcceptRole ||
                                    role == QDialogButtonBox::YesRole || role == QDialogButtonBox::ApplyRole))
             {
                 if (!button->property("role").isValid())
                 {
-                    button->setProperty("role", "primary");
+                    SetRole(*button, desktop::ButtonRole::Primary);
                 }
                 assigned = true;
-            }
-            if (previous != button->property("role"))
-            {
-                button->style()->unpolish(button);
-                button->style()->polish(button);
-                button->update();
             }
         }
         return false;

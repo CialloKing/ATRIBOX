@@ -1,6 +1,7 @@
 #include "application/journal.hpp"
 #include "application/presets.hpp"
 #include "artwork.hpp"
+#include "banner.hpp"
 #include "game_list.hpp"
 #include "history.hpp"
 #include "library_window.hpp"
@@ -14,9 +15,9 @@
 #include <QStandardPaths>
 #endif
 #include "components/motion.hpp"
+#include "components/widgets.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
-#include "widgets.hpp"
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDialog>
@@ -36,22 +37,6 @@ using namespace atri;
 using namespace desktop;
 namespace
 {
-// 按钮只是操作的一个入口，收起详情时菜单和命令面板仍使用同一份状态。
-QPushButton* ActionButton(QAction* action)
-{
-    auto* button = Button(action->text(), "link");
-    const auto update = [action, button]
-    {
-        button->setEnabled(action->isEnabled());
-        button->setText(action->text());
-        button->setIcon(action->icon());
-    };
-    QObject::connect(action, &QAction::changed, button, update);
-    QObject::connect(button, &QPushButton::clicked, action, &QAction::trigger);
-    update();
-    return button;
-}
-
 #ifdef Q_OS_WIN
 QString CreateArgumentPreset(QWidget& parent, const LaunchPresets& presets, std::int64_t revision)
 {
@@ -214,7 +199,7 @@ QScrollArea* LibraryWindow::Details()
     outer->setContentsMargins(23, 22, 23, 22);
     outer->setSpacing(10);
     auto* actions = new QHBoxLayout;
-    pageButton_ = Button("", "gamePage");
+    pageButton_ = Button("", "gamePage", ButtonRole::Link);
     pageButton_->setProperty("command", "ui.gamePage");
     actions->addWidget(pageButton_);
     connect(pageButton_, &QPushButton::clicked, this,
@@ -243,11 +228,11 @@ QScrollArea* LibraryWindow::Details()
                 }
             });
     actions->addStretch();
-    auto* more = Button("", "link");
+    auto* more = Button("", {}, ButtonRole::Link);
     more->setIcon(Symbol(Glyph::More));
     more->setAccessibleName(Ui("更多作品操作", "More actions", "その他の操作"));
     more->setToolTip(more->accessibleName());
-    auto* cover = Button(Ui("封面…", "Cover…", "表紙…"), "editCover");
+    auto* cover = Button(Ui("封面…", "Cover…", "表紙…"), "editCover", ButtonRole::Link);
     cover->setAccessibleName(Ui("更换或裁剪封面", "Change or crop cover", "表紙の変更・切り抜き"));
     actions->addWidget(cover);
     connect(cover, &QPushButton::clicked, this, &LibraryWindow::ChooseCover);
@@ -439,7 +424,7 @@ QScrollArea* LibraryWindow::Details()
     auto* layout = new QVBoxLayout;
     layout->setSpacing(10);
     detailBody_->addLayout(layout, 1);
-    title_ = Label("", "title");
+    title_ = Label("", TextRole::Title, "title");
     title_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     layout->addWidget(title_);
     subtitle_ = Label("");
@@ -457,8 +442,7 @@ QScrollArea* LibraryWindow::Details()
     launchPresets_->setObjectName("launchPresets");
     launchPresets_->setAccessibleName(Ui("启动方案", "Launch preset", "起動設定"));
     launchPresets_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    reviewPreset_ = Button(Ui("审阅", "Review", "確認"), "link");
-    reviewPreset_->setObjectName("reviewLaunchPreset");
+    reviewPreset_ = Button(Ui("审阅", "Review", "確認"), "reviewLaunchPreset", ButtonRole::Link);
     programs
         ->addAction(Ui("审阅启动方案…", "Review launch preset…", "起動設定の確認…"), reviewPreset_,
                     &QPushButton::click)
@@ -497,7 +481,7 @@ QScrollArea* LibraryWindow::Details()
     path_ = Label("");
     path_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     path_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    primary_ = Button("", "primary");
+    primary_ = Button("", "primary", ButtonRole::Primary);
     primary_->setFixedHeight(42);
     auto* playRow = new QHBoxLayout;
     playRow->setSpacing(2);
@@ -531,8 +515,7 @@ QScrollArea* LibraryWindow::Details()
                 }
             });
 #ifdef Q_OS_WIN
-    saveMonitor_ = Button("", "link");
-    saveMonitor_->setObjectName("launchSaveMonitor");
+    saveMonitor_ = Button("", "launchSaveMonitor", ButtonRole::Link);
     saveMonitor_->hide();
     layout->addWidget(saveMonitor_);
     connect(saveMonitor_, &QPushButton::clicked, this, &LibraryWindow::ReviewSaveMonitor);
@@ -558,29 +541,21 @@ QScrollArea* LibraryWindow::Details()
             {
                 ChangePlayStatus(button->objectName());
             });
-    auto* divider = new QWidget;
-    divider->setObjectName("divider");
-    divider->setFixedHeight(1);
-    layout->addWidget(divider);
+    layout->addWidget(desktop::Divider());
     auto* history = new QHBoxLayout;
     for (auto* action : {sessions, saves})
     {
-        auto* button = ActionButton(action);
-        button->setObjectName("sideAction");
-        history->addWidget(button);
+        history->addWidget(ActionButton(*action, "sideAction", ButtonRole::SideAction));
     }
     layout->addLayout(history);
     auto* organize = new QHBoxLayout;
-    auto* favorite = ActionButton(favorite_);
+    auto* favorite = ActionButton(*favorite_, {}, ButtonRole::Link);
     organize->addWidget(favorite);
     organize->addStretch();
-    auto* metadata = Button(Ui("资料与来源", "Metadata", "作品情報"), "link");
-    metadata->setObjectName("sideAction");
+    auto* metadata = Button(Ui("资料与来源", "Metadata", "作品情報"), "sideAction", ButtonRole::SideAction);
     organize->addWidget(metadata);
     connect(metadata, &QPushButton::clicked, this, &LibraryWindow::EditMetadata);
-    auto* member = ActionButton(membership);
-    member->setObjectName("sideAction");
-    organize->addWidget(member);
+    organize->addWidget(ActionButton(*membership, "sideAction", ButtonRole::SideAction));
     layout->addLayout(organize);
     items_->QuickActions(primary_, favorite, menu);
     detailTabs_ = new QTabWidget;
@@ -609,20 +584,21 @@ QScrollArea* LibraryWindow::Details()
     relatedLayout_->setContentsMargins(0, 0, 0, 0);
     relatedLayout_->setSpacing(2);
     relatedLayout_->addWidget(
-        Label(Ui("关联作品 · 点击查看", "Related games · Browse", "関連作品 · クリックして表示"), "caption"));
+        Label(Ui("关联作品 · 点击查看", "Related games · Browse", "関連作品 · クリックして表示"),
+              TextRole::Caption));
     relatedPanel_->hide();
     full->addWidget(relatedPanel_);
-    full->addWidget(ActionButton(review_), 0, Qt::AlignLeft);
+    full->addWidget(ActionButton(*review_, {}, ButtonRole::Link), 0, Qt::AlignLeft);
     personal_ = Label("");
     personal_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     full->addWidget(personal_);
-    description_ = Label("", "gameDescription");
+    description_ = Label("", TextRole::Body, "gameDescription");
     description_->setWordWrap(true);
     description_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     description_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     full->addWidget(description_);
     full->addSpacing(12);
-    auto* identifiers = Button(Ui("安装路径与标识", "Path and IDs", "パスと ID"), "link");
+    auto* identifiers = Button(Ui("安装路径与标识", "Path and IDs", "パスと ID"), {}, ButtonRole::Link);
     identifiers->setCheckable(true);
     full->addWidget(identifiers, 0, Qt::AlignLeft);
     auto* extra = new QWidget;
@@ -635,7 +611,7 @@ QScrollArea* LibraryWindow::Details()
     added_ = Label("");
     full->addWidget(added_);
     full->addStretch();
-    identity_ = Label("", "small");
+    identity_ = Label("", TextRole::Small);
     identity_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     identity_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     technical->addWidget(identity_);
@@ -775,7 +751,7 @@ void LibraryWindow::ShowDetails()
                     }
                     seen << relatedTitle;
                     auto* search = new QPushButton(relatedTitle, relatedPanel_);
-                    search->setObjectName("link");
+                    SetRole(*search, desktop::ButtonRole::Link);
                     search->setProperty("relatedSearch", true);
                     search->setToolTip(Ui("先查看本地匹配，可按需联网预览",
                                           "Check your library first, then preview online",

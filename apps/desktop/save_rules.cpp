@@ -1,5 +1,6 @@
 #include "save_rules.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "ui.hpp"
 
 #include <QCheckBox>
@@ -185,7 +186,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         file(Ui("添加文件", "Add file", "ファイル追加")),
         registry(Ui("注册表项", "Registry key", "レジストリキー")),
         exclude(Ui("排除项", "Exclusions", "除外")), remove(Ui("移除", "Remove", "削除"));
-    remove.setProperty("role", "destructive");
+    SetRole(remove, desktop::ButtonRole::Destructive);
     controls->addWidget(&folder);
     controls->addWidget(&file);
     controls->addWidget(&registry);
@@ -276,6 +277,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         apply(Ui("预览并保存", "Preview and save", "確認して保存"));
     output.setEnabled(!info.at("rules").is_null());
     apply.setObjectName("primary");
+    SetRole(apply, desktop::ButtonRole::Primary);
     bottom->addWidget(&load);
     bottom->addWidget(&output);
     bottom->addStretch();

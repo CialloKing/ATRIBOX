@@ -1,9 +1,10 @@
 #include "accounts.hpp"
 #include "application/sessions.hpp"
 #include "artwork.hpp"
+#include "components/motion.hpp"
+#include "components/widgets.hpp"
 #include "core/formats.hpp"
 #include "library_window.hpp"
-#include "components/motion.hpp"
 #include "reports.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
@@ -95,10 +96,7 @@ class SettingsGroup final : public QWidget
         text->addWidget(title);
         if (!description.isEmpty())
         {
-            auto* caption = new QLabel(description);
-            caption->setObjectName("caption");
-            caption->setWordWrap(true);
-            text->addWidget(caption);
+            text->addWidget(desktop::Caption(description));
             field->setAccessibleDescription(description);
         }
         row->addLayout(text, 1);
@@ -121,7 +119,7 @@ class SettingsGroup final : public QWidget
         auto* row = Row();
         if (auto* button = qobject_cast<QPushButton*>(widget))
         {
-            button->setProperty("role", "tertiary");
+            SetRole(*button, desktop::ButtonRole::Tertiary);
             row->addWidget(button, 0, Qt::AlignLeft);
         }
         else
@@ -137,10 +135,7 @@ class SettingsGroup final : public QWidget
         row->setObjectName("settingRow");
         if (rows_->count())
         {
-            auto* divider = new QWidget;
-            divider->setObjectName("divider");
-            divider->setFixedHeight(1);
-            rows_->addWidget(divider);
+            rows_->addWidget(desktop::Divider());
         }
         rows_->addWidget(row);
         auto* layout = new QHBoxLayout(row);
@@ -368,18 +363,14 @@ QWidget* LibraryWindow::Preferences()
     layout.setContentsMargins(24, 20, 24, 16);
     layout.setSpacing(16);
     auto* heading = new QHBoxLayout;
-    auto* title = new QLabel(dialog.windowTitle());
-    title->setObjectName("heading");
-    heading->addWidget(title);
+    heading->addWidget(desktop::Label(dialog.windowTitle(), desktop::TextRole::Heading));
     heading->addStretch();
     dialog.search.setObjectName("settingsSearch");
-    dialog.search.addAction(Symbol(Glyph::Search), QLineEdit::LeadingPosition);
-    dialog.search.setMaximumWidth(280);
-    dialog.search.setClearButtonEnabled(true);
-    dialog.search.setPlaceholderText(Ui("搜索设置", "Search settings", "設定を検索"));
-    dialog.search.setToolTip(
+    desktop::SetupSearch(
+        dialog.search, Ui("搜索设置", "Search settings", "設定を検索"),
         Ui("搜索设置、选项或服务名", "Search settings, options or services", "設定・項目・サービスを検索"));
-    dialog.search.setAccessibleName(dialog.search.toolTip());
+    dialog.search.setMaximumWidth(280);
+    dialog.search.setToolTip(dialog.search.accessibleName());
     heading->addWidget(&dialog.search, 1);
     layout.addLayout(heading);
     dialog.empty.setText(Ui("没有匹配的设置", "No matching settings", "該当する設定はありません"));
@@ -484,10 +475,7 @@ QWidget* LibraryWindow::Preferences()
             });
     auto help = [](SettingsGroup* group, const QString& text)
     {
-        auto* label = new QLabel(text);
-        label->setObjectName("caption");
-        label->setWordWrap(true);
-        label->setTextFormat(Qt::PlainText);
+        auto* label = desktop::Caption(text);
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
         group->Add(label);
     };
@@ -540,13 +528,14 @@ QWidget* LibraryWindow::Preferences()
          {
              Navigate(Page::Library);
          });
-    link(advanced, Ui("清空图片内存缓存", "Clear image memory cache", "画像メモリキャッシュを消去"),
-         [this]
-         {
-             ClearArtworkCache();
-             Notify(*this, Ui("已清空图片缓存", "Image cache cleared", "画像キャッシュを消去しました"));
-         })
-        ->setProperty("role", "destructive");
+    auto* clearCache =
+        link(advanced, Ui("清空图片内存缓存", "Clear image memory cache", "画像メモリキャッシュを消去"),
+             [this]
+             {
+                 ClearArtworkCache();
+                 Notify(*this, Ui("已清空图片缓存", "Image cache cleared", "画像キャッシュを消去しました"));
+             });
+    SetRole(*clearCache, desktop::ButtonRole::Destructive);
     help(advanced, QString(Ui("Agent API v%1 · MCP 与授权由本机 CLI 管理。",
                               "Agent API v%1 · Manage MCP and access through the local CLI.",
                               "Agent API v%1 · MCP と権限はローカル CLI で管理します。"))
@@ -798,10 +787,7 @@ QWidget* LibraryWindow::Preferences()
     buttons->button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
     buttons->button(QDialogButtonBox::Cancel)->setText(Ui("取消", "Cancel", "キャンセル"));
     // 高缩放时只滚动选项，保留底部保存和取消按钮。
-    auto* rule = new QWidget;
-    rule->setObjectName("divider");
-    rule->setFixedHeight(1);
-    layout.addWidget(rule);
+    layout.addWidget(desktop::Divider());
     layout.addWidget(buttons, 0, Qt::AlignRight | Qt::AlignAbsolute);
     connect(&dialog.search, &QLineEdit::textChanged, &dialog,
             [&dialog, navigation](const QString& text)

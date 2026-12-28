@@ -1,5 +1,6 @@
 #include "application/operations.hpp"
 #include "application/privacy.hpp"
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "ui.hpp"
@@ -36,10 +37,8 @@ int ChooseCommand(QWidget* parent, const QList<Command>& commands)
     panel.resize(520, 440);
     QVBoxLayout layout(&panel);
     QLineEdit query;
-    query.setPlaceholderText(
-        Ui("搜索操作名称或命令 ID", "Search actions or command IDs", "操作名または ID で検索"));
-    query.setAccessibleName(query.placeholderText());
-    query.setClearButtonEnabled(true);
+    desktop::SetupSearch(
+        query, Ui("搜索操作名称或命令 ID", "Search actions or command IDs", "操作名または ID で検索"));
     layout.addWidget(&query);
     QListWidget choices;
     choices.setObjectName("commands");

@@ -1,4 +1,5 @@
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "save_rules.hpp"
 #include "ui.hpp"
@@ -439,6 +440,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
     play.setHidden(!launch);
     play.setAutoDefault(false);
     action.setObjectName("primary");
+    SetRole(action, desktop::ButtonRole::Primary);
     buttons->addWidget(&play);
     QLabel selectionCount;
     selectionCount.hide();

@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "path_dialog.hpp"
@@ -261,6 +262,7 @@ void LibraryWindow::EditGame(Action action, const QString& initialPath)
     buttons->addButton(Ui("取消", "Cancel", "キャンセル"), QDialogButtonBox::RejectRole);
     auto* save = buttons->addButton(Ui("保存", "Save", "保存"), QDialogButtonBox::AcceptRole);
     save->setObjectName("primary");
+    SetRole(*save, desktop::ButtonRole::Primary);
     save->setDefault(true);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

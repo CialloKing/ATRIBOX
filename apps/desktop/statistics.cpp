@@ -1,11 +1,11 @@
 #include "application/statistics.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "report_image.hpp"
 #include "reports.hpp"
 #include "ui.hpp"
-#include "widgets.hpp"
 
 #include <QComboBox>
 #include <QDateTime>
@@ -17,6 +17,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QPainter>
 #include <QProgressBar>
 #include <QSaveFile>
 #include <QSettings>
@@ -59,7 +60,7 @@ QVBoxLayout* Card(QBoxLayout* parent, const QString& title, QLabel* value = null
     column->setContentsMargins(18, 14, 18, 14);
     column->setSpacing(9);
     auto* row = new QHBoxLayout;
-    row->addWidget(Label(title, "statHeading"), 1);
+    row->addWidget(Label(title, TextRole::CardTitle), 1);
     if (value)
     {
         row->addWidget(value);
@@ -402,7 +403,7 @@ void Metric(QHBoxLayout* row, const char* name, const QString& value, const QStr
     box->setContentsMargins(16, 12, 16, 12);
     box->setSpacing(4);
     box->addWidget(Label(name));
-    auto* number = Label(value, "statNumber");
+    auto* number = Label(value, TextRole::LargeMetric);
     number->setToolTip(hint);
     box->addWidget(number);
     row->addWidget(tile, 1);
@@ -423,7 +424,7 @@ void Entries(QVBoxLayout* layout, const std::vector<PlayEntry>& entries, bool ra
         auto* row = new QHBoxLayout;
         row->setSpacing(12);
         const auto title = Text(entry.title);
-        auto* name = Label(title, "statGame");
+        auto* name = Label(title, TextRole::Body, "statGame");
         name->setMinimumHeight(26);
         name->setToolTip(title.toHtmlEscaped());
         name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -447,7 +448,7 @@ void Entries(QVBoxLayout* layout, const std::vector<PlayEntry>& entries, bool ra
             row->addWidget(Label(date.toString("yyyy-MM-dd  HH:mm")));
             row->addWidget(name, 1);
         }
-        auto* time = Label(Duration(entry.seconds), "statGame");
+        auto* time = Label(Duration(entry.seconds), TextRole::Body, "statGame");
         time->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         time->setMinimumWidth(64);
         time->setToolTip(ReportDuration(entry.seconds));
@@ -571,7 +572,7 @@ QWidget* LibraryWindow::StatisticsPage()
     auto* title = new QWidget;
     auto* heading = new QHBoxLayout(title);
     heading->setContentsMargins(0, 0, 0, 0);
-    heading->addWidget(Label(Ui("游玩统计", "Play stats", "プレイ統計"), "heading"));
+    heading->addWidget(Label(Ui("游玩统计", "Play stats", "プレイ統計"), TextRole::Heading));
     auto* range = new QComboBox;
     range->setObjectName("playRange");
     range->setAccessibleName(Ui("统计范围", "Period", "集計期間"));
@@ -585,11 +586,9 @@ QWidget* LibraryWindow::StatisticsPage()
     tools->addStretch();
     auto* filter = new ReportFilter(library_, true);
     tools->addWidget(filter);
-    auto* reload = Button(Ui("刷新", "Refresh", "更新"), "reloadStats");
-    reload->setProperty("role", "tertiary");
+    auto* reload = Button(Ui("刷新", "Refresh", "更新"), "reloadStats", ButtonRole::Tertiary);
     tools->addWidget(reload);
-    auto* details = Button(Ui("统计详情", "Year details", "年間詳細"), "statsDetails");
-    details->setProperty("role", "tertiary");
+    auto* details = Button(Ui("统计详情", "Year details", "年間詳細"), "statsDetails", ButtonRole::Tertiary);
     tools->addWidget(details);
     auto* save = Button(Ui("导出年度报告", "Export year", "年報を出力"));
     auto* menu = new QMenu(save);

@@ -1,3 +1,4 @@
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
 #include "save_rules.hpp"
@@ -152,8 +153,7 @@ QWidget* LibraryWindow::BatchPanel()
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(22, 32, 22, 24);
     layout->setSpacing(14);
-    selection_ = new QLabel;
-    selection_->setObjectName("heading");
+    selection_ = desktop::Label({}, desktop::TextRole::Heading);
     layout->addWidget(selection_);
     auto* hint = new QLabel(Ui("Ctrl 增减选择，Shift 连选，Ctrl+A 全选当前结果。",
                                "Ctrl to toggle, Shift for a range, Ctrl+A for all results.",
@@ -189,8 +189,8 @@ QWidget* LibraryWindow::BatchPanel()
                 batchCollection_->setVisible(index == Join || index == Leave);
                 batchTag_->setVisible(index == Tag || index == Untag);
             });
-    auto* preview = new QPushButton(Ui("预览批量编辑…", "Preview edits…", "一括編集の確認…"));
-    preview->setObjectName("primary");
+    auto* preview = desktop::Button(Ui("预览批量编辑…", "Preview edits…", "一括編集の確認…"), "primary",
+                                    desktop::ButtonRole::Primary);
     preview->setProperty("command", "ui.batch");
     layout->addWidget(preview);
     connect(preview, &QPushButton::clicked, this, &LibraryWindow::EditBatch);

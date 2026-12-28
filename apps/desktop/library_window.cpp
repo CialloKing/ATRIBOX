@@ -5,13 +5,13 @@
 #include "application/privacy.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "history.hpp"
 #include "subject.hpp"
 #include "sync.hpp"
 #include "theme.hpp"
 #include "ui.hpp"
-#include "widgets.hpp"
 #include <QApplication>
 #include <QStyleHints>
 #include <QTimer>
@@ -327,7 +327,7 @@ QWidget* LibraryWindow::Browser()
     layout->setContentsMargins(22, 22, 22, 14);
     layout->setSpacing(16);
     auto* row = new ToolRow;
-    row->first->addWidget(Label(Ui("游戏库", "Library", "ライブラリ"), "heading"));
+    row->first->addWidget(Label(Ui("游戏库", "Library", "ライブラリ"), TextRole::Heading));
     count_ = Label("");
     row->first->addWidget(count_);
     row->first->addStretch();
@@ -409,11 +409,11 @@ QWidget* LibraryWindow::Browser()
     auto* icon = new QLabel;
     icon->setPixmap(BrandIcon().pixmap(QSize(72, 72), devicePixelRatioF()));
     welcome->addWidget(icon, 0, Qt::AlignCenter);
-    emptyMessage_ = Label("", "empty");
+    emptyMessage_ = Label("", TextRole::Empty);
     emptyMessage_->setWordWrap(true);
     emptyMessage_->setAlignment(Qt::AlignCenter);
     welcome->addWidget(emptyMessage_);
-    emptyAction_ = Button("", "primary");
+    emptyAction_ = Button("", "primary", ButtonRole::Primary);
     welcome->addWidget(emptyAction_, 0, Qt::AlignCenter);
     welcome->addStretch(3);
     connect(emptyAction_, &QPushButton::clicked, this,

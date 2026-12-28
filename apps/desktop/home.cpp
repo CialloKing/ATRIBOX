@@ -1,12 +1,13 @@
+#include "banner.hpp"
 #include "library_window.hpp"
 
 #include "application/sessions.hpp"
 #include "application/statistics.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "history.hpp"
 #include "ui.hpp"
-#include "widgets.hpp"
 #include <QGridLayout>
 #include <QListWidget>
 #include <QTimer>
@@ -32,13 +33,6 @@ QString Title(const Game& game)
     return QString::fromStdString(game.display_title.empty() ? game.title : game.display_title);
 }
 
-QLabel* Heading(const QString& text)
-{
-    auto* label = new QLabel(text);
-    label->setTextFormat(Qt::PlainText);
-    label->setObjectName("heading");
-    return label;
-}
 class HomeGameButton final : public QPushButton
 {
   public:
@@ -147,6 +141,7 @@ void LibraryWindow::ShowHome()
         auto* add = new QPushButton(Symbol(Glyph::Plus, true),
                                     Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
         add->setObjectName("primary");
+        SetRole(*add, desktop::ButtonRole::Primary);
         connect(add, &QPushButton::clicked, this,
                 [this]
                 {
@@ -159,16 +154,17 @@ void LibraryWindow::ShowHome()
                     Scan({});
                 });
         auto* restore =
-            new QPushButton(Ui("从数据库备份恢复…", "Restore database backup…", "データベースの復元…"));
-        restore->setObjectName("link");
+            desktop::Button(Ui("从数据库备份恢复…", "Restore database backup…", "データベースの復元…"), {},
+                            desktop::ButtonRole::Link);
         connect(restore, &QPushButton::clicked, this,
                 [this]
                 {
                     ManageBackups(this, library_.File());
                 });
         column->addStretch();
-        column->addWidget(Heading(Ui("欢迎使用 ATRIBOX", "Welcome to ATRIBOX", "ATRIBOX へようこそ")), 0,
-                          Qt::AlignCenter);
+        column->addWidget(desktop::Label(Ui("欢迎使用 ATRIBOX", "Welcome to ATRIBOX", "ATRIBOX へようこそ"),
+                                         desktop::TextRole::Heading),
+                          0, Qt::AlignCenter);
         column->addWidget(new QLabel(Ui("拖入游戏程序或文件夹，或选择下方操作。",
                                         "Drop a program or folder here, or choose an action below.",
                                         "プログラムやフォルダーをドロップするか、下の操作を選択します。")),
@@ -222,7 +218,7 @@ void LibraryWindow::ShowHome()
                       });
     added.resize(count);
     auto* bar = new QHBoxLayout;
-    bar->addWidget(Heading(Ui("首页", "Home", "ホーム")));
+    bar->addWidget(desktop::Label(Ui("首页", "Home", "ホーム"), desktop::TextRole::Heading));
     bar->addStretch();
     auto* random = new QPushButton(Ui("随机挑选", "Pick a game", "ランダムに選ぶ"));
     random->setObjectName("randomGame");
@@ -245,11 +241,8 @@ void LibraryWindow::ShowHome()
             card->setObjectName("metric");
             auto* layout = new QVBoxLayout(card);
             layout->setContentsMargins(14, 10, 14, 10);
-            auto* label = new QLabel(text);
-            label->setObjectName("caption");
-            layout->addWidget(label);
-            auto* number = Heading(value);
-            number->setObjectName("metricValue");
+            layout->addWidget(desktop::Label(text));
+            auto* number = desktop::Label(value, desktop::TextRole::Metric);
             layout->addWidget(number);
             totals->addWidget(card, 1);
             return number;
@@ -301,7 +294,7 @@ void LibraryWindow::ShowHome()
         }
         info->addWidget(choice);
         choice->setVisible(recent.size() > 1);
-        auto* name = Heading({});
+        auto* name = desktop::Label({}, desktop::TextRole::Heading);
         name->setWordWrap(true);
         name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         info->addWidget(name);
@@ -309,13 +302,10 @@ void LibraryWindow::ShowHome()
         subtitle->setTextFormat(Qt::PlainText);
         subtitle->setWordWrap(true);
         info->addWidget(subtitle);
-        auto* time = new QLabel;
-        time->setObjectName("caption");
-        time->setWordWrap(true);
+        auto* time = desktop::Caption();
         info->addWidget(time);
         auto* actions = new QHBoxLayout;
-        auto* resume = new QPushButton;
-        resume->setObjectName("primary");
+        auto* resume = desktop::Button({}, "primary", desktop::ButtonRole::Primary);
         resume->setMinimumHeight(42);
         actions->addWidget(resume);
         auto* open = new QPushButton(Ui("作品主页", "Game page", "作品ページ"));
@@ -389,7 +379,7 @@ void LibraryWindow::ShowHome()
     {
         auto* group = new QVBoxLayout;
         group->setSpacing(9);
-        group->addWidget(Heading(title));
+        group->addWidget(desktop::Label(title, desktop::TextRole::Heading));
         for (const auto* entry : entries)
         {
             const auto& game = *entry;
@@ -422,7 +412,8 @@ void LibraryWindow::ShowHome()
         auto* activity = new QWidget;
         auto* events = new QVBoxLayout(activity);
         events->setContentsMargins(0, 0, 0, 0);
-        events->addWidget(Heading(Ui("最近活动", "Recent activity", "最近のアクティビティ")));
+        events->addWidget(desktop::Label(Ui("最近活动", "Recent activity", "最近のアクティビティ"),
+                                         desktop::TextRole::Heading));
         for (const auto* game : recent)
         {
             auto* event = new QLabel(Title(*game) + "\n" + history::Time(game->last_played));
