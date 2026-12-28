@@ -165,11 +165,12 @@ void LibraryWindow::ShowHome()
         column->addWidget(desktop::Label(Ui("欢迎使用 ATRIBOX", "Welcome to ATRIBOX", "ATRIBOX へようこそ"),
                                          desktop::TextRole::Heading),
                           0, Qt::AlignCenter);
-        column->addWidget(
-            desktop::Caption(Ui("拖入游戏程序或文件夹，或选择下方操作。",
-                                "Drop a program or folder here, or choose an action below.",
-                                "プログラムやフォルダーをドロップするか、下の操作を選択します。")),
-            0, Qt::AlignCenter);
+        auto* hint = desktop::Caption(Ui("拖入游戏程序或文件夹，或选择下方操作。",
+                                         "Drop a program or folder here, or choose an action below.",
+                                         "プログラムやフォルダーをドロップするか、下の操作を選択します。"));
+        // 让标签占满行宽，只居中文字，确保换行测高和绘制使用同一宽度。
+        hint->setAlignment(Qt::AlignCenter);
+        column->addWidget(hint);
         auto* actions = new QHBoxLayout;
         actions->addStretch();
         actions->addWidget(add);
