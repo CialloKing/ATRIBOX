@@ -34,13 +34,15 @@ MetadataCovers::MetadataCovers(const Library& library, const Metadata& info, con
     if (!related_)
     {
         auto* local = new QVBoxLayout;
-        local->addWidget(new QLabel(Ui("当前展示封面", "Current cover", "現在の表紙")));
+        local->addWidget(
+            desktop::Label(Ui("当前展示封面", "Current cover", "現在の表紙"), desktop::TextRole::CardTitle));
         local->addWidget(&current_, 1);
         row->addLayout(local, 1);
         ShowLocal();
     }
     row->addLayout(column, 1);
-    column->addWidget(new QLabel(Ui("封面预览", "Cover preview", "表紙プレビュー")));
+    column->addWidget(
+        desktop::Label(Ui("封面预览", "Cover preview", "表紙プレビュー"), desktop::TextRole::CardTitle));
     choices_.setObjectName("metadataCoverSource");
     choices_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     choices_.setPlaceholderText(Ui("选择封面来源…", "Choose a cover source…", "表紙の取得元を選択…"));
@@ -50,6 +52,7 @@ MetadataCovers::MetadataCovers(const Library& library, const Metadata& info, con
     retry_.setText(Ui("重新加载封面", "Retry cover", "表紙を再取得"));
     column->addWidget(&retry_);
     use_.setObjectName("useMetadataCover");
+    SetRole(use_, desktop::ButtonRole::Primary);
     use_.setToolTip(Ui("替换本地图片并重置裁剪，保留资料和来源顺序。",
                        "Replace the local image and reset cropping. Keep metadata and source priorities.",
                        "画像を置き換え、切り抜きをリセットします。作品情報と優先順位は保持します。"));

@@ -139,16 +139,15 @@ void LibraryWindow::ShowHome()
     const auto& games = std::get<Games>(played);
     if (games.empty())
     {
-        auto* add = new QPushButton(Symbol(Glyph::Plus, true),
-                                    Ui("添加第一部作品", "Add your first game", "最初の作品を追加"));
-        add->setObjectName("primary");
-        SetRole(*add, desktop::ButtonRole::Primary);
+        auto* add = desktop::Button(Ui("添加第一部作品", "Add your first game", "最初の作品を追加"),
+                                    "primary", desktop::ButtonRole::Primary);
+        add->setIcon(Symbol(Glyph::Plus, true));
         connect(add, &QPushButton::clicked, this,
                 [this]
                 {
                     AddGame();
                 });
-        auto* scan = new QPushButton(Ui("扫描游戏库…", "Scan library…", "ライブラリをスキャン…"));
+        auto* scan = desktop::Button(Ui("扫描游戏库…", "Scan library…", "ライブラリをスキャン…"));
         connect(scan, &QPushButton::clicked, this,
                 [this]
                 {
@@ -166,15 +165,16 @@ void LibraryWindow::ShowHome()
         column->addWidget(desktop::Label(Ui("欢迎使用 ATRIBOX", "Welcome to ATRIBOX", "ATRIBOX へようこそ"),
                                          desktop::TextRole::Heading),
                           0, Qt::AlignCenter);
-        column->addWidget(new QLabel(Ui("拖入游戏程序或文件夹，或选择下方操作。",
-                                        "Drop a program or folder here, or choose an action below.",
-                                        "プログラムやフォルダーをドロップするか、下の操作を選択します。")),
-                          0, Qt::AlignCenter);
+        column->addWidget(
+            desktop::Caption(Ui("拖入游戏程序或文件夹，或选择下方操作。",
+                                "Drop a program or folder here, or choose an action below.",
+                                "プログラムやフォルダーをドロップするか、下の操作を選択します。")),
+            0, Qt::AlignCenter);
         auto* actions = new QHBoxLayout;
         actions->addStretch();
         actions->addWidget(add);
         actions->addWidget(scan);
-        auto* steam = new QPushButton(Ui("导入 Steam…", "Import Steam…", "Steam から追加…"));
+        auto* steam = desktop::Button(Ui("导入 Steam…", "Import Steam…", "Steam から追加…"));
         connect(steam, &QPushButton::clicked, this,
                 [this]
                 {
@@ -221,8 +221,7 @@ void LibraryWindow::ShowHome()
     auto* bar = new QHBoxLayout;
     bar->addWidget(desktop::Label(Ui("首页", "Home", "ホーム"), desktop::TextRole::Heading));
     bar->addStretch();
-    auto* random = new QPushButton(Ui("随机挑选", "Pick a game", "ランダムに選ぶ"));
-    random->setObjectName("randomGame");
+    auto* random = desktop::Button(Ui("随机挑选", "Pick a game", "ランダムに選ぶ"), "randomGame");
     const auto index = QRandomGenerator::global()->bounded(static_cast<quint32>(games.size()));
     connect(random, &QPushButton::clicked, this,
             [this, id = games[index].id]
@@ -298,7 +297,7 @@ void LibraryWindow::ShowHome()
         auto* resume = desktop::Button({}, "primary", desktop::ButtonRole::Primary);
         resume->setMinimumHeight(42);
         actions->addWidget(resume);
-        auto* open = new QPushButton(Ui("作品主页", "Game page", "作品ページ"));
+        auto* open = desktop::Button(Ui("作品主页", "Game page", "作品ページ"));
         actions->addWidget(open);
         actions->addStretch();
         info->addLayout(actions);
@@ -405,8 +404,8 @@ void LibraryWindow::ShowHome()
                                          desktop::TextRole::Heading));
         for (const auto* game : recent)
         {
-            auto* event = new QLabel(Title(*game) + "\n" + history::Time(game->last_played));
-            event->setTextFormat(Qt::PlainText);
+            auto* event = desktop::Label(Title(*game) + "\n" + history::Time(game->last_played),
+                                         desktop::TextRole::Body);
             event->setToolTip(Qt::convertFromPlainText(event->text()));
             event->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             event->setMinimumHeight(62);

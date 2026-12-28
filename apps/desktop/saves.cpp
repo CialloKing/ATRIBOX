@@ -747,9 +747,9 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     if (installation.empty())
     {
         column->addWidget(
-            new QLabel(Ui("先选择本机安装实例或关联程序。", "Choose an installation or link a program.",
-                          "インストール先を選択してください。")));
-        auto* choose = new QPushButton(Ui("选择版本", "Choose edition", "版を選択"));
+            desktop::Caption(Ui("先选择本机安装实例或关联程序。", "Choose an installation or link a program.",
+                                "インストール先を選択してください。")));
+        auto* choose = desktop::Button(Ui("选择版本", "Choose edition", "版を選択"));
         connect(choose, &QPushButton::clicked, launchOptions_, &QPushButton::click);
         column->addWidget(choose, 0, Qt::AlignLeft);
         column->addStretch();
@@ -771,7 +771,7 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     column->addWidget(table, 1);
     auto action = [&](const char* label, SaveAction mode)
     {
-        auto* button = new QPushButton(label);
+        auto* button = desktop::Button(label);
         const int pos = tools->count();
         tools->addWidget(button, pos / 3, pos % 3);
         connect(button, &QPushButton::clicked, table,
@@ -791,7 +791,7 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
     auto* restore = action(Ui("恢复备份", "Restore", "復元"), SaveAction::Restore);
     restore->setObjectName("restoreTimeline");
     restore->setEnabled(false);
-    auto* open = new QPushButton(Ui("打开存档目录", "Open folder", "保存先"));
+    auto* open = desktop::Button(Ui("打开存档目录", "Open folder", "保存先"));
     tools->addWidget(open, 0, 2);
     connect(open, &QPushButton::clicked, this, &LibraryWindow::OpenSaveFolder);
     action(Ui("存档设置", "Rules", "設定"), SaveAction::Rules);
@@ -834,9 +834,8 @@ void LibraryWindow::SaveTimeline(QWidget& page, const std::string& installation)
             }
         }
     }
-    auto* check = new QPushButton(Ui("核对远端", "Check remote", "同期先を確認"));
-    check->setObjectName("inspectTimeline");
-    auto* transfer = new QPushButton(Ui("处理所选快照…", "Review transfer…", "選択した保存を確認…"));
+    auto* check = desktop::Button(Ui("核对远端", "Check remote", "同期先を確認"), "inspectTimeline");
+    auto* transfer = desktop::Button(Ui("处理所选快照…", "Review transfer…", "選択した保存を確認…"));
     tools->addWidget(target, 2, 0);
     tools->addWidget(check, 2, 1);
     tools->addWidget(transfer, 2, 2);

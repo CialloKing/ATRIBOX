@@ -235,7 +235,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
     actions->addWidget(&progress_, 1);
     actions->addWidget(&counter_);
     connect(&clock_, &QTimer::timeout, this, &BatchDialog::UpdateCounter);
-    auto* closeButton = new QPushButton(Ui("关闭", "Close", "閉じる"));
+    auto* closeButton = desktop::Button(Ui("关闭", "Close", "閉じる"));
     actions->addWidget(closeButton);
     apply_.setText(fill ? Ui("确认写入勾选项", "Apply checked", "選択分を書き込む")
                         : Ui("采用勾选关联", "Use checked links", "連携を確定"));

@@ -1,6 +1,7 @@
 #include "application/privacy.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "task_dialog.hpp"
 #include "ui.hpp"
@@ -128,6 +129,7 @@ void LibraryWindow::Unlock()
     row->addWidget(&sync);
     form->addRow(row);
     QLabel status;
+    desktop::SetupMessage(status);
     form->addRow(&status);
     Json records;
     auto selectRemote = [&]
@@ -135,6 +137,7 @@ void LibraryWindow::Unlock()
         const bool allowed = remotes.currentData().toBool();
         toggle.setText(allowed ? Ui("撤销同步", "Revoke sync", "同期を解除")
                                : Ui("允许同步", "Allow sync", "同期を許可"));
+        SetRole(toggle, allowed ? desktop::ButtonRole::Destructive : desktop::ButtonRole::Normal);
         toggle.setEnabled(remotes.currentIndex() >= 0);
         sync.setEnabled(allowed && programs.currentIndex() >= 0);
     };

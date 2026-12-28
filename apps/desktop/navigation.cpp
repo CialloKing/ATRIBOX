@@ -190,13 +190,12 @@ QWidget* LibraryWindow::Header()
         auto* icon = new QLabel;
         icon->setPixmap(BrandIcon().pixmap(QSize(30, 30), devicePixelRatioF()));
         row->addWidget(icon);
-        auto* brand = new QLabel(brandName);
-        brand->setObjectName("brand");
+        auto* brand = desktop::Label(brandName, desktop::TextRole::Body, "brand");
         brand->setMinimumWidth(122);
         row->addWidget(brand);
     }
-    back_ = new QPushButton(Symbol(Glyph::Back), QString());
-    back_->setObjectName("navigateBack");
+    back_ = desktop::Button({}, "navigateBack");
+    back_->setIcon(Symbol(Glyph::Back));
     back_->setAccessibleName(Ui("返回", "Back", "戻る"));
     back_->setToolTip(back_->accessibleName());
     back_->setFixedWidth(38);
@@ -285,13 +284,12 @@ QWidget* LibraryWindow::Header()
                           AddGame({}, true);
                       });
     row->addWidget(actions);
-    auto* more = new QPushButton(Symbol(Glyph::More), QString());
-    more->setObjectName("headerMore");
+    auto* more = desktop::Button({}, "headerMore", desktop::ButtonRole::Tertiary);
+    more->setIcon(Symbol(Glyph::More));
     more->setAccessibleName(Ui("更多", "More", "その他"));
     more->setToolTip(more->accessibleName());
     more->setFixedWidth(36);
     auto* options = new QMenu(more);
-    SetRole(*more, desktop::ButtonRole::Tertiary);
     more->setMenu(options);
     auto* commands = options->addAction(Ui("命令面板", "Command palette", "コマンドパレット"), this,
                                         &LibraryWindow::ShowCommands);

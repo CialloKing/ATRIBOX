@@ -250,7 +250,7 @@ QWidget* LibraryWindow::Preferences()
         viewport->setWidgetResizable(true);
         viewport->setWidget(content);
         const int index = dialog.tabs.addTab(viewport, name);
-        auto* category = new QPushButton(name);
+        auto* category = desktop::Button(name);
         category->setToolTip(name);
         category->setCheckable(true);
         category->setChecked(index == dialog.tabs.currentIndex());
@@ -325,7 +325,7 @@ QWidget* LibraryWindow::Preferences()
     };
     const auto link = [&dialog](SettingsGroup* group, const char* label, auto callback)
     {
-        auto* button = new QPushButton(label);
+        auto* button = desktop::Button(label);
         group->Add(button);
         connect(button, &QPushButton::clicked, &dialog, callback);
         return button;
@@ -523,8 +523,9 @@ QWidget* LibraryWindow::Preferences()
         item.title = background->Add(label, &item, description);
         if (item.Refresh() == LoginState::Duplicate)
         {
-            auto* remove = new QPushButton(
-                Ui("移除重复的个人启动项", "Remove duplicate user shortcut", "重複した個人用リンクを削除"));
+            auto* remove = desktop::Button(
+                Ui("移除重复的个人启动项", "Remove duplicate user shortcut", "重複した個人用リンクを削除"),
+                {}, desktop::ButtonRole::Destructive);
             background->Add(remove);
             connect(remove, &QPushButton::clicked, &item,
                     [this, &item, remove]
@@ -578,42 +579,32 @@ QWidget* LibraryWindow::Preferences()
            Ui("启动游戏时隐藏，结束后恢复", "Hide during play and restore on exit",
               "プレイ中に隠し、終了後に再表示"));
 #endif
-    auto* privacy = new QPushButton(Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"));
+    auto* privacy = link(profile, Ui("解锁隐私作品…", "Unlock hidden games…", "非表示の作品を開く…"),
+                         [this]
+                         {
+                             Unlock();
+                         });
     privacy->setObjectName("unlock");
-    profile->Add(privacy);
-    auto* imports =
-        new QPushButton(Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"));
-    sync->Add(imports);
-    connect(imports, &QPushButton::clicked, &dialog,
-            [this, &dialog]
-            {
-                ManageSync(dialog, library_.File(), "", "");
-                Refresh();
-            });
-    auto* devices = new QPushButton(Ui("便携档案与设备…", "Profile devices…", "プロファイルと端末…"));
+    link(sync, Ui("从同步目标导入作品…", "Import from sync target…", "同期先から作品を追加…"),
+         [this, &dialog]
+         {
+             ManageSync(dialog, library_.File(), "", "");
+             Refresh();
+         });
+    auto* devices = link(advanced, Ui("便携档案与设备…", "Profile devices…", "プロファイルと端末…"),
+                         [this, &dialog]
+                         {
+                             if (ChooseDevice(&dialog, library_.File()))
+                             {
+                                 Refresh();
+                             }
+                         });
     devices->setObjectName("manageDevices");
-    advanced->Add(devices);
-    connect(devices, &QPushButton::clicked, &dialog,
-            [this, &dialog]
-            {
-                if (ChooseDevice(&dialog, library_.File()))
-                {
-                    Refresh();
-                }
-            });
-    auto* backups =
-        new QPushButton(Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"));
-    sync->Add(backups);
-    connect(backups, &QPushButton::clicked, &dialog,
-            [this, &dialog]
-            {
-                ManageBackups(&dialog, library_.File());
-            });
-    connect(privacy, &QPushButton::clicked, &dialog,
-            [this]
-            {
-                Unlock();
-            });
+    link(sync, Ui("数据库备份与恢复…", "Database backups…", "データベースのバックアップ…"),
+         [this, &dialog]
+         {
+             ManageBackups(&dialog, library_.File());
+         });
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     buttons->setObjectName("settingsFooter");
     buttons->setLayoutDirection(Qt::RightToLeft);

@@ -174,7 +174,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
 
     auto* lookup = new QHBoxLayout(&lookup_);
     lookup->setContentsMargins(0, 0, 0, 0);
-    lookup->addWidget(new QLabel(Ui("资料来源", "Source", "情報源")));
+    lookup->addWidget(desktop::Label(Ui("资料来源", "Source", "情報源"), desktop::TextRole::Body));
     for (const auto& provider : MetadataSources())
     {
         source_.addItem(SourceName(provider.key), provider.key);
@@ -254,9 +254,9 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
 
     auto* fields = new QHBoxLayout(&fields_);
     fields->setContentsMargins(0, 0, 0, 0);
-    fields->addWidget(new QLabel(Ui("作品标题", "Game title", "タイトル")));
+    fields->addWidget(desktop::Label(Ui("作品标题", "Game title", "タイトル"), desktop::TextRole::Body));
     fields->addWidget(&title_, 3);
-    auto* version = new QLabel(Ui("版本", "Edition", "バージョン"));
+    auto* version = desktop::Label(Ui("版本", "Edition", "バージョン"), desktop::TextRole::Body);
     fields->addWidget(version);
     saveRules_.setText(Ui("添加后设置存档路径", "Set save paths after adding", "追加後に保存先を設定"));
     auto* extra = new QHBoxLayout;
@@ -297,7 +297,7 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     warning_.hide();
     associate_.hide();
     auto* actions = new QHBoxLayout;
-    auto* cancel = new QPushButton(Ui("取消", "Cancel", "キャンセル"));
+    auto* cancel = desktop::Button(Ui("取消", "Cancel", "キャンセル"));
     local_.hide();
     link_.setText(Ui("添加并关联", "Add and link", "追加して連携"));
     link_.setObjectName("primary");

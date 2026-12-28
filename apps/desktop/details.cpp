@@ -740,8 +740,7 @@ void LibraryWindow::ShowDetails()
                         continue;
                     }
                     seen << relatedTitle;
-                    auto* search = new QPushButton(relatedTitle, relatedPanel_);
-                    SetRole(*search, desktop::ButtonRole::Link);
+                    auto* search = desktop::Button(relatedTitle, {}, desktop::ButtonRole::Link);
                     search->setProperty("relatedSearch", true);
                     search->setToolTip(Ui("先查看本地匹配，可按需联网预览",
                                           "Check your library first, then preview online",

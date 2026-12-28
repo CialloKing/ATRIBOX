@@ -65,7 +65,8 @@ LinkReview::LinkReview(QWidget* parent, const ImportSources& sources, const Sour
     auto* right = new QVBoxLayout;
     columns->addLayout(right, 4);
     right->addWidget(
-        new QLabel(Ui("合并预览 · 登记标题", "Preview · Library title", "プレビュー · 登録タイトル")));
+        desktop::Label(Ui("合并预览 · 登记标题", "Preview · Library title", "プレビュー · 登録タイトル"),
+                       desktop::TextRole::CardTitle));
     title_ = new QLineEdit(title);
     title_->setModified(manual);
     right->addWidget(title_);
@@ -77,15 +78,14 @@ LinkReview::LinkReview(QWidget* parent, const ImportSources& sources, const Sour
     right->addWidget(preview_, 1);
     auto* actions = new QHBoxLayout;
     page->addLayout(actions);
-    skip_ = new QPushButton(Ui("跳过封面", "Skip cover", "表紙をスキップ"));
+    skip_ = desktop::Button(Ui("跳过封面", "Skip cover", "表紙をスキップ"));
     skip_->hide();
     actions->addWidget(skip_);
     actions->addStretch();
-    auto* cancel = new QPushButton(Ui("返回", "Back", "戻る"));
+    auto* cancel = desktop::Button(Ui("返回", "Back", "戻る"));
     actions->addWidget(cancel);
-    save_ = new QPushButton(Ui("确认添加并关联", "Add and link", "追加して連携"));
-    save_->setObjectName("primary");
-    SetRole(*save_, desktop::ButtonRole::Primary);
+    save_ = desktop::Button(Ui("确认添加并关联", "Add and link", "追加して連携"), "primary",
+                            desktop::ButtonRole::Primary);
     actions->addWidget(save_);
     connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
     connect(save_, &QPushButton::clicked, this, &QDialog::accept);

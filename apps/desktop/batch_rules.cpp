@@ -186,6 +186,7 @@ void EditBackupOptions(QWidget& parent, const atri::Library& library,
     QPushButton apply(Ui("确认修改勾选项", "Apply checked changes", "選択した変更を適用")),
         close(Ui("关闭", "Close", "閉じる"));
     apply.setObjectName("applyRules");
+    SetRole(apply, desktop::ButtonRole::Primary);
     apply.setEnabled(false);
     close.setDefault(true);
     apply.setAutoDefault(false);

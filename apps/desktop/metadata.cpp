@@ -107,8 +107,7 @@ QVBoxLayout* RelatedGames(QDialog& dialog, const QString& title, const Games& fo
         return saved;
     }
     saved->addWidget(games, 1);
-    auto* open = new QPushButton(Ui("在库中打开", "Open in library", "ライブラリで開く"));
-    open->setObjectName("openRelated");
+    auto* open = desktop::Button(Ui("在库中打开", "Open in library", "ライブラリで開く"), "openRelated");
     saved->addWidget(open);
     const auto select = [&dialog, &openId, games]
     {
@@ -130,10 +129,10 @@ bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
                              "情報源の優先順位 · このプロファイル"));
     dialog.resize(780, 510);
     auto* page = new QVBoxLayout(&dialog);
-    page->addWidget(
-        new QLabel(Ui("按从上到下的顺序取第一个有值的来源。仅预览已保存的资料，不联网或替换展示封面。",
-                      "First available source wins. Uses saved data only. Keeps local artwork.",
-                      "上から最初に値のある情報源を使用します。通信せず、保存済みの表紙も保持します。")));
+    page->addWidget(desktop::Caption(
+        Ui("按从上到下的顺序取第一个有值的来源。仅预览已保存的资料，不联网或替换展示封面。",
+           "First available source wins. Uses saved data only. Keeps local artwork.",
+           "上から最初に値のある情報源を使用します。通信せず、保存済みの表紙も保持します。")));
     auto* columns = new QHBoxLayout;
     auto* left = new QVBoxLayout;
     columns->addLayout(left, 2);
@@ -160,7 +159,9 @@ bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
     left->addLayout(controls);
     auto* right = new QVBoxLayout;
     columns->addLayout(right, 3);
-    right->addWidget(new QLabel(Ui("当前作品 · 合并预览", "Preview for this game", "この作品のプレビュー")));
+    right->addWidget(
+        desktop::Label(Ui("当前作品 · 合并预览", "Preview for this game", "この作品のプレビュー"),
+                       desktop::TextRole::CardTitle));
     QPlainTextEdit preview;
     preview.setReadOnly(true);
     right->addWidget(&preview);
@@ -379,7 +380,8 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
     priority.setObjectName("sourcePriority");
     local->addWidget(&priority);
 
-    remote->addWidget(new QLabel(Ui("资料来源", "Metadata source", "情報の取得元")));
+    remote->addWidget(
+        desktop::Label(Ui("资料来源", "Metadata source", "情報の取得元"), desktop::TextRole::Body));
     QComboBox source;
     source.setObjectName("metadataSource");
     source.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);

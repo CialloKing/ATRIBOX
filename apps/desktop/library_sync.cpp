@@ -527,6 +527,7 @@ class LibraryDialog
         layout->addWidget(&status_);
         desktop::SetupMessage(status_);
         auto* buttons = new QDialogButtonBox;
+        SetRole(preview_, desktop::ButtonRole::Primary);
         buttons->addButton(&preview_, QDialogButtonBox::ActionRole);
         preview_.setEnabled(false);
         auto* cancel = buttons->addButton(Ui("取消", "Cancel", "キャンセル"), QDialogButtonBox::RejectRole);

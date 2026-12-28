@@ -423,7 +423,8 @@ class CollectionDialog final : public QDialog
         content->addWidget(&account_);
         auto* permissions = new QHBoxLayout;
         content->addLayout(permissions);
-        permissions->addWidget(new QLabel(Ui("允许写回", "Allow updates", "書き込みを許可")));
+        permissions->addWidget(
+            desktop::Label(Ui("允许写回", "Allow updates", "書き込みを許可"), desktop::TextRole::Body));
         auto* save = &save_;
         save->setObjectName("saveGrants");
         for (const auto* name : {"status", "rating", "tags", "comment"})
@@ -514,6 +515,7 @@ class CollectionDialog final : public QDialog
         desktop::SetupMessage(status_);
         footer->addWidget(&status_, 1);
         apply_.setObjectName("applyCollection");
+        SetRole(apply_, desktop::ButtonRole::Primary);
         apply_.setAutoDefault(false);
         close_.setObjectName("closeCollection");
         footer->addWidget(&apply_);

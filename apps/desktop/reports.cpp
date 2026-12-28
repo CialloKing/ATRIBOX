@@ -68,10 +68,10 @@ void ReportFilter::Edit()
         offset.setSingleStep(15);
         offset.setSuffix(" min");
         offset.setValue(query.offsetMinutes);
-        row->addWidget(new QLabel(Ui("年份", "Year", "年")));
+        row->addWidget(desktop::Label(Ui("年份", "Year", "年"), desktop::TextRole::Body));
         row->addWidget(&year);
         row->addSpacing(12);
-        row->addWidget(new QLabel("UTC"));
+        row->addWidget(desktop::Label("UTC"));
         row->addWidget(&offset);
         layout.addLayout(row);
     }

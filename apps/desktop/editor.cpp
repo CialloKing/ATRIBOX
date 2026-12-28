@@ -239,7 +239,7 @@ void LibraryWindow::EditGame(Action action, const QString& initialPath)
         program.setText(QDir::toNativeSeparators(initialPath));
         program.setPlaceholderText(Ui("选择或拖入游戏程序", "Choose or drop a game executable",
                                       "ゲームプログラムを選択またはドロップ"));
-        auto* choose = new QPushButton(Ui("浏览…", "Browse…", "参照…"));
+        auto* choose = desktop::Button(Ui("浏览…", "Browse…", "参照…"));
         choose->setAutoDefault(false);
         auto* row = new QHBoxLayout;
         row->addWidget(&program);

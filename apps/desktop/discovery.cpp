@@ -202,7 +202,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     location->addWidget(&file);
     location->addWidget(&scan);
     location->addSpacing(12);
-    location->addWidget(new QLabel(Ui("资料来源", "Source", "情報源")));
+    location->addWidget(desktop::Label(Ui("资料来源", "Source", "情報源"), desktop::TextRole::Body));
     location->addWidget(&provider);
     location->addWidget(&quick);
     scan.setDefault(true);
@@ -237,7 +237,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     ignore.setPlaceholderText(Ui("忽略文件名或目录名，用分号分隔",
                                  "Ignore file or folder names separated by semicolons",
                                  "除外するファイル名やフォルダー名をセミコロンで区切る"));
-    options->addWidget(new QLabel(Ui("子目录深度", "Depth", "深さ")));
+    options->addWidget(desktop::Label(Ui("子目录深度", "Depth", "深さ"), desktop::TextRole::Body));
     options->addWidget(&depth);
     options->addSpacing(12);
     options->addWidget(&ignore, 1);

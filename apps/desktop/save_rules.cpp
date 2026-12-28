@@ -224,10 +224,12 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     interval.setSuffix(Ui(" 分钟", " min", " 分"));
     keep.setRange(1, 10000);
     keep.setSuffix(Ui(" 份", " copies", " 件"));
-    limits->addWidget(new QLabel(Ui("运行中定时备份", "Backup interval during play", "プレイ中の定期保存")));
+    limits->addWidget(desktop::Label(
+        Ui("运行中定时备份", "Backup interval during play", "プレイ中の定期保存"), desktop::TextRole::Body));
     limits->addWidget(&interval);
     limits->addSpacing(20);
-    limits->addWidget(new QLabel(Ui("保留自动快照", "Automatic snapshots to keep", "自動保存の保持数")));
+    limits->addWidget(desktop::Label(Ui("保留自动快照", "Automatic snapshots to keep", "自動保存の保持数"),
+                                     desktop::TextRole::Body));
     limits->addWidget(&keep);
     limits->addStretch();
     QPushButton compatibility;
@@ -267,8 +269,8 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
     key.setEnabled(false);
     interval.setEnabled(false);
     keep.setEnabled(false);
-    layout->addWidget(new QLabel(Ui("本机仅支持手动备份。", "Only manual backups are available here.",
-                                    "この環境では手動バックアップのみ使用できます。")));
+    layout->addWidget(desktop::Caption(Ui("本机仅支持手动备份。", "Only manual backups are available here.",
+                                          "この環境では手動バックアップのみ使用できます。")));
 #endif
     auto* bottom = new QHBoxLayout;
     QPushButton load(Ui("导入 JSON", "Import JSON", "JSON 読み込み")),

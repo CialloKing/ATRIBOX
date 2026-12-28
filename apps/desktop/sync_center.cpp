@@ -930,7 +930,7 @@ class SyncPanel final : public TaskDialog
                     reload(remote);
                 });
         contents.addStretch();
-        contents.addWidget(new QLabel(Ui("作品范围", "Scope", "対象")));
+        contents.addWidget(desktop::Label(Ui("作品范围", "Scope", "対象"), desktop::TextRole::Body));
         scope.setAccessibleName(Ui("作品范围", "Scope", "対象"));
         contents.addWidget(&scope);
         collection.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
@@ -971,8 +971,9 @@ class SyncPanel final : public TaskDialog
         actions.addStretch();
         actions.addWidget(&unlink);
         expanded.addLayout(&actions);
-        expanded.addWidget(new QLabel(Ui("↑ 待上传   ↓ 待下载   — 未检查",
-                                         "↑ Upload   ↓ Download   — Unknown", "↑ 送信   ↓ 受信   — 未確認")));
+        expanded.addWidget(
+            desktop::Caption(Ui("↑ 待上传   ↓ 待下载   — 未检查", "↑ Upload   ↓ Download   — Unknown",
+                                "↑ 送信   ↓ 受信   — 未確認")));
         panel.hide();
         scope.setObjectName("syncSelection");
         for (const auto* mode :

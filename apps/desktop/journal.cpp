@@ -324,7 +324,8 @@ void LibraryWindow::ShowGallery(const std::string& filter)
     QPushButton locate(Ui("查看快照", "Show snapshot", "スナップショットを表示"));
     locate.setObjectName("locateSnapshot");
     locate.setVisible(filter.empty());
-    link->addWidget(new QLabel(Ui("关联快照", "Linked snapshot", "関連するスナップショット")));
+    link->addWidget(desktop::Label(Ui("关联快照", "Linked snapshot", "関連するスナップショット"),
+                                   desktop::TextRole::Body));
     link->addWidget(&snapshots, 1);
     link->addWidget(&locate);
     box->addLayout(link);
