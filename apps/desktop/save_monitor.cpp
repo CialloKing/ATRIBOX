@@ -412,7 +412,6 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                          << Ui("目录和文件", "Folders and files", "フォルダーとファイル")
                          << Ui("用途、置信度和依据", "Type, confidence and evidence", "用途・信頼度・根拠"));
     tree.setColumnWidth(0, 290);
-    tree.setStyleSheet("QTreeWidget::item { padding: 4px 0; }");
     tree.setUniformRowHeights(true);
     tree.setAlternatingRowColors(true);
     tree.setTextElideMode(Qt::ElideMiddle);

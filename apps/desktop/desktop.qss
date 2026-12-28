@@ -56,3 +56,9 @@ QLabel#accountTitle { font-size: 17px; font-weight: bold; }
 
 #statisticsPage QProgressBar { border: none; border-radius: 3px; background: @tint; }
 #statisticsPage QProgressBar::chunk { border-radius: 3px; background: @accent; }
+
+QListWidget#commands::item { padding: 8px; border-radius: 6px; }
+QTreeWidget#monitorLocations::item { padding: 4px 0; }
+QPushButton#continueCover { border: none; padding: 0; background: transparent; }
+QPushButton#homeGame { text-align: left; padding: 6px 12px; }
+QPushButton[relatedSearch="true"] { text-align: left; }

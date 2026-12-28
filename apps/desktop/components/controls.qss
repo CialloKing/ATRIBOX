@@ -9,7 +9,10 @@ QFrame[joined="true"] QPushButton {
 }
 QFrame[joined="true"] QPushButton:hover { background: @chrome; }
 QFrame[joined="true"] QPushButton:checked { background: @tint; color: @accent; font-weight: bold; }
-QFrame[joined="true"] QPushButton[keyboardFocus="true"]:focus { border-color: @accent; }
+/* 焦点边框不能改变 sizeHint，否则工具行会在 Tab 切换时突然换行。 */
+QFrame[joined="true"] QPushButton[keyboardFocus="true"]:focus {
+    border: 1px solid @accent; padding: 0 10px; min-height: 26px;
+}
 
 QSplitter::handle { background: @border; }
 QSplitter::handle:hover { background: @accent; }
@@ -92,6 +95,9 @@ QPushButton[keyboardFocus="true"]:focus {
     border: 2px solid @accent; padding: 0 11px; min-height: 32px;
 }
 QPushButton[role="primary"][keyboardFocus="true"]:focus { border: 2px solid @text; }
+QPushButton[role="sideAction"][keyboardFocus="true"]:focus {
+    border: 2px solid @accent; padding: 0 2px; min-height: 26px;
+}
 QPushButton[role="link"][keyboardFocus="true"]:focus {
     border: 2px solid @accent; padding: 0 2px; min-height: 22px;
 }

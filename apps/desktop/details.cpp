@@ -749,7 +749,6 @@ void LibraryWindow::ShowDetails()
                     search->setToolTip(Ui("先查看本地匹配，可按需联网预览",
                                           "Check your library first, then preview online",
                                           "ライブラリを確認し、必要に応じてオンラインでプレビュー"));
-                    search->setStyleSheet("text-align: left;");
                     relatedLayout_->addWidget(search);
                     connect(search, &QPushButton::clicked, this,
                             [this, relatedTitle, source = Text(related->second.source)]

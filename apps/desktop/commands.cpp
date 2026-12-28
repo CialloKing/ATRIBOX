@@ -43,7 +43,6 @@ int ChooseCommand(QWidget* parent, const QList<Command>& commands)
     QListWidget choices;
     choices.setObjectName("commands");
     choices.setAccessibleName(panel.windowTitle());
-    choices.setStyleSheet("QListWidget::item { padding: 8px; border-radius: 6px; }");
     layout.addWidget(&choices);
     QLabel hint;
     layout.addWidget(&hint);

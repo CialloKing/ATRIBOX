@@ -927,6 +927,10 @@ bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& i
     auto* view = details->viewport();
     auto* cover = view->findChild<QWidget*>("detailCover");
     auto* title = view->findChild<QLabel*>("title");
+    if (!cover || !title)
+    {
+        return false;
+    }
     const auto center = cover->mapTo(view, cover->rect().center());
     const int top = title->mapTo(view, QPoint()).y();
     const auto wheel = [&](int angle)
@@ -1814,9 +1818,19 @@ int main(int argc, char** argv)
     auto* items = window.findChild<QListWidget*>("libraryGames");
     auto* title = window.findChild<QLabel*>("title");
     auto* search = window.findChild<QLineEdit*>();
-    if (items->count() != 1 || items->viewMode() != QListView::IconMode || title->text() != "星空")
+    auto* listButton = window.findChild<QPushButton*>("list");
+    if (items->count() != 1 || items->viewMode() != QListView::IconMode || !listButton || !title ||
+        title->text() != "星空" || !title->font().bold())
     {
         return 3;
+    }
+    // 分段按钮获得键盘焦点时不应挤宽工具行，窄窗口可能因此多换一行。
+    const auto previousSize = listButton->sizeHint();
+    listButton->setFocus(Qt::TabFocusReason);
+    app.processEvents();
+    if (listButton->sizeHint() != previousSize)
+    {
+        return 44;
     }
     // 在详情栏收起评价后，命令面板仍须能找到同一操作。
     bool reviewAvailable = false;

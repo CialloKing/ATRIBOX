@@ -271,7 +271,7 @@ void LibraryWindow::ShowHome()
         row->setContentsMargins(20, 18, 24, 18);
         row->setSpacing(22);
         auto* art = new HomeGameButton;
-        art->setStyleSheet("border:none; padding:0; background:transparent;");
+        art->setObjectName("continueCover");
         art->setCursor(Qt::PointingHandCursor);
         art->setAccessibleName(Ui("打开作品主页", "Game page", "作品ページ"));
         row->addWidget(art);
@@ -378,7 +378,6 @@ void LibraryWindow::ShowHome()
             const auto& game = *entry;
             auto* open = new HomeGameButton(Title(game));
             open->setObjectName("homeGame");
-            open->setStyleSheet("text-align: left; padding: 6px 12px;");
             open->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             open->setIcon(QIcon(ScaledCover(directory_, game, ThumbnailSize)));
             open->setIconSize(QSize(40, 52));
