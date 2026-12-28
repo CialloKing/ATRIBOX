@@ -70,5 +70,7 @@ enum class MetricSize
 
 QLabel* AddMetric(QBoxLayout* parent, const QString& name, const QString& value, const QString& hint = {},
                   MetricSize size = MetricSize::Large);
+QVBoxLayout* SetupCard(QFrame& card, const QString& title, QWidget* trailing = nullptr,
+                       const QString& titleName = {});
 QVBoxLayout* AddCard(QBoxLayout* parent, const QString& title, QWidget* trailing = nullptr);
 } // namespace desktop

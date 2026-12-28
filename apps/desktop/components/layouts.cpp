@@ -26,6 +26,7 @@ QLabel* AddMetric(QBoxLayout* parent, const QString& name, const QString& value,
 {
     auto* card = new QFrame;
     card->setObjectName("metric");
+    card->setProperty("card", true);
     auto* box = new QVBoxLayout(card);
     const bool compact = size == MetricSize::Compact;
     box->setContentsMargins(compact ? QMargins(14, 10, 14, 10) : QMargins(16, 12, 16, 12));
@@ -42,20 +43,27 @@ QLabel* AddMetric(QBoxLayout* parent, const QString& name, const QString& value,
     return number;
 }
 
-QVBoxLayout* AddCard(QBoxLayout* parent, const QString& title, QWidget* trailing)
+QVBoxLayout* SetupCard(QFrame& card, const QString& title, QWidget* trailing, const QString& titleName)
 {
-    auto* card = new QFrame;
-    card->setObjectName("metric");
-    auto* column = new QVBoxLayout(card);
+    card.setProperty("card", true);
+    auto* column = new QVBoxLayout(&card);
     column->setContentsMargins(18, 14, 18, 14);
     column->setSpacing(9);
     auto* row = new QHBoxLayout;
-    row->addWidget(Label(title, TextRole::CardTitle), 1);
+    row->addWidget(Label(title, TextRole::CardTitle, titleName), 1);
     if (trailing)
     {
         row->addWidget(trailing);
     }
     column->addLayout(row);
+    return column;
+}
+
+QVBoxLayout* AddCard(QBoxLayout* parent, const QString& title, QWidget* trailing)
+{
+    auto* card = new QFrame;
+    card->setObjectName("metric");
+    auto* column = SetupCard(*card, title, trailing);
     parent->addWidget(card, 1);
     return column;
 }

@@ -2,6 +2,7 @@
 #include "application/accounts.hpp"
 #include "application/bangumi.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "oauth.hpp"
 #include "ui.hpp"
@@ -25,17 +26,8 @@ using accounts::Source;
 
 QVBoxLayout* PanelLayout(QFrame& frame, const QString& name, QPushButton* action)
 {
-    frame.setProperty("accountPanel", true);
-    auto* layout = new QVBoxLayout(&frame);
-    layout->setContentsMargins(16, 12, 16, 14);
-    layout->setSpacing(8);
-    auto* header = new QHBoxLayout;
-    auto* title = new QLabel(name);
-    title->setObjectName("accountTitle");
-    header->addWidget(title, 1);
-    header->addWidget(action);
-    layout->addLayout(header);
-    return layout;
+    // 设置筛选只索引公开标题和操作，不能读取卡片中的账号或凭据状态。
+    return desktop::SetupCard(frame, name, action, "accountTitle");
 }
 
 QString TokenText(const accounts::TokenStatus& token)
@@ -249,6 +241,7 @@ class OAuthPanel final : public QFrame
         check_.setObjectName("checkAccount");
         check_.setText(Ui("检查账号", "Check account", "アカウントを確認"));
         logout_.setObjectName("signOut");
+        SetRole(logout_, desktop::ButtonRole::Destructive);
         logout_.setText(Ui("退出登录", "Sign out", "ログアウト"));
         actions->addWidget(&check_);
         actions->addStretch();
@@ -456,8 +449,8 @@ class AccountPanel final : public QFrame
         : service_(service), file_(file), name_(name)
     {
         setObjectName(name_.toLower());
-        auto* portal = new QPushButton(Ui("获取令牌 ↗", "Get token ↗", "トークンを取得 ↗"));
-        SetRole(*portal, desktop::ButtonRole::Link);
+        auto* portal = desktop::Button(Ui("获取令牌 ↗", "Get token ↗", "トークンを取得 ↗"), {},
+                                       desktop::ButtonRole::Link);
         auto* layout = PanelLayout(*this, service == Service::Vndb ? "VNDB Token" : name_, portal);
         portal->setToolTip(url.toString());
         connect(portal, &QPushButton::clicked, this,
@@ -559,8 +552,8 @@ QWidget* ExternalAccounts(const std::filesystem::path& file, const std::function
         new AccountPanel(Service::Vndb, "VNDB", QUrl("https://vndb.org/u/tokens"), file, refresh));
     auto* sync = new QFrame;
     sync->setProperty("keywords", "GitHub Git WebDAV S3 SFTP SMB");
-    auto* manage = new QPushButton(Ui("管理同步目标…", "Manage sync targets…", "同期先を管理…"));
-    manage->setObjectName("manageTargets");
+    auto* manage =
+        desktop::Button(Ui("管理同步目标…", "Manage sync targets…", "同期先を管理…"), "manageTargets");
     auto* storage = PanelLayout(*sync, Ui("同步服务", "Sync services", "同期サービス"), manage);
     storage->addWidget(desktop::Caption(
         Ui("GitHub HTTPS 优先使用 GitHub CLI 登录，其他 Git 目标沿用系统 Git。WebDAV、S3 和 SFTP "

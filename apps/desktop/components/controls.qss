@@ -32,7 +32,7 @@ QTabBar::tab:disabled { color: @muted; }
 
 #notification { background: @accent; color: @onAccent; padding: 10px 20px; border-radius: 8px; }
 
-#metric { background: @base; border-radius: 10px; border: 1px solid @border; }
+QFrame[card="true"] { background: @base; border-radius: 10px; border: 1px solid @border; }
 QLabel[textRole="metric"] { color: @accent; font-size: 18px; font-weight: bold; }
 QLabel[textRole="cardTitle"] { font-size: 16px; font-weight: bold; }
 QLabel[textRole="largeMetric"] { font-size: 25px; font-weight: bold; color: @accent; }

@@ -48,8 +48,6 @@
 #settingsCategories QPushButton[keyboardFocus="true"]:focus { border-color: @accent; }
 
 #settingsFooter QPushButton { min-width: 64px; }
-QFrame[accountPanel="true"] { background: @base; border: 1px solid @border; border-radius: 10px; }
-QLabel#accountTitle { font-size: 17px; font-weight: bold; }
 #settingsTabs QPushButton:disabled, #useMetadataCover:disabled { color: @muted; background: @window; }
 
 #brand { font: bold 17px "Segoe UI"; color: @text; }
