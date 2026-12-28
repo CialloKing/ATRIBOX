@@ -1,7 +1,7 @@
 #include "accounts.hpp"
 #include "application/sessions.hpp"
 #include "artwork.hpp"
-#include "components/motion.hpp"
+#include "components/settings_group.hpp"
 #include "components/widgets.hpp"
 #include "core/formats.hpp"
 #include "library_window.hpp"
@@ -12,7 +12,6 @@
 #include <QBoxLayout>
 #include <QButtonGroup>
 #include <QDesktopServices>
-#include <QMouseEvent>
 #include <QSpinBox>
 #include <QTabBar>
 #include <QUrl>
@@ -22,7 +21,6 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDialogButtonBox>
-#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -42,111 +40,7 @@
 
 namespace
 {
-// 标签与开关分列后仍允许点击文字，长名称可随窗口换行。
-class OptionLabel final : public QLabel
-{
-  public:
-    OptionLabel(const QString& text, QWidget* field) : QLabel(text)
-    {
-        setWordWrap(true);
-        setBuddy(field);
-    }
-
-  protected:
-    void mouseReleaseEvent(QMouseEvent* event) override
-    {
-        if (auto* check = qobject_cast<QCheckBox*>(buddy());
-            check && event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
-        {
-            check->click();
-            return;
-        }
-        QLabel::mouseReleaseEvent(event);
-    }
-};
-
-class SettingsGroup final : public QWidget
-{
-  public:
-    SettingsGroup(QWidget* page, const QString& title)
-    {
-        setObjectName("settingsGroup");
-        setAccessibleName(title);
-        auto* group = new QVBoxLayout(this);
-        group->setContentsMargins(0, 0, 0, 0);
-        group->setSpacing(9);
-        auto* heading = new QLabel(title);
-        heading->setObjectName("settingsHeading");
-        group->addWidget(heading);
-        auto* card = new QFrame;
-        card->setObjectName("settingsCard");
-        rows_ = new QVBoxLayout(card);
-        rows_->setContentsMargins(18, 1, 18, 1);
-        rows_->setSpacing(0);
-        group->addWidget(card);
-        page->layout()->addWidget(this);
-    }
-
-    QLabel* Add(const QString& label, QWidget* field, const QString& description = {})
-    {
-        auto* row = Row();
-        auto* text = new QVBoxLayout;
-        text->setSpacing(4);
-        auto* title = new OptionLabel(label, field);
-        text->addWidget(title);
-        if (!description.isEmpty())
-        {
-            text->addWidget(desktop::Caption(description));
-            field->setAccessibleDescription(description);
-        }
-        row->addLayout(text, 1);
-        if (qobject_cast<QCheckBox*>(field))
-        {
-            field->setProperty("settingSwitch", true);
-            field->setAccessibleName(label);
-        }
-        else
-        {
-            field->setMinimumWidth(184);
-            field->setMaximumWidth(238);
-        }
-        row->addWidget(field);
-        return title;
-    }
-
-    void Add(QWidget* widget)
-    {
-        auto* row = Row();
-        if (auto* button = qobject_cast<QPushButton*>(widget))
-        {
-            SetRole(*button, desktop::ButtonRole::Tertiary);
-            row->addWidget(button, 0, Qt::AlignLeft);
-        }
-        else
-        {
-            row->addWidget(widget);
-        }
-    }
-
-  private:
-    QHBoxLayout* Row()
-    {
-        auto* row = new QFrame;
-        row->setObjectName("settingRow");
-        if (rows_->count())
-        {
-            rows_->addWidget(desktop::Divider());
-        }
-        rows_->addWidget(row);
-        auto* layout = new QHBoxLayout(row);
-        layout->setContentsMargins(0, 11, 0, 11);
-        layout->setSpacing(16);
-        row->setMinimumHeight(58);
-        return layout;
-    }
-
-    QVBoxLayout* rows_;
-};
+using desktop::SettingsGroup;
 
 #ifdef Q_OS_WIN
 struct StartupSwitch final : QCheckBox
@@ -205,34 +99,6 @@ struct StartupSwitch final : QCheckBox
 };
 #endif
 
-QString OptionText(QLayoutItem* item)
-{
-    QStringList words;
-    if (auto* layout = item->layout())
-    {
-        for (int i = 0; i < layout->count(); ++i)
-        {
-            words << OptionText(layout->itemAt(i));
-        }
-    }
-    else if (auto* combo = qobject_cast<QComboBox*>(item->widget()))
-    {
-        for (int i = 0; i < combo->count(); ++i)
-        {
-            words << combo->itemText(i);
-        }
-    }
-    else if (auto* widget = item->widget())
-    {
-        words << widget->property("text").toString();
-        if (widget->layout())
-        {
-            words << OptionText(widget->layout());
-        }
-    }
-    return words.join(' ');
-}
-
 bool FilterSettings(QTabWidget& tabs, const QString& term)
 {
     bool found = false;
@@ -246,35 +112,13 @@ bool FilterSettings(QTabWidget& tabs, const QString& term)
         {
             visible = all || page->property("keywords").toString().contains(term, Qt::CaseInsensitive);
         }
-        else if (const auto groups =
-                     page->findChildren<QWidget*>("settingsGroup", Qt::FindDirectChildrenOnly);
+        else if (const auto groups = page->findChildren<SettingsGroup*>(Qt::FindDirectChildrenOnly);
                  !groups.isEmpty())
         {
             for (auto* group : groups)
             {
-                const bool entire = all || group->accessibleName().contains(term, Qt::CaseInsensitive);
-                bool any = false;
-                QWidget* divider = nullptr;
-                auto* rows = group->findChild<QFrame*>("settingsCard")->layout();
-                for (int row = 0; row < rows->count(); ++row)
-                {
-                    auto* entry = rows->itemAt(row)->widget();
-                    if (entry->objectName() == "divider")
-                    {
-                        divider = entry;
-                        continue;
-                    }
-                    const bool match =
-                        entire || OptionText(entry->layout()).contains(term, Qt::CaseInsensitive);
-                    entry->setVisible(match);
-                    if (divider)
-                    {
-                        divider->setVisible(match && any);
-                    }
-                    any |= match;
-                }
-                group->setVisible(any);
-                visible |= any;
+                // 即使前一组已经命中，也要恢复其他组上一次隐藏的行。
+                visible |= group->Filter(all ? QString() : term);
             }
         }
         else
@@ -431,7 +275,7 @@ QWidget* LibraryWindow::Preferences()
         sections->setContentsMargins(0, 3, 8, 8);
         sections->setSpacing(20);
         addPage(content, name, pinned);
-        return content;
+        return sections;
     };
     const auto options = [&](const QString& name)
     {
@@ -626,17 +470,6 @@ QWidget* LibraryWindow::Preferences()
         auto* check = new QCheckBox;
         check->setObjectName(key);
         check->setChecked(settings_.value(key, initial).toBool());
-        connect(check, &QCheckBox::toggled, check,
-                [check](bool checked)
-                {
-                    const auto current = check->property("switchPosition");
-                    motion::Animate(*check, 150, current.isValid() ? current.toDouble() : !checked, checked,
-                                    [check](double position)
-                                    {
-                                        check->setProperty("switchPosition", position);
-                                        check->update();
-                                    });
-                });
         group->Add(label, check);
         dialog.preferences.append(check);
         return check;
