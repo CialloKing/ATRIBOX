@@ -2,6 +2,15 @@
 
 这里只记录[已发布的版本](https://github.com/CialloKing/ATRIBOX/releases)。目前提供 Windows x64 预览版，尚无正式版。各预览版的程序版本号均为 `1.0.0`，请按发布标签区分。
 
+## [v1.0.0-preview.5](https://github.com/CialloKing/ATRIBOX/releases/tag/v1.0.0-preview.5) · 2026-12-28
+
+预览版 3 和 4 可沿用原档案和同步目标。预览版 1 和 2 需使用新档案和新的空同步目标。请先[备份档案和存档](docs/user/README.md#安装与更新)。
+
+- Windows 标题栏整合搜索框和工具栏，修复冷启动或切换焦点时系统标题遮挡工具栏的问题。设置按功能分组，统一搜索框、表格、按钮和确认框的显示。
+- 导入 Steam 作品时读取本机累计游玩时长，按作品和 AppID 去重。自动识别 Steam 资料来源，保留普通作品的搜索偏好和离线选择。
+- 启动 Steam 安装实例时跳过自动存档监控，仍可手动检测。已有存档规则和快照保留。
+- Windows 登录启动、启动时进入托盘和持续监听可分别设置。取消持续监听后，当前游戏仍会计时并按规则在退出时备份。
+
 ## [v1.0.0-preview.4](https://github.com/CialloKing/ATRIBOX/releases/tag/v1.0.0-preview.4) · 2026-12-27
 
 预览版 3 的数据库结构和同步协议保持不变。预览版 1 和 2 的用户仍需使用新档案和新的空同步目标。请先[备份档案和存档](docs/user/README.md#安装与更新)。
