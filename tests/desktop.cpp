@@ -261,6 +261,8 @@ bool CheckCloseAction(const QString& directory)
     return reopened.close();
 }
 
+bool DragColumn(QWidget& owner, const QString& name, int delta);
+
 bool CheckLanguage(const QString& directory)
 {
     const auto profile = directory + "/language";
@@ -268,12 +270,27 @@ bool CheckLanguage(const QString& directory)
     QSettings(profile + "/desktop.ini", QSettings::IniFormat).setValue("closeAction", "minimize");
     LibraryWindow window(FilePath(profile));
     window.show();
+    int categoryWidth = 0;
     for (int step = 0; step < 2; ++step)
     {
         window.findChild<QAction*>("ui.settings")->trigger();
         QApplication::processEvents();
         auto* dialog = window.findChild<QWidget*>("settingsPage");
         if (!dialog || !dialog->isVisible() || QApplication::activeModalWidget())
+        {
+            return false;
+        }
+        // 保存语言后重建设置页，分类和主导航的宽度应各自恢复。
+        auto* categories = dialog->findChild<QWidget*>("settingsCategories");
+        if (step == 0)
+        {
+            if (!DragColumn(window, "navigationPanes", 40) || !DragColumn(*dialog, "settingsPanes", 36))
+            {
+                return false;
+            }
+            categoryWidth = categories->width();
+        }
+        else if (categories->width() != categoryWidth)
         {
             return false;
         }
@@ -319,7 +336,7 @@ bool CheckLanguage(const QString& directory)
         effects->toggle();
         toggle->click();
         const auto* slide = sidebar->findChild<QVariantAnimation*>("uiMotion", Qt::FindDirectChildrenOnly);
-        if (step == 0 ? !slide || slide->duration() != 200 : slide || sidebar->width() != 184)
+        if (step == 0 ? !slide || slide->duration() != 200 : slide || sidebar->width() != 184 + 40)
         {
             return false;
         }
