@@ -1,6 +1,7 @@
 #include "metadata_covers.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "metadata_request.hpp"
 #include "subject.hpp"
@@ -37,10 +38,18 @@ MetadataCovers::MetadataCovers(const Library& library, const Metadata& info, con
         local->addWidget(
             desktop::Label(Ui("当前展示封面", "Current cover", "現在の表紙"), desktop::TextRole::CardTitle));
         local->addWidget(&current_, 1);
-        row->addLayout(local, 1);
+        auto* columns = desktop::Columns("coverPanes");
+        row->addWidget(columns);
+        current_.setMinimumWidth(120);
+        columns->addWidget(desktop::Pane(local));
+        columns->addWidget(desktop::Pane(column));
+        desktop::RememberWidths(*columns, directory_ + "/desktop.ini", QList<int>() << 340 << 340);
         ShowLocal();
     }
-    row->addLayout(column, 1);
+    else
+    {
+        row->addLayout(column);
+    }
     column->addWidget(
         desktop::Label(Ui("封面预览", "Cover preview", "表紙プレビュー"), desktop::TextRole::CardTitle));
     choices_.setObjectName("metadataCoverSource");

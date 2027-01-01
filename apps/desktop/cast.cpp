@@ -1,7 +1,9 @@
 #include "application/sources.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
+#include "cover_preview.hpp"
 #include "library_window.hpp"
 #include "metadata_request.hpp"
 #include "subject.hpp"
@@ -147,18 +149,21 @@ void LibraryWindow::ShowCast()
         site.addItem(SourceName(key), QString::fromStdString(key));
     }
     page->addWidget(&site);
-    auto* row = new QHBoxLayout;
-    page->addLayout(row, 1);
+    auto* row = desktop::Columns("castPanes");
+    page->addWidget(row, 1);
     QListWidget roles;
     roles.setObjectName("castRoles");
     roles.setWordWrap(true);
     roles.setSpacing(3);
-    row->addWidget(&roles, 1);
-    QLabel image;
+    roles.setMinimumWidth(160);
+    row->addWidget(&roles);
+    CoverPreview image;
     image.setObjectName("castImage");
     image.setAlignment(Qt::AlignCenter);
-    image.setFixedSize(256, 300);
+    image.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    image.setMinimumWidth(120);
     row->addWidget(&image);
+    desktop::RememberWidths(*row, settings_.fileName(), QList<int>() << 390 << 256);
     QLabel status;
     desktop::SetupMessage(status);
     status.setObjectName("castStatus");
@@ -196,8 +201,7 @@ void LibraryWindow::ShowCast()
         const auto cached = ReadCover(path);
         if (!cached.isNull())
         {
-            image.setPixmap(QPixmap::fromImage(cached).scaled(image.size(), Qt::KeepAspectRatio,
-                                                              Qt::SmoothTransformation));
+            image.setPixmap(QPixmap::fromImage(cached));
         }
         fetch.setText(cached.isNull() ? Ui("下载此图", "Download image", "画像を取得")
                                       : Ui("更新此图", "Refresh image", "画像を更新"));

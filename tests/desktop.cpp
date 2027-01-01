@@ -1342,6 +1342,12 @@ bool CheckMetadataCovers(const QString& directory)
                 }
                 editor->setPlainText(original);
                 pages->setCurrentIndex(2);
+                if (!DragColumn(*dialog, "coverPanes", 42))
+                {
+                    step = -1;
+                    dialog->close();
+                    return;
+                }
                 site->setCurrentIndex(site->findData("vndb"));
             }
             else if (step == 1 && use->isEnabled() && image.pixelColor(0, 0) == Qt::green &&

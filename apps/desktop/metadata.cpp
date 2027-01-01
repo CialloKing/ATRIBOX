@@ -1,6 +1,7 @@
 #include "metadata.hpp"
 #include "application/sources.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "library_window.hpp"
 #include "metadata_covers.hpp"
@@ -133,10 +134,10 @@ bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
         Ui("按从上到下的顺序取第一个有值的来源。仅预览已保存的资料，不联网或替换展示封面。",
            "First available source wins. Uses saved data only. Keeps local artwork.",
            "上から最初に値のある情報源を使用します。通信せず、保存済みの表紙も保持します。")));
-    auto* columns = new QHBoxLayout;
+    auto* columns = desktop::Columns("sourceOrderPanes");
     auto* left = new QVBoxLayout;
-    columns->addLayout(left, 2);
-    page->addLayout(columns, 1);
+    columns->addWidget(desktop::Pane(left));
+    page->addWidget(columns, 1);
     QComboBox field;
     auto order = ReadSourceOrder(library.File());
     const auto labels = FieldLabels();
@@ -158,13 +159,15 @@ bool EditOrder(QWidget& parent, const Library& library, const Metadata& info)
     controls->addWidget(&down);
     left->addLayout(controls);
     auto* right = new QVBoxLayout;
-    columns->addLayout(right, 3);
+    columns->addWidget(desktop::Pane(right));
     right->addWidget(
         desktop::Label(Ui("当前作品 · 合并预览", "Preview for this game", "この作品のプレビュー"),
                        desktop::TextRole::CardTitle));
     QPlainTextEdit preview;
     preview.setReadOnly(true);
     right->addWidget(&preview);
+    desktop::RememberWidths(*columns, PathText(library.File().parent_path() / "desktop.ini"),
+                            QList<int>() << 300 << 450);
     QDialogButtonBox buttons(QDialogButtonBox::Save | QDialogButtonBox::Cancel |
                              QDialogButtonBox::RestoreDefaults);
     buttons.button(QDialogButtonBox::Save)->setText(Ui("保存", "Save", "保存"));
@@ -299,7 +302,6 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
                       .boundedTo(dialog.screen()->availableGeometry().size() - QSize(48, 88)));
     auto* layout = new QHBoxLayout(&dialog);
     layout->setContentsMargins(22, 22, 22, 22);
-    layout->setSpacing(22);
     QTabWidget pages;
     pages.setObjectName("metadataPages");
     QWidget localPage, remotePage;
@@ -321,9 +323,16 @@ std::string ReviewMetadata(QWidget* parent, const Library& library, Metadata inf
             QMessageBox::warning(parent, Text(error->code), ErrorText(*error));
             return {};
         }
-        layout->addLayout(RelatedGames(dialog, initialQuery, std::get<Games>(found), id, openId), 4);
-        layout->addWidget(&remotePage, 5);
-        layout->addWidget(&covers, 3);
+        auto* columns = desktop::Columns("relatedPanes");
+        layout->addWidget(columns);
+        auto* localGames =
+            desktop::Pane(RelatedGames(dialog, initialQuery, std::get<Games>(found), id, openId));
+        localGames->setMinimumWidth(140);
+        columns->addWidget(localGames);
+        columns->addWidget(&remotePage);
+        columns->addWidget(&covers);
+        desktop::RememberWidths(*columns, PathText(library.File().parent_path() / "desktop.ini"),
+                                QList<int>() << 320 << 400 << 240);
     }
     else
     {

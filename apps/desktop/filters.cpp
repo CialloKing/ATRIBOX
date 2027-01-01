@@ -1,3 +1,4 @@
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "game_list.hpp"
 #include "library_window.hpp"
@@ -110,22 +111,24 @@ void LibraryWindow::EditFilters()
     dialog.setWindowTitle(Ui("组合筛选与智能分类", "Filters and smart lists", "絞り込みとスマート分類"));
     dialog.resize(780, 510);
     auto* layout = new QVBoxLayout(&dialog);
-    auto* columns = new QHBoxLayout;
-    layout->addLayout(columns, 1);
+    auto* columns = desktop::Columns("filterPanes");
+    layout->addWidget(columns, 1);
     auto* form = new QFormLayout;
-    columns->addLayout(form, 3);
+    columns->addWidget(desktop::Pane(form));
     auto* right = new QVBoxLayout;
-    columns->addLayout(right, 2);
+    columns->addWidget(desktop::Pane(right));
     QLabel count;
     desktop::SetupMessage(count);
     right->addWidget(&count);
     QListWidget preview;
     preview.setObjectName("filterPreview");
+    preview.setMinimumWidth(150);
     right->addWidget(&preview);
     QLineEdit query(search_->text()), from, to, personal, site, name;
     desktop::SetupSearch(
         query, Ui("标题、拼音、别名或标签", "Title, pinyin, alias or tag", "タイトル・ピンイン・別名・タグ"));
     QComboBox status, installed, source, developer, personalMode, siteMode;
+    developer.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     status.addItem(filter_->itemText(0));
     AddStatuses(status);
     status.setCurrentIndex(filter_->currentIndex());
@@ -192,6 +195,7 @@ void LibraryWindow::EditFilters()
     site.setPlaceholderText(personal.placeholderText());
     pair(Ui("个人标签", "Personal tags", "個人タグ"), personal, personalMode);
     pair(Ui("站点标签", "Site tags", "サイトタグ"), site, siteMode);
+    desktop::RememberWidths(*columns, settings_.fileName(), QList<int>() << 450 << 300);
     auto* saveRow = new QHBoxLayout;
     layout->addLayout(saveRow);
     name.setPlaceholderText(Ui("智能分类名称", "Smart list name", "スマート分類名"));
