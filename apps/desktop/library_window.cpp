@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
@@ -925,6 +926,37 @@ void LibraryWindow::StartGame([[maybe_unused]] bool automaticMonitor)
         UpdateLaunch();
         return;
     }
+    request.confirm_elevation = [window = QPointer<LibraryWindow>(this)](const std::string& executable)
+    {
+        // 启动在线程池执行。只把确认对话框交给主线程，等待期间保留原有的启动和监控状态。
+        bool approved = false;
+        if (window)
+        {
+            QMetaObject::invokeMethod(
+                window,
+                [&]
+                {
+                    desktop::Confirmation prompt(
+                        QMessageBox::Warning,
+                        Ui("以管理员身份启动游戏？", "Run game as administrator?",
+                           "管理者としてゲームを起動しますか？"),
+                        Ui("权限不足，游戏未能启动。仅当你信任此程序时，才以管理员身份重试。",
+                           "Windows denied the launch. Retry as administrator only if you trust this "
+                           "program.",
+                           "権限不足で起動できません。信頼できるプログラムのみ管理者として再試行してください"
+                           "。"),
+                        window);
+                    prompt.setObjectName("gameElevationPrompt");
+                    prompt.setInformativeText(Text(executable));
+                    auto* retry = prompt.button(QMessageBox::Yes);
+                    retry->setText(Ui("以管理员身份重试", "Retry as administrator", "管理者として再試行"));
+                    SetRole(*retry, ButtonRole::Primary);
+                    approved = prompt.exec() == QMessageBox::Yes;
+                },
+                Qt::BlockingQueuedConnection);
+        }
+        return approved;
+    };
     if (automaticMonitor && settings_.value("autoSaveMonitor", true).toBool())
     {
         MonitorLaunch(gameId, request);
@@ -953,7 +985,10 @@ void LibraryWindow::LaunchConfirmed(const std::string& gameId, const LaunchReque
 #endif
             if (const auto* error = std::get_if<Error>(&result))
             {
-                Report(*error);
+                if (error->code != "ELEVATION_CANCELLED")
+                {
+                    Report(*error);
+                }
                 Refresh();
                 return;
             }

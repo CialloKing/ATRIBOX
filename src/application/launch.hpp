@@ -4,6 +4,8 @@
 
 #include "application/library.hpp"
 
+#include <functional>
+
 namespace atri
 {
 enum class RunState
@@ -21,6 +23,10 @@ struct LaunchRequest
     bool confirmed = false;
     std::string preset_id;
     std::string preset_review;
+#ifdef _WIN32
+    // 仅本机交互入口提供本次授权回调，不保存到方案或暴露给命令行和助手。
+    std::function<bool(const std::string&)> confirm_elevation;
+#endif
 };
 
 struct LaunchInfo

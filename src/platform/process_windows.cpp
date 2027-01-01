@@ -1,6 +1,7 @@
 #include "platform/file_monitor.hpp"
 #include "platform/process.hpp"
 
+#include "application/store.hpp"
 #include "core/path.hpp"
 #include "platform/windows.hpp"
 
@@ -9,10 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "application/store.hpp"
-#include "core/path.hpp"
-#include "platform/windows.hpp"
-
+#include <objbase.h>
+#include <shellapi.h>
 #include <tlhelp32.h>
 
 namespace atri
@@ -207,6 +206,20 @@ std::wstring Quote(std::wstring_view value)
     return result + L'"';
 }
 
+std::wstring Parameters(const std::vector<std::string>& arguments)
+{
+    std::wstring result;
+    for (const auto& argument : arguments)
+    {
+        if (!result.empty())
+        {
+            result += L' ';
+        }
+        result += Quote(FromUtf8(argument).native());
+    }
+    return result;
+}
+
 struct EnvironmentLess
 {
     bool operator()(const std::wstring& left, const std::wstring& right) const
@@ -260,9 +273,9 @@ Result<ProcessResult> StartProcess(const std::filesystem::path& executable,
     try
     {
         std::wstring command = Quote(executable.native());
-        for (const auto& argument : arguments)
+        if (!arguments.empty())
         {
-            command += L" " + Quote(FromUtf8(argument).wstring());
+            command += L" " + Parameters(arguments);
         }
         auto block = Environment(environment);
         auto startup = STARTUPINFOW();
@@ -296,6 +309,52 @@ Result<ProcessResult> StartProcess(const std::filesystem::path& executable,
     catch (const Error& error)
     {
         return error;
+    }
+}
+
+Result<ProcessResult> StartElevatedGame(const std::filesystem::path& executable,
+                                        const std::vector<std::string>& arguments,
+                                        const std::filesystem::path& directory)
+{
+    const auto parameters = Parameters(arguments);
+    auto open = SHELLEXECUTEINFOW();
+    open.cbSize = sizeof(open);
+    open.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    open.lpVerb = L"runas";
+    open.lpFile = executable.c_str();
+    open.lpDirectory = directory.c_str();
+    open.lpParameters = parameters.empty() ? nullptr : parameters.c_str();
+    open.nShow = SW_SHOWNORMAL;
+    const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    const auto launched = ShellExecuteExW(&open);
+    const auto error = GetLastError();
+    if (SUCCEEDED(com))
+    {
+        CoUninitialize();
+    }
+    auto process = win::Own(open.hProcess);
+    if (!launched && error == ERROR_CANCELLED)
+    {
+        return Error(5, "ELEVATION_CANCELLED", "已取消以管理员身份启动游戏");
+    }
+    if (!launched || !process)
+    {
+        return Failure("ELEVATED_LAUNCH_FAILED", "无法以管理员身份启动游戏，请检查程序和系统权限", error);
+    }
+    const auto pid = GetProcessId(process.get());
+    if (!pid)
+    {
+        return Error(5, "PROCESS_UNVERIFIED", "无法确认管理员游戏进程，请检查游戏是否已启动");
+    }
+    try
+    {
+        ProcessResult result;
+        result.process = ProcessIdentity(pid, Created(process.get()));
+        return result;
+    }
+    catch (const Error& failure)
+    {
+        return failure;
     }
 }
 

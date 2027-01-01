@@ -356,6 +356,49 @@ bool CheckLanguage(const QString& directory)
 }
 
 #ifdef Q_OS_WIN
+bool CheckElevationCancel(const QString& directory, const QString& cli)
+{
+    // 只禁止临时副本的执行权限，保留读取权限以完成方案审阅。测试不触发系统 UAC。
+    const auto program = directory + "/权限测试.exe";
+    if (!QFile::copy(cli, program) ||
+        QProcess::execute(qEnvironmentVariable("SystemRoot") + "/System32/icacls.exe",
+                          {QDir::toNativeSeparators(program), "/deny", "*S-1-1-0:(X)"}) != 0)
+    {
+        return false;
+    }
+    const auto profile = directory + "/elevation";
+    const atri::Library library(FilePath(profile + "/atri.db"));
+    const auto game = std::get<atri::Game>(library.Add("权限测试", "原版", FilePath(program)));
+    QSettings(profile + "/desktop.ini", QSettings::IniFormat).setValue("autoSaveMonitor", false);
+    LibraryWindow window(FilePath(profile));
+    window.show();
+    auto* launch = window.findChild<QAction*>("game.launch");
+    int dialogs = 0;
+    bool checked = false;
+    QTimer watch;
+    QObject::connect(&watch, &QTimer::timeout, &window,
+                     [&]
+                     {
+                         if (auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                         {
+                             ++dialogs;
+                             checked = prompt->objectName() == "gameElevationPrompt" &&
+                                       prompt->defaultButton() == prompt->button(QMessageBox::Cancel) &&
+                                       QDir::fromNativeSeparators(prompt->informativeText()) == program;
+                             prompt->reject();
+                         }
+                     });
+    watch.start(10);
+    launch->trigger();
+    QDeadlineTimer limit(4000);
+    while (!launch->isEnabled() && !limit.hasExpired())
+    {
+        QApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+    }
+    return checked && dialogs == 1 && launch->isEnabled() &&
+           std::get<atri::Game>(library.Show(game.id)).status == "unplayed";
+}
+
 bool CheckFirstBackup(const QString& directory, const QString& cli)
 {
     using Json = atri::Saves::Json;
@@ -2015,6 +2058,10 @@ int main(int argc, char** argv)
     }
     const auto cli = app.arguments().at(1);
 #ifdef Q_OS_WIN
+    if (!CheckElevationCancel(profile.path(), cli))
+    {
+        return 44;
+    }
     if (!CheckFirstBackup(profile.path(), cli))
     {
         return 41;

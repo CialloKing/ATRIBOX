@@ -30,6 +30,9 @@ ATRIBOX_API Result<ProcessResult> StartProcess(const std::filesystem::path& exec
 #endif
 
 #ifdef _WIN32
+Result<ProcessResult> StartElevatedGame(const std::filesystem::path& executable,
+                                        const std::vector<std::string>& arguments,
+                                        const std::filesystem::path& directory);
 ATRIBOX_API Result<bool> StopProcess(ProcessIdentity process);
 ATRIBOX_API bool ProcessMatches(ProcessIdentity process);
 #endif

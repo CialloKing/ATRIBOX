@@ -182,6 +182,8 @@ QString ErrorText(const atri::Error& error)
         {"EXECUTABLE_CHANGED", "The program path changed. Check the installation.", "パスが変更されました。インストール先を確認してください。"},
         {"GAME_RUNNING", "Wait for the game and session to finish.", "ゲームとセッションが終了するまでお待ちください。"},
         {"GAME_STARTING", "The game is starting. Please wait.", "ゲームの起動中です。しばらくお待ちください。"},
+        {"ELEVATED_LAUNCH_FAILED", "Could not run the game as administrator. Check the program and system permissions.", "管理者として起動できません。プログラムとシステムの権限を確認してください。"},
+        {"ELEVATION_ENV_UNSUPPORTED", "Windows denied the launch. Administrator launch cannot apply custom environment variables. Retry with Direct launch.", "権限不足で起動できません。管理者起動ではカスタム環境変数が使えません。直接起動で再試行してください。"},
         {"GAME_WINDOW_UNAVAILABLE", "Cannot switch to the running game window.", "実行中のゲーム画面に切り替えられません。"},
         {"STEAM_APP_UNAVAILABLE", "Install or verify the game in Steam. If it moved, locate its program again.", "Steam でゲームをインストールするか、ファイルの整合性を確認してください。移動後はプログラムを再指定してください。"},
         {"STEAM_APP_MISMATCH", "Scan again and check the Steam AppID and installation folder.", "再スキャンして Steam AppID とインストール先を確認してください。"},

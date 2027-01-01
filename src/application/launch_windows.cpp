@@ -5,6 +5,7 @@
 #include "application/store.hpp"
 #include "application/worker.hpp"
 
+#include "core/content.hpp"
 #include "core/path.hpp"
 #include "platform/process.hpp"
 
@@ -295,7 +296,8 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         const auto game = FromUtf8(plan.installation.executable);
         auto executable = game;
         auto arguments = definition.value("arguments", std::vector<std::string>());
-        if (!definition.value("locale_tool", nlohmann::json()).is_null())
+        const bool wrappedGame = !definition.value("locale_tool", nlohmann::json()).is_null();
+        if (wrappedGame)
         {
             const auto& tool = definition.at("locale_tool");
             auto wrapped = tool.value("arguments", std::vector<std::string>());
@@ -321,8 +323,6 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
                          "此方案需要后台跟踪，启动后台不可用，因此未运行游戏或辅助程序。" + reason, true);
         }
         const auto before = Actions(actions, "before");
-        // 前置动作可改写程序文件，因此在创建游戏进程前重新核对已审阅的内容指纹。
-        const auto currentProfile = presets.Show(plan.preset_id);
         const auto stopBefore = [&before]
         {
             for (const auto child : before)
@@ -330,23 +330,32 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
                 StopProcess(child);
             }
         };
-        if (const auto* error = std::get_if<Error>(&currentProfile))
+        // 前置动作和玩家确认期间，程序内容、方案或关联的安装实例都可能变化。
+        const auto verify = [&]() -> std::optional<Error>
+        {
+            const auto currentProfile = presets.Show(plan.preset_id);
+            if (const auto* error = std::get_if<Error>(&currentProfile))
+            {
+                return *error;
+            }
+            const auto& current = std::get<nlohmann::json>(currentProfile);
+            if (current.contains("error"))
+            {
+                return Error(3, current.at("error").get<std::string>(),
+                             current.at("message").get<std::string>());
+            }
+            if (!current.at("trusted").get<bool>() || current.at("review") != plan.preset_review ||
+                current.at("revision") != plan.revision ||
+                current.at("executable") != plan.installation.executable)
+            {
+                return Error(7, "PRESET_CHANGED", "启动方案或程序内容发生变化，已停止本次启动");
+            }
+            return std::nullopt;
+        };
+        if (const auto error = verify())
         {
             stopBefore();
             return *error;
-        }
-        const auto& currentProfileJson = std::get<nlohmann::json>(currentProfile);
-        if (currentProfileJson.contains("error"))
-        {
-            stopBefore();
-            return Error(3, currentProfileJson.at("error").get<std::string>(),
-                         currentProfileJson.at("message").get<std::string>());
-        }
-        if (!currentProfileJson.at("trusted").get<bool>() ||
-            currentProfileJson.at("review").get<std::string>() != plan.preset_review)
-        {
-            stopBefore();
-            return Error(7, "PRESET_CHANGED", "启动前置动作后方案或程序内容发生变化，已停止本次启动");
         }
         const auto targets = storage::ReadPrograms(db, plan.installation.id);
         const bool launcher =
@@ -360,14 +369,56 @@ Result<LaunchInfo> Launch(const Library& library, const std::string& id, const L
         {
             Handoff(db, plan.installation.id, true);
         }
-        const auto started = StartProcess(executable, arguments, folder, environment, false);
+        const auto startGame = [&]() -> Result<ProcessResult>
+        {
+            auto first = StartProcess(executable, arguments, folder, environment, false);
+            const auto* failure = std::get_if<Error>(&first);
+            // 只重试 CreateProcessW 拒绝创建游戏进程的情况，辅助程序、转区工具和 Steam 不提权。
+            if (!failure || failure->code != "PROCESS_START_FAILED" || failure->exit_code != 5 ||
+                !request.confirm_elevation || wrappedGame)
+            {
+                return first;
+            }
+            if (!environment.empty())
+            {
+                // ShellExecuteExW 不支持传入自定义环境，不能静默改变用户已审阅的方案。
+                return Error(5, "ELEVATION_ENV_UNSUPPORTED",
+                             "游戏启动权限不足。管理员启动不支持自定义环境变量，请切换为直接启动后重试。");
+            }
+            if (!request.confirm_elevation(plan.installation.executable))
+            {
+                return Error(5, "ELEVATION_CANCELLED", "已取消以管理员身份启动游戏");
+            }
+            try
+            {
+                CheckPath(game);
+                CheckPath(folder);
+            }
+            catch (const Error& error)
+            {
+                return error;
+            }
+            if (const auto error = verify())
+            {
+                return *error;
+            }
+            // 确认期间可能已从外部启动。复用本次启动范围，避免重跑前置动作。
+            const auto running = RunningPrograms(targets);
+            if (const auto* error = std::get_if<Error>(&running))
+            {
+                return *error;
+            }
+            if (!std::get<ProcessGroups>(running).empty())
+            {
+                return Error(10, "GAME_RUNNING", "该安装实例已在运行");
+            }
+            return StartElevatedGame(game, arguments, folder);
+        };
+        const auto started = startGame();
         if (const auto* error = std::get_if<Error>(&started))
         {
             Handoff(db, plan.installation.id, false);
-            for (const auto child : before)
-            {
-                StopProcess(child);
-            }
+            stopBefore();
             return *error;
         }
         plan.pid = std::get<ProcessResult>(started).process.pid;
