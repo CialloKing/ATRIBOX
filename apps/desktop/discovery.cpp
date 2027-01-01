@@ -189,6 +189,7 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
         scan(Ui("仅扫描", "Scan only", "スキャンのみ")),
         quick(Ui("扫描并匹配", "Scan and match", "スキャンして照合"));
     quick.setObjectName("scanAndMatch");
+    SetRole(quick, desktop::ButtonRole::Primary);
     quick.setToolTip(Ui("扫描后自动联网匹配已选定启动程序的新作品，核对后再导入。",
                         "Look up new games with a selected program online. Review before importing.",
                         "起動プログラムが決まった新規作品をオンラインで検索し、確認後に登録します。"));
