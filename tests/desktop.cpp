@@ -57,6 +57,7 @@
 #include <QUrlQuery>
 #include <QVariantAnimation>
 #include <QWheelEvent>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <memory>
@@ -1148,13 +1149,17 @@ bool CheckBatch(const QString& directory)
         }
         return item;
     };
-    online.cover = [](const std::string& url)
+    auto images = std::make_shared<std::atomic<int>>(0);
+    online.cover = [images](const std::string& url)
     {
+        ++*images;
         return PreviewPng(QSize(240, 320), url == "detail"   ? Qt::blue
                                            : url == "search" ? Qt::red
                                                              : Qt::green);
     };
     BatchReview single(nullptr, library, quick, false, online);
+    single.resize(1050, 440);
+    single.show();
     auto& table = single.Table();
     table.setCurrentCell(0, 0);
     lookup(single, "hikarinagi");
@@ -1175,6 +1180,31 @@ bool CheckBatch(const QString& directory)
     }
     table.setCurrentCell(1, 0);
     if (!shows(Qt::red) || single.SubjectsFor(1).front().fields.contains("cover"))
+    {
+        return false;
+    }
+    const auto boxes = single.findChildren<QComboBox*>("batchCandidates");
+    const auto active = std::ranges::find_if(boxes, &QWidget::isVisible);
+    if (active == boxes.end() || !(*active)->itemIcon(2).isNull())
+    {
+        return false;
+    }
+    auto* box = *active;
+    box->showPopup();
+    QDeadlineTimer limit(2000);
+    while (box->itemIcon(2).isNull() && !limit.hasExpired())
+    {
+        QApplication::processEvents(QEventLoop::WaitForMoreEvents, 10);
+    }
+    box->hidePopup();
+    if (box->itemIcon(1).isNull() || box->itemIcon(2).isNull())
+    {
+        return false;
+    }
+    box->setCurrentIndex(2);
+    box->activated(2);
+    if (!shows(Qt::green) || *images != 3 || !single.Ready(1) ||
+        single.SubjectsFor(1).front().external_id != "3")
     {
         return false;
     }

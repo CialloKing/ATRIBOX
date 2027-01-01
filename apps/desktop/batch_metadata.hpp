@@ -3,6 +3,7 @@
 #include "cover_preview.hpp"
 #include "import.hpp"
 
+#include <QCache>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -110,6 +111,8 @@ class BatchReview final : public QWidget
     QCheckBox missing_;
     QTableWidget table_;
     QLabel progress_;
+    // 同一窗口的所有下拉框共用少量原图，避免选中候选时再下载一遍。
+    QCache<QString, QImage> candidateImages_;
     CoverPreview cover_;
     QPlainTextEdit preview_;
 };

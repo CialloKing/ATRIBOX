@@ -7,6 +7,7 @@
 #include <QDialog>
 #include <QFileInfo>
 #include <QHeaderView>
+#include <QScrollBar>
 #include <QSignalBlocker>
 
 #include <algorithm>
@@ -31,6 +32,83 @@ QImage ReadBatchCover(const MetadataValue& image, const ImportSources& sources)
     const auto* data = std::get_if<std::string>(&bytes);
     return data ? DecodeCover(*data) : QImage();
 }
+
+constexpr int coverRole = Qt::UserRole + 1;
+const QSize thumbnailSize(72, 56);
+
+QIcon Thumbnail(const QImage& image)
+{
+    return QPixmap::fromImage(image.scaled(thumbnailSize * 2, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+}
+
+class CandidateBox final : public QComboBox
+{
+  public:
+    CandidateBox(const std::string& site, const ImportSources& sources, QCache<QString, QImage>& images)
+        : site_(site), sources_(sources), images_(images)
+    {
+        setObjectName("batchCandidates");
+        setMaxVisibleItems(6);
+    }
+
+    void showPopup() override
+    {
+        view()->setIconSize(thumbnailSize);
+        connect(view()->verticalScrollBar(), &QScrollBar::valueChanged, this, &CandidateBox::LoadNext,
+                Qt::UniqueConnection);
+        QComboBox::showPopup();
+        LoadNext();
+    }
+
+  private:
+    void LoadNext()
+    {
+        // 仅为展开列表中可见的候选逐张取图，避免扫描时下载整库所有搜索结果。
+        if (loading_ || !view()->isVisible())
+        {
+            return;
+        }
+        for (int i = 1; i < count(); ++i)
+        {
+            const auto url = itemData(i, coverRole).toString();
+            if (url.isEmpty() || !itemIcon(i).isNull() ||
+                !view()->visualRect(model()->index(i, 0)).intersects(view()->viewport()->rect()))
+            {
+                continue;
+            }
+            if (const auto* cached = images_.object(url))
+            {
+                setItemIcon(i, Thumbnail(*cached));
+                continue;
+            }
+            loading_ = true;
+            setItemData(i, QVariant(), coverRole);
+            RunAsync(
+                *this,
+                [image = MetadataValue(url.toStdString(), site_), sources = sources_]
+                {
+                    return ReadBatchCover(image, sources);
+                },
+                [this, i, url](const QImage& image)
+                {
+                    // 同一候选的详情图可能先返回，保留已有的清晰封面。
+                    if (!image.isNull() && itemIcon(i).isNull())
+                    {
+                        images_.insert(url, new QImage(image));
+                        setItemIcon(i, Thumbnail(image));
+                    }
+                    loading_ = false;
+                    LoadNext();
+                });
+            return;
+        }
+    }
+
+    std::string site_;
+    const ImportSources& sources_;
+    QCache<QString, QImage>& images_;
+    bool loading_ = false;
+};
 
 QString FieldName(const std::string& key)
 {
@@ -90,7 +168,8 @@ BatchReview::~BatchReview() = default;
 BatchReview::BatchReview(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
                          const ImportSources& sources, int resultColumn)
     : QWidget(parent), resultColumn_(resultColumn), library_(library), items_(items), rows_(items.size()),
-      fill_(fill), sources_(sources), order_(ReadSourceOrder(library.File())), menu_(this)
+      fill_(fill), sources_(sources), order_(ReadSourceOrder(library.File())), menu_(this),
+      candidateImages_(6)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -252,6 +331,7 @@ void BatchReview::Reset(int count)
     table_.setRowCount(0);
     rows_.clear();
     items_.clear();
+    candidateImages_.clear();
 
     active_.clear();
     sites_.clear();
@@ -558,7 +638,9 @@ void BatchReview::Start(bool retry)
         row.choices.resize(sites_.size());
         for (int j = 0; j < static_cast<int>(sites_.size()); ++j)
         {
-            auto* box = new QComboBox;
+            auto& site = row.choices[j].site;
+            site = row.quick && items_[i].preferSteam ? "steam" : sites_[j];
+            auto* box = fill_ ? new QComboBox : new CandidateBox(site, sources_, candidateImages_);
             box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             box->addItem(Ui("跳过此站", "Skip site", "除外"));
             box->setCurrentIndex(-1);
@@ -572,8 +654,7 @@ void BatchReview::Start(bool retry)
                 box->setVisible(i == table_.currentRow());
             }
             row.choices[j].box = box;
-            row.choices[j].site = row.quick && items_[i].preferSteam ? "steam" : sites_[j];
-            const auto name = SourceName(row.choices[j].site);
+            const auto name = SourceName(site);
             box->setToolTip(name);
             box->setAccessibleName(name);
             if (!fill_)
@@ -799,6 +880,13 @@ void BatchReview::Next()
                     const auto label = SubjectLabel(hit, sources_.language).simplified();
                     box->addItem(fill_ || current.quick ? label : SourceName(selected.site) + " · " + label,
                                  Text(hit.external_id));
+                    if (!fill_ && hit.source == selected.site && hit.fields.contains("cover"))
+                    {
+                        // 先留出缩略图的位置，图片返回时不移动鼠标下的选项。
+                        const auto index = box->count() - 1;
+                        box->setItemData(index, SubjectField(hit, "cover"), coverRole);
+                        box->setItemData(index, QSize(230, thumbnailSize.height() + 4), Qt::SizeHintRole);
+                    }
                 }
                 if (!selected.hits.empty())
                 {
@@ -1038,9 +1126,17 @@ void BatchReview::Preview()
         return;
     }
     cover_.show();
-    if (!items_[i].cover.isNull())
+    auto& saved = items_[i].cover;
+    if (!fill_ && saved.isNull() && Ready(i))
     {
-        cover_.setPixmap(QPixmap::fromImage(items_[i].cover));
+        if (const auto* cached = candidateImages_.object(Text(image.value)))
+        {
+            saved = *cached;
+        }
+    }
+    if (!saved.isNull())
+    {
+        cover_.setPixmap(QPixmap::fromImage(saved));
         return;
     }
     cover_.setText(Ui("正在获取封面…", "Loading cover…", "表紙を取得中…"));
@@ -1055,7 +1151,7 @@ void BatchReview::Preview()
             }
             return ReadBatchCover(image, sources);
         },
-        [this, i, token = imageRequest_](const QImage& image)
+        [this, i, token = imageRequest_, site = image.source](const QImage& image)
         {
             if (token != imageRequest_)
             {
@@ -1066,9 +1162,18 @@ void BatchReview::Preview()
                 cover_.setText(Ui("封面不可用", "Cover unavailable", "表紙なし"));
                 return;
             }
-            if (!fill_ && Ready(i))
+            if (!fill_)
             {
-                items_[i].cover = image;
+                auto& choices = rows_[i].choices;
+                const auto choice = std::ranges::find(choices, site, &Choice::site);
+                if (choice != choices.end())
+                {
+                    choice->box->setItemIcon(choice->box->currentIndex(), Thumbnail(image));
+                }
+                if (Ready(i))
+                {
+                    items_[i].cover = image;
+                }
             }
             cover_.setPixmap(QPixmap::fromImage(image));
         });
