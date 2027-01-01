@@ -88,6 +88,23 @@ if(NOT TARGET Qt6::QWebpPlugin)
     message(FATAL_ERROR "The vcpkg desktop feature requires qtimageformats[webp]")
 endif()
 if(WIN32)
+    # 直接运行构建目录的程序时也要能加载插件。它们和解码库不在主程序的链接依赖中。
+    find_package(libjpeg-turbo CONFIG REQUIRED)
+    find_package(WebP CONFIG REQUIRED)
+    set(desktop_dir "$<TARGET_FILE_DIR:ATRIBOX>")
+    add_custom_target(atribox-qt-plugins
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${desktop_dir}/platforms" "${desktop_dir}/imageformats"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>" "${desktop_dir}/platforms"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "$<TARGET_FILE:Qt6::QJpegPlugin>" "$<TARGET_FILE:Qt6::QWebpPlugin>" "${desktop_dir}/imageformats"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/qt.conf" "$<TARGET_FILE:libjpeg-turbo::jpeg>"
+            "$<TARGET_FILE:WebP::webp>" "$<TARGET_FILE:WebP::webpdemux>" "$<TARGET_FILE:WebP::libwebpmux>"
+            "$<TARGET_FILE:WebP::sharpyuv>" "${desktop_dir}"
+        VERBATIM)
+    add_dependencies(ATRIBOX atribox-qt-plugins)
+
     # Windows 便携模式要求程序、Qt DLL 与 portable.flag 同目录。
     # 插件在运行时加载，单独跟踪它们所依赖的 JPEG 和 WebP 动态库。
     install(IMPORTED_RUNTIME_ARTIFACTS Qt6::QWindowsIntegrationPlugin
@@ -134,6 +151,11 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 20)
     if(WIN32)
+        # 走真实的 QApplication 启动路径，不借用离屏测试的 SDK 插件目录。
+        add_test(NAME desktop.startup COMMAND ATRIBOX --monitor-only --data-dir "${CMAKE_CURRENT_BINARY_DIR}/startup")
+        set_tests_properties(desktop.startup PROPERTIES
+            ENVIRONMENT_MODIFICATION "QT_QPA_PLATFORM=unset:;QT_PLUGIN_PATH=unset:;QT_QPA_PLATFORM_PLUGIN_PATH=unset:"
+            TIMEOUT 10)
         # 只让主程序部署 Qt DLL。测试直接加载当前构建的核心库和 SDK，避免并行覆盖或使用旧副本。
         set_target_properties(atribox-desktop-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests")
         set_property(TEST desktop.library PROPERTY ENVIRONMENT_MODIFICATION
