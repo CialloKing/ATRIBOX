@@ -12,6 +12,8 @@ Choose a Windows x64 file from **Assets**. For a first try, extract the entire p
 
 Windows x64 packages include a per-user or machine installer, a portable ZIP and a Qt-free ZIP with the CLI and background process. Setup offers optional shortcuts, PATH integration, sign-in launch, `atribox:` links and folder scanning. The default profile directory is `%LOCALAPPDATA%\ATRIBOX\data`. Uninstall keeps player data. The portable ZIP uses `portable.flag` and `userdata` beside the program. Run `.\update.ps1` to check for updates. Add `-Channel preview` to include previews. Review the candidate before using `-Apply`.
 
+The portable build uses `userdata\temp` beside the executable for Git sync, connection tests and updates. The updater keeps previous program files in `rollback`. Before moving or deleting the application, disable sign-in launch and continuous monitoring if enabled. Once the app, background process and updater have exited, you can clear leftover files in `userdata\temp`. Keep `userdata\objects` and `atri.db` together to preserve save snapshots. Account tokens still use Windows Credential Manager.
+
 ## Add games
 
 Click **Add game** or press Ctrl+N. Use the adjacent menu to choose a program or folder, scan a library, import Steam games or add a game manually. The sidebar opens Home, Library, Stats, Sync center and Settings in the main window. Open **More** for commands, refresh or metadata updates.
