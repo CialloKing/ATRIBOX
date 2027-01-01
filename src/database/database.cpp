@@ -4,6 +4,7 @@
 #include "core/formats.hpp"
 #include "core/path.hpp"
 #include "core/result.hpp"
+#include "platform/portable.hpp"
 
 #include <array>
 
@@ -598,6 +599,11 @@ Database::Database(const std::filesystem::path& file, Access access) : db_(nullp
     // 结构不符时直接关闭连接，不能把上次异常退出留下的 WAL 合并进原库。
     Check(sqlite3_db_config(db_.get(), SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, 1, nullptr));
     Execute("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;");
+    if (const auto* root = std::get_if<std::filesystem::path>(&PortableRoot()); root && !root->empty())
+    {
+        // 仅影响当前连接的排序和临时表，避免 SQLite 把临时数据写到系统盘。
+        Execute("PRAGMA temp_store=MEMORY;");
+    }
 
     // 在改动日志模式之前确认文件属于当前应用，避免接管同名的其他数据库。
     const bool initialized = CheckIdentity();

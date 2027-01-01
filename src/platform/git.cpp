@@ -2,6 +2,7 @@
 
 #include "core/path.hpp"
 #include "core/result.hpp"
+#include "platform/portable.hpp"
 
 #include <chrono>
 #include <cstdio>
@@ -38,24 +39,27 @@ namespace
 
 using Stream = std::unique_ptr<FILE, int (*)(FILE*)>;
 
-Stream Temporary()
+Stream Temporary([[maybe_unused]] const std::filesystem::path& directory)
 {
     // stdin/stdout 分离，避免大对象同时写满两个管道。句柄关闭时由系统清除。
 #ifdef _WIN32
-    wchar_t folder[MAX_PATH + 1], name[MAX_PATH + 1];
-    const auto n = GetTempPathW(MAX_PATH, folder);
-    if (!n || n >= MAX_PATH - 14 || !GetTempFileNameW(folder, L"atb", 0, name))
+    std::error_code error;
+    const auto folder = directory.empty() ? std::filesystem::temp_directory_path(error) : directory;
+    GUID id;
+    wchar_t name[40];
+    if (error || FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, name, std::size(name)))
     {
         IOFailure();
     }
+    const auto path = folder / (std::wstring(L"atb-") + name + L".tmp");
     auto security = SECURITY_ATTRIBUTES();
     security.nLength = sizeof(security);
     security.bInheritHandle = TRUE;
-    HANDLE file = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, &security, TRUNCATE_EXISTING,
+    // 一次创建并设置关闭后删除，避免进程在占位和重新打开之间退出而残留空文件。
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, &security, CREATE_NEW,
                               FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
     if (file == INVALID_HANDLE_VALUE)
     {
-        DeleteFileW(name);
         IOFailure();
     }
     const auto fd = _open_osfhandle(reinterpret_cast<intptr_t>(file), _O_RDWR | _O_BINARY);
@@ -139,7 +143,7 @@ std::filesystem::path FindExecutable(const wchar_t* name)
 }
 
 int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err,
-            const std::string& httpsProxy, bool tracePackets)
+            const std::string& httpsProxy, bool tracePackets, const std::filesystem::path& temp)
 {
     const auto binary = FindExecutable(L"git.exe");
     if (binary.empty())
@@ -161,11 +165,26 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
     // 启动方可能本身就在源码仓库的 Git 钩子内，绝不继承其对象目录、索引和引用。
     for (auto* p = env.get(); *p; p += wcslen(p) + 1)
     {
+        if (!temp.empty() &&
+            (!_wcsnicmp(p, L"TEMP=", 5) || !_wcsnicmp(p, L"TMP=", 4) || !_wcsnicmp(p, L"TMPDIR=", 7)))
+        {
+            continue;
+        }
         if (_wcsnicmp(p, L"GIT_", 4) && _wcsnicmp(p, L"ATRIBOX_", 8) && _wcsnicmp(p, L"LC_ALL=", 7) &&
             _wcsnicmp(p, L"GCM_INTERACTIVE=", 16) &&
             (httpsProxy.empty() || _wcsnicmp(p, L"HTTPS_PROXY=", 12)))
         {
             block.append(p, wcslen(p) + 1);
+        }
+    }
+    if (!temp.empty())
+    {
+        // 只改变 Git 及其辅助进程的临时目录，游戏仍继承原来的系统环境。
+        for (const auto* key : {L"TEMP=", L"TMP=", L"TMPDIR="})
+        {
+            block += key;
+            block += temp.native();
+            block.push_back(L'\0');
         }
     }
     // 只给当前目标的联网子进程传代理，不修改全局配置，也不把代理信息写进命令行。
@@ -225,7 +244,7 @@ int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err
 }
 #else
 int Execute(const std::vector<std::string>& args, FILE* in, FILE* out, FILE* err, const std::string&,
-            bool tracePackets)
+            bool tracePackets, const std::filesystem::path&)
 {
     std::vector<char*> argv, env;
     argv.push_back(const_cast<char*>("git"));
@@ -385,14 +404,20 @@ std::string GitHubHelper()
 GitReply RunGit(const std::vector<std::string>& arguments, std::string_view input,
                 const std::string& httpsProxy, std::string* objectFormat)
 {
-    auto in = Temporary(), out = Temporary(), err = Temporary();
+    const auto directory = PortableTempDirectory();
+    if (const auto* error = std::get_if<Error>(&directory))
+    {
+        throw *error;
+    }
+    const auto& temp = std::get<std::filesystem::path>(directory);
+    auto in = Temporary(temp), out = Temporary(temp), err = Temporary(temp);
     if ((!input.empty() && std::fwrite(input.data(), 1, input.size(), in.get()) != input.size()) ||
         std::fseek(in.get(), 0, SEEK_SET))
     {
         IOFailure();
     }
     const auto result =
-        Execute(arguments, in.get(), out.get(), err.get(), httpsProxy, objectFormat != nullptr);
+        Execute(arguments, in.get(), out.get(), err.get(), httpsProxy, objectFormat != nullptr, temp);
     auto diagnostic = Read(err.get());
     if (objectFormat)
     {

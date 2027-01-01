@@ -6,6 +6,7 @@
 #include "application/sync.hpp"
 #include "async.hpp"
 #include "history.hpp"
+#include "platform/portable.hpp"
 #include "subject.hpp"
 #include "task_dialog.hpp"
 
@@ -13,6 +14,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QHeaderView>
@@ -562,7 +564,14 @@ QString Add(QWidget& parent, const Sync& service, int provider = 0)
                 dialog,
                 [o, address, keep = policy.keep.value()]() -> Result<Json>
                 {
-                    QTemporaryDir folder;
+                    const auto temp = PortableTempDirectory();
+                    if (const auto* error = std::get_if<Error>(&temp))
+                    {
+                        return *error;
+                    }
+                    const auto& path = std::get<std::filesystem::path>(temp);
+                    const QDir base(path.empty() ? QDir::tempPath() : PathText(path));
+                    QTemporaryDir folder(base.filePath("atribox-sync-XXXXXX"));
                     if (!folder.isValid())
                     {
                         return Error(9, "IO_ERROR", "无法创建临时目录");

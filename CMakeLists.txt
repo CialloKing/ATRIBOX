@@ -125,6 +125,7 @@ add_library(atribox-core SHARED
     src/platform/credential.cpp
     src/platform/git.cpp
     src/platform/http.cpp
+    src/platform/portable.cpp
     src/platform/remote.cpp
     src/sync/git_errors.cpp
     src/sync/repository.cpp

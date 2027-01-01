@@ -1,4 +1,5 @@
 #include "application/profile.hpp"
+#include "platform/portable.hpp"
 
 #include <cstdlib>
 
@@ -22,25 +23,18 @@ Result<fs::path> DataDirectory(const std::optional<fs::path>& requested)
         return *requested;
     }
 #ifdef _WIN32
+    const auto& root = PortableRoot();
+    if (const auto* error = std::get_if<Error>(&root))
+    {
+        return *error;
+    }
+    if (const auto& folder = std::get<fs::path>(root); !folder.empty())
+    {
+        return folder / "userdata";
+    }
     std::wstring buffer(32768, L'\0');
-    auto size = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-    if (size == 0 || size >= buffer.size())
-    {
-        return Error(9, "NO_DATA_DIR", "无法确定程序目录，请指定 --data-dir");
-    }
-    const auto folder = fs::path(buffer.substr(0, size)).parent_path();
-    try
-    {
-        if (fs::is_regular_file(folder / "portable.flag"))
-        {
-            return folder / "userdata";
-        }
-    }
-    catch (const fs::filesystem_error&)
-    {
-        return Error(9, "FILE_ACCESS_FAILED", "无法检查便携模式标志");
-    }
-    size = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer.data(), static_cast<DWORD>(buffer.size()));
+    const auto size =
+        GetEnvironmentVariableW(L"LOCALAPPDATA", buffer.data(), static_cast<DWORD>(buffer.size()));
     if (size > 0 && size < buffer.size())
     {
         return fs::path(buffer.substr(0, size)) / "ATRIBOX" / "data";
