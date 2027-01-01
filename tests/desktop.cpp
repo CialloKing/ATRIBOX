@@ -1688,17 +1688,34 @@ bool CheckScan(const QString& directory)
         return false;
     }
     QObject::disconnect(&check, nullptr, nullptr, nullptr);
-    bool added = false;
+    bool cancelled = false, added = false;
+    const auto files = QList<QUrl>() << QUrl::fromLocalFile(first) << QUrl::fromLocalFile(second);
     QObject::connect(&check, &QTimer::timeout,
                      [&]
                      {
                          auto* dialog = QApplication::activeModalWidget();
                          auto* table = dialog ? dialog->findChild<QTableWidget*>("scanResults") : nullptr;
-                         if (!table || table->rowCount() == 0)
+                         if (!table)
                          {
                              return;
                          }
+                         if (table->rowCount() == 0)
+                         {
+                             auto* scan = dialog->findChild<QPushButton*>("scanLibrary");
+                             if (!cancelled && scan->isEnabled() && DropFiles(*dialog, files))
+                             {
+                                 scan->click();
+                             }
+                             return;
+                         }
                          auto* add = dialog->findChild<QPushButton*>("primary");
+                         if (!cancelled && table->rowCount() == 2)
+                         {
+                             table->item(0, 0)->setCheckState(Qt::Unchecked);
+                             cancelled = add->text().contains("(1)");
+                             dialog->close();
+                             return;
+                         }
                          if (!added && table->rowCount() == 2 &&
                              dialog->findChild<QComboBox*>("scanSource")->currentData() == "offline" &&
                              table->item(0, 0)->checkState() == Qt::Checked &&
@@ -1710,7 +1727,8 @@ bool CheckScan(const QString& directory)
                          }
                          dialog->close();
                      });
-    return DropFiles(window, {QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)}) && added &&
+    window.Scan({});
+    return cancelled && DropFiles(window, files) && added &&
            std::get<atri::Games>(atri::Library(profile / "atri.db").List()).size() == 3;
 }
 } // namespace

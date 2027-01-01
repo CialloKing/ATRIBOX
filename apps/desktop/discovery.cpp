@@ -165,6 +165,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
 void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source, bool steamMode)
 {
     const bool multiple = paths.size() > 1;
+    QStringList inputs = multiple ? paths : QStringList();
     auto games = library_.List();
     if (const auto* error = std::get_if<Error>(&games))
     {
@@ -507,26 +508,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
                 table.clearSelection();
                 filterRows();
             });
-    const auto browse = [&](const QString& value)
-    {
-        if (!value.isEmpty())
-        {
-            path.setText(QDir::toNativeSeparators(value));
-        }
-    };
-    connect(&folder, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                browse(QFileDialog::getExistingDirectory(
-                    &dialog, Ui("选择要扫描的目录", "Choose folder to scan", "対象フォルダーを選択")));
-            });
-    connect(&file, &QPushButton::clicked, &dialog,
-            [&]
-            {
-                browse(QFileDialog::getOpenFileName(
-                    &dialog, Ui("选择游戏程序", "Choose game program", "ゲームプログラムの選択"), QString(),
-                    ScanFilter(), nullptr, QFileDialog::DontResolveSymlinks));
-            });
     connect(&table, &QTableWidget::itemSelectionChanged, &dialog, updateAction);
     const auto setResult = [&](int row, const QString& text)
     {
@@ -645,7 +626,8 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
             return;
         }
         const QFileInfo rootInfo(path.text().trimmed());
-        scanRoot = rootInfo.isDir() ? FilePath(rootInfo.canonicalFilePath()) : std::filesystem::path();
+        scanRoot = inputs.isEmpty() && rootInfo.isDir() ? FilePath(rootInfo.canonicalFilePath())
+                                                        : std::filesystem::path();
         QList<int> indices;
         for (const auto& index : rows)
         {
@@ -843,6 +825,46 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
 #ifdef Q_OS_WIN
     connect(&otherLibraries, &QCheckBox::toggled, &watch, &QPushButton::setDisabled);
 #endif
+    const auto browse = [&](const QStringList& files)
+    {
+        if (files.isEmpty() || files.first().isEmpty())
+        {
+            return;
+        }
+        const bool grouped = files.size() > 1;
+        inputs = grouped ? files : QStringList();
+        if (grouped)
+        {
+            steam.setChecked(false);
+        }
+        // 多选是独立的作品路径，不能被当成一个递归扫描或持续监听的目录。
+        steam.setDisabled(grouped);
+        depth.setDisabled(grouped);
+        ignore.setDisabled(grouped);
+#ifdef Q_OS_WIN
+        watch.setDisabled(grouped || otherLibraries.isChecked());
+#endif
+        path.setReadOnly(grouped);
+        path.setToolTip(grouped ? files.join("\n").toHtmlEscaped() : QString());
+        const QSignalBlocker block(&path);
+        path.setText(
+            grouped ? QString(Ui("已选择 %1 个项目", "%1 items selected", "%1 件を選択")).arg(files.size())
+                    : QDir::toNativeSeparators(files.first()));
+        invalidate();
+    };
+    connect(&folder, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                browse(QStringList() << QFileDialog::getExistingDirectory(
+                           &dialog, Ui("选择要扫描的目录", "Choose folder to scan", "対象フォルダーを選択")));
+            });
+    connect(&file, &QPushButton::clicked, &dialog,
+            [&]
+            {
+                browse(QFileDialog::getOpenFileNames(
+                    &dialog, Ui("选择游戏程序", "Choose game programs", "ゲームプログラムの選択"), QString(),
+                    ScanFilter(), nullptr, QFileDialog::DontResolveSymlinks));
+            });
     const auto setControls = [&](bool enabled)
     {
         for (auto* control : dialog.findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
@@ -854,7 +876,7 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
             }
         }
 #ifdef Q_OS_WIN
-        watch.setEnabled(enabled && !otherLibraries.isChecked());
+        watch.setEnabled(enabled && inputs.isEmpty() && !otherLibraries.isChecked());
         unwatch.setEnabled(enabled && saved.currentIndex() >= 0);
 #endif
         updateAction();
@@ -896,7 +918,10 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
     const auto readOptions = [&]
     {
         ScanOptions request;
-        request.root = FilePath(path.text().trimmed());
+        if (inputs.isEmpty())
+        {
+            request.root = FilePath(path.text().trimmed());
+        }
         request.depth = depth.value();
         request.steam = steam.isChecked();
         request.all_steam_libraries = otherLibraries.isChecked();
@@ -935,7 +960,7 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
             [&](int index)
             {
                 const auto& item = roots.at(index).options;
-                path.setText(PathText(item.root));
+                browse(QStringList() << PathText(item.root));
                 depth.setValue(item.depth);
                 steam.setChecked(item.steam);
                 includeTools.setChecked(false);
@@ -1014,16 +1039,16 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
         status.setText(Ui("正在读取目录…", "Reading folder…", "読み込み中…"));
         RunAsync(
             dialog,
-            [library = library_, request, paths]
+            [library = library_, request, paths = inputs]
             {
-                if (paths.size() > 1)
+                if (!paths.isEmpty())
                 {
-                    std::vector<std::filesystem::path> inputs;
+                    std::vector<std::filesystem::path> roots;
                     for (const auto& path : paths)
                     {
-                        inputs.push_back(FilePath(path));
+                        roots.push_back(FilePath(path));
                     }
-                    return DiscoverGames(library, inputs, request.include_tools);
+                    return DiscoverGames(library, roots, request.include_tools);
                 }
                 return Discover(library, request);
             },
@@ -1306,7 +1331,7 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
                 table.clearSelection();
                 filterRows();
                 if (!coverFailed && added + linked == table.rowCount() &&
-                    (!multiple || paths.size() == table.rowCount()))
+                    (inputs.isEmpty() || inputs.size() == table.rowCount()))
                 {
                     completion = QString(Ui("已添加 %1 部作品", "Added %1 games", "%1 作品を追加しました"))
                                      .arg(added + linked);
@@ -1335,7 +1360,12 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
     }
     else
     {
-        dialog.EnablePathDrops();
+        dialog.pathsDropped = browse;
+        dialog.EnablePathDrops(
+            [](const QFileInfo& file)
+            {
+                return file.isDir() || CanScanProgram(file);
+            });
     }
     dialog.exec();
     if (!selected.empty())
