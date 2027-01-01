@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
+#include <QFileDialog>
 #include <QHash>
 #include <QLabel>
 #include <QLineEdit>
@@ -41,9 +42,11 @@ QThreadPool& MonitorPool()
     return pool;
 }
 
-void ShowCandidates(QTreeWidget& tree, const Json& matches)
+QList<QTreeWidgetItem*> ShowCandidates(QTreeWidget& tree, const Json& matches)
 {
     const QSignalBlocker block(tree);
+    tree.clear();
+    QList<QTreeWidgetItem*> candidates;
     // 置信度排序可能让子目录排在父目录前。先标记所有候选，只在候选目录之下补齐中间层。
     QHash<QString, QTreeWidgetItem*> rows;
     QStringList paths;
@@ -94,10 +97,13 @@ void ShowCandidates(QTreeWidget& tree, const Json& matches)
         }
         row->setData(0, CandidateRole, i);
         row->setIcon(0, root.at("kind") == "directory" ? folder : file);
-        row->setText(1, SaveCandidateDetails(item));
+        row->setText(1, item.contains("source") ? SaveCandidateDetails(item)
+                                                : Ui("手动选择", "Selected manually", "手動で選択"));
         row->setToolTip(1, row->text(1).toHtmlEscaped());
+        candidates.append(row);
     }
     tree.expandAll();
+    return candidates;
 }
 
 void CheckDescendants(QTreeWidgetItem& row, Qt::CheckState state)
@@ -274,7 +280,8 @@ void LibraryWindow::UpdateSaveMonitor(const std::string& installation)
     const auto count = report->at("directories").size() + report->at("candidates").size();
     if (!count)
     {
-        saveMonitor_->setText(Ui("未发现存档 · 查看说明", "No save candidates · Details", "候補なし · 詳細"));
+        saveMonitor_->setText(
+            Ui("未发现存档 · 手动选择目录", "No saves found · Choose folder", "候補なし · フォルダーを選択"));
         return;
     }
     saveMonitor_->setText(
@@ -317,11 +324,9 @@ void LibraryWindow::ReviewSaveMonitor()
     }
     watch->prompted = true;
     const auto* report = std::get_if<Json>(&*watch->result);
-    if (!report || report->at("candidates").empty())
+    if (!report)
     {
-        const auto reason = report ? QString(Ui("本次未发现存档文件。", "No saves were detected.",
-                                                "セーブファイルが見つかりませんでした。"))
-                                   : ErrorText(std::get<Error>(*watch->result));
+        const auto reason = ErrorText(std::get<Error>(*watch->result));
         QMessageBox::information(
             this, Ui("存档监控", "Save monitor", "セーブ監視"),
             reason + "\n" +
@@ -347,7 +352,8 @@ void LibraryWindow::ReviewSaveMonitor()
         Refresh();
         return;
     }
-    const auto selection = MonitorSaveFiles(*this, saves, id, watch->revision, {}, nullptr, *report);
+    const auto selection =
+        MonitorSaveFiles(*this, saves, id, watch->revision, {}, nullptr, *report, executable);
     if (selection.saved ||
         (!selection.roots.empty() && EditSaveRules(*this, saves, rules, executable, {}, selection.roots)))
     {
@@ -358,7 +364,8 @@ void LibraryWindow::ReviewSaveMonitor()
 
 SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const std::string& installation,
                                       std::int64_t& revision, const std::function<void()>& launch,
-                                      const Json* replacementTarget, const Json& previous)
+                                      const Json* replacementTarget, const Json& previous,
+                                      const QString& executable)
 {
     const bool automatic = !previous.is_null();
     const auto title = automatic ? Ui("选择存档位置", "Choose save locations", "セーブ場所を選択")
@@ -454,6 +461,11 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
     selectionCount.hide();
     buttons->addWidget(&selectionCount);
     buttons->addStretch();
+    QPushButton browse(Ui("手动选择目录…", "Choose folder…", "フォルダーを選択…"));
+    browse.setObjectName("monitorBrowse");
+    browse.setAutoDefault(false);
+    buttons->addWidget(&browse);
+    browse.setVisible(automatic);
     QPushButton advanced(Ui("高级设置…", "Advanced…", "詳細設定…"));
     advanced.setObjectName("monitorAdvanced");
     advanced.setAutoDefault(false);
@@ -659,6 +671,46 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                          UpdateChecks(*current);
                          updateSelectionAction();
                      });
+    QObject::connect(
+        &browse, &QPushButton::clicked, &dialog,
+        [&]
+        {
+            // 计时进程可能与启动程序不在同一目录。相对规则始终以登记的启动程序为准。
+            const auto game = QFileInfo(executable).absoluteDir();
+            const auto folder = QFileDialog::getExistingDirectory(
+                &dialog, Ui("选择存档目录", "Choose save folder", "フォルダーを選択"), game.path());
+            if (folder.isEmpty())
+            {
+                return;
+            }
+            const auto found = std::ranges::find_if(
+                matches,
+                [&](const Json& item)
+                {
+                    return QFileInfo(QString::fromStdString(item.at("location").get<std::string>())) ==
+                           QFileInfo(folder);
+                });
+            const auto index = std::distance(matches.begin(), found);
+            if (found == matches.end())
+            {
+                Json item;
+                item["location"] = folder.toStdString();
+                item["root"] = SavePathRoot(game, folder, "directory", "save" + std::to_string(index + 1));
+                matches.push_back(std::move(item));
+            }
+            // 新选目录可能包含原来的候选。重建树后恢复勾选，由同一套父子规则合并范围。
+            const auto rows = ShowCandidates(tree, matches);
+            const auto checked = selected;
+            for (int i : checked)
+            {
+                rows.at(i)->setCheckState(0, Qt::Checked);
+            }
+            auto* row = rows.at(index);
+            row->setCheckState(0, Qt::Checked);
+            tree.setCurrentItem(row);
+            explanation.show();
+            path.show();
+        });
     const auto finished = [&](const Result<Json>& response)
     {
         poll.stop();
@@ -683,7 +735,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
         matches = report.at("directories");
         const auto folders = matches.size();
         matches.insert(matches.end(), files.begin(), files.end());
-        if (matches.empty())
+        if (matches.empty() && !automatic)
         {
             setup();
             status.setText(
@@ -698,7 +750,7 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
             tree.show();
             tree.setCurrentItem(tree.topLevelItem(0));
             selectionCount.show();
-            path.show();
+            path.setVisible(!matches.empty());
             play.hide();
             dialog.resize(std::max(dialog.width(), 880), 540);
             mode.hide();

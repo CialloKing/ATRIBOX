@@ -6,6 +6,7 @@
 #include <functional>
 
 class QWidget;
+class QDir;
 
 #ifdef Q_OS_WIN
 struct SaveMonitorSelection
@@ -19,12 +20,15 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const atri::Saves& saves,
                                       const std::string& installation, std::int64_t& revision,
                                       const std::function<void()>& launch,
                                       const atri::Saves::Json* replacementTarget,
-                                      const atri::Saves::Json& report = nullptr);
+                                      const atri::Saves::Json& report = nullptr,
+                                      const QString& executable = {});
 void EditBackupOptions(QWidget& parent, const atri::Library& library,
                        const std::vector<atri::EditTarget>& targets);
 #endif
 
 QString SaveCandidateDetails(const atri::Saves::Json& item);
+atri::Saves::Json SavePathRoot(const QDir& game, QString path, const std::string& kind,
+                               const std::string& id);
 QString SaveRootLabel(const atri::Saves::Json& root);
 bool SaveRootsOverlap(const atri::Saves::Json& first, const atri::Saves::Json& second);
 QString SaveLocations(const atri::Saves::Json& preview);

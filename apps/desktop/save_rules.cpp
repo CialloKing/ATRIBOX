@@ -59,6 +59,30 @@ bool SaveRootsOverlap(const Json& first, const Json& second)
     return a.startsWith(b) || b.startsWith(a);
 }
 
+Json SavePathRoot(const QDir& game, QString path, const std::string& kind, const std::string& id)
+{
+    Json item;
+    item["id"] = id;
+    item["kind"] = kind;
+    path = QDir::fromNativeSeparators(path);
+    if (kind == "registry")
+    {
+        item["base"] = "hkcu";
+    }
+    else
+    {
+        const auto relative = game.relativeFilePath(path);
+        const bool local = QDir::isRelativePath(relative) && relative != ".." && !relative.startsWith("../");
+        item["base"] = local ? "game" : "absolute";
+        if (local)
+        {
+            path = relative;
+        }
+    }
+    item["path"] = path.toStdString();
+    return item;
+}
+
 QString SaveRootLabel(const Json& root)
 {
     const auto base = Text(root, "base");
@@ -529,34 +553,17 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
         {
             return;
         }
-        Json item;
+        std::string id;
         int i = 0;
         do
         {
-            item["id"] = "save" + std::to_string(++i);
+            id = "save" + std::to_string(++i);
         } while (std::ranges::any_of(roots,
                                      [&](const Json& root)
                                      {
-                                         return root.at("id") == item.at("id");
+                                         return root.at("id") == id;
                                      }));
-        item["kind"] = kind;
-        path = QDir::fromNativeSeparators(path);
-        if (kind == "registry")
-        {
-            item["base"] = "hkcu";
-        }
-        else
-        {
-            const auto relative = game.relativeFilePath(path);
-            const bool local = QDir::isRelativePath(relative) && !relative.startsWith("../");
-            item["base"] = local ? "game" : "absolute";
-            if (local)
-            {
-                path = relative;
-            }
-        }
-        item["path"] = path.toStdString();
-        addChoices(Json::array({item}));
+        addChoices(Json::array({SavePathRoot(game, path, kind, id)}));
     };
     QObject::connect(
         &folder, &QPushButton::clicked, &dialog,

@@ -30,6 +30,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDragEnterEvent>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
@@ -384,6 +385,35 @@ bool CheckFirstBackup(const QString& directory, const QString& cli)
     auto report = std::get<Json>(saves.Observe(id, before.at("observation")));
     report["incomplete"] = false;
     QWidget parent;
+    // 没有候选时也能手选目录。进入高级设置只交接选择，不应写入规则。
+    auto empty = report;
+    empty["directories"].clear();
+    empty["candidates"].clear();
+    const auto native = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    QTimer::singleShot(0, &parent,
+                       [&]
+                       {
+                           auto* dialog = QApplication::activeModalWidget();
+                           QTimer::singleShot(0, dialog,
+                                              [&]
+                                              {
+                                                  auto* picker = qobject_cast<QFileDialog*>(
+                                                      QApplication::activeModalWidget());
+                                                  picker->setDirectory(game + "/SaveData");
+                                                  static_cast<QDialog*>(picker)->accept();
+                                              });
+                           dialog->findChild<QPushButton*>("monitorBrowse")->click();
+                           dialog->findChild<QPushButton*>("monitorAdvanced")->click();
+                           dialog->close();
+                       });
+    const auto draft = MonitorSaveFiles(parent, saves, id, revision, {}, nullptr, empty, program);
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, native);
+    if (draft.saved || draft.roots.size() != 1 || draft.roots.front().at("path") != "SaveData" ||
+        !std::get<Json>(saves.Rules(id)).at("rules").is_null())
+    {
+        return false;
+    }
     QTimer check;
     QObject::connect(
         &check, &QTimer::timeout,
@@ -412,7 +442,7 @@ bool CheckFirstBackup(const QString& directory, const QString& cli)
                            }
                        });
     check.start(20);
-    const auto result = MonitorSaveFiles(parent, saves, id, revision, {}, nullptr, report);
+    const auto result = MonitorSaveFiles(parent, saves, id, revision, {}, nullptr, report, program);
     check.stop();
     if (!result.saved || !std::get<Json>(saves.Rules(id)).at("rules").at("auto_exit").get<bool>())
     {
