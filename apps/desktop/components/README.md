@@ -35,6 +35,7 @@ Linux 和 macOS 使用对应的[桌面预设](../../../docs/development/README.m
 | 表格外观、单选和多选预览 | [widgets.hpp](widgets.hpp) | [扫描](../discovery.cpp)、[会话](../sessions.cpp)、[同步中心](../sync_center.cpp) |
 | 默认取消或选否的确认框 | [confirmation.hpp](confirmation.hpp) | [存档规则](../save_rules.cpp)、[隐私](../privacy.cpp)、[移除操作](../removal.hpp) |
 | 自适应工具行、分段按钮、指标和内容卡片 | [layouts.hpp](layouts.hpp) | [游戏库](../library_window.cpp)、[首页](../home.cpp)、[统计](../statistics.cpp) |
+| 可拖动分栏 `Columns`、布局容器 `Pane` 和宽度记忆 `RememberWidths` | [layouts.hpp](layouts.hpp) | [设置分类](../preferences.cpp)、[批量核对](../batch_metadata.cpp)、[组合筛选](../filters.cpp) |
 | 设置分组、可点击的开关标签、行筛选 | [settings_group.hpp](settings_group.hpp) | [设置](../preferences.cpp) |
 | 图标、短通知与动画 | [feedback.hpp](feedback.hpp)、[motion.hpp](motion.hpp) | [导航](../navigation.cpp) |
 
