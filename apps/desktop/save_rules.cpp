@@ -144,6 +144,25 @@ QString SaveLocations(const Saves::Json& preview)
     return locations.join("\n");
 }
 
+QStringList SaveSelectionFiles(const Json& selection)
+{
+    QStringList files;
+    for (const auto& [id, group] : selection.at("roots").items())
+    {
+        files << QString::fromStdString(id);
+        for (const auto& [path, bytes] : group.at("included").items())
+        {
+            files << QStringLiteral("  + %1    %2")
+                         .arg(QString::fromStdString(path), QLocale().formattedDataSize(bytes.get<qint64>()));
+        }
+        for (const auto& path : group.at("excluded"))
+        {
+            files << "  − " + QString::fromStdString(path.get<std::string>());
+        }
+    }
+    return files;
+}
+
 bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info, const QString& executable,
                    [[maybe_unused]] const std::function<void()>& launch, const Json& selectedRoots)
 {
@@ -747,20 +766,7 @@ bool EditSaveRules(QWidget& parent, const Saves& saves, const Saves::Json& info,
                 }
                 files << "";
             }
-            for (const auto& [id, group] : selection.at("roots").items())
-            {
-                files << QString::fromStdString(id);
-                for (const auto& [path, bytes] : group.at("included").items())
-                {
-                    files << QStringLiteral("  + %1    %2")
-                                 .arg(QString::fromStdString(path),
-                                      QLocale().formattedDataSize(bytes.get<qint64>()));
-                }
-                for (const auto& path : group.at("excluded"))
-                {
-                    files << "  − " + QString::fromStdString(path.get<std::string>());
-                }
-            }
+            files << SaveSelectionFiles(selection);
             confirm.setDetailedText(files.join("\n"));
             if (confirm.exec() == QMessageBox::Yes && !validate(rules, false).is_null())
             {

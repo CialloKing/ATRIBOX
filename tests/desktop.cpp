@@ -355,6 +355,82 @@ bool CheckLanguage(const QString& directory)
 }
 
 #ifdef Q_OS_WIN
+bool CheckFirstBackup(const QString& directory, const QString& cli)
+{
+    using Json = atri::Saves::Json;
+    const auto game = directory + "/FirstBackup";
+    const auto program = game + "/Game.exe";
+    if (!QDir().mkpath(game + "/SaveData") || !QFile::copy(cli, program))
+    {
+        return false;
+    }
+    const atri::Library library(FilePath(directory + "/backup-profile/atri.db"));
+    const auto added = std::get<atri::Game>(library.Add("测试备份", "原版", FilePath(program)));
+    const auto id = added.editions.front().installations.front().id;
+    auto revision = added.revision;
+    const atri::Saves saves(library.File());
+    // 用前后采样生成同结构的监控结果，整目录还应收录本次未变动的槽位。
+    QFile slot(game + "/SaveData/old.sav");
+    if (!slot.open(QIODevice::WriteOnly) || slot.write("save") != 4)
+    {
+        return false;
+    }
+    slot.close();
+    const auto before = std::get<Json>(saves.Observe(id));
+    if (!slot.copy(game + "/SaveData/new.sav"))
+    {
+        return false;
+    }
+    auto report = std::get<Json>(saves.Observe(id, before.at("observation")));
+    report["incomplete"] = false;
+    QWidget parent;
+    QTimer check;
+    QObject::connect(
+        &check, &QTimer::timeout,
+        [&]
+        {
+            auto* dialog = QApplication::activeModalWidget();
+            auto* tree = dialog->findChild<QTreeWidget*>("monitorLocations");
+            auto* action = dialog->findChild<QPushButton*>("primary");
+            auto* row = tree->topLevelItem(0);
+            if (row->checkState(0) == Qt::Unchecked && !action->isEnabled())
+            {
+                row->setCheckState(0, Qt::Checked);
+            }
+            else if (action->isEnabled() &&
+                     dialog->findChild<QPlainTextEdit*>("monitorPreview")->toPlainText().contains("old.sav"))
+            {
+                action->click();
+            }
+        });
+    QTimer::singleShot(3000, &check,
+                       []
+                       {
+                           if (auto* dialog = QApplication::activeModalWidget())
+                           {
+                               dialog->close();
+                           }
+                       });
+    check.start(20);
+    const auto result = MonitorSaveFiles(parent, saves, id, revision, {}, nullptr, report);
+    check.stop();
+    if (!result.saved || !std::get<Json>(saves.Rules(id)).at("rules").at("auto_exit").get<bool>())
+    {
+        return false;
+    }
+    QDeadlineTimer limit(3000);
+    while (!limit.hasExpired())
+    {
+        QApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+        const auto snapshots = std::get<Json>(saves.List(id));
+        if (!snapshots.empty())
+        {
+            return snapshots.size() == 1 && snapshots.front().at("count") == 2;
+        }
+    }
+    return false;
+}
+
 bool CheckSaveMonitor(QWidget& rules, const QString& directory, const QString& program, bool replace)
 {
     auto* monitor = rules.findChild<QPushButton*>("monitorSaves");
@@ -1909,6 +1985,10 @@ int main(int argc, char** argv)
     }
     const auto cli = app.arguments().at(1);
 #ifdef Q_OS_WIN
+    if (!CheckFirstBackup(profile.path(), cli))
+    {
+        return 41;
+    }
     // 使用隔离目录，任何测试结果都不能改动实际的登录启动项。
     auto login = LoginShortcut::ForProfile(profile.path());
     login.user = profile.filePath("Startup/ATRIBOX-test.lnk");

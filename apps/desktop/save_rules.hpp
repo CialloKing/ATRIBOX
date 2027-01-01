@@ -2,7 +2,7 @@
 #include "application/batch_edit.hpp"
 #include "application/saves.hpp"
 
-#include <QString>
+#include <QStringList>
 #include <functional>
 
 class QWidget;
@@ -12,6 +12,7 @@ struct SaveMonitorSelection
 {
     atri::Saves::Json roots = atri::Saves::Json::array();
     bool replace = false;
+    bool saved = false;
 };
 
 SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const atri::Saves& saves,
@@ -27,6 +28,7 @@ QString SaveCandidateDetails(const atri::Saves::Json& item);
 QString SaveRootLabel(const atri::Saves::Json& root);
 bool SaveRootsOverlap(const atri::Saves::Json& first, const atri::Saves::Json& second);
 QString SaveLocations(const atri::Saves::Json& preview);
+QStringList SaveSelectionFiles(const atri::Saves::Json& selection);
 bool EditSaveRules(QWidget& parent, const atri::Saves& saves, const atri::Saves::Json& info,
                    const QString& executable, const std::function<void()>& launch = {},
                    const atri::Saves::Json& selectedRoots = atri::Saves::Json::array());

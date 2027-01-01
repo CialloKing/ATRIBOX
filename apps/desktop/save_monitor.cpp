@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStyle>
@@ -333,11 +334,6 @@ void LibraryWindow::ReviewSaveMonitor()
     }
     const auto executable = programs_->currentData(Qt::ToolTipRole).toString();
     const Saves saves(library_.File());
-    const auto selected = MonitorSaveFiles(*this, saves, id, watch->revision, {}, nullptr, *report).roots;
-    if (selected.empty())
-    {
-        return;
-    }
     const auto info = saves.Rules(id, true);
     if (const auto* error = std::get_if<Error>(&info))
     {
@@ -351,7 +347,9 @@ void LibraryWindow::ReviewSaveMonitor()
         Refresh();
         return;
     }
-    if (EditSaveRules(*this, saves, rules, executable, {}, selected))
+    const auto selection = MonitorSaveFiles(*this, saves, id, watch->revision, {}, nullptr, *report);
+    if (selection.saved ||
+        (!selection.roots.empty() && EditSaveRules(*this, saves, rules, executable, {}, selection.roots)))
     {
         saveWatches_.erase(id);
         Refresh(rules.at("game_id").get<std::string>(), true);
@@ -362,7 +360,9 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                                       std::int64_t& revision, const std::function<void()>& launch,
                                       const Json* replacementTarget, const Json& previous)
 {
-    const auto title = Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視");
+    const bool automatic = !previous.is_null();
+    const auto title = automatic ? Ui("选择存档位置", "Choose save locations", "セーブ場所を選択")
+                                 : Ui("监控游戏进程", "Monitor game", "ゲームプロセスを監視");
     const auto result = saves.MonitorPlan(installation, revision);
     if (const auto* error = std::get_if<Error>(&result))
     {
@@ -431,6 +431,16 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
     replacement->addWidget(&replace);
     replacement->addWidget(&original, 1);
     layout->addLayout(replacement);
+    QPlainTextEdit preview;
+    preview.setObjectName("monitorPreview");
+    preview.setReadOnly(true);
+    preview.setMaximumHeight(108);
+    preview.hide();
+    layout->addWidget(&preview);
+    QLabel summary;
+    desktop::SetupMessage(summary);
+    layout->addWidget(&summary);
+    summary.setVisible(automatic);
     auto* buttons = new QHBoxLayout;
     QPushButton play(Ui("启动游戏", "Play", "ゲームを起動")), cancel(Ui("取消", "Cancel", "キャンセル")),
         action;
@@ -444,6 +454,11 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
     selectionCount.hide();
     buttons->addWidget(&selectionCount);
     buttons->addStretch();
+    QPushButton advanced(Ui("高级设置…", "Advanced…", "詳細設定…"));
+    advanced.setObjectName("monitorAdvanced");
+    advanced.setAutoDefault(false);
+    buttons->addWidget(&advanced);
+    advanced.setVisible(automatic);
     buttons->addWidget(&cancel);
     buttons->addWidget(&action);
     layout->addLayout(buttons);
@@ -522,7 +537,78 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                              path.setCursorPosition(0);
                          }
                      });
+    SaveMonitorSelection selection;
     std::vector<int> selected;
+    const auto selectedRoots = [&]
+    {
+        auto roots = Json::array();
+        for (int index : selected)
+        {
+            roots.push_back(matches.at(index).at("root"));
+        }
+        return roots;
+    };
+    QTimer delay;
+    delay.setSingleShot(true);
+    int generation = 0;
+    Json reviewed;
+    QObject::connect(&advanced, &QPushButton::clicked, &dialog, &QDialog::accept);
+    QObject::connect(
+        &delay, &QTimer::timeout, &dialog,
+        [&]
+        {
+            Json rules;
+            rules["schema_version"] = 1;
+            rules["roots"] = selectedRoots();
+            rules["auto_exit"] = true;
+            RunAsync(
+                delay,
+                [saves, installation, revision, rules]
+                {
+                    return saves.Configure(installation, rules, revision, true, false, true);
+                },
+                [&, token = generation](const Result<Json>& result)
+                {
+                    // 勾选范围随时可能变动，只有最后一次预览能启用保存。
+                    if (token != generation)
+                    {
+                        return;
+                    }
+                    if (const auto* error = std::get_if<Error>(&result))
+                    {
+                        summary.setText(ErrorText(*error));
+                        return;
+                    }
+                    const auto& plan = std::get<Json>(result);
+                    if (plan.at("rule_revision") != 0 || !plan.at("expire_after_next").empty())
+                    {
+                        summary.setText(Ui("请在高级设置中核对已有规则或快照保留范围。",
+                                           "Review existing rules or snapshot retention in Advanced.",
+                                           "詳細設定で既存のルールや保存件数を確認してください。"));
+                        return;
+                    }
+                    const auto& scope = plan.at("selection");
+                    const auto count = scope.at("count").get<qulonglong>();
+                    preview.setPlainText(SaveLocations(plan) + "\n" + SaveSelectionFiles(scope).join("\n"));
+                    preview.show();
+                    if (!count)
+                    {
+                        summary.setText(
+                            Ui("所选位置暂无文件。可更换位置，或在高级设置中只保存规则。",
+                               "No files found. Choose another location or save just the rules in Advanced.",
+                               "ファイルがありません。選び直すか、詳細設定でルールのみ保存してください。"));
+                        return;
+                    }
+                    summary.setText(
+                        QString(Ui("共 %1 个文件，%2。立即备份一次，以后退出游戏时自动备份。",
+                                   "%1 files, %2. Back up now and automatically on game exit.",
+                                   "%1 ファイル、%2。今すぐ保存し、以後ゲーム終了時に自動保存します。"))
+                            .arg(count)
+                            .arg(QLocale().formattedDataSize(scope.at("size").get<qint64>())));
+                    reviewed = plan.at("rules");
+                    action.setEnabled(true);
+                });
+        });
     const auto updateSelectionAction = [&]
     {
         selected.clear();
@@ -530,6 +616,28 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
         selectionCount.setText(
             QString(Ui("已选位置 %1 / 64", "Selected locations %1 / 64", "選択した場所 %1 / 64"))
                 .arg(selected.size()));
+        if (automatic)
+        {
+            ++generation;
+            delay.stop();
+            reviewed = nullptr;
+            preview.hide();
+            action.setText(Ui("保存并备份", "Save and back up", "保存してバックアップ"));
+            action.setEnabled(false);
+            advanced.setEnabled(!selected.empty() && selected.size() <= 64);
+            if (advanced.isEnabled())
+            {
+                summary.setText(Ui("正在核对备份范围…", "Checking backup scope…", "対象を確認中…"));
+                delay.start(150);
+            }
+            else
+            {
+                summary.setText(Ui("请勾选要备份的目录或文件，最多 64 个位置。",
+                                   "Check up to 64 folders or files to back up.",
+                                   "保存するフォルダーやファイルを最大64件選択してください。"));
+            }
+            return;
+        }
         // 新目录包含原文件时不能直接追加。留在结果页，让玩家确认替换，无需再运行一次游戏。
         const bool overlap =
             replacementTarget && !replace.isChecked() &&
@@ -626,6 +734,17 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
         {
             if (!matches.empty())
             {
+                if (automatic)
+                {
+                    // 只提交当前预览过的规则。监控结束后若其他入口改过作品，核心会拒绝旧修订。
+                    const auto saved = saves.Configure(installation, reviewed, revision, false, true);
+                    if (const auto* error = std::get_if<Error>(&saved))
+                    {
+                        summary.setText(ErrorText(*error));
+                        return;
+                    }
+                    selection.saved = true;
+                }
                 dialog.accept();
                 return;
             }
@@ -685,20 +804,48 @@ SaveMonitorSelection MonitorSaveFiles(QWidget& parent, const Saves& saves, const
                 },
                 finished, &MonitorPool());
         });
-    if (!previous.is_null())
+    if (automatic)
     {
         // 自动监控已经结束。沿用同一套多选和路径核对，不再次启动跟踪。
         mode.hide();
         explanation.hide();
         finished(previous);
     }
-    SaveMonitorSelection selection;
     if (dialog.exec() == QDialog::Accepted)
     {
-        selection.replace = replace.isChecked();
-        for (int index : selected)
+        if (selection.saved)
         {
-            selection.roots.push_back(matches.at(index).at("root"));
+            // 本次游戏可能已经退出，不能等下一次退出事件才保护首次存档。
+            Notify(parent, Ui("已保存位置，正在备份…", "Locations saved. Backing up…",
+                              "場所を保存しました。バックアップ中…"));
+            RunAsync(
+                parent,
+                [saves, installation]
+                {
+                    return saves.Backup(installation);
+                },
+                [&parent](const Result<Json>& backup)
+                {
+                    if (const auto* error = std::get_if<Error>(&backup))
+                    {
+                        QMessageBox::warning(
+                            &parent, Ui("存档备份", "Save backup", "バックアップ"),
+                            Ui("位置已保存，本次备份未完成。可在“存档与快照”中点“立即备份”重试。\n",
+                               "Locations saved. Backup failed. Retry with Back up now in Saves.\n",
+                               "場所は保存済みです。バックアップに失敗しました。「今すぐ保存」で再試行してく"
+                               "ださい。\n") +
+                                ErrorText(*error));
+                        return;
+                    }
+                    Notify(parent, Ui("存档已备份，已开启退出后自动备份。",
+                                      "Saves backed up. Backup on exit enabled.",
+                                      "バックアップ完了。終了時の自動保存を有効にしました。"));
+                });
+        }
+        else
+        {
+            selection.replace = replace.isChecked();
+            selection.roots = selectedRoots();
         }
     }
     stop.request_stop();
