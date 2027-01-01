@@ -30,8 +30,8 @@ Open **Assets** on the [release page](https://github.com/CialloKing/ATRIBOX/rele
 
 ## Quick start
 
-1. Drop a game folder, `.exe` or Windows shortcut onto the window.
-2. Check the program, title and edition. Choose **Add and link** or **Add locally**.
+1. Drop one or more game folders, `.exe` files or Windows shortcuts onto the window. To scan a whole library folder, choose **Add game → Scan library**.
+2. Check the program, title and edition. For one game, choose **Add and link** or **Add locally**. For multiple games, review the list and choose **Add checked**.
 3. Click **Play**. Use the arrow to choose an edition. Return to **Home** to continue later.
 4. Open **Saves**, confirm the locations and check that your first snapshot appears on the timeline.
 
