@@ -543,7 +543,7 @@ void LibraryWindow::FillMetadata(bool selection)
     }
     if (!targets.empty())
     {
-        ReviewBatch(this, library_, targets, true, ImportSources(PreferredLanguage(settings_)));
+        ReviewBatch(this, library_, targets, ImportSources(PreferredLanguage(settings_)));
         Refresh("", true);
     }
 }

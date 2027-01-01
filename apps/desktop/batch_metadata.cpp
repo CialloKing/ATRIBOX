@@ -4,22 +4,12 @@
 #include "components/widgets.hpp"
 #include "subject.hpp"
 
-#include <QCheckBox>
-#include <QComboBox>
 #include <QDialog>
-#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QHeaderView>
-#include <QLabel>
-#include <QMenu>
-#include <QPlainTextEdit>
-#include <QPushButton>
-#include <QTableWidget>
-#include <QTimer>
-#include <QVBoxLayout>
+#include <QSignalBlocker>
 
 #include <algorithm>
-#include <deque>
 #include <optional>
 
 namespace
@@ -58,8 +48,11 @@ struct Choice
     QComboBox* box = nullptr;
 };
 
-struct Row
+} // namespace
+
+struct BatchReview::Row
 {
+    bool quick = false;
     Metadata current;
     Subject anchor;
     QStringList terms;
@@ -70,69 +63,15 @@ struct Row
     bool done = false;
 };
 
-class BatchDialog final : public QDialog
-{
-  public:
-    BatchDialog(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
-                const ImportSources& sources, const std::string& quickSite);
+BatchReview::~BatchReview() = default;
 
-  private:
-    void Inspect(int index);
-    void InspectPage(int first);
-    void Start(bool retry);
-    void PrepareTerms(int i);
-    bool TryNextTerm(int i);
-    void Next();
-    void Finish(int index);
-    void Preview();
-    void Apply();
-    void Busy(bool busy);
-    void Cancel();
-    void ResultText(int i, const QString& text);
-    bool Ready(int i) const;
-    Library library_;
-    std::vector<BatchItem>& items_;
-    std::vector<Row> rows_;
-    bool fill_;
-    bool quick_ = false;
-    ImportSources sources_;
-    SourceOrder order_;
-    std::set<std::string> fields_;
-    std::vector<std::string> sites_;
-    std::deque<std::pair<int, int>> queue_;
-    std::size_t total_ = 0;
-    QElapsedTimer elapsed_;
-    QTimer clock_;
-    QLabel counter_;
-    void UpdateCounter()
-    {
-        counter_.setText(QString("%1 / %2  ·  %3 s")
-                             .arg(total_ - queue_.size())
-                             .arg(total_)
-                             .arg(elapsed_.elapsed() / 1000.0, 0, 'f', 1));
-    }
-    unsigned generation_ = 0, imageRequest_ = 0;
-    bool writing_ = false;
-    QMenu menu_;
-    QPushButton sitesButton_, start_, retry_, stop_, apply_;
-    // 父控件先构造，确保栈上的子控件先于父控件析构。
-    QWidget options_;
-    QCheckBox missing_;
-    QTableWidget table_;
-    QLabel progress_, cover_;
-    QPlainTextEdit preview_;
-};
-
-BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
-                         const ImportSources& sources, const std::string& quickSite)
-    : QDialog(parent), library_(library), items_(items), rows_(items.size()), fill_(fill), sources_(sources),
-      order_(ReadSourceOrder(library.File())), menu_(this)
+BatchReview::BatchReview(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
+                         const ImportSources& sources, int resultColumn)
+    : QWidget(parent), resultColumn_(resultColumn), library_(library), items_(items), rows_(items.size()),
+      fill_(fill), sources_(sources), order_(ReadSourceOrder(library.File())), menu_(this)
 {
-    setProperty("libraryReport", true);
-    setWindowTitle(fill ? Ui("批量补全资料", "Fill metadata", "資料の一括補完")
-                        : Ui("批量联网匹配", "Match online", "一括検索"));
-    resize(1060, 620);
     auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto* tools = new QHBoxLayout;
     layout->addLayout(tools);
     sitesButton_.setText(Ui("选择站点…", "Choose sites…", "サイトを選択…"));
@@ -161,19 +100,15 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
                             QString(Ui("站点 (%1)", "Sites (%1)", "サイト (%1)")).arg(names.size()));
                         start_.setEnabled(!names.empty());
                     });
-            if (!fill_ && quickSite == site.key)
-            {
-                action->setChecked(true);
-                quick_ = true;
-            }
         }
     }
     tools->addWidget(&sitesButton_);
+    sitesButton_.setVisible(fill_);
     start_.setText(Ui("联网预览", "Preview online", "オンライン確認"));
     start_.setObjectName("batchLookup");
     start_.setEnabled(false);
-    start_.setVisible(!quick_);
     tools->addWidget(&start_);
+    start_.setVisible(fill_);
     retry_.setText(Ui("重试失败及已取消项", "Retry failed or cancelled", "失敗・中止分を再試行"));
     retry_.setObjectName("batchRetry");
     tools->addWidget(&retry_);
@@ -200,6 +135,7 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
            "Only titles or IDs go to chosen sites. Check each game after reviewing or skipping candidates.",
            "選択サイトへタイトルまたは ID のみ送信。候補を選び作品をチェックしてください。"));
     layout->addWidget(hint);
+    hint->setVisible(fill_);
     auto* body = new QHBoxLayout;
     layout->addLayout(body, 1);
     table_.setObjectName("batchResults");
@@ -221,28 +157,29 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
         table_.setItem(i, 1, new QTableWidgetItem);
     }
     body->addWidget(&table_, 3);
-    auto* detail = new QVBoxLayout;
-    body->addLayout(detail, 2);
+    detail_ = new QVBoxLayout;
+    body->addLayout(detail_, fill_ ? 2 : 1);
     cover_.setAlignment(Qt::AlignCenter);
     desktop::SetupMessage(cover_, desktop::TextRole::Caption);
-    detail->addWidget(&cover_);
+    detail_->addWidget(&cover_);
     preview_.setReadOnly(true);
     preview_.setObjectName("batchPreview");
-    detail->addWidget(&preview_, 1);
+    detail_->addWidget(&preview_, 1);
     auto* actions = new QHBoxLayout;
     layout->addLayout(actions);
     desktop::SetupMessage(progress_);
     actions->addWidget(&progress_, 1);
     SetRole(counter_, desktop::TextRole::Caption);
     actions->addWidget(&counter_);
-    connect(&clock_, &QTimer::timeout, this, &BatchDialog::UpdateCounter);
+    connect(&clock_, &QTimer::timeout, this, &BatchReview::UpdateCounter);
     auto* closeButton = desktop::Button(Ui("关闭", "Close", "閉じる"));
     actions->addWidget(closeButton);
-    apply_.setText(fill ? Ui("确认写入勾选项", "Apply checked", "選択分を書き込む")
-                        : Ui("采用勾选关联", "Use checked links", "連携を確定"));
+    closeButton->setVisible(fill_);
+    apply_.setText(Ui("确认写入勾选项", "Apply checked", "選択分を書き込む"));
     apply_.setObjectName("batchConfirm");
     SetRole(apply_, desktop::ButtonRole::Primary);
     actions->addWidget(&apply_);
+    apply_.setVisible(fill_);
     connect(&table_, &QTableWidget::currentCellChanged, this,
             [this]
             {
@@ -258,15 +195,102 @@ BatchDialog::BatchDialog(QWidget* parent, const Library& library, std::vector<Ba
             {
                 Start(true);
             });
-    connect(&stop_, &QPushButton::clicked, this, &BatchDialog::Cancel);
-    connect(&apply_, &QPushButton::clicked, this, &BatchDialog::Apply);
-    connect(closeButton, &QPushButton::clicked, this, &QDialog::reject);
+    connect(&stop_, &QPushButton::clicked, this, &BatchReview::Cancel);
+    connect(&apply_, &QPushButton::clicked, this, &BatchReview::Apply);
+    connect(closeButton, &QPushButton::clicked, this,
+            [this]
+            {
+                closeRequested();
+            });
     Busy(false);
-    table_.setCurrentCell(0, 0);
-    InspectPage(0);
+    if (fill_)
+    {
+        table_.setCurrentCell(0, 0);
+        InspectPage(0);
+    }
 }
 
-void BatchDialog::InspectPage(int first)
+void BatchReview::Reset(int count)
+{
+    // 重扫后行号可能已复用，旧的检索和封面回调都不能再访问清单。
+    ++generation_;
+    queue_.clear();
+    ++imageRequest_;
+    shown_ = -1;
+    const QSignalBlocker block(&table_);
+    for (int i = 0; i < table_.rowCount(); ++i)
+    {
+        ClearMatch(i);
+    }
+    table_.setRowCount(0);
+    rows_.clear();
+    items_.clear();
+
+    active_.clear();
+    sites_.clear();
+    counter_.clear();
+    progress_.clear();
+    cover_.clear();
+    preview_.clear();
+    sitesButton_.hide();
+    start_.hide();
+    Busy(false);
+    rows_.resize(count);
+    items_.resize(count);
+    table_.setRowCount(count);
+}
+
+void BatchReview::ClearMatch(int i)
+{
+    for (auto& choice : rows_[i].choices)
+    {
+        delete choice.box;
+    }
+    rows_[i] = Row();
+    items_[i] = BatchItem();
+    if (shown_ == i)
+    {
+        ++imageRequest_;
+        cover_.clear();
+        preview_.clear();
+        shown_ = -1;
+    }
+}
+
+const Subjects& BatchReview::SubjectsFor(int i) const
+{
+    return rows_[i].patch;
+}
+
+void BatchReview::Match(const QList<int>& rows, const QString& site)
+{
+    active_ = rows;
+    sites_.clear();
+    quick_ = site != "mixed";
+    for (auto* action : menu_.actions())
+    {
+        action->setChecked(quick_ && action->data() == site);
+    }
+    sitesButton_.setVisible(!quick_);
+    sitesButton_.setEnabled(!quick_);
+    start_.setVisible(!quick_);
+    start_.setEnabled(false);
+    retry_.hide();
+    counter_.clear();
+    if (quick_)
+    {
+        Start(false);
+    }
+    else
+    {
+        total_ = 0;
+        Busy(true);
+        progress_.setText(
+            Ui("请选择站点后联网预览", "Choose sites to preview online", "サイトを選択して検索"));
+    }
+}
+
+void BatchReview::InspectPage(int first)
 {
     // 全库初检分段进行，让窗口能及时绘制、关闭并处理权限变动。
     const int end = std::min(first + 8, table_.rowCount());
@@ -291,30 +315,30 @@ void BatchDialog::InspectPage(int first)
                                InspectPage(end);
                            });
     }
-    else if (quick_)
-    {
-        Start(false);
-    }
 }
 
-void BatchDialog::ResultText(int i, const QString& text)
+void BatchReview::ResultText(int i, const QString& text)
 {
-    auto* cell = table_.item(i, 1);
-    const auto result = quick_ && items_[i].preferSteam ? "Steam · " + text : text;
+    auto* cell = table_.item(i, resultColumn_);
+    const auto result = rows_[i].quick && items_[i].preferSteam ? "Steam · " + text : text;
     cell->setText(result);
     cell->setToolTip(result.toHtmlEscaped());
 }
 
-void BatchDialog::Inspect(int i)
+void BatchReview::Inspect(int i)
 {
     auto& row = rows_[i];
     row = Row();
+    row.quick = quick_;
     items_[i].cover = QImage();
     auto* title = table_.item(i, 0);
     title->setCheckState(Qt::Unchecked);
     title->setFlags(title->flags() & ~Qt::ItemIsUserCheckable);
     auto& item = items_[i];
-    title->setText(Text(item.title));
+    {
+        const QSignalBlocker block(&table_);
+        title->setText(Text(item.title));
+    }
     if (fill_)
     {
         const auto info = library_.GetMetadata(item.game);
@@ -336,6 +360,7 @@ void BatchDialog::Inspect(int i)
         title->setText(Text(item.title + " · " + item.game.substr(0, 8)));
     }
     row.anchor = LocalSubject(row.current, item.title);
+    row.terms = item.terms;
     if (fill_ || item.program.empty())
     {
         row.terms << Text(item.title);
@@ -358,13 +383,13 @@ void BatchDialog::Inspect(int i)
                         : Ui("待匹配", "Pending", "検索待ち"));
 }
 
-bool BatchDialog::Ready(int i) const
+bool BatchReview::Ready(int i) const
 {
     const auto& row = rows_[i];
     return !row.done && !row.failed && !row.patch.empty();
 }
 
-void BatchDialog::Busy(bool busy)
+void BatchReview::Busy(bool busy)
 {
     if (busy)
     {
@@ -377,10 +402,22 @@ void BatchDialog::Busy(bool busy)
         clock_.stop();
     }
     const bool started = !sites_.empty();
+    stop_.setVisible(fill_ || busy);
+    retry_.setVisible(fill_ || (!busy && started &&
+                                std::ranges::any_of(active_,
+                                                    [this](int i)
+                                                    {
+                                                        return rows_[i].failed;
+                                                    })));
     stop_.setEnabled(busy);
     table_.setEnabled(!writing_);
     retry_.setEnabled(!busy && started && std::ranges::any_of(rows_, &Row::failed));
     apply_.setEnabled(!busy && started);
+    if (!fill_ && (started || !busy))
+    {
+        sitesButton_.hide();
+        start_.hide();
+    }
     if (started)
     {
         start_.setEnabled(false);
@@ -394,9 +431,13 @@ void BatchDialog::Busy(bool busy)
             choice.box->setEnabled(!busy && !row.done);
         }
     }
+    if (!fill_ && busyChanged)
+    {
+        busyChanged(busy);
+    }
 }
 
-void BatchDialog::Start(bool retry)
+void BatchReview::Start(bool retry)
 {
     if (!retry)
     {
@@ -417,32 +458,57 @@ void BatchDialog::Start(bool retry)
             if (site->isChecked())
             {
                 sites_.push_back(site->data().toString().toStdString());
+                if (!fill_)
+                {
+                    continue;
+                }
                 const auto col = table_.columnCount();
                 table_.insertColumn(col);
-                const bool mixed = quick_ && std::ranges::any_of(items_, &BatchItem::preferSteam);
-                const auto name = mixed ? site->text() + " / Steam" : site->text();
-                table_.setHorizontalHeaderItem(col, new QTableWidgetItem(name));
-                if (mixed)
-                {
-                    sitesButton_.setToolTip(name);
-                }
+                table_.setHorizontalHeaderItem(col, new QTableWidgetItem(site->text()));
                 table_.setColumnWidth(col, 210);
             }
         }
     }
-    for (int i = 0; i < table_.rowCount(); ++i)
+    if (!fill_)
+    {
+        // 站点选择期间允许取消，只有真正开始检索才替换原有结果。
+        ++imageRequest_;
+        cover_.clear();
+        preview_.clear();
+    }
+    if (fill_ && !retry)
+    {
+        for (int i = 0; i < table_.rowCount(); ++i)
+        {
+            active_.append(i);
+        }
+    }
+    for (int i : active_)
     {
         auto& row = rows_[i];
         if (row.done || (retry && !row.failed))
         {
             continue;
         }
-        for (int j = 2; j < table_.columnCount(); ++j)
+        if (!fill_)
         {
-            table_.removeCellWidget(i, j);
+            const QSignalBlocker block(&table_);
+            if (prepare)
+            {
+                prepare(i);
+            }
+            for (const auto& choice : row.choices)
+            {
+                delete choice.box;
+            }
+            Inspect(i);
         }
-        if (retry)
+        else if (retry)
         {
+            for (int j = 2; j < table_.columnCount(); ++j)
+            {
+                table_.removeCellWidget(i, j);
+            }
             Inspect(i);
         }
         if (row.failed)
@@ -467,9 +533,18 @@ void BatchDialog::Start(bool retry)
             box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             box->addItem(Ui("跳过此站", "Skip site", "除外"));
             box->setCurrentIndex(-1);
-            table_.setCellWidget(i, j + 2, box);
+            if (fill_)
+            {
+                table_.setCellWidget(i, j + 2, box);
+            }
+            else
+            {
+                detail_->insertWidget(j, box);
+                box->setVisible(i == table_.currentRow());
+            }
             row.choices[j].box = box;
-            row.choices[j].site = quick_ && items_[i].preferSteam ? "steam" : sites_[j];
+            row.choices[j].site = row.quick && items_[i].preferSteam ? "steam" : sites_[j];
+            box->setToolTip(SourceName(row.choices[j].site));
             connect(box, &QComboBox::activated, this,
                     [this, i, j, box](int index)
                     {
@@ -477,7 +552,7 @@ void BatchDialog::Start(bool retry)
                         {
                             return;
                         }
-                        table_.setCurrentCell(i, 0);
+                        table_.setCurrentCell(i, 0, QItemSelectionModel::NoUpdate);
                         auto& choice = rows_[i].choices[j];
                         choice.error.clear();
                         choice.detail = Subject();
@@ -490,6 +565,7 @@ void BatchDialog::Start(bool retry)
                         }
                         else
                         {
+                            Busy(true);
                             Finish(i);
                             Busy(false);
                             Preview();
@@ -503,7 +579,7 @@ void BatchDialog::Start(bool retry)
     Next();
 }
 
-void BatchDialog::PrepareTerms(int i)
+void BatchReview::PrepareTerms(int i)
 {
     const auto& item = items_[i];
     RunAsync(
@@ -535,7 +611,7 @@ void BatchDialog::PrepareTerms(int i)
         });
 }
 
-bool BatchDialog::TryNextTerm(int i)
+bool BatchReview::TryNextTerm(int i)
 {
     auto& row = rows_[i];
     // 每轮共用一个名称。任何站点命中或报错都保留本轮结果，不能混入其他名称的候选。
@@ -557,7 +633,7 @@ bool BatchDialog::TryNextTerm(int i)
     return true;
 }
 
-void BatchDialog::Next()
+void BatchReview::Next()
 {
     if (queue_.empty())
     {
@@ -579,6 +655,10 @@ void BatchDialog::Next()
         if (writing_ || !total_)
         {
             Preview();
+        }
+        if (!fill_)
+        {
+            progress_.clear();
         }
         writing_ = false;
         Busy(false);
@@ -674,7 +754,7 @@ void BatchDialog::Next()
                 if (!selected.hits.empty())
                 {
                     // 和单部作品一样，唯一的精确命中优先于其他相似标题。
-                    if (quick_)
+                    if (current.quick)
                     {
                         selected.exact =
                             UniqueTitleMatch(selected.hits, current.terms.at(current.attempt).toStdString());
@@ -720,7 +800,7 @@ void BatchDialog::Next()
         });
 }
 
-void BatchDialog::Finish(int i)
+void BatchReview::Finish(int i)
 {
     auto& row = rows_[i];
     items_[i].cover = QImage();
@@ -745,7 +825,9 @@ void BatchDialog::Finish(int i)
         fill_ ? SelectFill(row.current, subjects, fields_, missing_.isChecked()) : std::move(subjects);
     auto* title = table_.item(i, 0);
     bool exact = false;
-    if (quick_)
+    // 预览回填和手动改名走不同路径，避免触发扫描清单的失效逻辑。
+    const QSignalBlocker block(&table_);
+    if (row.quick)
     {
         title->setText(Text(items_[i].title));
         if (Ready(i))
@@ -754,7 +836,7 @@ void BatchDialog::Finish(int i)
             const auto index = static_cast<std::size_t>(choice.box->currentIndex() - 1);
             const auto& hit = choice.hits.at(index);
             // 既要核对搜索结果和详情，也要排除与本地版本冲突的候选。
-            exact = choice.exact == index && hit.source == choice.detail.source &&
+            exact = items_[i].allowPreselect && choice.exact == index && hit.source == choice.detail.source &&
                     hit.external_id == choice.detail.external_id &&
                     CompareSubjects(hit, choice.detail).ConsistentTitle() &&
                     CompareSubjects(row.anchor, choice.detail).ConsistentTitle();
@@ -776,28 +858,50 @@ void BatchDialog::Finish(int i)
     }
     else if (exact)
     {
-        ResultText(i, Ui("名称吻合 · 已预选", "Exact match · checked", "完全一致・選択済み"));
+        ResultText(i, Ui("名称吻合", "Exact match", "完全一致"));
     }
     else
     {
         ResultText(i, bound ? Ui("已关联 · 待写入", "Linked · ready", "連携済み")
-                            : Ui("待勾选确认", "Check to confirm", "要確認"));
+                            : Ui("请核对候选", "Review match", "要確認"));
     }
 }
 
-void BatchDialog::Preview()
+void BatchReview::Preview()
 {
     ++imageRequest_;
     cover_.clear();
     preview_.clear();
     const auto i = table_.currentRow();
+    if (!fill_ && shown_ != i)
+    {
+        if (shown_ >= 0)
+        {
+            for (const auto& choice : rows_[shown_].choices)
+            {
+                choice.box->hide();
+            }
+        }
+        shown_ = i;
+        if (i >= 0)
+        {
+            for (const auto& choice : rows_[i].choices)
+            {
+                choice.box->show();
+            }
+        }
+    }
     if (i < 0)
     {
         return;
     }
     const auto& row = rows_[i];
+    if (!table_.item(i, resultColumn_))
+    {
+        return;
+    }
     QStringList lines;
-    lines << items_[i].context << table_.item(i, 1)->text();
+    lines << items_[i].context << table_.item(i, resultColumn_)->text();
     if (!items_[i].program.empty() && !row.terms.empty())
     {
         lines << QString(Ui("检索词 · %1", "Search term · %1", "検索語 · %1")).arg(row.terms.at(row.attempt));
@@ -816,6 +920,11 @@ void BatchDialog::Preview()
             lines << "" << SourceName(detail.source) + " · " + SubjectLabel(detail, sources_.language)
                   << EvidenceText(CompareSubjects(row.anchor, detail), namesakes);
         }
+    }
+    if (!fill_ && row.patch.empty())
+    {
+        preview_.setPlainText(lines.join("\n"));
+        return;
     }
     const auto merged = MergeMetadata(row.current, order_, row.patch);
     if (!fill_)
@@ -861,6 +970,12 @@ void BatchDialog::Preview()
     {
         return;
     }
+    if (!items_[i].cover.isNull())
+    {
+        cover_.setPixmap(QPixmap::fromImage(
+            items_[i].cover.scaled(300, 145, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        return;
+    }
     cover_.setText(Ui("正在获取封面…", "Loading cover…", "表紙を取得中…"));
     RunAsync(
         *this,
@@ -893,33 +1008,19 @@ void BatchDialog::Preview()
         });
 }
 
-void BatchDialog::Apply()
+void BatchReview::Apply()
 {
     for (int i = 0; i < table_.rowCount(); ++i)
     {
         auto& row = rows_[i];
         if (Ready(i) && table_.item(i, 0)->checkState() == Qt::Checked)
         {
-            if (fill_)
-            {
-                queue_.emplace_back(i, -1);
-            }
-            else
-            {
-                items_[i].confirmed = row.patch;
-                items_[i].title = table_.item(i, 0)->text().trimmed().toStdString();
-            }
+            queue_.emplace_back(i, -1);
         }
         else if (!row.done && !row.failed)
         {
             ResultText(i, Ui("已跳过", "Skipped", "スキップ"));
         }
-        items_[i].result = table_.item(i, 1)->text();
-    }
-    if (!fill_)
-    {
-        accept();
-        return;
     }
     total_ = queue_.size();
     writing_ = true;
@@ -927,7 +1028,7 @@ void BatchDialog::Apply()
     Next();
 }
 
-void BatchDialog::Cancel()
+void BatchReview::Cancel()
 {
     // 已发出的请求允许自然结束。丢弃迟到的结果，不再分派下一站或写入下一部作品。
     ++generation_;
@@ -952,13 +1053,22 @@ void BatchDialog::Cancel()
     progress_.setText(
         Ui("已停止，已完成项保留。", "Stopped. Completed items kept.", "中止しました。完了分は保持します。"));
 }
-} // namespace
 
-bool ReviewBatch(QWidget* parent, const Library& library, std::vector<BatchItem>& items, bool fill,
-                 const ImportSources& sources, const std::string& quickSite)
+void ReviewBatch(QWidget* parent, const Library& library, std::vector<BatchItem>& items,
+                 const ImportSources& sources)
 {
-    BatchDialog dialog(parent, library, items, fill, sources, quickSite);
-    return dialog.exec() == QDialog::Accepted;
+    QDialog dialog(parent);
+    dialog.setProperty("libraryReport", true);
+    dialog.setWindowTitle(Ui("批量补全资料", "Fill metadata", "資料の一括補完"));
+    dialog.resize(1060, 620);
+    auto* layout = new QVBoxLayout(&dialog);
+    BatchReview review(&dialog, library, items, true, sources);
+    review.closeRequested = [&dialog]
+    {
+        dialog.reject();
+    };
+    layout->addWidget(&review);
+    dialog.exec();
 }
 
 void ImportCovers::LoadNext(QWidget& owner, qsizetype index) const

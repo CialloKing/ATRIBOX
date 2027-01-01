@@ -1041,7 +1041,7 @@ bool CheckBatch(const QString& directory)
                      });
     tick.start(15);
     timeout.start(4000);
-    ReviewBatch(nullptr, library, items, true, sources);
+    ReviewBatch(nullptr, library, items, sources);
     if (step != 5 || *first != 1 || std::get<Game>(library.Show(items[0].game)).revision != 2 ||
         !std::get<Metadata>(library.GetMetadata(items[1].game)).fields.contains("description"))
     {
@@ -1072,31 +1072,40 @@ bool CheckBatch(const QString& directory)
         const bool found = title == "星夜" || (title == "繁星" && site == "bangumi");
         return found ? Subjects(1, Subject(site, "1")) : Subjects();
     };
-    QObject::disconnect(&tick, nullptr, nullptr, nullptr);
-    QObject::connect(
-        &tick, &QTimer::timeout,
-        [started = false]() mutable
+    tick.stop();
+    timeout.stop();
+    const auto lookup = [&](BatchReview& review, const QString& site)
+    {
+        QEventLoop loop;
+        review.busyChanged = [&](bool busy)
         {
-            auto* dialog = QApplication::activeModalWidget();
-            auto* apply = dialog->findChild<QPushButton*>("batchConfirm");
-            if (!started)
+            if (!busy)
             {
-                started = true;
-                for (auto* site : dialog->findChild<QMenu*>("batchSites")->actions())
-                {
-                    const auto key = site->data().toString();
-                    site->setChecked(key == "bangumi" || key == "hikarinagi");
-                }
-                dialog->findChild<QPushButton*>("batchLookup")->click();
+                loop.quit();
             }
-            else if (apply->isEnabled())
+        };
+        QList<int> rows;
+        for (int i = 0; i < review.Table().rowCount(); ++i)
+        {
+            rows.append(i);
+        }
+        review.Match(rows, site);
+        if (site == "mixed")
+        {
+            for (auto* action : review.findChild<QMenu*>("batchSites")->actions())
             {
-                dialog->findChild<QTableWidget*>("batchResults")->item(1, 0)->setCheckState(Qt::Checked);
-                apply->click();
+                const auto key = action->data().toString();
+                action->setChecked(key == "bangumi" || key == "hikarinagi");
             }
-        });
-    timeout.start(4000);
-    if (!ReviewBatch(nullptr, library, scan, false, sources) || scan[1].confirmed.size() != 2 ||
+            review.findChild<QPushButton*>("batchLookup")->click();
+        }
+        QTimer::singleShot(4000, &loop, &QEventLoop::quit);
+        loop.exec();
+        review.busyChanged = {};
+    };
+    BatchReview mixed(nullptr, library, scan, false, sources);
+    lookup(mixed, "mixed");
+    if (!mixed.Ready(1) || mixed.SubjectsFor(1).size() != 2 ||
         *terms != (QStringList() << "星空" << "星空" << "星光" << "星光" << "Original" << "Original"
                                  << "星夜" << "星夜" << "超时" << "超时" << "手填" << "手填" << "繁星"
                                  << "繁星"))
@@ -1131,21 +1140,12 @@ bool CheckBatch(const QString& directory)
         item.fields["name_cn"] = "星空";
         return item;
     };
-    QObject::disconnect(&tick, nullptr, nullptr, nullptr);
-    QObject::connect(&tick, &QTimer::timeout,
-                     []
-                     {
-                         auto* apply =
-                             QApplication::activeModalWidget()->findChild<QPushButton*>("batchConfirm");
-                         if (apply->isEnabled())
-                         {
-                             apply->click();
-                         }
-                     });
-    timeout.start(4000);
-    return ReviewBatch(nullptr, library, quick, false, online, "hikarinagi") &&
-           quick[0].confirmed.size() == 1 && quick[0].confirmed.front().source == "steam" &&
-           quick[0].title == "星空" && quick[1].confirmed.empty() && quick[2].confirmed.empty();
+    BatchReview single(nullptr, library, quick, false, online);
+    lookup(single, "hikarinagi");
+    const auto& table = single.Table();
+    return single.Ready(0) && single.SubjectsFor(0).front().source == "steam" &&
+           table.item(0, 0)->text() == "星空" && table.item(0, 0)->checkState() == Qt::Checked &&
+           table.item(1, 0)->checkState() == Qt::Unchecked && table.item(2, 0)->checkState() == Qt::Unchecked;
 }
 
 std::string PreviewPng(const QSize& size, Qt::GlobalColor color)
@@ -1568,12 +1568,6 @@ bool CheckScan(const QString& directory)
                 }
                 return;
             }
-            if (auto* batch = dialog ? dialog->findChild<QTableWidget*>("batchResults") : nullptr)
-            {
-                preview = batch->rowCount() == 1 && batch->item(0, 0)->text() == "Starry Sky";
-                dialog->close();
-                return;
-            }
             auto* table = dialog ? dialog->findChild<QTableWidget*>("scanResults") : nullptr;
             if (!table)
             {
@@ -1596,8 +1590,14 @@ bool CheckScan(const QString& directory)
                 }
                 started = true;
                 source->setCurrentIndex(source->findData("mixed"));
+                source->activated(source->currentIndex());
                 dialog->findChild<QPushButton*>("scanAndMatch")->click();
                 return;
+            }
+            if (!preview && dialog->findChild<QPushButton*>("batchLookup")->isVisible())
+            {
+                preview = table->rowCount() == 2 && table->item(0, 0)->text() == "Starry Sky";
+                dialog->findChild<QPushButton*>("batchStop")->click();
             }
             auto* all = dialog->findChild<QCheckBox*>("scanIncludeTools");
             if (!started || table->rowCount() != (all->isChecked() ? 3 : 2))
@@ -1609,7 +1609,7 @@ bool CheckScan(const QString& directory)
             auto* apply = dialog->findChild<QPushButton*>("primary");
             table->selectAll();
             if (choices && choices->count() == 2 && choices->currentText() == "Starry Sky.exe" && pending &&
-                pending->currentIndex() == -1 && !apply->isEnabled() &&
+                pending->currentIndex() == -1 && apply->isEnabled() == all->isChecked() &&
                 !dialog->findChild<QPushButton*>("matchSelection")->isEnabled())
             {
                 if (!all->isChecked() && pending->count() == 2)
@@ -1636,11 +1636,11 @@ bool CheckScan(const QString& directory)
                 const auto selected = apply->text();
                 const auto pendingResult = table->item(1, 4)->text();
                 table->selectAll();
-                const bool blocked = !apply->isEnabled();
+                const bool stable = apply->isEnabled() && apply->text() == selected;
                 table->clearSelection();
-                const bool reviewed = apply->isEnabled() && apply->text() != selected;
+                const bool reviewed = apply->isEnabled() && apply->text() == selected;
                 apply->click();
-                imported = blocked && reviewed && !choices->isEnabled() &&
+                imported = stable && reviewed && !choices->isEnabled() &&
                            table->item(0, 0)->text() == "Starry Sky" &&
                            table->item(1, 4)->text() == pendingResult;
             }
