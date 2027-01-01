@@ -21,7 +21,7 @@ $demo = Join-Path $env:TEMP ('atribox-demo-' + [guid]::NewGuid())
 & .\build\stage-desktop\ATRIBOX.exe --data-dir $demo
 ```
 
-On Windows, the optional `windows-desktop` preset builds Qt 6.12.1 and Qt Image Formats from source through the vcpkg desktop feature. See the [desktop build steps](README.md#windows-桌面). Run `ATRIBOX.exe` from the installation directory. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
+On Windows, the optional `windows-desktop` preset builds Qt 6.12.1 and Qt Image Formats from source through the vcpkg desktop feature. See the [desktop build steps](README.md#windows-桌面). For local development, run `build\windows-desktop\ATRIBOX.exe` directly after building. The build deploys the Windows platform plugin and JPEG and WebP dependencies without requiring `QT_PLUGIN_PATH`. Use the installation directory for distribution. Both entry points accept `--data-dir`, and F5 reloads changes made via the CLI.
 
 ## Linux and macOS
 

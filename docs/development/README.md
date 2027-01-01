@@ -33,7 +33,7 @@ $demo = Join-Path $env:TEMP ('atribox-demo-' + [guid]::NewGuid())
 & .\build\stage-desktop\ATRIBOX.exe --data-dir $demo
 ```
 
-从安装目录运行，旁边的 `atribox-cli.exe` 使用相同的档案选择规则。
+本地调试也可以在构建后直接运行 `build\windows-desktop\ATRIBOX.exe`。构建会自动放好 Qt 平台插件、JPEG 和 WebP 解码依赖，无需设置 `QT_PLUGIN_PATH`。分发时请使用安装目录。旁边的 `atribox-cli.exe` 使用相同的档案选择规则。
 
 ## Linux 和 macOS 桌面
 
