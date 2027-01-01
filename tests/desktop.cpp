@@ -1193,6 +1193,10 @@ bool CheckBatch(const QString& directory)
     BatchReview single(nullptr, library, quick, false, online);
     single.resize(1050, 440);
     single.show();
+    if (!DragColumn(single, "scanPanes", -80))
+    {
+        return false;
+    }
     auto& table = single.Table();
     table.setCurrentCell(0, 0);
     lookup(single, "hikarinagi");
@@ -1575,7 +1579,8 @@ bool CheckImport(const QString& directory)
     atri::Subject selected("bangumi", "2");
     selected.fields["original"] = "Sky";
     selected.references["vndb"] = "v42";
-    LinkReview review(nullptr, sources, atri::DefaultSourceOrder(), selected, QImage(), "手填", true);
+    LinkReview review(nullptr, sources, atri::DefaultSourceOrder(), selected, QImage(), "手填", true,
+                      settings.fileName());
     review.Update("", QSet<QString>() << "vndb", atri::Subjects(1, atri::Subject("vndb", "v43")));
     auto* candidate = review.findChild<QCheckBox*>("vndb");
     QObject::disconnect(&check, nullptr, nullptr, nullptr);

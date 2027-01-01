@@ -2,7 +2,9 @@
 #include "application/recognition.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
+#include "cover_preview.hpp"
 #include "subject.hpp"
 
 #include <QCheckBox>
@@ -40,7 +42,8 @@ QLabel* Note(QBoxLayout* layout)
 } // namespace
 
 LinkReview::LinkReview(QWidget* parent, const ImportSources& sources, const SourceOrder& order,
-                       const Subject& selected, const QImage& image, const QString& title, bool manual)
+                       const Subject& selected, const QImage& image, const QString& title, bool manual,
+                       const QString& settingsFile)
     : QDialog(parent), sources_(sources), order_(order), selected_(selected), original_(image),
       originalTitle_(title)
 {
@@ -53,29 +56,34 @@ LinkReview::LinkReview(QWidget* parent, const ImportSources& sources, const Sour
         "skipped.",
         "チェックした項目だけ連携します。変更後は再確認してください。取得中・失敗したサイトは除外します。"));
     progress_ = Note(page);
-    auto* columns = new QHBoxLayout;
-    page->addLayout(columns, 1);
+    auto* columns = desktop::Columns("linkPanes");
+    page->addWidget(columns, 1);
     auto* scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     auto* list = new QWidget;
     sites_ = new QVBoxLayout(list);
     sites_->setAlignment(Qt::AlignTop);
     scroll->setWidget(list);
-    columns->addWidget(scroll, 5);
+    scroll->setMinimumWidth(240);
+    columns->addWidget(scroll);
     auto* right = new QVBoxLayout;
-    columns->addLayout(right, 4);
+    columns->addWidget(desktop::Pane(right));
     right->addWidget(
         desktop::Label(Ui("合并预览 · 登记标题", "Preview · Library title", "プレビュー · 登録タイトル"),
                        desktop::TextRole::CardTitle));
     title_ = new QLineEdit(title);
     title_->setModified(manual);
     right->addWidget(title_);
-    art_ = Note(right);
+    art_ = new CoverPreview;
+    desktop::SetupMessage(*art_, desktop::TextRole::Caption);
+    art_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    right->addWidget(art_, 1);
     art_->setAlignment(Qt::AlignCenter);
     art_->hide();
     preview_ = new QPlainTextEdit;
     preview_->setReadOnly(true);
-    right->addWidget(preview_, 1);
+    right->addWidget(preview_, 2);
+    desktop::RememberWidths(*columns, settingsFile, QList<int>() << 500 << 400);
     auto* actions = new QHBoxLayout;
     page->addLayout(actions);
     skip_ = desktop::Button(Ui("跳过封面", "Skip cover", "表紙をスキップ"));
@@ -299,8 +307,7 @@ void LinkReview::ShowCover(const std::string& url)
         cover = image;
         if (!cover.isNull())
         {
-            art_->setPixmap(
-                QPixmap::fromImage(cover.scaled(310, 152, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+            art_->setPixmap(QPixmap::fromImage(cover));
             art_->show();
         }
     };

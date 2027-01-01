@@ -1,6 +1,7 @@
 #include "batch_metadata.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "subject.hpp"
 
@@ -237,8 +238,8 @@ BatchReview::BatchReview(QWidget* parent, const Library& library, std::vector<Ba
            "選択サイトへタイトルまたは ID のみ送信。候補を選び作品をチェックしてください。"));
     layout->addWidget(hint);
     hint->setVisible(fill_);
-    auto* body = new QHBoxLayout;
-    layout->addLayout(body, 1);
+    auto* body = desktop::Columns(fill_ ? "fillPanes" : "scanPanes");
+    layout->addWidget(body, 1);
     table_.setObjectName("batchResults");
     table_.setColumnCount(2);
     table_.setHorizontalHeaderLabels(QStringList()
@@ -257,9 +258,14 @@ BatchReview::BatchReview(QWidget* parent, const Library& library, std::vector<Ba
         table_.setItem(i, 0, title);
         table_.setItem(i, 1, new QTableWidgetItem);
     }
-    body->addWidget(&table_, 3);
+    table_.setMinimumWidth(280);
+    body->addWidget(&table_);
     detail_ = new QVBoxLayout;
-    body->addLayout(detail_, fill_ ? 2 : 1);
+    auto* panel = desktop::Pane(detail_);
+    panel->setMinimumWidth(180);
+    body->addWidget(panel);
+    desktop::RememberWidths(*body, PathText(library.File().parent_path() / "desktop.ini"),
+                            QList<int>() << 750 << (fill_ ? 500 : 250));
     cover_.setObjectName("batchCover");
     cover_.setProperty("candidateCover", true);
     cover_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);

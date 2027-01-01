@@ -4,6 +4,7 @@
 #include "application/sources.hpp"
 #include "artwork.hpp"
 #include "async.hpp"
+#include "components/layouts.hpp"
 #include "components/widgets.hpp"
 #include "cover_preview.hpp"
 #include "library_window.hpp"
@@ -234,12 +235,14 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
 
     auto* row = new QHBoxLayout(&results_);
     row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(14);
+    auto* panes = desktop::Columns("importPanes");
+    row->addWidget(panes);
     matches_.setTextElideMode(Qt::ElideRight);
     matches_.setSpacing(3);
     matches_.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     matches_.setMinimumHeight(190);
-    row->addWidget(&matches_, 1);
+    matches_.setMinimumWidth(150);
+    panes->addWidget(&matches_);
     detailLayout_ = new QVBoxLayout(&details_);
     detailLayout_->setContentsMargins(0, 0, 0, 0);
     detailLayout_->setSpacing(12);
@@ -250,7 +253,9 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     // 小窗口里横幅下方仍要放得下标题、发行信息和简介首行。
     preview_.setMinimumHeight(4 * preview_.fontMetrics().lineSpacing() + 22);
     detailLayout_->addWidget(&preview_, 5);
-    row->addWidget(&details_, 2);
+    details_.setMinimumWidth(220);
+    panes->addWidget(&details_);
+    desktop::RememberWidths(*panes, settings.fileName(), QList<int>() << 300 << 600);
     page->addWidget(&results_, 1);
 
     auto* fields = new QHBoxLayout(&fields_);
@@ -1108,7 +1113,8 @@ void ImportDialog::Save(bool link)
         if (Mixed())
         {
             LinkReview review(this, sources_, ReadSourceOrder(library_.File()), *subject_, image_,
-                              title_.text(), title_.isModified());
+                              title_.text(), title_.isModified(),
+                              PathText(library_.File().parent_path() / "desktop.ini"));
             review_ = &review;
             review.Update(progress_.text(), available_, hits_);
             const auto action = review.exec();

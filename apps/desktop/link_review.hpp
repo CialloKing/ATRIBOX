@@ -16,7 +16,8 @@ class LinkReview : public QDialog
 {
   public:
     LinkReview(QWidget* parent, const ImportSources& sources, const atri::SourceOrder& order,
-               const atri::Subject& selected, const QImage& image, const QString& title, bool manual);
+               const atri::Subject& selected, const QImage& image, const QString& title, bool manual,
+               const QString& settingsFile);
     void Update(const QString& progress, const QSet<QString>& available, const atri::Subjects& hits);
     atri::Subjects Confirmed() const;
     std::string Title() const;
