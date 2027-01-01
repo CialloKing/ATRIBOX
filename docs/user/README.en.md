@@ -60,6 +60,8 @@ Click a game to select it in the library. Double-click a cover card, a row in Li
 
 ## Launch and back up a game
 
+If Windows denies a local game launch or requires elevation, check the executable path. Choose **Retry as administrator** only if you trust that program, then follow the Windows prompt. This applies to one launch. Steam, locale tools and helper programs keep their usual permissions. For presets with custom environment variables, switch to direct launch first. Save monitoring requests permission separately.
+
 Click **Play** or the play icon on a cover. Use the arrow beside **Play** to choose an edition or installation. On Windows you can add a launch preset with one argument per line. Review it before first use. **More actions → Create game page shortcut…** opens the game page without launching the game. ATRIBOX blocks repeated requests for the same installation while it starts. Once running, choose **Switch to game** to bring its window to the foreground if Windows allows it.
 
 On Windows, open **Saves** to check the save paths for the selected installation. If the save monitor requests administrator access, you can decline and still play. To locate files with the monitor, save once in the game and review the changed files. Confirm the rule and make a manual snapshot. Verify the snapshot in the timeline before relying on automatic backups. Close the game before restoring.

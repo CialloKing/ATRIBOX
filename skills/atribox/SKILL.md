@@ -45,6 +45,7 @@ CLI 操作名 `game.show` 对应 `game show`，MCP 工具名为 `game_show`。�
 - Git 和标准存储都先核对 direction、scope、trigger 和 range 中的会话、快照传输量、显式删除数与淘汰数。manual 只处理用户指名的目标，disabled 停止访问。普通同步可能转发此前下载的会话、快照及删除，受来源下载与目的地上传范围共同限制。策略变更后重新预览与审批，策略仅由所有者调整。
 - 新作品默认为 `unplayed`。启动成功会自动转为 `playing`，保留已有的 `completed`。后续编辑用启动结果中的 `revision`，通过 Steam 启动时等后台发现游戏进程后重新读取作品。只有玩家明确选择通关时才设置 `completed`。
 - Windows 启动前的 `sync progress` 由玩家本人选择路线。助手启动不会检查远端，不代选分叉或推断云存档状态。断线时先保留本地进度，重连后重新核对。
+- Windows 上若游戏因权限不足无法启动，CLI 和 MCP 不会申请管理员权限。请玩家在桌面端核对游戏程序路径，自行决定是否以管理员身份重试。
 - 用 `doctor.run` 分别诊断获准访问的目标。按需传 full 读取实际内容。按 remote_id、scope 和 object_id 说明问题码和 repair_preview，凭据错误先核对授权，连接恢复后只重试 retryable 项。目标的 `retry` 和 `changes` 及作品限制由所有者配置。按预览返回的实际方向和范围核对，遇到 `ROUTE_DENIED` 请交给所有者检查目标及作品策略。助手直接修改会话或快照不会自动排队，审批的同步失败后重新预览并取得审批。后续普通同步仍可能包含这些记录。保留孤立引用和当前存档，修复需另行授权。
 - `save.list` 的 sync 只包含已授权目标上次确认的结果，需同时说明 checked_at。空数组不能证明远端缺少该快照。
 - 识别时先看 `rule.detect` 的 confirmed 项和排除范围，再向用户说明候选的 category、evidence 和 confidence。获准比较运行前后变化时，在授权目录内用 `rule.observe` 采样，游戏退出后用 file 指向保存的首轮 JSON。仅建议用户确认过的选择器，不自动纳入缓存、截图、机器设置或注册表。
