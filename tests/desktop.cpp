@@ -1169,13 +1169,19 @@ bool CheckBatch(const QString& directory)
     // 快速匹配直接开始预览，同名歧义和详情冲突不能随精确匹配一起勾选。
     std::vector<BatchItem> quick(3);
     quick[0].title = "Sky";
-    quick[0].preferSteam = true;
-    quick[0].program = FilePath(directory + "/Sky/Launcher.exe");
+    // 混合目录中的 Steam 作品也只向当前选择的站点检索和请求详情。
+    quick[0].steam = true;
+    quick[0].edition = "Steam";
+    quick[0].program = FilePath(directory + "/steamapps/common/Sky/Launcher.exe");
     quick[1].title = "同名";
     quick[2].title = "星光";
     ImportSources online(MetadataLanguage::Chinese);
     online.search = [](const std::string& site, const std::string& title)
     {
+        if (site != "hikarinagi")
+        {
+            return Subjects();
+        }
         Subject hit(site, title == "Sky" ? "1" : "2");
         hit.fields["original"] = title;
         hit.fields["cover"] = "search";
@@ -1262,7 +1268,7 @@ bool CheckBatch(const QString& directory)
     {
         return false;
     }
-    return single.Ready(0) && single.SubjectsFor(0).front().source == "steam" &&
+    return single.Ready(0) && single.SubjectsFor(0).front().source == "hikarinagi" &&
            table.item(0, 0)->text() == "星空" && table.item(0, 0)->checkState() == Qt::Checked &&
            table.item(1, 0)->checkState() == Qt::Unchecked && table.item(2, 0)->checkState() == Qt::Unchecked;
 }
@@ -1700,15 +1706,25 @@ bool CheckScan(const QString& directory)
                 return;
             }
             auto* scan = dialog->findChild<QPushButton*>("scanLibrary");
-            if (!started && scan->isEnabled() && table->rowCount() == 0)
+            if (!started && scan->isEnabled())
             {
                 auto* source = dialog->findChild<QComboBox*>("scanSource");
-                auto* manifests = dialog->findChild<QCheckBox*>("steamManifests");
-                manifests->setChecked(true);
-                const bool steam = source->currentData() == "steam";
-                manifests->setChecked(false);
-                if (!steam || dialog->findChild<QSpinBox*>("scanDepth")->value() != 1 ||
-                    source->currentData().toString() != "hikarinagi" || source->findData("mixed") < 0 ||
+                if (table->rowCount() == 0)
+                {
+                    auto* manifests = dialog->findChild<QCheckBox*>("steamManifests");
+                    manifests->setChecked(true);
+                    if (source->currentData() != "steam")
+                    {
+                        dialog->close();
+                        return;
+                    }
+                    manifests->setChecked(false);
+                    scan->click();
+                    return;
+                }
+                // 即使整批程序都位于 Steam 目录，普通扫描也不能覆盖界面显示的来源。
+                if (table->rowCount() != 1 || dialog->findChild<QSpinBox*>("scanDepth")->value() != 1 ||
+                    source->currentData() != "hikarinagi" || source->findData("mixed") < 0 ||
                     !DropFiles(*dialog, {QUrl::fromLocalFile(folder)}))
                 {
                     dialog->close();
@@ -1789,7 +1805,7 @@ bool CheckScan(const QString& directory)
     {
         return false;
     }
-    window.Scan({});
+    window.Scan(directory + "/steamapps/common");
     // 同名程序只预填关联窗口，取消后不能新增作品或安装实例。
     if (!preview || !imported || !QFile::copy(alternate, copy) ||
         !QFile::setPermissions(copy, QFile::permissions(copy) | QFile::ExeOwner) ||

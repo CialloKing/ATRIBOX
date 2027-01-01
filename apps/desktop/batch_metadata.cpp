@@ -329,7 +329,7 @@ void BatchReview::Reset(int count)
     ClearPreview();
     shown_ = -1;
     const QSignalBlocker block(&table_);
-    retry_.hide();
+    ResetRetry();
     for (int i = 0; i < table_.rowCount(); ++i)
     {
         ClearMatch(i);
@@ -339,7 +339,6 @@ void BatchReview::Reset(int count)
     items_.clear();
     candidateImages_.clear();
 
-    active_.clear();
     sites_.clear();
     counter_.clear();
     progress_.clear();
@@ -377,6 +376,13 @@ void BatchReview::ClearMatch(int i)
 const Subjects& BatchReview::SubjectsFor(int i) const
 {
     return rows_[i].patch;
+}
+
+void BatchReview::ResetRetry()
+{
+    // 切换来源后保留已核对的候选，但不能再用上一批的站点重试失败项。
+    active_.clear();
+    retry_.hide();
 }
 
 void BatchReview::Match(const QList<int>& rows, const QString& site)
@@ -437,9 +443,8 @@ void BatchReview::InspectPage(int first)
 void BatchReview::ResultText(int i, const QString& text)
 {
     auto* cell = table_.item(i, resultColumn_);
-    const auto result = rows_[i].quick && items_[i].preferSteam ? "Steam · " + text : text;
-    cell->setText(result);
-    cell->setToolTip(result.toHtmlEscaped());
+    cell->setText(text);
+    cell->setToolTip(text.toHtmlEscaped());
 }
 
 void BatchReview::Inspect(int i)
@@ -644,8 +649,8 @@ void BatchReview::Start(bool retry)
         row.choices.resize(sites_.size());
         for (int j = 0; j < static_cast<int>(sites_.size()); ++j)
         {
-            auto& site = row.choices[j].site;
-            site = row.quick && items_[i].preferSteam ? "steam" : sites_[j];
+            const auto& site = sites_[j];
+            row.choices[j].site = site;
             auto* box = fill_ ? new QComboBox : new CandidateBox(site, sources_, candidateImages_);
             box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
             box->addItem(Ui("跳过此站", "Skip site", "除外"));

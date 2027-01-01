@@ -209,7 +209,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
     // 多选沿用添加作品的偏好。不支持批量请求的来源不能静默切换到另一站点。
     SelectMetadataSource(provider, multiple && provider.findData(source) < 0 ? "offline" : source);
     auto preferredSource = provider.currentData().toString();
-    bool automaticSource = true;
     location->addWidget(&path, 1);
     location->addWidget(&folder);
     location->addWidget(&file);
@@ -259,7 +258,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
     connect(&provider, &QComboBox::activated, &dialog,
             [&]
             {
-                automaticSource = false;
                 if (!steam.isChecked())
                 {
                     preferredSource = provider.currentData().toString();
@@ -403,16 +401,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
     layout->addLayout(actions);
 
     std::vector<Candidate> candidates;
-    const auto updateSource = [&]
-    {
-        if (automaticSource)
-        {
-            const bool steamOnly = !candidates.empty() && preferredSource != "mixed" &&
-                                   preferredSource != "offline" &&
-                                   std::ranges::all_of(candidates, &Candidate::SuggestsSteam);
-            SelectMetadataSource(provider, steam.isChecked() || steamOnly ? "steam" : preferredSource);
-        }
-    };
     using Mode = BatchItem::Mode;
     bool matching = false;
     std::string selected;
@@ -485,6 +473,7 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
         local.setEnabled(ready);
     };
     connect(&provider, &QComboBox::currentIndexChanged, &dialog, updateAction);
+    connect(&provider, &QComboBox::currentIndexChanged, &review, &BatchReview::ResetRetry);
     const auto filterRows = [&]
     {
         checked.clear();
@@ -607,9 +596,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
                               qobject_cast<QComboBox*>(table.cellWidget(row, 5))->currentIndex() == 0;
         item.title = localTitle;
         item.edition = table.item(row, 1)->text().trimmed().toStdString();
-        // 混合目录按行切换，不能让普通作品也发往 Steam，或覆盖用户指定的站点。
-        item.preferSteam = automaticSource && provider.currentData() != "mixed" &&
-                           provider.currentData() != "steam" && candidate.SuggestsSteam();
         if (!candidate.auxiliary && item.title == candidate.title)
         {
             item.program = FromUtf8(candidate.executable);
@@ -712,7 +698,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
             next.programs = std::move(candidate.programs);
         }
         candidate = std::move(next);
-        updateSource();
         auto* choices = qobject_cast<QComboBox*>(table.cellWidget(row, 3));
         const auto pathText = QString::fromStdString(candidate.executable);
         if (choices && listed)
@@ -802,7 +787,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
         checked.clear();
         review.Reset(0);
         candidates.clear();
-        updateSource();
         status.setToolTip({});
         updateAction();
         status.setText(Ui("选择“扫描并匹配”联网查找资料，或“仅扫描”离线查看清单。",
@@ -816,7 +800,8 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
     connect(&steam, &QCheckBox::toggled, &dialog,
             [&](bool checked)
             {
-                automaticSource = true;
+                // 仅切换清单模式时调整默认站点。程序的版本和路径不能改变本批次的资料来源。
+                SelectMetadataSource(provider, checked ? "steam" : preferredSource);
                 otherLibraries.setChecked(false);
                 otherLibraries.setVisible(checked);
                 invalidate();
@@ -1064,7 +1049,6 @@ void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source,
                 }
                 auto& found = std::get<ScanResult>(result);
                 candidates = std::move(found.candidates);
-                updateSource();
                 QSignalBlocker block(&table);
                 review.Reset(static_cast<int>(candidates.size()));
                 for (int i = 0; i < table.rowCount(); ++i)

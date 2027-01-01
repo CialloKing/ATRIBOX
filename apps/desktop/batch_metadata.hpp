@@ -39,7 +39,6 @@ struct BatchItem
     std::filesystem::path program;
     std::filesystem::path scanRoot;
     bool steam = false;
-    bool preferSteam = false;
 };
 
 class BatchReview final : public QWidget
@@ -54,6 +53,7 @@ class BatchReview final : public QWidget
         return table_;
     }
     void Reset(int count);
+    void ResetRetry();
     void ClearMatch(int row);
     void Preview();
     void Match(const QList<int>& rows, const QString& site);
