@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cover_preview.hpp"
 #include "import.hpp"
 
 #include <QCheckBox>
@@ -74,6 +75,7 @@ class BatchReview final : public QWidget
     bool TryNextTerm(int i);
     void Next();
     void Finish(int index);
+    void ClearPreview();
     void Apply();
     void Busy(bool busy);
     void Cancel();
@@ -107,7 +109,8 @@ class BatchReview final : public QWidget
     QWidget options_;
     QCheckBox missing_;
     QTableWidget table_;
-    QLabel progress_, cover_;
+    QLabel progress_;
+    CoverPreview cover_;
     QPlainTextEdit preview_;
 };
 

@@ -960,6 +960,8 @@ bool CheckCrop(LibraryWindow& window, const QString& directory, const QString& i
            file.open(QIODevice::ReadOnly) && file.readAll() == bytes;
 }
 
+std::string PreviewPng(const QSize& size, Qt::GlobalColor color);
+
 bool CheckBatch(const QString& directory)
 {
     using namespace atri;
@@ -1125,10 +1127,12 @@ bool CheckBatch(const QString& directory)
     {
         Subject hit(site, title == "Sky" ? "1" : "2");
         hit.fields["original"] = title;
+        hit.fields["cover"] = "search";
         Subjects hits(1, hit);
         if (title == "同名")
         {
             hit.external_id = "3";
+            hit.fields["cover"] = "other";
             hits.push_back(hit);
         }
         return hits;
@@ -1138,11 +1142,42 @@ bool CheckBatch(const QString& directory)
         Subject item(site, id);
         item.fields["original"] = id == "1" ? "Sky" : "同名";
         item.fields["name_cn"] = "星空";
+        if (id == "1")
+        {
+            item.fields["cover"] = "detail";
+        }
         return item;
     };
+    online.cover = [](const std::string& url)
+    {
+        return PreviewPng(QSize(240, 320), url == "detail"   ? Qt::blue
+                                           : url == "search" ? Qt::red
+                                                             : Qt::green);
+    };
     BatchReview single(nullptr, library, quick, false, online);
+    auto& table = single.Table();
+    table.setCurrentCell(0, 0);
     lookup(single, "hikarinagi");
-    const auto& table = single.Table();
+    auto* cover = single.findChild<QLabel*>("batchCover");
+    const auto shows = [&](Qt::GlobalColor color)
+    {
+        QDeadlineTimer deadline(2000);
+        while (cover->pixmap().isNull() && !deadline.hasExpired())
+        {
+            QApplication::processEvents(QEventLoop::WaitForMoreEvents, 10);
+        }
+        return !cover->isHidden() && cover->pixmap().size() == QSize(240, 320) &&
+               cover->pixmap().toImage().pixelColor(0, 0) == color;
+    };
+    if (!shows(Qt::blue))
+    {
+        return false;
+    }
+    table.setCurrentCell(1, 0);
+    if (!shows(Qt::red) || single.SubjectsFor(1).front().fields.contains("cover"))
+    {
+        return false;
+    }
     return single.Ready(0) && single.SubjectsFor(0).front().source == "steam" &&
            table.item(0, 0)->text() == "星空" && table.item(0, 0)->checkState() == Qt::Checked &&
            table.item(1, 0)->checkState() == Qt::Unchecked && table.item(2, 0)->checkState() == Qt::Unchecked;

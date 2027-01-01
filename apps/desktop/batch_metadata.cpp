@@ -48,6 +48,27 @@ struct Choice
     QComboBox* box = nullptr;
 };
 
+// 搜索图只供核对，不能把搜索结果当作详情写回资料字段。
+MetadataValue SearchCover(const std::vector<Choice>& choices, const SourceOrder& order)
+{
+    for (const auto& site : order.at("cover"))
+    {
+        const auto choice = std::ranges::find(choices, site, &Choice::site);
+        if (choice == choices.end() || choice->box->currentIndex() <= 0)
+        {
+            continue;
+        }
+        const auto id = choice->box->currentData().toString().toStdString();
+        const auto hit = std::ranges::find(choice->hits, id, &Subject::external_id);
+        if (hit != choice->hits.end() && hit->source == site && hit->fields.contains("cover") &&
+            (choice->detail.external_id == id || !choice->error.isEmpty()))
+        {
+            return MetadataValue(hit->fields.at("cover"), site);
+        }
+    }
+    return MetadataValue();
+}
+
 } // namespace
 
 struct BatchReview::Row
@@ -59,6 +80,7 @@ struct BatchReview::Row
     int attempt = 0;
     std::vector<Choice> choices;
     Subjects patch;
+    MetadataValue searchCover;
     bool failed = false;
     bool done = false;
 };
@@ -159,9 +181,13 @@ BatchReview::BatchReview(QWidget* parent, const Library& library, std::vector<Ba
     body->addWidget(&table_, 3);
     detail_ = new QVBoxLayout;
     body->addLayout(detail_, fill_ ? 2 : 1);
+    cover_.setObjectName("batchCover");
+    cover_.setProperty("candidateCover", true);
+    cover_.setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     cover_.setAlignment(Qt::AlignCenter);
     desktop::SetupMessage(cover_, desktop::TextRole::Caption);
-    detail_->addWidget(&cover_);
+    cover_.hide();
+    detail_->addWidget(&cover_, 1);
     preview_.setReadOnly(true);
     preview_.setObjectName("batchPreview");
     detail_->addWidget(&preview_, 1);
@@ -215,7 +241,7 @@ void BatchReview::Reset(int count)
     // 重扫后行号可能已复用，旧的检索和封面回调都不能再访问清单。
     ++generation_;
     queue_.clear();
-    ++imageRequest_;
+    ClearPreview();
     shown_ = -1;
     const QSignalBlocker block(&table_);
     retry_.hide();
@@ -231,8 +257,6 @@ void BatchReview::Reset(int count)
     sites_.clear();
     counter_.clear();
     progress_.clear();
-    cover_.clear();
-    preview_.clear();
     sitesButton_.hide();
     start_.hide();
     Busy(false);
@@ -259,9 +283,7 @@ void BatchReview::ClearMatch(int i)
     }
     if (shown_ == i)
     {
-        ++imageRequest_;
-        cover_.clear();
-        preview_.clear();
+        ClearPreview();
         shown_ = -1;
     }
 }
@@ -481,9 +503,7 @@ void BatchReview::Start(bool retry)
     if (!fill_)
     {
         // 站点选择期间允许取消，只有真正开始检索才替换原有结果。
-        ++imageRequest_;
-        cover_.clear();
-        preview_.clear();
+        ClearPreview();
     }
     if (fill_ && !retry)
     {
@@ -574,6 +594,13 @@ void BatchReview::Start(bool retry)
                         choice.detail = Subject();
                         if (index > 0)
                         {
+                            // 详情返回之前，切换行或迟到的图片都不能再展示上一个候选。
+                            ClearPreview();
+                            rows_[i].patch.clear();
+                            rows_[i].searchCover = MetadataValue();
+                            items_[i].cover = QImage();
+                            preview_.setPlainText(
+                                Ui("正在获取条目详情…", "Loading details…", "詳細を取得中…"));
                             queue_.emplace_back(i, j);
                             total_ = 1;
                             Busy(true);
@@ -845,6 +872,10 @@ void BatchReview::Finish(int i)
     row.failed = !errors.isEmpty();
     row.patch =
         fill_ ? SelectFill(row.current, subjects, fields_, missing_.isChecked()) : std::move(subjects);
+    if (!fill_)
+    {
+        row.searchCover = SearchCover(row.choices, order_);
+    }
     auto* title = table_.item(i, 0);
     bool exact = false;
     // 预览回填和手动改名走不同路径，避免触发扫描清单的失效逻辑。
@@ -889,11 +920,17 @@ void BatchReview::Finish(int i)
     }
 }
 
-void BatchReview::Preview()
+void BatchReview::ClearPreview()
 {
     ++imageRequest_;
     cover_.clear();
+    cover_.hide();
     preview_.clear();
+}
+
+void BatchReview::Preview()
+{
+    ClearPreview();
     const auto i = table_.currentRow();
     if (!fill_ && shown_ != i)
     {
@@ -943,7 +980,7 @@ void BatchReview::Preview()
                   << EvidenceText(CompareSubjects(row.anchor, detail), namesakes);
         }
     }
-    if (!fill_ && row.patch.empty())
+    if (!fill_ && row.patch.empty() && row.searchCover.value.empty())
     {
         preview_.setPlainText(lines.join("\n"));
         return;
@@ -979,23 +1016,31 @@ void BatchReview::Preview()
     }
     preview_.setPlainText(lines.join("\n"));
     // 仅展示本轮候选带来的图片，不能借预览访问未勾选的旧来源。
-    if (row.done || !merged.fields.contains("cover"))
+    if (row.done)
     {
         return;
     }
-    const auto& image = merged.fields.at("cover");
-    if (!std::ranges::any_of(row.patch,
-                             [&](const Subject& patch)
-                             {
-                                 return patch.source == image.source && patch.fields.contains("cover");
-                             }))
+    auto image = row.searchCover;
+    if (merged.fields.contains("cover"))
+    {
+        image = merged.fields.at("cover");
+        if (!std::ranges::any_of(row.patch,
+                                 [&](const Subject& patch)
+                                 {
+                                     return patch.source == image.source && patch.fields.contains("cover");
+                                 }))
+        {
+            return;
+        }
+    }
+    if (image.value.empty())
     {
         return;
     }
+    cover_.show();
     if (!items_[i].cover.isNull())
     {
-        cover_.setPixmap(QPixmap::fromImage(
-            items_[i].cover.scaled(300, 145, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        cover_.setPixmap(QPixmap::fromImage(items_[i].cover));
         return;
     }
     cover_.setText(Ui("正在获取封面…", "Loading cover…", "表紙を取得中…"));
@@ -1021,12 +1066,11 @@ void BatchReview::Preview()
                 cover_.setText(Ui("封面不可用", "Cover unavailable", "表紙なし"));
                 return;
             }
-            if (!fill_)
+            if (!fill_ && Ready(i))
             {
                 items_[i].cover = image;
             }
-            cover_.setPixmap(
-                QPixmap::fromImage(image.scaled(300, 145, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+            cover_.setPixmap(QPixmap::fromImage(image));
         });
 }
 
