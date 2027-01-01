@@ -40,6 +40,8 @@ struct Candidate
     bool requires_selection = false;
     // 仅单作品文件夹导入区分根目录和子目录。普通扫描按各程序所在目录分组。
     bool nested = false;
+    // 多选文件夹时保留识别边界，手选子目录程序也按原文件夹识别。
+    std::filesystem::path game_folder;
 
     // 版本和目录线索只用于推荐搜索来源，不授予 Steam 启动权限。
     ATRIBOX_API bool SuggestsSteam() const;
@@ -67,6 +69,10 @@ ATRIBOX_API Result<ScanResult> Discover(const Library& library, const ScanOption
 // 单作品导入只对预选或手选的程序做完整识别。首项 requires_selection 时用原目录和选中的路径再次调用。
 ATRIBOX_API Result<ScanResult> DiscoverGame(const Library& library, const std::filesystem::path& root,
                                             const std::filesystem::path& program = {}, bool show_all = false);
+// 每个输入视为一部作品，按输入顺序返回，重复程序只保留一次。
+ATRIBOX_API Result<ScanResult> DiscoverGames(const Library& library,
+                                             const std::vector<std::filesystem::path>& paths,
+                                             bool show_all = false);
 #ifdef _WIN32
 struct WatchedRoot
 {

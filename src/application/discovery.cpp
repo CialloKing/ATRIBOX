@@ -306,9 +306,9 @@ class Scanner
         }
     }
 
-    ScanResult Run(bool single, const fs::path& program)
+    ScanResult Run(const fs::path& input, bool single, const fs::path& program)
     {
-        auto selected = fs::absolute(options_.root);
+        auto selected = fs::absolute(input);
         if (options_.steam)
         {
             selected = selected.lexically_normal();
@@ -340,7 +340,7 @@ class Scanner
             };
             // 先限定在原目录或扫描返回的规范目录内，避免探测无关路径。
             if (gameFolder_.empty() || FoldAscii(Utf8(program.extension())) != ".exe" ||
-                (!inside(program, root) && !inside(program, options_.root)))
+                (!inside(program, root) && !inside(program, input)))
             {
                 throw Error(2, "INVALID_SCAN_ROOT", "请选择目录内的启动程序");
             }
@@ -407,6 +407,54 @@ class Scanner
             GroupPrograms();
         }
         return std::move(result_);
+    }
+
+    ScanResult GamesFromPaths(const std::vector<fs::path>& paths)
+    {
+        ScanResult batch;
+        std::set<std::string> programs;
+        for (const auto& path : paths)
+        {
+            // 共享库索引，目录遍历和候选排序彼此独立。单个快捷方式失效不能中断整批。
+            result_ = ScanResult();
+            seen_.clear();
+            gameFolder_.clear();
+            ScanResult found;
+            try
+            {
+                found = Run(path, true, {});
+            }
+            catch (const Error&)
+            {
+                batch.skipped.push_back(Utf8(path));
+                continue;
+            }
+            catch (const fs::filesystem_error&)
+            {
+                batch.skipped.push_back(Utf8(path));
+                continue;
+            }
+            if (found.candidates.empty())
+            {
+                batch.skipped.push_back(Utf8(path));
+                batch.skip_reasons.merge(found.skip_reasons);
+                continue;
+            }
+            auto& item = found.candidates.front();
+            const auto key = item.requires_selection ? gameFolder_ : FromUtf8(item.executable);
+            if (!programs.insert(storage::PathKey(key)).second)
+            {
+                batch.skipped.push_back(Utf8(path));
+                continue;
+            }
+            item.game_folder = gameFolder_;
+            for (const auto& choice : found.candidates)
+            {
+                item.programs.push_back(choice.executable);
+            }
+            batch.candidates.push_back(std::move(item));
+        }
+        return batch;
     }
 
   private:
@@ -732,13 +780,13 @@ class Scanner
 };
 
 Result<ScanResult> Scan(const Library& library, const ScanOptions& options, bool single,
-                        const fs::path& program)
+                        const fs::path& program, const std::vector<fs::path>& paths = {})
 {
     if (options.all_steam_libraries && !options.steam)
     {
         return Error(2, "INVALID_SCAN_ROOT", "扫描清单中的其他库需要启用 Steam 清单");
     }
-    if (options.root.empty() || options.depth < 0 || options.depth > 32)
+    if ((options.root.empty() && paths.empty()) || options.depth < 0 || options.depth > 32)
     {
         return Error(2, "INVALID_SCAN_ROOT", "必须指定扫描位置，深度为 0 到 32");
     }
@@ -749,7 +797,8 @@ Result<ScanResult> Scan(const Library& library, const ScanOptions& options, bool
     }
     try
     {
-        return Scanner(options, std::get<Games>(games), library.File()).Run(single, program);
+        Scanner scanner(options, std::get<Games>(games), library.File());
+        return paths.empty() ? scanner.Run(options.root, single, program) : scanner.GamesFromPaths(paths);
     }
     catch (const Error& error)
     {
@@ -781,5 +830,13 @@ Result<ScanResult> DiscoverGame(const Library& library, const fs::path& root, co
     options.depth = 3;
     options.include_tools = show_all;
     return Scan(library, options, true, program);
+}
+
+Result<ScanResult> DiscoverGames(const Library& library, const std::vector<fs::path>& paths, bool show_all)
+{
+    ScanOptions options;
+    options.depth = 3;
+    options.include_tools = show_all;
+    return Scan(library, options, true, {}, paths);
 }
 } // namespace atri

@@ -717,6 +717,12 @@ void CheckLibrary(const fs::path& root)
             "nested programs must not compete with the root game");
     Require(std::get<Error>(DiscoverGame(library, folder, program)).code == "INVALID_SCAN_ROOT",
             "executable outside game folder");
+    const auto batch = Value(DiscoverGames(library, {folder, scan.root, root / "missing.exe", program}));
+    Require(batch.candidates.size() == 2 && batch.skipped.size() == 2 &&
+                batch.candidates.front().suggested_titles == choices.front().suggested_titles &&
+                batch.candidates.front().programs.size() == 1 &&
+                batch.candidates.back().executable == Utf8(fs::canonical(program)),
+            "multi-select must respect game boundaries and isolate failures");
     const auto chosen = Value(DiscoverGame(library, folder, bin / "start.exe")).candidates.at(0);
     Require(chosen.executable == Utf8(fs::canonical(bin / "start.exe")) && chosen.title == game.title &&
                 chosen.edition == game.edition && !chosen.suggested_titles.empty(),
