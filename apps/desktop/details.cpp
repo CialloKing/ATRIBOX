@@ -89,9 +89,10 @@ QString CreateArgumentPreset(QWidget& parent, const LaunchPresets& presets, std:
 class LibraryWindow::DetailCover final : public QWidget
 {
   public:
-    void SetImage(const QPixmap& image)
+    void SetImage(const QPixmap& image, qreal coverOpacity = 1.0)
     {
         image_ = image;
+        coverOpacity_ = coverOpacity;
         motion::Animate(*this, 150, image.isNull() ? 1.0 : 0.35, 1.0,
                         [this](double value)
                         {
@@ -105,11 +106,13 @@ class LibraryWindow::DetailCover final : public QWidget
     {
         QPainter painter(this);
         painter.setOpacity(opacity_);
-        painter.drawPixmap(0, 0, image_);
+        painter.setRenderHint(QPainter::Antialiasing);
+        PaintCover(painter, rect(), image_, coverOpacity_);
     }
 
   private:
     QPixmap image_;
+    qreal coverOpacity_ = 1.0;
     double opacity_ = 1.0;
 };
 
@@ -128,21 +131,20 @@ void LibraryWindow::LayoutDetails()
     detailBody_->setSpacing(page ? 24 : 10);
     const int inset = page ? 16 : 0;
     detailBody_->setContentsMargins(inset, inset, inset, inset);
-    panes_->setHandleWidth(split ? 6 : 0);
-    panes_->handle(1)->setEnabled(split);
-    details_->setMaximumWidth(page || split ? QWIDGETSIZE_MAX : 316);
-    title_->setWordWrap(page || split);
-    subtitle_->setWordWrap(page || split);
+    title_->setWordWrap(true);
+    subtitle_->setWordWrap(true);
     const auto alignment = page ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignCenter;
     title_->setAlignment(alignment);
     subtitle_->setAlignment(alignment);
-    art_->setFixedSize(page ? 204 : 260, page ? 272 : split ? 200 : 160);
+    art_->setFixedHeight(page ? 272 : split ? 200 : 160);
+    art_->setMinimumWidth(page ? 204 : 0);
+    art_->setMaximumWidth(page ? 204 : QWIDGETSIZE_MAX);
     details_->verticalScrollBar()->setValue(0);
     if (page)
     {
         return;
     }
-    if (!split || !panes_->restoreState(settings_.value("split/widths").toByteArray()))
+    if (!panes_->restoreState(settings_.value(view_ + "/widths").toByteArray()))
     {
         panes_->setSizes(QList<int>() << 520 << (split ? 460 : 316));
     }
@@ -190,13 +192,11 @@ QScrollArea* LibraryWindow::Details()
     auto* scroll = new QScrollArea;
     scroll->setObjectName("gameDetails");
     scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFixedWidth(316);
     auto* panel = new QWidget;
     panel->setObjectName("panel");
     scroll->setWidget(panel);
     auto* outer = new QVBoxLayout(panel);
-    outer->setContentsMargins(23, 22, 23, 22);
+    outer->setContentsMargins(16, 22, 16, 22);
     outer->setSpacing(10);
     auto* actions = new QHBoxLayout;
     pageButton_ = Button("", "gamePage", ButtonRole::Link);
@@ -420,7 +420,7 @@ QScrollArea* LibraryWindow::Details()
     auto* hero = new Banner;
     detailBody_ = new QBoxLayout(QBoxLayout::TopToBottom, hero);
     outer->addWidget(hero);
-    detailBody_->addWidget(art_, 0, Qt::AlignHCenter | Qt::AlignTop);
+    detailBody_->addWidget(art_, 0, Qt::AlignTop);
     auto* layout = new QVBoxLayout;
     layout->setSpacing(10);
     detailBody_->addLayout(layout, 1);
@@ -651,6 +651,7 @@ void LibraryWindow::ShowDetails()
     description_->clear();
     description_->hide();
     const auto selected = items_->selectedItems().size();
+    inspector_->setVisible(selected > 0);
     fillSelected_->setEnabled(page_ == Page::Library && selected > 0);
     batch_->setVisible(page_ == Page::Library && selected > 1);
     if (selected > 1)
@@ -690,9 +691,7 @@ void LibraryWindow::ShowDetails()
     const auto subtitle = Text(game->subtitle);
     subtitle_->setVisible(!subtitle.isEmpty());
     subtitle_->setToolTip(Qt::convertFromPlainText(subtitle));
-    const bool fullTitle = page || items_->Compact();
-    subtitle_->setText(fullTitle ? subtitle
-                                 : subtitle_->fontMetrics().elidedText(subtitle, Qt::ElideRight, 256));
+    subtitle_->setText(subtitle);
     if (page)
     {
         const auto metadata = library_.GetMetadata(game->id);
@@ -757,15 +756,10 @@ void LibraryWindow::ShowDetails()
         }
     }
     title_->setToolTip(Qt::convertFromPlainText(title));
-    title_->setText(fullTitle ? title : title_->fontMetrics().elidedText(title, Qt::ElideRight, 256));
+    title_->setText(title);
     ShowPlayStatus();
     const auto date = QDateTime::fromString(Text(game->created_at), Qt::ISODateWithMs).toLocalTime();
     added_->setText(Ui("添加于  ", "Added  ", "追加日  ") + date.toString("yyyy-MM-dd"));
-    QPixmap banner(art_->size() * devicePixelRatioF());
-    banner.setDevicePixelRatio(devicePixelRatioF());
-    banner.fill(Qt::transparent);
-    QPainter painter(&banner);
-    painter.setRenderHint(QPainter::Antialiasing);
     const auto cover = Cover(directory_, Text(game->id));
     const Journal journal(library_.File());
     if (page)
@@ -790,9 +784,7 @@ void LibraryWindow::ShowDetails()
             personal_->setVisible(!lines.isEmpty());
         }
     }
-    PaintCover(painter, art_->rect(), cover, CoverOpacity(*game));
-    painter.end();
-    static_cast<DetailCover*>(art_)->SetImage(banner);
+    static_cast<DetailCover*>(art_)->SetImage(cover, CoverOpacity(*game));
 
     {
         const QSignalBlocker block(programs_);
@@ -862,7 +854,7 @@ void LibraryWindow::ShowProgram()
 {
     const auto path = programs_->currentData(Qt::ToolTipRole).toString();
     path_->setToolTip(Qt::convertFromPlainText(path));
-    path_->setText(path_->fontMetrics().elidedText(path, Qt::ElideMiddle, 256));
+    path_->setText(path_->fontMetrics().elidedText(path, Qt::ElideMiddle, path_->width()));
     path_->setVisible(!path.isEmpty());
     // 版本选择器保留稳定 ID 和角色数据，界面只显示一组启动按钮。
     programs_->hide();

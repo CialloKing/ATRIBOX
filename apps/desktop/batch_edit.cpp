@@ -149,7 +149,6 @@ QWidget* LibraryWindow::BatchPanel()
 {
     auto* panel = new QWidget;
     panel->setObjectName("panel");
-    panel->setFixedWidth(316);
     auto* layout = new QVBoxLayout(panel);
     layout->setContentsMargins(22, 32, 22, 24);
     layout->setSpacing(14);
@@ -175,6 +174,7 @@ QWidget* LibraryWindow::BatchPanel()
     AddStatuses(*batchStatus_);
     layout->addWidget(batchStatus_);
     batchCollection_ = new QComboBox;
+    batchCollection_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     batchCollection_->hide();
     layout->addWidget(batchCollection_);
     batchTag_ = new QLineEdit;

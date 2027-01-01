@@ -48,6 +48,7 @@
 #include <QSemaphore>
 #include <QSlider>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -487,6 +488,28 @@ bool DropFiles(QWidget& target, const QList<QUrl>& urls)
     return drop.isAccepted() && drop.dropAction() == Qt::CopyAction;
 }
 
+bool DragColumn(QWidget& owner, const QString& name, int delta)
+{
+    auto* panes = owner.findChild<QSplitter*>(name);
+    if (!panes || !panes->handle(1)->isVisible() || !panes->handle(1)->isEnabled())
+    {
+        return false;
+    }
+    auto* handle = panes->handle(1);
+    const int before = panes->sizes().first();
+    const auto start = handle->mapToGlobal(handle->rect().center());
+    for (auto type : {QEvent::MouseButtonPress, QEvent::MouseMove, QEvent::MouseButtonRelease})
+    {
+        const auto point = type == QEvent::MouseButtonPress ? start : start + QPoint(delta, 0);
+        QMouseEvent event(type, handle->mapFromGlobal(point), point,
+                          type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(handle, &event);
+    }
+    QApplication::processEvents();
+    return panes->sizes().first() == before + delta;
+}
+
 bool CheckInstallations(const QString& directory, const QString& cli)
 {
     const auto profile = FilePath(directory + "/editions");
@@ -533,7 +556,12 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         // 未安装作品也能从封面进入主页，双击不应再把启动事件交给游戏库。
         window.show();
         window.activateWindow();
+        window.resize(1200, 720);
         QApplication::processEvents();
+        if (!DragColumn(window, "navigationPanes", 64))
+        {
+            return false;
+        }
         auto* games = window.findChild<QListWidget*>("libraryGames");
         auto* cover = window.findChild<QWidget*>("detailCover");
         bool launched = false;
@@ -554,6 +582,11 @@ bool CheckInstallations(const QString& directory, const QString& cli)
         {
             window.findChild<QPushButton*>(layout)->click();
             QApplication::processEvents();
+            if (!DragColumn(window, "libraryPanes", -36))
+            {
+                return false;
+            }
+            const auto width = window.findChild<QScrollArea*>("gameDetails")->width();
             const auto height = cover->height();
             const auto point = games->visualItemRect(games->currentItem()).center();
             mouse(games->viewport(), point, QEvent::MouseButtonPress);
@@ -570,7 +603,7 @@ bool CheckInstallations(const QString& directory, const QString& cli)
             QKeyEvent back(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
             QApplication::sendEvent(&window, &back);
             QApplication::processEvents();
-            if (!games->isVisible() ||
+            if (!games->isVisible() || window.findChild<QScrollArea*>("gameDetails")->width() != width ||
                 games->currentItem()->data(Qt::UserRole).toString().toStdString() != game.id)
             {
                 return false;

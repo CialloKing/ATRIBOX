@@ -395,17 +395,28 @@ QWidget* LibraryWindow::Header()
                 searchDelay_->start(18);
                 items_->setEnabled(false);
                 details_->setEnabled(false);
-                batch_->hide();
+                if (!batch_->isHidden())
+                {
+                    batch_->hide();
+                    inspector_->hide();
+                }
                 fillSelected_->setEnabled(false);
                 count_->setText(Ui("搜索中…", "Searching…", "検索中…"));
             });
     return header;
 }
 
-QWidget* LibraryWindow::Navigation()
+void LibraryWindow::Navigation()
 {
     auto* sidebar = new QWidget;
     sidebar->setObjectName("sidebar");
+    navigation_->insertWidget(0, sidebar);
+    navigation_->setStretchFactor(1, 1);
+    connect(navigation_, &QSplitter::splitterMoved, sidebar,
+            [this, sidebar]
+            {
+                settings_.setValue("navigation/width", sidebar->width());
+            });
     auto* column = new QVBoxLayout(sidebar);
     constexpr int inset = (railWidth - navigationSize) / 2;
     column->setContentsMargins(inset, 12, inset, 12);
@@ -473,14 +484,28 @@ QWidget* LibraryWindow::Navigation()
                 });
     }
     libraryButton_->setChecked(true);
-    const auto arrange = [=](bool compact)
+    const auto arrange = [this, sidebar, toggle, divider, groups, collections, column, spacer](bool compact)
     {
-        const int width =
-            compact ? railWidth : qBound(176, settings_.value("navigation/width", 184).toInt(), 256);
+        const int width = compact
+                              ? railWidth
+                              : qBound(navigationMinimum, settings_.value("navigation/width", 184).toInt(),
+                                       navigationMaximum);
+        auto* panes = navigation_;
+        panes->handle(1)->setEnabled(false);
+        panes->setHandleWidth(compact ? 0 : 7);
         motion::Animate(*sidebar, 200, sidebar->width(), width,
-                        [sidebar](double value)
+                        [sidebar, panes, compact, width](double value)
                         {
-                            sidebar->setFixedWidth(qRound(value));
+                            // 仅动画期间固定宽度，展开结束后交还给分隔器。
+                            if (compact || qRound(value) != width)
+                            {
+                                sidebar->setFixedWidth(qRound(value));
+                                return;
+                            }
+                            sidebar->setMinimumWidth(navigationMinimum);
+                            sidebar->setMaximumWidth(navigationMaximum);
+                            panes->setSizes(QList<int>() << width << 1);
+                            panes->handle(1)->setEnabled(true);
                         });
         const auto label = compact ? Ui("展开侧栏", "Expand sidebar", "サイドバーを展開")
                                    : Ui("收起侧栏", "Collapse sidebar", "サイドバーを畳む");
@@ -507,7 +532,6 @@ QWidget* LibraryWindow::Navigation()
                 arrange(false);
             });
     arrange(settings_.value("navigation/compact", false).toBool());
-    return sidebar;
 }
 
 void LibraryWindow::FillMetadata(bool selection)

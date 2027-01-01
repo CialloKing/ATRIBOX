@@ -14,8 +14,10 @@ QFrame[joined="true"] QPushButton[keyboardFocus="true"]:focus {
     border: 1px solid @accent; padding: 0 10px; min-height: 26px;
 }
 
-QSplitter::handle { background: @border; }
-QSplitter::handle:hover { background: @accent; }
+/* 分隔线两侧也可拖动，悬停时标出抓取位置。 */
+QSplitter::handle:horizontal { background: @border; margin: 0 3px; }
+QSplitter::handle:horizontal:hover, QSplitter::handle:horizontal:pressed { background: @accent; margin: 0 2px; }
+QSplitter::handle:horizontal:disabled { background: transparent; }
 
 QTabWidget::pane { border: none; background: @base; }
 QTabBar { background: transparent; }

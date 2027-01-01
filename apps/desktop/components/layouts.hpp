@@ -4,12 +4,17 @@
 #include <QButtonGroup>
 #include <QEvent>
 #include <QFrame>
+#include <QSplitter>
 
 class QLabel;
 class QPushButton;
 
 namespace desktop
 {
+QSplitter* Columns(const QString& name);
+QWidget* Pane(QLayout* layout);
+void RememberWidths(QSplitter& columns, const QString& settingsFile, const QList<int>& defaults);
+
 // 分栏宽度也会随拖动改变。按当前字体和译文的实际宽度换行，保留每组控件的键盘顺序。
 class ToolRow final : public QWidget
 {

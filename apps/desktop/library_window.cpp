@@ -185,6 +185,11 @@ void LibraryWindow::FillReceivedWorks()
 
 bool LibraryWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (event->type() == QEvent::Resize && watched == path_)
+    {
+        const auto path = programs_->currentData(Qt::ToolTipRole).toString();
+        path_->setText(path_->fontMetrics().elidedText(path, Qt::ElideMiddle, path_->width()));
+    }
     if (event->type() == QEvent::Resize && watched == home_ && home_->widget())
     {
         if (auto* activity = home_->widget()->findChild<QWidget*>("recentActivity"))
@@ -237,10 +242,12 @@ void LibraryWindow::Rebuild()
     pageGame_.clear();
     header_ = Header();
     layout->addWidget(header_);
-    auto* body = new QHBoxLayout;
-    body->setSpacing(0);
+    navigation_ = Columns("navigationPanes");
+    layout->addWidget(navigation_, 1);
+    auto* body = new QVBoxLayout;
+    navigation_->addWidget(Pane(body));
     browser_ = Browser();
-    body->addWidget(Navigation());
+    Navigation();
     home_ = new QScrollArea;
     home_->setWidgetResizable(true);
     home_->installEventFilter(this);
@@ -255,25 +262,24 @@ void LibraryWindow::Rebuild()
     extra_->setWidget(extraPanel_);
     extra_->hide();
     body->addWidget(extra_, 1);
-    panes_ = new QSplitter;
-    panes_->setObjectName("libraryPanes");
-    panes_->setChildrenCollapsible(false);
+    panes_ = Columns("libraryPanes");
     panes_->addWidget(browser_);
+    // 详情和批量操作互斥，放在同一栏，增减选择时保持分隔条位置。
+    auto* side = new QVBoxLayout;
+    inspector_ = Pane(side);
+    inspector_->setMinimumWidth(282);
     details_ = Details();
-    panes_->addWidget(details_);
+    side->addWidget(details_);
+    batch_ = BatchPanel();
+    side->addWidget(batch_);
+    panes_->addWidget(inspector_);
     panes_->setStretchFactor(0, 1);
     body->addWidget(panes_, 1);
     connect(panes_, &QSplitter::splitterMoved, this,
             [this]
             {
-                if (items_->Compact())
-                {
-                    settings_.setValue("split/widths", panes_->saveState());
-                }
+                settings_.setValue(view_ + "/widths", panes_->saveState());
             });
-    batch_ = BatchPanel();
-    body->addWidget(batch_);
-    layout->addLayout(body, 1);
     SetLayout(view_);
     UpdateTray();
 #ifdef Q_OS_WIN

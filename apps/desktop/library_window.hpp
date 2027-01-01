@@ -102,7 +102,10 @@ class LibraryWindow : public QWidget
     void Unlock();
     QWidget* Header();
     QWidget* Browser();
-    QWidget* Navigation();
+    void Navigation();
+    QSplitter* navigation_;
+    static constexpr int navigationMinimum = 156;
+    static constexpr int navigationMaximum = 480;
     void FillMetadata(bool selection);
     QAction* fillSelected_;
     QWidget* CollectionPanel();
@@ -157,6 +160,7 @@ class LibraryWindow : public QWidget
     bool metadataChanged_ = false;
     void SetLayout(const QString& view);
     QSplitter* panes_;
+    QWidget* inspector_;
     QString view_;
     void ShowDetails();
     void LoadDetailTab(int index);
@@ -269,7 +273,7 @@ class LibraryWindow : public QWidget
     QVBoxLayout* relatedLayout_;
     QComboBox* programs_;
     bool missingProgram_ = false;
-    QLabel* path_;
+    QLabel* path_ = nullptr;
     QLabel* added_;
     QLabel* identity_;
 };

@@ -1,6 +1,7 @@
 #include "accounts.hpp"
 #include "application/sessions.hpp"
 #include "artwork.hpp"
+#include "components/layouts.hpp"
 #include "components/settings_group.hpp"
 #include "components/widgets.hpp"
 #include "core/formats.hpp"
@@ -13,6 +14,7 @@
 #include <QButtonGroup>
 #include <QDesktopServices>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTabBar>
 #include <QUrl>
 
@@ -221,12 +223,11 @@ QWidget* LibraryWindow::Preferences()
     dialog.empty.hide();
     layout.addWidget(&dialog.empty, 1, Qt::AlignCenter);
     dialog.tabs.setObjectName("settingsTabs");
-    auto* body = new QHBoxLayout;
-    body->setSpacing(24);
+    auto* body = desktop::Columns("settingsPanes");
     auto* navigation = new QWidget;
     navigation->setObjectName("settingsCategories");
     navigation->setAccessibleName(Ui("设置分类", "Categories", "設定項目"));
-    navigation->setFixedWidth(170);
+    navigation->setMinimumWidth(128);
     auto* column = new QVBoxLayout(navigation);
     column->setContentsMargins(0, 0, 12, 0);
     auto* scroll = new QScrollArea;
@@ -240,8 +241,11 @@ QWidget* LibraryWindow::Preferences()
     scroll->setWidget(list);
     column->addWidget(scroll, 1);
     body->addWidget(navigation);
-    body->addWidget(&dialog.tabs, 1);
-    layout.addLayout(body, 1);
+    body->addWidget(&dialog.tabs);
+    body->setStretchFactor(1, 1);
+    dialog.tabs.setMinimumWidth(320);
+    desktop::RememberWidths(*body, settings_.fileName(), QList<int>() << 170 << 640);
+    layout.addWidget(body, 1);
     dialog.tabs.tabBar()->hide();
     connect(&dialog.categories, &QButtonGroup::idClicked, &dialog.tabs, &QTabWidget::setCurrentIndex);
     auto addPage = [&](QWidget* content, const QString& name, bool pinned = false)
@@ -330,8 +334,13 @@ QWidget* LibraryWindow::Preferences()
         connect(button, &QPushButton::clicked, &dialog, callback);
         return button;
     };
-    dialog.width.setRange(176, 256);
+    dialog.width.setRange(navigationMinimum, navigationMaximum);
     dialog.width.setValue(settings_.value("navigation/width", 184).toInt());
+    connect(navigation_, &QSplitter::splitterMoved, &dialog.width,
+            [this, &dialog]
+            {
+                dialog.width.setValue(settings_.value("navigation/width").toInt());
+            });
     dialog.width.setSuffix(" px");
     appearance->Add(Ui("侧栏宽度", "Sidebar width", "サイドバーの幅"), &dialog.width);
     link(library, Ui("扫描与导入…", "Scan and import…", "スキャンと登録…"),
@@ -614,7 +623,7 @@ QWidget* LibraryWindow::Preferences()
     layout.addWidget(desktop::Divider());
     layout.addWidget(buttons, 0, Qt::AlignRight | Qt::AlignAbsolute);
     connect(&dialog.search, &QLineEdit::textChanged, &dialog,
-            [&dialog, navigation](const QString& text)
+            [&dialog, body](const QString& text)
             {
                 const bool found = FilterSettings(dialog.tabs, text.trimmed());
                 dialog.tabs.tabBar()->hide();
@@ -636,8 +645,7 @@ QWidget* LibraryWindow::Preferences()
                 {
                     dialog.tabs.setCurrentIndex(first);
                 }
-                navigation->setVisible(found);
-                dialog.tabs.setVisible(found);
+                body->setVisible(found);
                 dialog.empty.setVisible(!found);
             });
     // 在搜索框按回车进入结果，不能触发默认的保存按钮。

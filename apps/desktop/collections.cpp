@@ -61,6 +61,7 @@ QWidget* LibraryWindow::CollectionPanel()
     folders_->setObjectName("collections");
     folders_->setAccessibleName(Ui("分类", "Collections", "分類"));
     folders_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    folders_->setTextElideMode(Qt::ElideMiddle);
     folders_->EnableOrder(
         [this](const std::string& id, const std::string& before)
         {
@@ -132,6 +133,7 @@ QWidget* LibraryWindow::CollectionPanel()
     developers_->setObjectName("developers");
     developers_->setAccessibleName(developerHeading_->text());
     developers_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    developers_->setTextElideMode(Qt::ElideMiddle);
     column->addWidget(developers_, 1);
     const auto selectDeveloper = [this](QListWidgetItem* item)
     {
@@ -167,10 +169,7 @@ void LibraryWindow::UpdateDevelopers()
         {
             const auto title = QString::fromStdString(name);
             const auto count = QString("  ·  %1").arg(ids.size());
-            const auto font = developers_->fontMetrics();
-            auto* item = new QListWidgetItem(
-                font.elidedText(title, Qt::ElideRight, 104 - font.horizontalAdvance(count)) + count,
-                developers_);
+            auto* item = new QListWidgetItem(title + count, developers_);
             item->setData(Qt::UserRole, title);
             item->setToolTip(Qt::convertFromPlainText(title + count));
             if (developer_ == name)

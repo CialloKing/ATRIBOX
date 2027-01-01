@@ -1,8 +1,43 @@
 #include "layouts.hpp"
 #include "widgets.hpp"
 
+#include <QSettings>
+
 namespace desktop
 {
+QSplitter* Columns(const QString& name)
+{
+    auto* columns = new QSplitter(Qt::Horizontal);
+    columns->setObjectName(name);
+    columns->setHandleWidth(7);
+    columns->setChildrenCollapsible(false);
+    return columns;
+}
+
+QWidget* Pane(QLayout* layout)
+{
+    auto* panel = new QWidget;
+    layout->setContentsMargins(0, 0, 0, 0);
+    panel->setLayout(layout);
+    return panel;
+}
+
+void RememberWidths(QSplitter& columns, const QString& settingsFile, const QList<int>& defaults)
+{
+    const auto key = "panes/" + columns.objectName();
+    auto* settings = new QSettings(settingsFile, QSettings::IniFormat, &columns);
+    if (!columns.restoreState(settings->value(key).toByteArray()))
+    {
+        columns.setSizes(defaults);
+    }
+    // 仅记住手动拖动的结果，临时缩小窗口或隐藏预览不应覆盖偏好。
+    QObject::connect(&columns, &QSplitter::splitterMoved, &columns,
+                     [&columns, settings, key]
+                     {
+                         settings->setValue(key, columns.saveState());
+                     });
+}
+
 Segments::Segments(Style style) : group(this), row_(this)
 {
     const bool joined = style == Joined;
