@@ -218,6 +218,7 @@ void BatchReview::Reset(int count)
     ++imageRequest_;
     shown_ = -1;
     const QSignalBlocker block(&table_);
+    retry_.hide();
     for (int i = 0; i < table_.rowCount(); ++i)
     {
         ClearMatch(i);
@@ -248,6 +249,14 @@ void BatchReview::ClearMatch(int i)
     }
     rows_[i] = Row();
     items_[i] = BatchItem();
+    if (retry_.isVisible() && !std::ranges::any_of(active_,
+                                                   [this](int id)
+                                                   {
+                                                       return rows_[id].failed;
+                                                   }))
+    {
+        retry_.hide();
+    }
     if (shown_ == i)
     {
         ++imageRequest_;
@@ -544,7 +553,14 @@ void BatchReview::Start(bool retry)
             }
             row.choices[j].box = box;
             row.choices[j].site = row.quick && items_[i].preferSteam ? "steam" : sites_[j];
-            box->setToolTip(SourceName(row.choices[j].site));
+            const auto name = SourceName(row.choices[j].site);
+            box->setToolTip(name);
+            box->setAccessibleName(name);
+            if (!fill_)
+            {
+                box->setPlaceholderText(name);
+                box->setItemText(0, name + " · " + box->itemText(0));
+            }
             connect(box, &QComboBox::activated, this,
                     [this, i, j, box](int index)
                     {
@@ -638,27 +654,31 @@ void BatchReview::Next()
     if (queue_.empty())
     {
         UpdateCounter();
-        const auto failed = std::ranges::count_if(rows_, &Row::failed);
-        const auto completed = std::ranges::count_if(rows_, &Row::done);
-        const auto pending = std::ranges::count_if(rows_,
-                                                   [](const Row& row)
-                                                   {
-                                                       return !row.done && !row.failed && !row.patch.empty();
-                                                   });
-        progress_.setText(
-            QString(Ui("待确认 %1 · 已写入 %2 · 失败或已取消 %3",
-                       "Pending %1 · saved %2 · failed/cancelled %3", "要確認 %1・保存 %2・失敗/中止 %3"))
-                .arg(pending)
-                .arg(completed)
-                .arg(failed));
+        if (fill_)
+        {
+            const auto failed = std::ranges::count_if(rows_, &Row::failed);
+            const auto completed = std::ranges::count_if(rows_, &Row::done);
+            const auto pending =
+                std::ranges::count_if(rows_,
+                                      [](const Row& row)
+                                      {
+                                          return !row.done && !row.failed && !row.patch.empty();
+                                      });
+            progress_.setText(
+                QString(Ui("待确认 %1 · 已写入 %2 · 失败或已取消 %3",
+                           "Pending %1 · saved %2 · failed/cancelled %3", "要確認 %1・保存 %2・失敗/中止 %3"))
+                    .arg(pending)
+                    .arg(completed)
+                    .arg(failed));
+        }
+        else
+        {
+            progress_.clear();
+        }
         // 请求完成的行已刷新过预览，任务收尾时不再重复下载封面。
         if (writing_ || !total_)
         {
             Preview();
-        }
-        if (!fill_)
-        {
-            progress_.clear();
         }
         writing_ = false;
         Busy(false);
@@ -749,7 +769,9 @@ void BatchReview::Next()
                                          });
                 for (const auto& hit : selected.hits)
                 {
-                    box->addItem(SubjectLabel(hit, sources_.language).simplified(), Text(hit.external_id));
+                    const auto label = SubjectLabel(hit, sources_.language).simplified();
+                    box->addItem(fill_ || current.quick ? label : SourceName(selected.site) + " · " + label,
+                                 Text(hit.external_id));
                 }
                 if (!selected.hits.empty())
                 {

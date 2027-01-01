@@ -24,7 +24,14 @@ struct BatchItem
     QString context;
     QStringList terms;
     bool allowPreselect = true;
-    bool local = false;
+    // 仅扫描的清单仍可批量检索，明确选过“仅本地添加”的行则保留决定。
+    enum class Mode
+    {
+        Match,
+        ScanOnly,
+        LocalOnly
+    };
+    Mode mode = Mode::Match;
     QImage cover;
     // 仅未改标题的扫描项允许按所选程序生成其他检索词。
     std::filesystem::path program;
