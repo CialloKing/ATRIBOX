@@ -3,8 +3,8 @@
 
 #include "artwork.hpp"
 #include "batch_metadata.hpp"
-#include "game_list.hpp"
 #include "components/motion.hpp"
+#include "game_list.hpp"
 #include "program.hpp"
 #include "subject.hpp"
 #include "sync.hpp"
@@ -259,12 +259,8 @@ QWidget* LibraryWindow::Header()
     create->addAction(Ui("选择游戏程序…", "Choose program…", "プログラムを選択…"), this,
                       [this]
                       {
-                          const auto path = QFileDialog::getOpenFileName(
-                              this, brandName, {}, ScanFilter(), nullptr, QFileDialog::DontResolveSymlinks);
-                          if (!path.isEmpty())
-                          {
-                              AddGame(path);
-                          }
+                          AddGames(QFileDialog::getOpenFileNames(this, brandName, {}, ScanFilter(), nullptr,
+                                                                 QFileDialog::DontResolveSymlinks));
                       });
     create->addAction(Ui("选择游戏文件夹…", "Choose folder…", "フォルダーを選択…"), this,
                       [this]

@@ -76,6 +76,7 @@ class ImportDialog : public QDialog
   private:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
+    void Choose(const QStringList& paths);
     void SetChoosingEnabled(bool enabled);
     void ShowPath(const QString& path, const QString& engine = QString());
     void AddProgram(const QString& path, const QString& detail);
@@ -324,13 +325,9 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
     connect(&choose_, &QPushButton::clicked, this,
             [this]
             {
-                const auto path = QFileDialog::getOpenFileName(
+                Choose(QFileDialog::getOpenFileNames(
                     this, choose_.text(), program_.isEmpty() ? folderPath_ : program_, ScanFilter(), nullptr,
-                    QFileDialog::DontResolveSymlinks);
-                if (!path.isEmpty())
-                {
-                    Select(path);
-                }
+                    QFileDialog::DontResolveSymlinks));
             });
     connect(&folder_, &QPushButton::clicked, this,
             [this]
@@ -434,8 +431,8 @@ ImportDialog::ImportDialog(QWidget* parent, const Library& library, QSettings& s
 
 void ImportDialog::dragEnterEvent(QDragEnterEvent* event)
 {
-    const auto urls = event->mimeData()->urls();
-    if (urls.size() == 1 && urls.front().isLocalFile() && choose_.isEnabled())
+    if (choose_.isEnabled() && event->possibleActions().testFlag(Qt::CopyAction) &&
+        !DroppedGames(*event->mimeData()).isEmpty())
     {
         event->setDropAction(Qt::CopyAction);
         event->accept();
@@ -446,7 +443,21 @@ void ImportDialog::dropEvent(QDropEvent* event)
 {
     event->setDropAction(Qt::CopyAction);
     event->accept();
-    Select(event->mimeData()->urls().front().toLocalFile());
+    Choose(DroppedGames(*event->mimeData()));
+}
+
+void ImportDialog::Choose(const QStringList& paths)
+{
+    if (paths.size() == 1)
+    {
+        Select(paths.first());
+    }
+    else if (!paths.empty())
+    {
+        outcome.paths = paths;
+        outcome.source = preferredSource_;
+        accept();
+    }
 }
 
 void ImportDialog::SetChoosingEnabled(bool enabled)
@@ -1159,6 +1170,11 @@ void LibraryWindow::AddGame(const QString& path, bool manual)
 {
     const auto result =
         ImportGame(this, library_, settings_, path, ImportSources(PreferredLanguage(settings_)), manual);
+    if (!result.paths.empty())
+    {
+        ImportPaths(result.paths, result.source);
+        return;
+    }
     if (!result.existingId.empty())
     {
         OpenGame(result.existingId);

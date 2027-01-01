@@ -220,6 +220,8 @@ class LibraryWindow : public QWidget
 #ifdef _WIN32
     void UninstallProgram();
 #endif
+    void AddGames(const QStringList& paths);
+    void ImportPaths(const QStringList& paths, const QString& source, bool steamMode = false);
     void AddGame(const QString& path = QString(), bool manual = false);
     void EditGame(Action action, const QString& initialPath = {});
     void RemoveGame();

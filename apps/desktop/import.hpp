@@ -15,6 +15,9 @@ QStringList ImportSearchTerms(const std::vector<std::string>& titles);
 
 struct ImportResult
 {
+    // 多选交给批量清单继续预览，单作品窗口不写入。
+    QStringList paths;
+    QString source;
     std::string id;
     QImage cover;
     // 选择已有作品只请求打开关联窗口，尚未写入任何安装实例。

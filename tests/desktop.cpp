@@ -1672,10 +1672,46 @@ bool CheckScan(const QString& directory)
         return false;
     }
     const auto games = std::get<atri::Games>(atri::Library(profile / "atri.db").List());
-    return games.size() == 1 && games.front().title == "Starry Sky" && games.front().status == "unplayed" &&
-           games.front().editions.size() == 1 && games.front().editions.front().installations.size() == 1 &&
-           games.front().editions.front().installations.front().executable ==
-               atri::Utf8(std::filesystem::canonical(FilePath(alternate)));
+    if (games.size() != 1 || games.front().title != "Starry Sky" || games.front().status != "unplayed" ||
+        games.front().editions.size() != 1 || games.front().editions.front().installations.size() != 1 ||
+        games.front().editions.front().installations.front().executable !=
+            atri::Utf8(std::filesystem::canonical(FilePath(alternate))))
+    {
+        return false;
+    }
+
+    // 多个路径共用一个清单，离线偏好不受独立的扫描来源影响。
+    const auto first = directory + "/Polar Dawn";
+    const auto second = directory + "/Azure Night.exe";
+    if (!QDir().mkpath(first) || !QFile::copy(copy, first + "/Polar Dawn.exe") || !QFile::copy(copy, second))
+    {
+        return false;
+    }
+    QObject::disconnect(&check, nullptr, nullptr, nullptr);
+    bool added = false;
+    QObject::connect(&check, &QTimer::timeout,
+                     [&]
+                     {
+                         auto* dialog = QApplication::activeModalWidget();
+                         auto* table = dialog ? dialog->findChild<QTableWidget*>("scanResults") : nullptr;
+                         if (!table || table->rowCount() == 0)
+                         {
+                             return;
+                         }
+                         auto* add = dialog->findChild<QPushButton*>("primary");
+                         if (!added && table->rowCount() == 2 &&
+                             dialog->findChild<QComboBox*>("scanSource")->currentData() == "offline" &&
+                             table->item(0, 0)->checkState() == Qt::Checked &&
+                             table->item(1, 0)->checkState() == Qt::Checked)
+                         {
+                             table->selectRow(1);
+                             added = add->isEnabled() && add->text().contains("(2)");
+                             add->click();
+                         }
+                         dialog->close();
+                     });
+    return DropFiles(window, {QUrl::fromLocalFile(first), QUrl::fromLocalFile(second)}) && added &&
+           std::get<atri::Games>(atri::Library(profile / "atri.db").List()).size() == 3;
 }
 } // namespace
 

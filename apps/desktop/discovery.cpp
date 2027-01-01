@@ -49,8 +49,9 @@ QComboBox* ProgramChoices(const Candidate& item)
     for (const auto& program : item.programs)
     {
         const auto full = QString::fromStdString(program);
-        choices->addItem(
-            item.steam_app_id.empty() ? QFileInfo(full).fileName() : QDir::toNativeSeparators(full), full);
+        const auto label = item.game_folder.empty() ? QFileInfo(full).fileName()
+                                                    : QDir(PathText(item.game_folder)).relativeFilePath(full);
+        choices->addItem(item.steam_app_id.empty() ? label : QDir::toNativeSeparators(full), full);
         choices->setItemData(choices->count() - 1, full.toHtmlEscaped(), Qt::ToolTipRole);
     }
     if (item.requires_selection)
@@ -128,8 +129,7 @@ QString ChooseEdition(QWidget* parent, const Game& game, const QString& app, con
 
 void LibraryWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    const auto urls = event->mimeData()->urls();
-    if (!urls.isEmpty() && urls.first().isLocalFile())
+    if (event->possibleActions().testFlag(Qt::CopyAction) && !DroppedGames(*event->mimeData()).isEmpty())
     {
         event->setDropAction(Qt::CopyAction);
         event->accept();
@@ -141,23 +141,30 @@ void LibraryWindow::dropEvent(QDropEvent* event)
     // 只将位置带入预览，绝不向拖动来源报告移动文件。
     event->setDropAction(Qt::CopyAction);
     event->accept();
-    const auto urls = event->mimeData()->urls();
-    for (const auto& url : urls)
+    AddGames(DroppedGames(*event->mimeData()));
+}
+
+void LibraryWindow::AddGames(const QStringList& paths)
+{
+    if (paths.size() == 1)
     {
-        if (!url.isLocalFile())
-        {
-            continue;
-        }
-        const QFileInfo file(url.toLocalFile());
-        if (file.isDir() || CanScanProgram(file))
-        {
-            AddGame(file.filePath());
-        }
+        AddGame(paths.first());
+    }
+    else if (!paths.empty())
+    {
+        ImportPaths(paths, settings_.value("import/source", defaultMetadataSource).toString());
     }
 }
 
 void LibraryWindow::Scan(const QString& root, bool steamMode)
 {
+    ImportPaths(QStringList() << root,
+                settings_.value("scan/source", settings_.value("import/source")).toString(), steamMode);
+}
+
+void LibraryWindow::ImportPaths(const QStringList& paths, const QString& source, bool steamMode)
+{
+    const bool multiple = paths.size() > 1;
     auto games = library_.List();
     if (const auto* error = std::get_if<Error>(&games))
     {
@@ -166,14 +173,15 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     }
     PathDialog dialog(this);
     dialog.setProperty("libraryReport", true);
-    dialog.setWindowTitle(Ui("扫描与导入", "Scan and import", "スキャンと登録"));
+    dialog.setWindowTitle(multiple ? Ui("批量添加作品", "Add games", "作品を一括追加")
+                                   : Ui("扫描与导入", "Scan and import", "スキャンと登録"));
     dialog.resize(1120, 660);
     auto* layout = new QVBoxLayout(&dialog);
     layout->setContentsMargins(20, 20, 20, 20);
     layout->setSpacing(14);
     auto* location = new QHBoxLayout;
     auto& path = dialog.path;
-    path.setText(root);
+    path.setText(multiple ? QString() : paths.value(0));
     path.setPlaceholderText(Ui("选择或拖入游戏库目录", "Choose or drop a library folder",
                                "ライブラリフォルダーを選択またはドロップ"));
     QPushButton folder(Ui("目录…", "Folder…", "フォルダー…")), file(Ui("文件…", "File…", "ファイル…")),
@@ -193,19 +201,37 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         }
     }
     provider.addItem(Ui("自选多站…", "Choose sites…", "サイトを選択…"), "mixed");
-    SelectMetadataSource(provider,
-                         settings_.value("scan/source", settings_.value("import/source")).toString());
+    if (multiple)
+    {
+        provider.addItem(Ui("离线添加", "Offline", "オフライン"), "offline");
+    }
+    // 多选沿用添加作品的偏好。不支持批量请求的来源不能静默切换到另一站点。
+    SelectMetadataSource(provider, multiple && provider.findData(source) < 0 ? "offline" : source);
     auto preferredSource = provider.currentData().toString();
     bool automaticSource = true;
     location->addWidget(&path, 1);
     location->addWidget(&folder);
     location->addWidget(&file);
     location->addWidget(&scan);
+    if (multiple)
+    {
+        path.hide();
+        folder.hide();
+        file.hide();
+        scan.setText(Ui("重新识别", "Rescan", "再検出"));
+        scan.hide();
+        quick.setText(Ui("重新识别并匹配", "Rescan and match", "再検出と照合"));
+        auto* heading =
+            desktop::Label(QString(Ui("添加 %1 个项目", "Add %1 items", "%1 件を追加")).arg(paths.size()),
+                           desktop::TextRole::Heading);
+        location->insertWidget(0, heading, 1);
+    }
     location->addSpacing(12);
     location->addWidget(desktop::Label(Ui("资料来源", "Source", "情報源"), desktop::TextRole::Body));
     location->addWidget(&provider);
     location->addWidget(&quick);
-    scan.setDefault(true);
+    // 回车不应在核对期间意外清空整批结果。
+    scan.setDefault(false);
     scan.setObjectName("scanLibrary");
     layout->addLayout(location);
     QPushButton advanced(Ui("高级选项", "Advanced", "詳細設定"));
@@ -238,14 +264,18 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 if (!steam.isChecked())
                 {
                     preferredSource = provider.currentData().toString();
-                    settings_.setValue("scan/source", preferredSource);
+                    if (!multiple || preferredSource != "mixed")
+                    {
+                        settings_.setValue(multiple ? "import/source" : "scan/source", preferredSource);
+                    }
                 }
             });
     QLineEdit ignore;
     ignore.setPlaceholderText(Ui("忽略文件名或目录名，用分号分隔",
                                  "Ignore file or folder names separated by semicolons",
                                  "除外するファイル名やフォルダー名をセミコロンで区切る"));
-    options->addWidget(desktop::Label(Ui("子目录深度", "Depth", "深さ"), desktop::TextRole::Body));
+    auto* depthLabel = desktop::Label(Ui("子目录深度", "Depth", "深さ"), desktop::TextRole::Body);
+    options->addWidget(depthLabel);
     options->addWidget(&depth);
     options->addSpacing(12);
     options->addWidget(&ignore, 1);
@@ -253,6 +283,13 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     options->addWidget(&steam);
     options->addWidget(&otherLibraries);
     more->addLayout(options);
+    if (multiple)
+    {
+        depthLabel->hide();
+        depth.hide();
+        ignore.hide();
+        steam.hide();
+    }
 
 #ifdef Q_OS_WIN
     auto* monitors = new QHBoxLayout;
@@ -267,6 +304,12 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     monitors->addWidget(&watch);
     monitors->addWidget(&unwatch);
     more->addLayout(monitors);
+    if (multiple)
+    {
+        saved.hide();
+        watch.hide();
+        unwatch.hide();
+    }
 #endif
 
     QComboBox target;
@@ -300,6 +343,11 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
     const auto showAdvanced = [&](bool open)
     {
         extra.setVisible(open);
+        if (multiple)
+        {
+            scan.setVisible(open);
+            quick.setVisible(open && provider.currentData() != "offline");
+        }
         for (const int column : {1, 2, 5})
         {
             table.setColumnHidden(column, !open);
@@ -361,6 +409,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         if (automaticSource)
         {
             const bool steamOnly = !candidates.empty() && preferredSource != "mixed" &&
+                                   preferredSource != "offline" &&
                                    std::ranges::all_of(candidates, &Candidate::SuggestsSteam);
             SelectMetadataSource(provider, steam.isChecked() || steamOnly ? "steam" : preferredSource);
         }
@@ -427,9 +476,14 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         change.setEnabled(enabled && rows.size() == 1 && editable(rows.first().row()));
         match.setText(rows.empty() ? Ui("匹配待处理项", "Match pending", "未照合分を検索")
                                    : Ui("匹配所选", "Match selected", "選択分を照合"));
-        match.setEnabled(rows.empty() ? enabled && hasPending : ready);
+        const bool online = provider.currentData() != "offline";
+        match.setVisible(online);
+        quick.setVisible(online && (!multiple || advanced.isChecked()));
+        match.setEnabled(online && (rows.empty() ? enabled && hasPending : ready));
+        local.setVisible(online);
         local.setEnabled(ready);
     };
+    connect(&provider, &QComboBox::currentIndexChanged, &dialog, updateAction);
     const auto filterRows = [&]
     {
         checked.clear();
@@ -578,6 +632,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 matchRows(rows.empty() ? matchableRows() : rows);
             });
     QString scanSummary;
+    QString completion;
     const auto showSummary = [&]
     {
         const auto pending = std::ranges::count(candidates, true, &Candidate::requires_selection);
@@ -599,7 +654,12 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         }
         ScanOptions request;
         request.root = FilePath(program);
-        auto result = Discover(library_, request);
+        auto& candidate = candidates.at(row);
+        const bool fromFolder =
+            !candidate.game_folder.empty() &&
+            std::ranges::find(candidate.programs, program.toStdString()) != candidate.programs.end();
+        auto result = fromFolder ? DiscoverGame(library_, candidate.game_folder, request.root, true)
+                                 : Discover(library_, request);
         if (const auto* error = std::get_if<Error>(&result))
         {
             status.setText(ErrorText(*error));
@@ -612,16 +672,19 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
             status.setText(unavailable);
             return false;
         }
-        auto& candidate = candidates.at(row);
         const auto title = table.item(row, 0)->text().trimmed();
-        const bool edited = !title.isEmpty() && title.toStdString() != candidate.title;
+        const bool edited = !title.isEmpty() && title.toStdString() != candidate.title && !review.Ready(row);
         auto& next = found.front();
         const bool listed =
             std::ranges::find(candidate.programs, next.executable) != candidate.programs.end();
         if (listed)
         {
             // 单文件识别不知道原来的扫描目录，换同组程序时沿用作品标题和关联建议。
-            if (!candidate.auxiliary || !candidate.steam_app_id.empty())
+            if (fromFolder)
+            {
+                next.game_folder = candidate.game_folder;
+            }
+            else if (!candidate.auxiliary || !candidate.steam_app_id.empty())
             {
                 next.title = candidate.title;
                 next.matching_games = candidate.matching_games;
@@ -662,13 +725,10 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         {
             auto* cell = table.item(row, col);
             cell->setFlags(cell->flags() | Qt::ItemIsEditable);
-        }
-        for (int col = 0; col < 2; ++col)
-        {
-            auto* cell = table.item(row, col);
             cell->setData(Qt::UserRole, cell->text());
         }
-        localOnly(row, false);
+        localOnly(row, provider.currentData() == "offline" && !candidate.auxiliary &&
+                           candidate.matching_games.empty() && !candidate.title.empty());
         review.Preview();
         filterRows();
         showSummary();
@@ -891,7 +951,10 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                                       "監視を停止しました。登録済みの作品は保持されます。"));
                 }
             });
-    reload();
+    if (!multiple)
+    {
+        reload();
+    }
 #endif
     connect(&done, &QPushButton::clicked, &dialog, &QDialog::accept);
     const auto startScan = [&](bool online)
@@ -909,8 +972,17 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         status.setText(Ui("正在读取目录…", "Reading folder…", "読み込み中…"));
         RunAsync(
             dialog,
-            [library = library_, request]
+            [library = library_, request, paths]
             {
+                if (paths.size() > 1)
+                {
+                    std::vector<std::filesystem::path> inputs;
+                    for (const auto& path : paths)
+                    {
+                        inputs.push_back(FilePath(path));
+                    }
+                    return DiscoverGames(library, inputs, request.include_tools);
+                }
                 return Discover(library, request);
             },
             [&, online](Result<ScanResult> result)
@@ -1017,14 +1089,14 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                                   .arg(found.skipped.size())
                                   .arg(found.skip_reasons.size());
                 QStringList skipped;
-                for (const auto& entry : found.skip_reasons)
+                for (const auto& entry : found.skipped)
                 {
                     if (skipped.size() == 12)
                     {
                         skipped << "…";
                         break;
                     }
-                    skipped << QString::fromStdString(entry.first).toHtmlEscaped();
+                    skipped << QString::fromStdString(entry).toHtmlEscaped();
                 }
                 status.setToolTip(skipped.join("\n"));
                 if (!found.steam_libraries.empty())
@@ -1069,6 +1141,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 exceptions.setChecked(false);
                 const QSignalBlocker block(&table);
                 int added = 0, linked = 0, failed = 0, pending = 0;
+                bool coverFailed = false;
                 ImportCovers covers(library_, ImportSources(),
                                     [this]
                                     {
@@ -1159,6 +1232,7 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                     if (create && !item.cover.isNull() &&
                         !SaveCover(directory_, QString::fromStdString(game.id), item.cover))
                     {
+                        coverFailed = true;
                         setResult(row, Ui("已新建 · 展示封面保存失败", "Added · cover not saved",
                                           "追加済み・表紙未保存"));
                     }
@@ -1187,6 +1261,13 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                 review.Preview();
                 table.clearSelection();
                 filterRows();
+                if (!coverFailed && added + linked == table.rowCount())
+                {
+                    completion = QString(Ui("已添加 %1 部作品", "Added %1 games", "%1 作品を追加しました"))
+                                     .arg(added + linked);
+                    dialog.accept();
+                    return;
+                }
                 status.setText(QString(Ui("新增 %1 · 关联 %2 · 跳过 %3 · 待确认 %4 · 失败 %5",
                                           "Added %1 · linked %2 · skipped %3 · pending %4 · failed %5",
                                           "追加 %1・登録 %2・除外 %3・要確認 %4・失敗 %5"))
@@ -1196,9 +1277,20 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
                                    .arg(pending)
                                    .arg(failed));
             });
+    for (auto* button : dialog.findChildren<QPushButton*>())
+    {
+        button->setAutoDefault(false);
+    }
     updateAction();
     steam.setChecked(steamMode);
-    dialog.EnablePathDrops();
+    if (multiple)
+    {
+        startScan(preferredSource != "offline");
+    }
+    else
+    {
+        dialog.EnablePathDrops();
+    }
     dialog.exec();
     if (!selected.empty())
     {
@@ -1206,5 +1298,9 @@ void LibraryWindow::Scan(const QString& root, bool steamMode)
         developer_.clear();
         ClearFilters();
         Refresh(selected);
+        if (!completion.isEmpty())
+        {
+            Notify(*this, completion);
+        }
     }
 }

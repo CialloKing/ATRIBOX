@@ -3,6 +3,7 @@
 #include "ui.hpp"
 #include <QDir>
 #include <QFileInfo>
+#include <QMimeData>
 
 // 自动识别仅处理 Windows 游戏。快捷方式需要本机 Shell 解析。
 #ifdef Q_OS_WIN
@@ -16,6 +17,23 @@ inline bool CanScanProgram(const QFileInfo& file)
     return file.isFile() && QDir::match(ScanPatterns, file.fileName());
 }
 
+inline QStringList DroppedGames(const QMimeData& data)
+{
+    QStringList paths;
+    for (const auto& url : data.urls())
+    {
+        if (url.isLocalFile())
+        {
+            const QFileInfo file(url.toLocalFile());
+            if (file.isDir() || CanScanProgram(file))
+            {
+                paths.append(file.filePath());
+            }
+        }
+    }
+    return paths;
+}
+
 inline QString ScanFilter()
 {
     return QString(Ui("启动程序 (%1)", "Programs (%1)", "プログラム (%1)")).arg(ScanPatterns);
@@ -23,9 +41,11 @@ inline QString ScanFilter()
 
 inline QString ScanHint()
 {
-    return QString(Ui("选择或拖入游戏文件夹或程序（%1）来识别标题和版本。",
-                      "Choose or drop a game folder or program (%1) to detect the title and edition.",
-                      "ゲームフォルダーまたはプログラム（%1）を選択するかドロップしてください。"))
+    return QString(
+               Ui("可多选程序（%1），或一次拖入多个游戏文件夹。每个文件夹添加一部作品。",
+                  "Select multiple programs (%1) or drop several folders. Each folder counts as one game.",
+                  "プログラム（%"
+                  "1）の複数選択や複数フォルダーのドロップができます。1フォルダーにつき1作品です。"))
         .arg(ScanPatterns);
 }
 
